@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useStat
 import {
   Activity,
   ArrowUpDown,
+  BookOpen,
   BookmarkPlus,
   Camera,
   Check,
@@ -9,31 +10,44 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Cloud,
   Copy,
+  Download,
   Eraser,
   FileUp,
   FolderOpen,
   GitBranch,
   GraduationCap,
   Loader2,
+  Lock,
   Pencil,
   Play,
   QrCode,
+  RefreshCw,
   RotateCcw,
   Swords,
   Trash2,
 } from 'lucide-react';
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
-import { recognizeBoardImageToFen } from '@/adapters/backendApi';
+import {
+  fetchCloudContentPackGames,
+  fetchCloudContentPacks,
+  recognizeBoardImageToFen,
+} from '@/adapters/backendApi';
 import { hydrateSavedGameIfNeeded } from '@/store/appStore';
 import {
   Camp,
+  CloudContentPackSummaryDto,
+  gameFingerprint,
+  getCachedContentPackVersions,
   MistakePuzzleItem,
   ParsedBranchPgnResult,
+  payloadToSavedGame,
   Piece,
   PieceType,
   ProRepertoireTree,
   SavedGameItem,
+  setCachedContentPackVersion,
   UserPreferences,
   UserProgress,
 } from '@xiangqix/core';
@@ -202,6 +216,75 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
     }
   }, [subTab]);
 
+  const loadCloudPacks = useCallback(async () => {
+    setCloudPacksLoading(true);
+    setCloudPacksError(null);
+    try {
+      const res = await fetchCloudContentPacks();
+      setCloudPacks(res.packs || []);
+    } catch (err) {
+      setCloudPacksError(err instanceof Error ? err.message : '拉取云端谱包列表失败');
+    } finally {
+      setCloudPacksLoading(false);
+    }
+  }, []);
+
+  const handleImportCloudPack = useCallback(
+    async (pack: CloudContentPackSummaryDto) => {
+      setImportingPackSlug(pack.slug);
+      setCloudPackNotice(null);
+      setCloudPacksError(null);
+      try {
+        const res = await fetchCloudContentPackGames(pack.slug);
+        const existingFps = new Set<string>(
+          progress.savedGames.map((sg) => gameFingerprint(sg.baseFen, sg.movesIccs))
+        );
+        let imported = 0;
+        let skipped = 0;
+        for (const g of res.games) {
+          const mapped = payloadToSavedGame(g.id, {
+            pgn: g.pgn,
+            fingerprint: g.fingerprint,
+            title: g.title,
+            source: 'import',
+            createdAt: Date.now(),
+            ext: {
+              baseFen: g.startFen,
+              redName: g.redPlayer,
+              blackName: g.blackPlayer,
+            },
+          });
+          const fp = gameFingerprint(mapped.baseFen, mapped.movesIccs);
+          if (existingFps.has(fp)) {
+            skipped += 1;
+            continue;
+          }
+          existingFps.add(fp);
+          onSaveToArchive({
+            title: mapped.title,
+            source: 'import',
+            baseFen: mapped.baseFen,
+            movesIccs: mapped.movesIccs,
+            redName: mapped.redName,
+            blackName: mapped.blackName,
+            pgnText: mapped.pgnText,
+          });
+          imported += 1;
+        }
+        setCachedContentPackVersion(pack.slug, res.pack.version);
+        setInstalledPackVersions(getCachedContentPackVersions());
+        setCloudPackNotice(
+          `已导入「${res.pack.title}」：新增 ${imported} 局，跳过重复 ${skipped} 局`
+        );
+      } catch (err) {
+        setCloudPacksError(err instanceof Error ? err.message : '导入专题谱包失败');
+      } finally {
+        setImportingPackSlug(null);
+      }
+    },
+    [onSaveToArchive, progress.savedGames]
+  );
+
   useEffect(() => {
     if (!quickShortcut) return;
     if (quickShortcut.target === 'archive') {
@@ -226,6 +309,15 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
   const [importInput, setImportInput] = useState('');
   const [importTitle, setImportTitle] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [cloudPacksExpanded, setCloudPacksExpanded] = useState(false);
+  const [cloudPacksLoading, setCloudPacksLoading] = useState(false);
+  const [cloudPacks, setCloudPacks] = useState<CloudContentPackSummaryDto[]>([]);
+  const [cloudPacksError, setCloudPacksError] = useState<string | null>(null);
+  const [cloudPackNotice, setCloudPackNotice] = useState<string | null>(null);
+  const [importingPackSlug, setImportingPackSlug] = useState<string | null>(null);
+  const [installedPackVersions, setInstalledPackVersions] = useState<Record<string, number>>(() =>
+    getCachedContentPackVersions()
+  );
   const [branchViewerOpen, setBranchViewerOpen] = useState(false);
   const [activeLineIds, setActiveLineIds] = useState<string[]>([]);
   const [studyCursor, setStudyCursor] = useState(0);
@@ -1544,6 +1636,170 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
       {/* 子标签 3：我的珍藏 */}
       {subTab === 'archive' && (
         <div className="flex flex-col gap-3">
+          {/* 官方云端精选谱包（按需折叠拉取，离线安全） */}
+          <div
+            className="rounded-2xl border p-3.5 xq-surface flex flex-col gap-2.5"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !cloudPacksExpanded;
+                  setCloudPacksExpanded(next);
+                  if (next && cloudPacks.length === 0 && !cloudPacksLoading) {
+                    void loadCloudPacks();
+                  }
+                }}
+                className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Cloud className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold xq-text-primary flex items-center gap-1.5">
+                      <span>官方云端精选谱包</span>
+                      <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-[var(--xq-bg-elevated)] xq-text-muted">
+                        按需拉取
+                      </span>
+                    </div>
+                    <div className="text-[11px] xq-text-muted truncate">
+                      获取经典古谱与官方精选棋谱专题并一键存入「我的珍藏」（支持指纹去重）
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight
+                  className={`w-4 h-4 xq-text-muted shrink-0 transition-transform ${
+                    cloudPacksExpanded ? 'rotate-90' : ''
+                  }`}
+                />
+              </button>
+              {cloudPacksExpanded && (
+                <button
+                  type="button"
+                  disabled={cloudPacksLoading}
+                  onClick={() => void loadCloudPacks()}
+                  className="px-2.5 py-1.5 rounded-lg xq-btn-secondary text-[11px] flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${cloudPacksLoading ? 'animate-spin' : ''}`} />
+                  <span>{cloudPacksLoading ? '拉取中' : '刷新'}</span>
+                </button>
+              )}
+            </div>
+
+            {cloudPackNotice && (
+              <div
+                className="px-2.5 py-1.5 rounded-lg border text-[11px]"
+                style={{
+                  borderColor: 'var(--xq-accent-jade)',
+                  color: 'var(--xq-accent-jade)',
+                }}
+              >
+                {cloudPackNotice}
+              </div>
+            )}
+
+            {cloudPacksExpanded && (
+              <div className="flex flex-col gap-2 pt-1 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                {cloudPacksError && (
+                  <div
+                    className="px-2.5 py-2 rounded-lg border text-[11px]"
+                    style={{
+                      borderColor: 'var(--xq-accent-crimson)',
+                      color: 'var(--xq-accent-crimson)',
+                    }}
+                  >
+                    {cloudPacksError}
+                  </div>
+                )}
+                {cloudPacksLoading && cloudPacks.length === 0 ? (
+                  <div className="py-4 text-center text-xs xq-text-muted">正在加载官方精选谱包…</div>
+                ) : cloudPacks.length === 0 ? (
+                  <div className="py-4 text-center text-xs xq-text-muted">
+                    暂无更多已发布的云端专题谱包。
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {cloudPacks.map((pack) => {
+                      const localVer = installedPackVersions[pack.slug];
+                      const hasUpdate = typeof localVer === 'number' && localVer < pack.version;
+                      const isSynced = typeof localVer === 'number' && localVer >= pack.version;
+                      const isImporting = importingPackSlug === pack.slug;
+                      return (
+                        <div
+                          key={pack.id}
+                          className="rounded-xl border p-2.5 bg-[var(--xq-bg-canvas)] flex flex-col justify-between gap-2"
+                          style={{ borderColor: 'var(--xq-border-subtle)' }}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold xq-text-primary flex items-center gap-1.5 flex-wrap">
+                                <BookOpen className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                                <span className="truncate">{pack.title}</span>
+                                <span
+                                  className="text-[10px] px-1.5 py-0.5 rounded"
+                                  style={{
+                                    color: pack.tier === 'member' ? 'var(--xq-accent-gold)' : 'var(--xq-accent-jade)',
+                                    backgroundColor: 'var(--xq-bg-elevated)',
+                                  }}
+                                >
+                                  {pack.tier === 'member' ? '会员' : '免费'}
+                                </span>
+                              </div>
+                              {pack.subtitle && (
+                                <div className="text-[11px] xq-text-muted truncate mt-0.5">
+                                  {pack.subtitle}
+                                </div>
+                              )}
+                            </div>
+                            <span className="text-[11px] font-mono-tech xq-text-muted shrink-0">
+                              {pack.gameCount} 局 · v{pack.version}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="text-[10px] xq-text-muted truncate">
+                              {pack.tags.slice(0, 3).join(' · ') || pack.category}
+                            </div>
+                            {!pack.entitled ? (
+                              <span className="text-[11px] flex items-center gap-1 shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
+                                <Lock className="w-3 h-3" />
+                                <span>需登录会员解锁</span>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isImporting}
+                                onClick={() => void handleImportCloudPack(pack)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50 ${
+                                  isSynced ? 'xq-btn-secondary' : 'xq-btn-primary'
+                                }`}
+                              >
+                                {isSynced ? (
+                                  <Check className="w-3 h-3" />
+                                ) : (
+                                  <Download className="w-3 h-3" />
+                                )}
+                                <span>
+                                  {isImporting
+                                    ? '导入中…'
+                                    : hasUpdate
+                                    ? `更新 v${pack.version}`
+                                    : isSynced
+                                    ? '已导入 · 校验'
+                                    : '拉取导入'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {progress.savedGames.length === 0 ? (
             <div
               className="rounded-2xl border p-8 text-center xq-surface flex flex-col items-center gap-2"

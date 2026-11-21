@@ -3,13 +3,18 @@ import { DEFAULT_PREFS, DEFAULT_PROGRESS } from '../src/state/storage';
 import {
   applyPushResults,
   buildPendingMutations,
+  cloudDailyPuzzleToChallenge,
   createEmptySyncLedger,
   gameFingerprint,
+  getCachedCloudDailyPuzzle,
+  getCachedContentPackVersions,
   mergePulledRecords,
   mistakePuzzleToPayload,
   payloadToMistakePuzzle,
   payloadToSavedGame,
+  saveCachedCloudDailyPuzzle,
   savedGameToPayload,
+  setCachedContentPackVersion,
   sha256Hex,
   validateEntityId,
 } from '../src/sync';
@@ -194,5 +199,39 @@ describe('@xiangqix/core sync protocol & entity mapping', () => {
     expect(batchDel.mutations).toHaveLength(1);
     expect(batchDel.mutations[0].op).toBe('delete');
     expect(batchDel.mutations[0].entityId).toBe('g1');
+  });
+
+  it('maps and caches cloud daily puzzles and pack versions cleanly', () => {
+    const sample = {
+      id: 'dp-1',
+      puzzleDate: '2026-11-21',
+      title: '重车铁门',
+      category: 'tactics',
+      difficulty: '进阶',
+      stars: 2,
+      fen: '4k4/3ap4/4a4/9/9/9/2R6/4C4/9/4K4 w - - 0 1',
+      sideToMove: 'red',
+      solutionIccs: ['c3c9'],
+      hint: '中炮镇中，重车沉底绝杀。',
+      sourceLabel: '每日精武局',
+      version: 1,
+      updatedAt: 1760000000000,
+    };
+    const ch = cloudDailyPuzzleToChallenge(sample);
+    expect(ch.id).toBe('cloud-daily-2026-11-21');
+    expect(ch.expectedSteps).toBe(1);
+    expect(ch.solutionIccs).toEqual(['c3c9']);
+
+    // Save 16 days -> cache prunes cleanly to 14 newest dates
+    for (let day = 1; day <= 16; day++) {
+      const dk = `2026-11-${String(day).padStart(2, '0')}`;
+      saveCachedCloudDailyPuzzle(dk, { ...sample, puzzleDate: dk });
+    }
+    expect(getCachedCloudDailyPuzzle('2026-11-01')).toBeNull();
+    expect(getCachedCloudDailyPuzzle('2026-11-02')).toBeNull();
+    expect(getCachedCloudDailyPuzzle('2026-11-16')?.id).toBe('cloud-daily-2026-11-16');
+
+    setCachedContentPackVersion('ancient-classics-vol1', 3);
+    expect(getCachedContentPackVersions()['ancient-classics-vol1']).toBe(3);
   });
 });

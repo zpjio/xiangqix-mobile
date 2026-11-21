@@ -272,3 +272,68 @@ export interface ProblemDetails {
   detail?: string;
   requestId?: string;
 }
+
+export interface CloudDailyPuzzleDto {
+  id: string;
+  puzzleDate: string;
+  title: string;
+  category: string;
+  difficulty: string;
+  stars: number;
+  fen: string;
+  sideToMove: 'red' | 'black' | string;
+  solutionIccs: string[];
+  hint: string;
+  sourceLabel: string;
+  version: number;
+  updatedAt: number;
+}
+
+export interface CloudDailyPuzzleResponseDto {
+  puzzle: CloudDailyPuzzleDto;
+}
+
+export interface CloudContentPackSummaryDto {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  category: string;
+  tier: 'free' | 'member' | string;
+  version: number;
+  tags: string[];
+  gameCount: number;
+  publishedAt?: number | null;
+  updatedAt: number;
+  entitled: boolean;
+}
+
+export interface CloudContentPackListDto {
+  packs: CloudContentPackSummaryDto[];
+  latestVersion: number;
+  serverTimeMs: number;
+}
+
+export interface CloudContentPackGameDto {
+  id: string;
+  sortOrder: number;
+  title: string;
+  redPlayer: string;
+  blackPlayer: string;
+  event: string;
+  gameDate: string;
+  result: string;
+  openingTag: string;
+  startFen: string;
+  movesUci: string;
+  pgn: string;
+  fingerprint: string;
+  tags: string[];
+  notes: string;
+}
+
+export interface CloudContentPackGamesResponseDto {
+  pack: CloudContentPackSummaryDto;
+  games: CloudContentPackGameDto[];
+}

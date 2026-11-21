@@ -4,6 +4,10 @@ import {
   AccountSessionState,
   AuthResponse,
   Camp,
+  CloudContentPackGamesResponseDto,
+  CloudContentPackListDto,
+  CloudDailyPuzzleDto,
+  CloudDailyPuzzleResponseDto,
   DEFAULT_PULL_LIMIT,
   detectCurrentDevice,
   DeviceInfo,
@@ -675,4 +679,59 @@ export async function submitArenaLeaderboardScore(params: {
   } catch {
     return { userRank: null, entries: [] };
   }
+}
+
+async function optionalAuthGetJson<R>(path: string, fallbackError: string): Promise<R> {
+  let token = getStoredAccessToken();
+  const exec = (bearer: string | null) =>
+    httpRequestCrossPlatform<R>({
+      url: buildCloudUrl(path),
+      method: 'GET',
+      headers: bearer ? { Authorization: `Bearer ${bearer}` } : undefined,
+    });
+
+  let res = await exec(token);
+  if (res.status === 401 && token) {
+    const refreshed = await tryRefreshTokens();
+    token = refreshed;
+    res = await exec(refreshed);
+  }
+  if (!res.ok) {
+    throw new Error(parseProblemMessage(res.status, res.data, fallbackError));
+  }
+  return res.data;
+}
+
+export async function fetchCloudDailyPuzzle(
+  dateKey?: string
+): Promise<CloudDailyPuzzleDto | null> {
+  try {
+    const qs = dateKey ? `?date=${encodeURIComponent(dateKey)}` : '';
+    const res = await httpRequestCrossPlatform<CloudDailyPuzzleResponseDto>({
+      url: buildCloudUrl(`/v1/content/daily-puzzle${qs}`),
+      method: 'GET',
+    });
+    if (!res.ok || !res.data?.puzzle) {
+      return null;
+    }
+    return res.data.puzzle;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCloudContentPacks(): Promise<CloudContentPackListDto> {
+  return await optionalAuthGetJson<CloudContentPackListDto>(
+    '/v1/content/packs',
+    '获取云端精选谱包目录失败'
+  );
+}
+
+export async function fetchCloudContentPackGames(
+  packKey: string
+): Promise<CloudContentPackGamesResponseDto> {
+  return await optionalAuthGetJson<CloudContentPackGamesResponseDto>(
+    `/v1/content/packs/${encodeURIComponent(packKey)}/games`,
+    '拉取云端谱包对局失败'
+  );
 }

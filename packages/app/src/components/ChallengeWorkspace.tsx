@@ -49,12 +49,15 @@ import { ALL_BUILTIN_REPERTOIRE_TREES } from '@xiangqix/core/data/proRepertoires
 import { TACTIC_ENCYCLOPEDIA } from '@xiangqix/core/data/tacticEncyclopedia';
 import {
   Camp,
+  cloudDailyPuzzleToChallenge,
   DifficultyLevel,
+  getCachedCloudDailyPuzzle,
   MistakePuzzleItem,
   Piece,
   ProRepertoireTree,
   PuzzleChallenge,
   RepertoireMasteryRecord,
+  saveCachedCloudDailyPuzzle,
   TrainingHabitState,
   UserPreferences,
   UserProgress,
@@ -62,6 +65,7 @@ import {
 import {
   ArenaLeaderboardEntry,
   fetchArenaLeaderboard,
+  fetchCloudDailyPuzzle,
   submitArenaLeaderboardScore,
 } from '@/adapters/backendApi';
 import { engineClient } from '@/adapters/engineClient';
@@ -336,7 +340,31 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = React.memo(
   } | null>(null);
   const [mountNow] = useState(() => Date.now());
 
-  const todayInfo = useMemo(() => getDailyPuzzleForDate(getLocalDateKey()), []);
+  const fallbackTodayInfo = useMemo(() => getDailyPuzzleForDate(getLocalDateKey()), []);
+  const [cloudDailyPuzzle, setCloudDailyPuzzle] = useState<PuzzleChallenge | null>(() =>
+    getCachedCloudDailyPuzzle(fallbackTodayInfo.dateKey)
+  );
+  useEffect(() => {
+    let cancelled = false;
+    void fetchCloudDailyPuzzle(fallbackTodayInfo.dateKey).then((dto) => {
+      if (cancelled || !dto || !dto.fen?.trim() || !Array.isArray(dto.solutionIccs) || dto.solutionIccs.length === 0) {
+        return;
+      }
+      saveCachedCloudDailyPuzzle(fallbackTodayInfo.dateKey, dto);
+      setCloudDailyPuzzle(cloudDailyPuzzleToChallenge(dto));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fallbackTodayInfo.dateKey]);
+  const todayInfo = useMemo(
+    () => ({
+      ...fallbackTodayInfo,
+      puzzle: cloudDailyPuzzle ?? fallbackTodayInfo.puzzle,
+      isCloud: Boolean(cloudDailyPuzzle),
+    }),
+    [fallbackTodayInfo, cloudDailyPuzzle]
+  );
   const todayDailyRecord = progress.dailyChallenge.solvedDates[todayInfo.dateKey];
   const currentRank = useMemo(() => getRankForElo(progress.rankProfile.elo).current, [progress.rankProfile.elo]);
 
@@ -2173,7 +2201,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = React.memo(
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold flex items-center gap-1.5" style={{ color: 'var(--xq-accent-gold)' }}>
                     <CalendarDays className="w-4 h-4 shrink-0" />
-                    <span className="font-mono-tabular">每日一局 #{todayInfo.dailyNumber}</span>
+                    <span className="font-mono-tabular">
+                      每日一局 #{todayInfo.dailyNumber}
+                      {todayInfo.isCloud ? ' · 云端' : ''}
+                    </span>
                   </span>
                   <span className="text-xs font-mono-tabular xq-text-muted">
                     {todayDailyRecord ? '今日已打卡' : '+15 XP'}
