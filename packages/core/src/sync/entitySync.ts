@@ -1,0 +1,778 @@
+import { getCoreStorage, PlatformStorage } from '../adapter/PlatformAdapter';
+import { parseBranchedPgn } from '../pgn/branchPgn';
+import { STANDARD_FEN } from '../rules/xiangqiRules';
+import {
+  Camp,
+  MistakePuzzleItem,
+  SavedGameItem,
+  UserPreferences,
+  UserProgress,
+} from '../types/xiangqi';
+import { gameFingerprint, MAX_ENTITY_ID_LEN, sha256Hex, validateEntityId } from './fingerprint';
+import {
+  EntityType,
+  GamePayloadV1,
+  KvPayloadV1,
+  MistakeCardPayloadV1,
+  Mutation,
+  MutationResult,
+  PrefPayloadV1,
+  SyncRecord,
+} from './protocol';
+
+export const SYNC_LEDGER_STORAGE_KEY = 'xiangqix_sync_ledger_v1';
+
+export interface SyncLedgerEntry {
+  entityType: EntityType;
+  entityId: string;
+  serverVersion: number;
+  contentHash: string;
+  updatedAt: number;
+  deleted?: boolean;
+  syncError?: string;
+}
+
+export interface SyncLedgerV1 {
+  version: 1;
+  userId?: string;
+  cursor: number;
+  lastSyncedAt?: number;
+  entries: Record<string, SyncLedgerEntry>;
+}
+
+export function createEmptySyncLedger(userId?: string): SyncLedgerV1 {
+  return {
+    version: 1,
+    userId,
+    cursor: 0,
+    entries: {},
+  };
+}
+
+export function ledgerKey(entityType: EntityType, entityId: string): string {
+  return `${entityType}:${entityId}`;
+}
+
+export function sanitizeSyncEntityId(rawId: string): string {
+  const cleaned = rawId.trim().replace(/[^A-Za-z0-9_:.-]/g, '_');
+  if (cleaned && validateEntityId(cleaned)) {
+    return cleaned;
+  }
+  const compact = cleaned.slice(0, Math.min(40, MAX_ENTITY_ID_LEN - 18));
+  const suffix = sha256Hex(rawId).slice(0, 16);
+  return compact ? `${compact}_${suffix}` : `id_${suffix}`;
+}
+
+export function generateUuidV4(): string {
+  const maybeCrypto =
+    typeof globalThis !== 'undefined'
+      ? (globalThis as { crypto?: { getRandomValues?: (arr: Uint8Array) => void } }).crypto
+      : undefined;
+  const bytes = new Uint8Array(16);
+  if (maybeCrypto && typeof maybeCrypto.getRandomValues === 'function') {
+    maybeCrypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+function escapePgnHeaderValue(val: string): string {
+  return val.replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ').trim();
+}
+
+function buildIccsPgnFromSavedGame(game: SavedGameItem): string {
+  const baseFen = (game.baseFen || STANDARD_FEN).trim();
+  const lines = [
+    `[Event "${escapePgnHeaderValue(game.title || '手机存谱')}"]`,
+    `[Red "${escapePgnHeaderValue(game.redName || '红方')}"]`,
+    `[Black "${escapePgnHeaderValue(game.blackName || '黑方')}"]`,
+    '[Format "ICCS"]',
+  ];
+  if (baseFen && baseFen !== STANDARD_FEN) {
+    lines.push(`[FEN "${escapePgnHeaderValue(baseFen)}"]`);
+  }
+  lines.push('[Result "*"]');
+
+  const movePairs: string[] = [];
+  for (let i = 0; i < game.movesIccs.length; i += 2) {
+    const moveNo = Math.floor(i / 2) + 1;
+    const redMove = game.movesIccs[i]?.trim().toLowerCase().replace(/-/g, '') || '';
+    const blackMove = game.movesIccs[i + 1]?.trim().toLowerCase().replace(/-/g, '') || '';
+    if (!redMove) break;
+    if (blackMove) {
+      movePairs.push(`${moveNo}. ${redMove} ${blackMove}`);
+    } else {
+      movePairs.push(`${moveNo}. ${redMove}`);
+    }
+  }
+  const movetext = movePairs.length > 0 ? `${movePairs.join(' ')} *` : '*';
+  return `${lines.join('\n')}\n\n${movetext}`;
+}
+
+export function savedGameToPayload(game: SavedGameItem): GamePayloadV1 {
+  const baseFen = (game.baseFen || STANDARD_FEN).trim();
+  const normalizedMoves = (game.movesIccs || [])
+    .map((m) => m.trim().toLowerCase().replace(/-/g, ''))
+    .filter(Boolean);
+  const pgn = game.pgnText?.trim() ? game.pgnText.trim() : buildIccsPgnFromSavedGame(game);
+
+  return {
+    pgn,
+    fingerprint: gameFingerprint(baseFen, normalizedMoves),
+    title: game.title || undefined,
+    source: game.source || 'study',
+    pinned: false,
+    folderIds: [],
+    tags: [],
+    createdAt: Number.isFinite(game.createdAt) ? Math.trunc(game.createdAt) : Date.now(),
+    ext: {
+      redName: game.redName || '红方',
+      blackName: game.blackName || '黑方',
+      baseFen,
+      movesIccs: normalizedMoves,
+    },
+  };
+}
+
+function normalizeSource(raw: string): SavedGameItem['source'] {
+  if (raw === 'play' || raw === 'studio' || raw === 'import' || raw === 'study') {
+    return raw;
+  }
+  return 'import';
+}
+
+export function payloadToSavedGame(
+  entityId: string,
+  payload: GamePayloadV1,
+  options?: { isSummary?: boolean; fallbackTimestamp?: number }
+): SavedGameItem {
+  const ext = (payload.ext && typeof payload.ext === 'object' ? payload.ext : {}) as Record<
+    string,
+    unknown
+  >;
+  const extHeaders =
+    ext.headers && typeof ext.headers === 'object' ? (ext.headers as Record<string, string>) : {};
+  const extMoves = Array.isArray(ext.movesIccs)
+    ? ext.movesIccs.filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+    : null;
+  const pgnText = typeof payload.pgn === 'string' ? payload.pgn : '';
+
+  let baseFen = typeof ext.baseFen === 'string' && ext.baseFen.trim() ? ext.baseFen.trim() : STANDARD_FEN;
+  let movesIccs: string[] = extMoves ?? [];
+  let redName = typeof ext.redName === 'string' ? ext.redName : extHeaders.Red || '红方';
+  let blackName = typeof ext.blackName === 'string' ? ext.blackName : extHeaders.Black || '黑方';
+  let title = payload.title?.trim() || extHeaders.Event || '';
+
+  if (pgnText.trim()) {
+    const parsed = parseBranchedPgn(pgnText);
+    if (!parsed.error) {
+      if (!ext.baseFen && parsed.baseFen) baseFen = parsed.baseFen;
+      if (!extMoves) {
+        movesIccs = parsed.mainLineIds
+          .map((nid) => parsed.nodes[nid]?.iccs)
+          .filter((m): m is string => typeof m === 'string' && m.length > 0);
+      }
+      if (!title && parsed.title) title = parsed.title;
+      if (parsed.redName && (!ext.redName || redName === '红方')) redName = parsed.redName;
+      if (parsed.blackName && (!ext.blackName || blackName === '黑方')) blackName = parsed.blackName;
+    }
+  }
+
+  if (!title) {
+    title = `${redName} vs ${blackName}`;
+  }
+
+  const isSummaryMissingMoves = Boolean(options?.isSummary && !pgnText.trim() && !extMoves);
+
+  return {
+    id: entityId,
+    title,
+    source: normalizeSource(payload.source),
+    createdAt:
+      Number.isFinite(payload.createdAt) && payload.createdAt > 0
+        ? payload.createdAt
+        : options?.fallbackTimestamp ?? Date.now(),
+    baseFen,
+    movesIccs,
+    redName,
+    blackName,
+    pgnText: pgnText.trim() ? pgnText : undefined,
+    needsHydration: isSummaryMissingMoves ? true : undefined,
+  };
+}
+
+function inferCampFromFen(fen: string): Camp {
+  const parts = fen.trim().split(/\s+/);
+  return parts[1]?.toLowerCase() === 'b' ? 'black' : 'red';
+}
+
+export function mistakePuzzleToPayload(item: MistakePuzzleItem): MistakeCardPayloadV1 {
+  const reviewBox = typeof item.reviewBox === 'number' ? item.reviewBox : item.solved ? 1 : 0;
+  return {
+    sourceLabel: item.title || '错题复盘',
+    fen: item.fen,
+    badMoveUci: item.badMoveIccs,
+    badMoveNotation: item.badMoveNotation,
+    bestMoveUci: item.bestMoveIccs,
+    bestMoveNotation: item.bestMoveNotation,
+    lossCp: Math.round(item.lossCp || 0),
+    comment: item.coachComment,
+    createdAt: Number.isFinite(item.createdAt) ? Math.trunc(item.createdAt) : Date.now(),
+    review: {
+      count: item.solved ? Math.max(1, reviewBox) : 0,
+      reviewBox,
+      mastered: Boolean(item.solved),
+      lastReviewedAt: item.lastReviewedAt,
+      nextReviewAt: item.nextReviewAt,
+    },
+    extra: {
+      camp: item.camp,
+      ply: item.ply,
+      solved: item.solved,
+    },
+  };
+}
+
+export function payloadToMistakePuzzle(
+  entityId: string,
+  payload: MistakeCardPayloadV1
+): MistakePuzzleItem {
+  const extra = (payload.extra && typeof payload.extra === 'object' ? payload.extra : {}) as Record<
+    string,
+    unknown
+  >;
+  const camp: Camp =
+    extra.camp === 'red' || extra.camp === 'black' ? extra.camp : inferCampFromFen(payload.fen);
+  const ply = typeof extra.ply === 'number' && Number.isFinite(extra.ply) ? extra.ply : 1;
+  const reviewBoxRaw = payload.review?.reviewBox;
+  const reviewBox =
+    typeof reviewBoxRaw === 'number' && reviewBoxRaw >= 0 && reviewBoxRaw <= 3
+      ? (reviewBoxRaw as 0 | 1 | 2 | 3)
+      : payload.review?.mastered
+      ? 1
+      : 0;
+  const solved = Boolean(payload.review?.mastered || extra.solved);
+
+  return {
+    id: entityId,
+    title: payload.sourceLabel?.trim() || payload.openingTag?.trim() || '错题复盘',
+    createdAt: Number.isFinite(payload.createdAt) ? payload.createdAt : Date.now(),
+    fen: payload.fen,
+    camp,
+    ply,
+    badMoveIccs: payload.badMoveUci,
+    badMoveNotation: payload.badMoveNotation || payload.badMoveUci,
+    bestMoveIccs: payload.bestMoveUci,
+    bestMoveNotation: payload.bestMoveNotation || payload.bestMoveUci,
+    lossCp: typeof payload.lossCp === 'number' ? payload.lossCp : 0,
+    coachComment: payload.comment,
+    solved,
+    reviewBox,
+    lastReviewedAt: payload.review?.lastReviewedAt,
+    nextReviewAt: payload.review?.nextReviewAt,
+  };
+}
+
+export const APPEARANCE_PREF_ENTITY_ID = 'pref:appearance';
+export const MOBILE_PROGRESS_KV_ENTITY_ID = 'kv:mobile_progress_v1';
+
+export function buildAppearancePrefPayload(prefs: UserPreferences): PrefPayloadV1 {
+  return {
+    key: 'appearance',
+    value: {
+      theme: prefs.theme,
+      pieceCraft: prefs.pieceCraft,
+      boardMaterial: prefs.boardMaterial,
+      soundEnabled: prefs.soundEnabled,
+      showCoordinates: prefs.showCoordinates,
+      inkEffectsEnabled: prefs.inkEffectsEnabled,
+      hapticsEnabled: prefs.hapticsEnabled,
+    },
+  };
+}
+
+export function buildMobileProgressKvPayload(progress: UserProgress): KvPayloadV1 {
+  return {
+    namespace: 'mobile',
+    key: 'progress_v1',
+    value: {
+      rankProfile: progress.rankProfile,
+      dailyChallenge: progress.dailyChallenge,
+      solvedPuzzleIds: Object.keys(progress.solvedPuzzles || {}),
+      puzzleStreakBest: progress.puzzleStreakBest ?? 0,
+      reviewCompletedCount: progress.reviewCompletedCount ?? 0,
+      onboardingTriageCompleted: Boolean(progress.onboardingTriageCompleted),
+    },
+  };
+}
+
+export function loadSyncLedger(storage?: PlatformStorage): SyncLedgerV1 {
+  const s = storage ?? getCoreStorage();
+  try {
+    const raw = s.getItem(SYNC_LEDGER_STORAGE_KEY);
+    if (!raw) return createEmptySyncLedger();
+    const parsed = JSON.parse(raw) as SyncLedgerV1;
+    if (parsed && parsed.version === 1 && parsed.entries && typeof parsed.entries === 'object') {
+      return parsed;
+    }
+  } catch {
+    // ignore corrupt ledger and rebuild cleanly
+  }
+  return createEmptySyncLedger();
+}
+
+export function saveSyncLedger(ledger: SyncLedgerV1, storage?: PlatformStorage): void {
+  const s = storage ?? getCoreStorage();
+  s.setItem(SYNC_LEDGER_STORAGE_KEY, JSON.stringify(ledger));
+}
+
+export function clearSyncLedger(storage?: PlatformStorage): void {
+  const s = storage ?? getCoreStorage();
+  s.removeItem(SYNC_LEDGER_STORAGE_KEY);
+}
+
+function stableHashPayload(payload: unknown): string {
+  return sha256Hex(JSON.stringify(payload ?? null));
+}
+
+export interface BuiltPendingBatch {
+  mutations: Mutation[];
+  candidateHashes: Record<string, string>;
+}
+
+export function buildPendingMutations(args: {
+  ledger: SyncLedgerV1;
+  progress: UserProgress;
+  prefs: UserPreferences;
+  nowMs?: number;
+  maxCount?: number;
+}): BuiltPendingBatch {
+  const { ledger, progress, prefs, nowMs = Date.now(), maxCount = 200 } = args;
+  const mutations: Mutation[] = [];
+  const candidateHashes: Record<string, string> = {};
+  const seenKeys = new Set<string>();
+
+  const maybeQueueUpsert = (
+    entityType: EntityType,
+    entityId: string,
+    payload: unknown,
+    clientUpdatedAt: number
+  ) => {
+    if (mutations.length >= maxCount) return;
+    const key = ledgerKey(entityType, entityId);
+    seenKeys.add(key);
+    const hash = stableHashPayload(payload);
+    const prev = ledger.entries[key];
+    if (prev && !prev.deleted && prev.contentHash === hash && !prev.syncError) {
+      return;
+    }
+    candidateHashes[key] = hash;
+    mutations.push({
+      mutationId: generateUuidV4(),
+      entityType,
+      entityId,
+      baseVersion: prev?.serverVersion ?? 0,
+      op: 'upsert',
+      clientUpdatedAt,
+      payload,
+    });
+  };
+
+  for (const game of progress.savedGames || []) {
+    if (game.needsHydration) continue;
+    const eid = sanitizeSyncEntityId(game.id);
+    const payload = savedGameToPayload(game);
+    maybeQueueUpsert('game', eid, payload, game.createdAt || nowMs);
+  }
+
+  for (const card of progress.mistakeBook || []) {
+    const eid = sanitizeSyncEntityId(card.id);
+    const payload = mistakePuzzleToPayload(card);
+    maybeQueueUpsert('mistake_card', eid, payload, card.lastReviewedAt || card.createdAt || nowMs);
+  }
+
+  maybeQueueUpsert('pref', APPEARANCE_PREF_ENTITY_ID, buildAppearancePrefPayload(prefs), nowMs);
+  maybeQueueUpsert('kv', MOBILE_PROGRESS_KV_ENTITY_ID, buildMobileProgressKvPayload(progress), nowMs);
+
+  // Detect local deletes on previously synced savedGames / mistakeBook items
+  for (const entry of Object.values(ledger.entries)) {
+    if (mutations.length >= maxCount) break;
+    if (entry.deleted) continue;
+    if (entry.entityType !== 'game' && entry.entityType !== 'mistake_card') continue;
+    const key = ledgerKey(entry.entityType, entry.entityId);
+    if (seenKeys.has(key)) continue;
+
+    candidateHashes[key] = 'deleted';
+    mutations.push({
+      mutationId: generateUuidV4(),
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+      baseVersion: entry.serverVersion,
+      op: 'delete',
+      clientUpdatedAt: nowMs,
+    });
+  }
+
+  return { mutations, candidateHashes };
+}
+
+export interface PushApplyOutcome {
+  nextLedger: SyncLedgerV1;
+  extraRecordsToMerge: SyncRecord[];
+  pushedCount: number;
+  conflictCount: number;
+  quotaRejectedCount: number;
+}
+
+export function applyPushResults(args: {
+  ledger: SyncLedgerV1;
+  results: MutationResult[];
+  mutations: Mutation[];
+  candidateHashes: Record<string, string>;
+  nowMs?: number;
+}): PushApplyOutcome {
+  const { ledger, results, mutations, candidateHashes, nowMs = Date.now() } = args;
+  const mutById = new Map(mutations.map((m) => [m.mutationId, m]));
+  const nextEntries: Record<string, SyncLedgerEntry> = { ...ledger.entries };
+  const extraRecordsToMerge: SyncRecord[] = [];
+  let pushedCount = 0;
+  let conflictCount = 0;
+  let quotaRejectedCount = 0;
+
+  for (const res of results) {
+    const mut = mutById.get(res.mutationId);
+    const targetEntityId =
+      res.status === 'duplicate' && res.existingEntityId ? res.existingEntityId : res.entityId;
+    const origKey = ledgerKey(res.entityType, res.entityId);
+    const targetKey = ledgerKey(res.entityType, targetEntityId);
+
+    if (res.status === 'rejected') {
+      if (res.errorCode === 'quota_exceeded') quotaRejectedCount += 1;
+      const prev = nextEntries[origKey];
+      nextEntries[origKey] = {
+        entityType: res.entityType,
+        entityId: res.entityId,
+        serverVersion: prev?.serverVersion ?? 0,
+        contentHash: prev?.contentHash ?? '',
+        updatedAt: nowMs,
+        deleted: prev?.deleted,
+        syncError: res.errorCode || 'rejected',
+      };
+      continue;
+    }
+
+    if (res.status === 'conflict_copied') {
+      conflictCount += 1;
+    } else {
+      pushedCount += 1;
+    }
+
+    if (res.status === 'duplicate' && res.existingEntityId && res.existingEntityId !== res.entityId) {
+      delete nextEntries[origKey];
+    }
+
+    const version = res.serverVersion ?? res.record?.serverVersion ?? (nextEntries[targetKey]?.serverVersion ?? 0);
+    const deleted = res.record?.deleted ?? mut?.op === 'delete';
+    const hash = res.record?.payload
+      ? stableHashPayload(res.record.payload)
+      : candidateHashes[origKey] ?? nextEntries[targetKey]?.contentHash ?? '';
+
+    nextEntries[targetKey] = {
+      entityType: res.entityType,
+      entityId: targetEntityId,
+      serverVersion: version,
+      contentHash: deleted ? 'deleted' : hash,
+      updatedAt: nowMs,
+      deleted,
+    };
+
+    if (res.record) extraRecordsToMerge.push(res.record);
+    if (res.conflictRecord) extraRecordsToMerge.push(res.conflictRecord);
+  }
+
+  return {
+    nextLedger: {
+      ...ledger,
+      entries: nextEntries,
+    },
+    extraRecordsToMerge,
+    pushedCount,
+    conflictCount,
+    quotaRejectedCount,
+  };
+}
+
+export interface PullMergeOutcome {
+  nextLedger: SyncLedgerV1;
+  nextProgress: UserProgress;
+  nextPrefs: UserPreferences;
+  appliedCount: number;
+  skippedDirtyCount: number;
+  changedProgress: boolean;
+  changedPrefs: boolean;
+}
+
+function isLocalEntityDirty(
+  ledger: SyncLedgerV1,
+  entityType: EntityType,
+  entityId: string,
+  currentPayload: unknown
+): boolean {
+  const key = ledgerKey(entityType, entityId);
+  const entry = ledger.entries[key];
+  if (!entry) return Boolean(currentPayload);
+  if (entry.deleted) return Boolean(currentPayload);
+  if (!currentPayload) return true;
+  return stableHashPayload(currentPayload) !== entry.contentHash;
+}
+
+export function mergePulledRecords(args: {
+  ledger: SyncLedgerV1;
+  records: SyncRecord[];
+  nextCursor: number;
+  progress: UserProgress;
+  prefs: UserPreferences;
+  isSummary?: boolean;
+  nowMs?: number;
+}): PullMergeOutcome {
+  const {
+    ledger,
+    records,
+    nextCursor,
+    progress,
+    prefs,
+    isSummary = false,
+    nowMs = Date.now(),
+  } = args;
+
+  const nextEntries: Record<string, SyncLedgerEntry> = { ...ledger.entries };
+  let savedGames = [...(progress.savedGames || [])];
+  let mistakeBook = [...(progress.mistakeBook || [])];
+  let nextProgress: UserProgress = { ...progress };
+  let nextPrefs: UserPreferences = { ...prefs };
+  let changedProgress = false;
+  let changedPrefs = false;
+  let appliedCount = 0;
+  let skippedDirtyCount = 0;
+
+  for (const rec of records) {
+    const key = ledgerKey(rec.entityType, rec.entityId);
+
+    if (rec.entityType === 'game') {
+      const idx = savedGames.findIndex((g) => sanitizeSyncEntityId(g.id) === rec.entityId);
+      const existingPayload =
+        idx >= 0 && !savedGames[idx].needsHydration ? savedGameToPayload(savedGames[idx]) : undefined;
+      if (idx >= 0 && existingPayload && isLocalEntityDirty(ledger, 'game', rec.entityId, existingPayload)) {
+        skippedDirtyCount += 1;
+        continue;
+      }
+
+      if (rec.deleted) {
+        if (idx >= 0) {
+          savedGames.splice(idx, 1);
+          changedProgress = true;
+        }
+        nextEntries[key] = {
+          entityType: 'game',
+          entityId: rec.entityId,
+          serverVersion: rec.serverVersion,
+          contentHash: 'deleted',
+          updatedAt: rec.clientUpdatedAt || nowMs,
+          deleted: true,
+        };
+        appliedCount += 1;
+        continue;
+      }
+
+      if (!rec.payload || typeof rec.payload !== 'object') continue;
+      const gp = rec.payload as GamePayloadV1;
+      const mapped = payloadToSavedGame(rec.entityId, gp, {
+        isSummary,
+        fallbackTimestamp: rec.clientUpdatedAt || nowMs,
+      });
+
+      if (idx >= 0) {
+        savedGames[idx] = mapped;
+      } else {
+        savedGames = [mapped, ...savedGames];
+      }
+      changedProgress = true;
+      appliedCount += 1;
+
+      const canonicalHash = mapped.needsHydration
+        ? stableHashPayload(gp)
+        : stableHashPayload(savedGameToPayload(mapped));
+      nextEntries[key] = {
+        entityType: 'game',
+        entityId: rec.entityId,
+        serverVersion: rec.serverVersion,
+        contentHash: canonicalHash,
+        updatedAt: rec.clientUpdatedAt || nowMs,
+        deleted: false,
+      };
+      continue;
+    }
+
+    if (rec.entityType === 'mistake_card') {
+      const idx = mistakeBook.findIndex((m) => sanitizeSyncEntityId(m.id) === rec.entityId);
+      const existingPayload = idx >= 0 ? mistakePuzzleToPayload(mistakeBook[idx]) : undefined;
+      if (
+        idx >= 0 &&
+        existingPayload &&
+        isLocalEntityDirty(ledger, 'mistake_card', rec.entityId, existingPayload)
+      ) {
+        skippedDirtyCount += 1;
+        continue;
+      }
+
+      if (rec.deleted) {
+        if (idx >= 0) {
+          mistakeBook.splice(idx, 1);
+          changedProgress = true;
+        }
+        nextEntries[key] = {
+          entityType: 'mistake_card',
+          entityId: rec.entityId,
+          serverVersion: rec.serverVersion,
+          contentHash: 'deleted',
+          updatedAt: rec.clientUpdatedAt || nowMs,
+          deleted: true,
+        };
+        appliedCount += 1;
+        continue;
+      }
+
+      if (!rec.payload || typeof rec.payload !== 'object') continue;
+      const mp = rec.payload as MistakeCardPayloadV1;
+      const mapped = payloadToMistakePuzzle(rec.entityId, mp);
+      if (idx >= 0) {
+        mistakeBook[idx] = mapped;
+      } else {
+        mistakeBook = [mapped, ...mistakeBook];
+      }
+      changedProgress = true;
+      appliedCount += 1;
+
+      nextEntries[key] = {
+        entityType: 'mistake_card',
+        entityId: rec.entityId,
+        serverVersion: rec.serverVersion,
+        contentHash: stableHashPayload(mistakePuzzleToPayload(mapped)),
+        updatedAt: rec.clientUpdatedAt || nowMs,
+        deleted: false,
+      };
+      continue;
+    }
+
+    if (rec.entityType === 'pref' && rec.entityId === APPEARANCE_PREF_ENTITY_ID && !rec.deleted) {
+      const currentPayload = buildAppearancePrefPayload(nextPrefs);
+      if (isLocalEntityDirty(ledger, 'pref', rec.entityId, currentPayload)) {
+        skippedDirtyCount += 1;
+        continue;
+      }
+      const pp = rec.payload as PrefPayloadV1 | undefined;
+      if (pp?.value && typeof pp.value === 'object') {
+        const val = pp.value as Partial<UserPreferences>;
+        nextPrefs = {
+          ...nextPrefs,
+          theme: val.theme ?? nextPrefs.theme,
+          pieceCraft: val.pieceCraft ?? nextPrefs.pieceCraft,
+          boardMaterial: val.boardMaterial ?? nextPrefs.boardMaterial,
+          soundEnabled: typeof val.soundEnabled === 'boolean' ? val.soundEnabled : nextPrefs.soundEnabled,
+          showCoordinates:
+            typeof val.showCoordinates === 'boolean' ? val.showCoordinates : nextPrefs.showCoordinates,
+          inkEffectsEnabled:
+            typeof val.inkEffectsEnabled === 'boolean'
+              ? val.inkEffectsEnabled
+              : nextPrefs.inkEffectsEnabled,
+          hapticsEnabled:
+            typeof val.hapticsEnabled === 'boolean' ? val.hapticsEnabled : nextPrefs.hapticsEnabled,
+        };
+        changedPrefs = true;
+        appliedCount += 1;
+        nextEntries[key] = {
+          entityType: 'pref',
+          entityId: rec.entityId,
+          serverVersion: rec.serverVersion,
+          contentHash: stableHashPayload(buildAppearancePrefPayload(nextPrefs)),
+          updatedAt: rec.clientUpdatedAt || nowMs,
+        };
+      }
+      continue;
+    }
+
+    if (rec.entityType === 'kv' && rec.entityId === MOBILE_PROGRESS_KV_ENTITY_ID && !rec.deleted) {
+      const currentPayload = buildMobileProgressKvPayload(nextProgress);
+      if (isLocalEntityDirty(ledger, 'kv', rec.entityId, currentPayload)) {
+        skippedDirtyCount += 1;
+        continue;
+      }
+      const kv = rec.payload as KvPayloadV1 | undefined;
+      if (kv?.value && typeof kv.value === 'object') {
+        const val = kv.value as {
+          solvedPuzzleIds?: string[];
+          puzzleStreakBest?: number;
+          reviewCompletedCount?: number;
+          onboardingTriageCompleted?: boolean;
+        };
+        if (Array.isArray(val.solvedPuzzleIds)) {
+          const mergedSolved = { ...(nextProgress.solvedPuzzles || {}) };
+          for (const pid of val.solvedPuzzleIds) {
+            if (!mergedSolved[pid]) {
+              mergedSolved[pid] = { bestMoves: 1, solvedAt: rec.clientUpdatedAt || nowMs };
+            }
+          }
+          nextProgress.solvedPuzzles = mergedSolved;
+        }
+        if (typeof val.puzzleStreakBest === 'number') {
+          nextProgress.puzzleStreakBest = Math.max(nextProgress.puzzleStreakBest ?? 0, val.puzzleStreakBest);
+        }
+        if (typeof val.reviewCompletedCount === 'number') {
+          nextProgress.reviewCompletedCount = Math.max(
+            nextProgress.reviewCompletedCount ?? 0,
+            val.reviewCompletedCount
+          );
+        }
+        if (val.onboardingTriageCompleted) {
+          nextProgress.onboardingTriageCompleted = true;
+        }
+        changedProgress = true;
+        appliedCount += 1;
+        nextEntries[key] = {
+          entityType: 'kv',
+          entityId: rec.entityId,
+          serverVersion: rec.serverVersion,
+          contentHash: stableHashPayload(buildMobileProgressKvPayload(nextProgress)),
+          updatedAt: rec.clientUpdatedAt || nowMs,
+        };
+      }
+    }
+  }
+
+  nextProgress = {
+    ...nextProgress,
+    savedGames,
+    mistakeBook,
+  };
+
+  return {
+    nextLedger: {
+      ...ledger,
+      cursor: Math.max(ledger.cursor, nextCursor),
+      lastSyncedAt: nowMs,
+      entries: nextEntries,
+    },
+    nextProgress,
+    nextPrefs,
+    appliedCount,
+    skippedDirtyCount,
+    changedProgress,
+    changedPrefs,
+  };
+}

@@ -26,6 +26,7 @@ import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import { normalizeHabitState, SKILL_PATH_CHAPTERS } from '@xiangqix/core/data/skillPath';
 import {
   AccountSessionState,
+  EntitlementsResponse,
   LinkedDevice,
   MobileTab,
   UserPreferences,
@@ -59,6 +60,8 @@ interface PersonalCenterDrawerProps {
   session: AccountSessionState;
   progress: UserProgress;
   prefs?: UserPreferences;
+  entitlements?: EntitlementsResponse | null;
+  cloudSyncError?: string | null;
   initialSection?: PersonalCenterSection;
   suppressEscape?: boolean;
   onClose: () => void;
@@ -66,11 +69,11 @@ interface PersonalCenterDrawerProps {
   onUpdateProfile: (patch: { nickname: string; sealChar: string }) => void;
   onUpdatePrefs?: (patch: Partial<UserPreferences>) => void;
   onTriggerSync: () => void;
+  onRefreshCloud?: () => void;
+  onRedeemCode?: (code: string) => Promise<{ redeemed: boolean; planCode: string }>;
   onToggleSyncPrefs: (enabled: boolean) => void;
-  onSimulateConflict: () => void;
   onResolveConflict: (strategy: 'merge' | 'cloud-override') => void;
   onRemoveDevice: (deviceId: string) => void;
-  onAddSimulatedDesktop: () => void;
   onLogout: () => void;
   onOpenSettings: () => void;
   onNavigateTab: (tab: MobileTab) => void;
@@ -85,6 +88,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   session,
   progress,
   prefs,
+  entitlements,
+  cloudSyncError,
   initialSection = 'card',
   suppressEscape = false,
   onClose,
@@ -92,6 +97,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onUpdateProfile,
   onUpdatePrefs,
   onTriggerSync,
+  onRefreshCloud,
+  onRedeemCode,
   onToggleSyncPrefs,
   onResolveConflict,
   onRemoveDevice,
@@ -110,6 +117,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [showRedeem, setShowRedeem] = useState(false);
+  const [redeemInput, setRedeemInput] = useState('');
+  const [redeeming, setRedeeming] = useState(false);
+  const [redeemError, setRedeemError] = useState<string | null>(null);
 
   const digest = useMemo(() => buildLocalArchiveDigest(progress), [progress]);
   const habit = useMemo(() => normalizeHabitState(progress.habitState, progress), [progress]);
@@ -168,10 +179,14 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       setProfileErr(null);
       setSyncNotice(null);
       setConfirmLogout(false);
+      setRedeemError(null);
       return;
     }
     setActiveSection(initialSection);
-  }, [open, initialSection]);
+    if (session.isLoggedIn) {
+      onRefreshCloud?.();
+    }
+  }, [open, initialSection, session.isLoggedIn, onRefreshCloud]);
 
   useEffect(() => {
     if (!open) return;
@@ -1003,29 +1018,65 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 </div>
 
                 {session.isLoggedIn ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={session.sync.status === 'syncing'}
-                      onClick={() => {
-                        setSyncNotice(null);
-                        onTriggerSync();
-                      }}
-                      className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-65"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${session.sync.status === 'syncing' ? 'animate-spin' : ''}`} />
-                      <span>{session.sync.status === 'syncing' ? '同步中...' : '立即同步档案'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenSettings();
-                      }}
-                      className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
-                    >
-                      本地备份导出/导入
-                    </button>
+                  <div className="space-y-2.5">
+                    {entitlements && (
+                      <div
+                        className="p-2.5 rounded-xl xq-elevated border space-y-1.5"
+                        style={{ borderColor: 'var(--xq-border-subtle)' }}
+                      >
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold xq-text-primary">
+                            {entitlements.planName}
+                          </span>
+                          <span className="font-mono-tabular xq-text-secondary">
+                            云棋谱 {entitlements.usage.syncedGames} / {entitlements.features.maxSyncedGames} 局 · 设备 {entitlements.usage.activeDevices} / {entitlements.features.maxDevices}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-black/15 overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{
+                              backgroundColor: 'var(--xq-accent-jade)',
+                              width: `${Math.min(
+                                100,
+                                entitlements.features.maxSyncedGames > 0
+                                  ? Math.round(
+                                      (entitlements.usage.syncedGames /
+                                        entitlements.features.maxSyncedGames) *
+                                        100
+                                    )
+                                  : 0
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={session.sync.status === 'syncing'}
+                        onClick={() => {
+                          setSyncNotice(null);
+                          onTriggerSync();
+                        }}
+                        className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-65"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${session.sync.status === 'syncing' ? 'animate-spin' : ''}`} />
+                        <span>{session.sync.status === 'syncing' ? '同步中...' : '立即同步档案'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenSettings();
+                        }}
+                        className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                      >
+                        本地备份导出/导入
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <button
@@ -1033,8 +1084,15 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     onClick={onOpenLogin}
                     className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
                   >
-                    登录开启 Web 与桌面端统一账号互通
+                    登录开启桌面端与移动端棋谱互通
                   </button>
+                )}
+
+                {cloudSyncError && (
+                  <div className="text-xs flex items-start gap-1.5" style={{ color: 'var(--xq-accent-crimson)' }}>
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{cloudSyncError}</span>
+                  </div>
                 )}
 
                 {syncNotice && (
@@ -1090,8 +1148,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-medium xq-text-primary">跨端同步练习参数（AI 难度与辅助设置）</div>
-                    <div className="text-[11px] xq-text-muted">护眼主题、音量及桌面窗口布局按本机独立保存</div>
+                    <div className="text-xs font-medium xq-text-primary">跨端同步外观偏好</div>
+                    <div className="text-[11px] xq-text-muted">主题、材质与棋坐标显隐随账号同步</div>
                   </div>
                   <input
                     type="checkbox"
@@ -1100,6 +1158,60 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
                   />
                 </label>
+
+                {session.isLoggedIn && onRedeemCode && (
+                  <div className="pt-2 border-t space-y-2" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowRedeem((v) => !v);
+                        setRedeemError(null);
+                      }}
+                      className="text-[11px] xq-text-secondary hover:underline cursor-pointer"
+                    >
+                      {showRedeem ? '收起兑换码' : '使用激活码 / 早鸟码升级额度'}
+                    </button>
+                    {showRedeem && (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={redeemInput}
+                          onChange={(e) => setRedeemInput(e.target.value)}
+                          placeholder="输入激活码"
+                          className="flex-1 min-w-0 min-h-[38px] px-2.5 rounded-lg xq-elevated border text-xs xq-text-primary"
+                          style={{ borderColor: 'var(--xq-border-strong)' }}
+                        />
+                        <button
+                          type="button"
+                          disabled={redeeming || !redeemInput.trim()}
+                          onClick={() => {
+                            if (!redeemInput.trim() || redeeming) return;
+                            setRedeeming(true);
+                            setRedeemError(null);
+                            void onRedeemCode(redeemInput.trim())
+                              .then((res) => {
+                                setRedeemInput('');
+                                setShowRedeem(false);
+                                setSyncNotice(`兑换成功：当前方案 ${res.planCode}`);
+                              })
+                              .catch((err) => {
+                                setRedeemError(err instanceof Error ? err.message : '兑换失败');
+                              })
+                              .finally(() => setRedeeming(false));
+                          }}
+                          className="min-h-[38px] px-3 rounded-lg xq-btn-primary text-xs cursor-pointer disabled:opacity-60"
+                        >
+                          {redeeming ? '兑换中…' : '兑换'}
+                        </button>
+                      </div>
+                    )}
+                    {redeemError && (
+                      <div className="text-[11px]" style={{ color: 'var(--xq-accent-crimson)' }}>
+                        {redeemError}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* 互通数据范围清单 */}
@@ -1111,8 +1223,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   className="px-4 py-3 border-b flex items-center justify-between gap-2"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
-                  <span className="text-xs font-semibold xq-text-primary">桌面端与 Web 互通数据清单</span>
-                  <span className="text-[11px] xq-text-muted">全功能免费同步</span>
+                  <span className="text-xs font-semibold xq-text-primary">桌面端与移动端互通数据</span>
+                  <span className="text-[11px] xq-text-muted">免费版含 200 局</span>
                 </div>
                 <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                   {syncScopeItems.map((item) => (
@@ -1129,7 +1241,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 </div>
               </div>
 
-              {/* 关联设备与桌面版统一账号桥接卡 */}
+              {/* 关联设备列表 */}
               <div
                 className="rounded-2xl xq-surface border overflow-hidden"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
@@ -1139,7 +1251,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <span className="text-xs font-semibold xq-text-primary">
-                    桌面版统一账号桥接 · 已绑定终端 ({session.sync.devices.length})
+                    已登录设备 ({session.sync.devices.length})
                   </span>
                   <span className="text-[11px] xq-text-muted">
                     {platformEnv.label}

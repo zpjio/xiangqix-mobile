@@ -4,3 +4,4 @@ export * from './rules';
 export * from './pgn/branchPgn';
 export * from './radar';
 export * from './state';
+export * from './sync';

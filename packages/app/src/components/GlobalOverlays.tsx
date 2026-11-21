@@ -1,7 +1,6 @@
 import React from 'react';
 import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
 import {
-  handleAddSimulatedDesktop,
   handleCheckIn,
   handleDismissTriage,
   handleImportBackup,
@@ -10,9 +9,10 @@ import {
   handleOpenAccount,
   handleOpenChallengeShortcut,
   handleOpenStudioShortcut,
+  handleRedeemCode,
+  handleRefreshCloudState,
   handleRemoveDevice,
   handleResolveConflict,
-  handleSimulateConflict,
   handleToggleSyncPrefs,
   handleTriageChoice,
   handleTriggerSync,
@@ -44,6 +44,8 @@ export const GlobalOverlays: React.FC = React.memo(() => {
     prefs: s.settingsOpen || s.accountDrawerOpen ? s.prefs : null,
     progress: s.settingsOpen || s.accountDrawerOpen || s.loginModalOpen ? s.progress : null,
     accountSession: s.accountDrawerOpen ? s.accountSession : null,
+    cloudEntitlements: s.accountDrawerOpen ? s.cloudEntitlements : null,
+    cloudSyncError: s.accountDrawerOpen ? s.cloudSyncError : null,
   }));
 
   const insets = getTaroSystemSafeInsets();
@@ -88,11 +90,13 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           onUpdatePrefs={handleUpdatePrefs}
           onTriggerSync={handleTriggerSync}
           onToggleSyncPrefs={handleToggleSyncPrefs}
-          onSimulateConflict={handleSimulateConflict}
           onResolveConflict={handleResolveConflict}
           onRemoveDevice={handleRemoveDevice}
-          onAddSimulatedDesktop={handleAddSimulatedDesktop}
           onLogout={handleLogout}
+          entitlements={overlay.cloudEntitlements}
+          cloudSyncError={overlay.cloudSyncError}
+          onRefreshCloud={handleRefreshCloudState}
+          onRedeemCode={handleRedeemCode}
           onOpenSettings={() => setSettingsOpen(true)}
           onNavigateTab={(tab) => {
             setAccountDrawerOpen(false);

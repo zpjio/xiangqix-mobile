@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import { recognizeBoardImageToFen } from '@/adapters/backendApi';
+import { hydrateSavedGameIfNeeded } from '@/store/appStore';
 import {
   Camp,
   MistakePuzzleItem,
@@ -219,6 +220,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
   });
   const [setupHint, setSetupHint] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [hydratingGameId, setHydratingGameId] = useState<string | null>(null);
 
   // 导入导出、含分支谱阅览与约战弹窗状态
   const [importInput, setImportInput] = useState('');
@@ -1557,14 +1559,17 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {progress.savedGames.slice(0, visibleArchiveCount).map((item: SavedGameItem) => {
                 const isEditing = editingId === item.id;
-                const handleCopyItemPgn = () => {
-                  if (item.pgnText && item.pgnText.trim().length > 0) {
-                    copyText(`pgn-${item.id}`, item.pgnText.trim());
+                const handleCopyItemPgn = async () => {
+                  const sourceItem = item.needsHydration
+                    ? await hydrateSavedGameIfNeeded(item).catch(() => item)
+                    : item;
+                  if (sourceItem.pgnText && sourceItem.pgnText.trim().length > 0) {
+                    copyText(`pgn-${sourceItem.id}`, sourceItem.pgnText.trim());
                     return;
                   }
-                  let curBoard = parseFen(item.baseFen).board;
+                  let curBoard = parseFen(sourceItem.baseFen).board;
                   const moveList: { notation: string; iccs: string }[] = [];
-                  for (const iccs of item.movesIccs) {
+                  for (const iccs of sourceItem.movesIccs) {
                     const c = iccsToCoords(iccs);
                     if (!c) break;
                     moveList.push({
@@ -1574,13 +1579,49 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                     curBoard = applyMoveOnBoard(curBoard, c.fromRow, c.fromCol, c.toRow, c.toCol).nextBoard;
                   }
                   const pgn = exportPgnText({
-                    title: item.title,
-                    redName: item.redName,
-                    blackName: item.blackName,
-                    baseFen: item.baseFen,
+                    title: sourceItem.title,
+                    redName: sourceItem.redName,
+                    blackName: sourceItem.blackName,
+                    baseFen: sourceItem.baseFen,
                     moves: moveList,
                   });
-                  copyText(`pgn-${item.id}`, pgn);
+                  copyText(`pgn-${sourceItem.id}`, pgn);
+                };
+
+                const handleOpenSavedItem = async () => {
+                  let target = item;
+                  if (item.needsHydration) {
+                    setHydratingGameId(item.id);
+                    try {
+                      target = await hydrateSavedGameIfNeeded(item);
+                    } catch (err) {
+                      setSavedNotice(err instanceof Error ? err.message : '拉取完整云端棋谱失败');
+                      setHydratingGameId(null);
+                      return;
+                    } finally {
+                      setHydratingGameId(null);
+                    }
+                  }
+                  if (onTransferToStudy) {
+                    onTransferToStudy({
+                      baseFen: target.baseFen,
+                      movesIccs: target.movesIccs,
+                      pgnText: target.pgnText,
+                      title: target.title,
+                      redName: target.redName,
+                      blackName: target.blackName,
+                      autoRunReview: target.movesIccs.length >= 2,
+                    });
+                  } else {
+                    onSendToPlay({
+                      baseFen: target.baseFen,
+                      movesIccs: target.movesIccs,
+                      redName: target.redName,
+                      blackName: target.blackName,
+                      enableAnalysis: false,
+                      opponentMode: 'local-pvp',
+                    });
+                  }
                 };
 
                 const hasSubBranches = Boolean(item.pgnText?.includes('('));
@@ -1641,7 +1682,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                         </div>
                       )}
                       <div className="text-[11px] xq-text-muted mt-1">
-                        {item.redName} vs {item.blackName} · {item.movesIccs.length} 步
+                        {item.redName} vs {item.blackName} ·{' '}
+                        {item.needsHydration ? '云端摘要 · 点载入即同步完整着法' : `${item.movesIccs.length} 步`}
                         {hasSubBranches ? ' · 含变招分支' : ''}
                         {hasMoveComments ? ' · 含手记批注' : ''}
                       </div>
@@ -1658,36 +1700,16 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => {
-                          if (onTransferToStudy) {
-                            onTransferToStudy({
-                              baseFen: item.baseFen,
-                              movesIccs: item.movesIccs,
-                              pgnText: item.pgnText,
-                              title: item.title,
-                              redName: item.redName,
-                              blackName: item.blackName,
-                              autoRunReview: item.movesIccs.length >= 2,
-                            });
-                          } else {
-                            onSendToPlay({
-                              baseFen: item.baseFen,
-                              movesIccs: item.movesIccs,
-                              redName: item.redName,
-                              blackName: item.blackName,
-                              enableAnalysis: false,
-                              opponentMode: 'local-pvp',
-                            });
-                          }
-                        }}
-                        className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                        disabled={hydratingGameId === item.id}
+                        onClick={() => void handleOpenSavedItem()}
+                        className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-65"
                       >
                         <Play className="w-3.5 h-3.5 shrink-0" />
-                        <span>载入拆棋复盘</span>
+                        <span>{hydratingGameId === item.id ? '拉取中…' : '载入拆棋复盘'}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={handleCopyItemPgn}
+                        onClick={() => void handleCopyItemPgn()}
                         aria-label={`导出 ${item.title} PGN`}
                         className="min-h-[44px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                       >

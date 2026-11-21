@@ -178,6 +178,7 @@ export interface SavedGameItem {
   redName: string;
   blackName: string;
   pgnText?: string;
+  needsHydration?: boolean;
 }
 
 export interface RankTier {

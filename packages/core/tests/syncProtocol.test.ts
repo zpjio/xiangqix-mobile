@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_PREFS, DEFAULT_PROGRESS } from '../src/state/storage';
+import {
+  applyPushResults,
+  buildPendingMutations,
+  createEmptySyncLedger,
+  gameFingerprint,
+  mergePulledRecords,
+  mistakePuzzleToPayload,
+  payloadToMistakePuzzle,
+  payloadToSavedGame,
+  savedGameToPayload,
+  sha256Hex,
+  validateEntityId,
+} from '../src/sync';
+import type { MistakePuzzleItem, SavedGameItem } from '../src/types/xiangqi';
+import { STANDARD_FEN } from '../src/rules/xiangqiRules';
+
+describe('@xiangqix/core sync protocol & entity mapping', () => {
+  it('matches Rust xq_sync_proto::game_fingerprint byte-for-byte', () => {
+    expect(
+      gameFingerprint(
+        'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1',
+        ['h2e2', 'h9g7', 'b0c2']
+      )
+    ).toBe('ffbc892eb36f6d602b7d09fdd30cf371');
+
+    expect(gameFingerprint('', ['H2-E2', ' h9-g7 ', 'B0C2'])).toBe(
+      'ffbc892eb36f6d602b7d09fdd30cf371'
+    );
+
+    expect(gameFingerprint('', [])).toBe('232873dfdc0441e373d1d919d6fb4227');
+    expect(sha256Hex('abc')).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+    );
+  });
+
+  it('validates entity IDs per xq_sync_proto limits', () => {
+    expect(validateEntityId('game_01-abc.def:1')).toBe(true);
+    expect(validateEntityId('')).toBe(false);
+    expect(validateEntityId('bad/slash')).toBe(false);
+    expect(validateEntityId('a'.repeat(80))).toBe(true);
+    expect(validateEntityId('a'.repeat(81))).toBe(false);
+  });
+
+  it('roundtrips SavedGameItem and MistakePuzzleItem cleanly including desktop payloads', () => {
+    const game: SavedGameItem = {
+      id: 'game_mobile_1',
+      title: '当头炮对屏风马',
+      source: 'study',
+      createdAt: 1760000001000,
+      baseFen: STANDARD_FEN,
+      movesIccs: ['h2e2', 'h9g7', 'b0c2'],
+      redName: '甲',
+      blackName: '乙',
+    };
+    const payload = savedGameToPayload(game);
+    expect(payload.fingerprint).toBe('ffbc892eb36f6d602b7d09fdd30cf371');
+    const restored = payloadToSavedGame('game_mobile_1', payload);
+    expect(restored.movesIccs).toEqual(['h2e2', 'h9g7', 'b0c2']);
+    expect(restored.title).toBe('当头炮对屏风马');
+    expect(restored.redName).toBe('甲');
+
+    // Summary-only payload from desktop/cloud flags needsHydration
+    const summaryRestored = payloadToSavedGame(
+      'desktop_g1',
+      {
+        pgn: '',
+        fingerprint: 'abc123',
+        title: '桌面谱库一局',
+        source: 'library',
+        createdAt: 1760000002000,
+      },
+      { isSummary: true }
+    );
+    expect(summaryRestored.needsHydration).toBe(true);
+    expect(summaryRestored.title).toBe('桌面谱库一局');
+
+    const mistake: MistakePuzzleItem = {
+      id: 'mc_1',
+      title: '第12手丢子',
+      createdAt: 1760000003000,
+      fen: STANDARD_FEN,
+      camp: 'red',
+      ply: 12,
+      badMoveIccs: 'b0c2',
+      badMoveNotation: '马八进七',
+      bestMoveIccs: 'h2e2',
+      bestMoveNotation: '炮二平五',
+      lossCp: 280,
+      coachComment: '忽略中卒',
+      solved: true,
+      reviewBox: 2,
+    };
+    const mPayload = mistakePuzzleToPayload(mistake);
+    const mBack = payloadToMistakePuzzle('mc_1', mPayload);
+    expect(mBack.badMoveIccs).toBe('b0c2');
+    expect(mBack.bestMoveIccs).toBe('h2e2');
+    expect(mBack.solved).toBe(true);
+    expect(mBack.reviewBox).toBe(2);
+  });
+
+  it('tracks dirty mutations, applies push results without echo loop, and merges pulls', () => {
+    const g1: SavedGameItem = {
+      id: 'g1',
+      title: '第一局',
+      source: 'play',
+      createdAt: 1760000010000,
+      baseFen: STANDARD_FEN,
+      movesIccs: ['h2e2'],
+      redName: '我',
+      blackName: 'AI',
+    };
+    const progress = { ...DEFAULT_PROGRESS, savedGames: [g1] };
+    const prefs = { ...DEFAULT_PREFS };
+    const ledger0 = createEmptySyncLedger('user_1');
+
+    const batch1 = buildPendingMutations({ ledger: ledger0, progress, prefs, nowMs: 1000 });
+    expect(batch1.mutations.map((m) => m.entityType).sort()).toEqual(['game', 'kv', 'pref']);
+
+    const pushOut = applyPushResults({
+      ledger: ledger0,
+      mutations: batch1.mutations,
+      candidateHashes: batch1.candidateHashes,
+      results: batch1.mutations.map((m, i) => ({
+        mutationId: m.mutationId,
+        entityType: m.entityType,
+        entityId: m.entityId,
+        status: 'applied',
+        serverVersion: i + 1,
+      })),
+      nowMs: 2000,
+    });
+    expect(pushOut.pushedCount).toBe(3);
+
+    // No local modifications -> next buildPendingMutations emits 0 items (no echo!)
+    const batch2 = buildPendingMutations({
+      ledger: pushOut.nextLedger,
+      progress,
+      prefs,
+      nowMs: 3000,
+    });
+    expect(batch2.mutations).toHaveLength(0);
+
+    // Pull a new game from desktop
+    const pulled = mergePulledRecords({
+      ledger: pushOut.nextLedger,
+      nextCursor: 15,
+      progress,
+      prefs,
+      records: [
+        {
+          entityType: 'game',
+          entityId: 'desktop_game_99',
+          serverVersion: 15,
+          schemaVersion: 1,
+          deleted: false,
+          clientUpdatedAt: 1760000020000,
+          deviceId: 'mac_1',
+          payload: {
+            pgn: '[Event "五羊杯"]\n[Red "胡荣华"]\n[Black "杨官璘"]\n\n1. h2e2 h9g7 *',
+            fingerprint: 'ffbc892eb36f6d602b7d09fdd30cf371',
+            title: '五羊杯',
+            source: 'library',
+            createdAt: 1760000020000,
+          },
+        },
+      ],
+    });
+    expect(pulled.appliedCount).toBe(1);
+    expect(pulled.nextLedger.cursor).toBe(15);
+    expect(pulled.nextProgress.savedGames).toHaveLength(2);
+
+    // Next push after pull also has 0 dirty items (no echo back!)
+    const batch3 = buildPendingMutations({
+      ledger: pulled.nextLedger,
+      progress: pulled.nextProgress,
+      prefs: pulled.nextPrefs,
+      nowMs: 4000,
+    });
+    expect(batch3.mutations).toHaveLength(0);
+
+    // Deleting g1 locally creates a delete tombstone mutation
+    const progressAfterDel = {
+      ...pulled.nextProgress,
+      savedGames: pulled.nextProgress.savedGames.filter((g) => g.id !== 'g1'),
+    };
+    const batchDel = buildPendingMutations({
+      ledger: pulled.nextLedger,
+      progress: progressAfterDel,
+      prefs: pulled.nextPrefs,
+      nowMs: 5000,
+    });
+    expect(batchDel.mutations).toHaveLength(1);
+    expect(batchDel.mutations[0].op).toBe('delete');
+    expect(batchDel.mutations[0].entityId).toBe('g1');
+  });
+});

@@ -19,7 +19,7 @@ export interface PlatformStorage {
 
 export interface PlatformHttpRequestOptions {
   url: string;
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   headers?: Record<string, string>;
   data?: unknown;
   timeoutMs?: number;

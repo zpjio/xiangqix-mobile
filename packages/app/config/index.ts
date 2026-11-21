@@ -25,6 +25,9 @@ export default defineConfig<'webpack5'>(async (merge) => {
     ],
     defineConstants: {
       'process.env.TARO_APP_API_BASE_URL': JSON.stringify(process.env.TARO_APP_API_BASE_URL || ''),
+      'process.env.TARO_APP_API_BASE': JSON.stringify(
+        process.env.TARO_APP_API_BASE || process.env.TARO_APP_API_BASE_URL || ''
+      ),
       'process.env.TARO_APP_CLOUD_ENGINE_URL': JSON.stringify(process.env.TARO_APP_CLOUD_ENGINE_URL || ''),
       'process.env.TARO_APP_AUDIO_BASE_URL': JSON.stringify(process.env.TARO_APP_AUDIO_BASE_URL || ''),
       'process.env.TARO_APP_DESKTOP_DEEP_LINK_SCHEME': JSON.stringify(

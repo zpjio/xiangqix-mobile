@@ -3,19 +3,24 @@ import Taro from '@tarojs/taro';
 import {
   AccountAuthMethod,
   AccountSessionState,
+  applyPushResults,
   AppTheme,
+  AuthResponse,
+  buildPendingMutations,
   ChessStyleProfile,
-  createSimulatedDesktopDevice,
+  clearSyncLedger,
   detectCurrentDevice,
   DifficultyLevel,
   DuelSharePayload,
+  EntitlementsResponse,
   extractDuelFromTextOrUrl,
-  generateMockSyncConflict,
   grantIdempotentReward,
   loadAccountSession,
   loadPreferences,
   loadProgress,
+  loadSyncLedger,
   mergeProgressBackup,
+  mergePulledRecords,
   MistakePuzzleItem,
   MobileTab,
   normalizePointsWallet,
@@ -26,14 +31,17 @@ import {
   ProRepertoireTree,
   QuotaFeatureId,
   RankTier,
+  RedeemResponse,
   RepertoireMasteryRecord,
   sanitizeUnlockedPreferences,
   saveAccountSession,
   savePreferences,
   saveProgress,
+  saveSyncLedger,
   SavedGameItem,
   spendPointsDirect,
   STANDARD_FEN,
+  SyncRecord,
   TrainingHabitState,
   UserPreferences,
   UserProgress,
@@ -44,9 +52,21 @@ import { applyRankedMatchOutcome } from '@xiangqix/core/data/rankSystem';
 import { grantHabitXp, normalizeHabitState } from '@xiangqix/core/data/skillPath';
 import { initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import {
-  authenticateWithBackend,
+  buildAccountSessionFromAuth,
   clearAuthToken,
-  syncArchiveWithBackend,
+  fetchFullSyncedGame,
+  fetchRemoteDevices,
+  fetchRemoteEntitlements,
+  fetchRemoteMe,
+  getCachedEntitlements,
+  getStoredAccessToken,
+  logoutRemoteAccount,
+  mapRemoteDeviceToLinkedDevice,
+  pullSyncRecords,
+  pushSyncMutations,
+  redeemMembershipCode,
+  revokeRemoteDevice,
+  updateRemoteProfile,
 } from '@/adapters/backendApi';
 import type { ExternalLoadPayload } from '@/components/PlayWorkspace';
 import type { StudyLoadPayload } from '@/components/OpeningWorkspace';
@@ -77,6 +97,8 @@ export interface AppStoreState {
   prefs: UserPreferences;
   progress: UserProgress;
   accountSession: AccountSessionState;
+  cloudEntitlements: EntitlementsResponse | null;
+  cloudSyncError: string | null;
   settingsOpen: boolean;
   accountDrawerOpen: boolean;
   accountInitialSection: PersonalCenterSection;
@@ -129,6 +151,8 @@ let state: AppStoreState = {
   prefs: initialPrefs,
   progress: initialProgress,
   accountSession: initialSession,
+  cloudEntitlements: getCachedEntitlements(),
+  cloudSyncError: null,
   settingsOpen: false,
   accountDrawerOpen: false,
   accountInitialSection: 'card',
@@ -1047,32 +1071,37 @@ export function setLoginModalOpen(open: boolean): void {
 export function handleLoginSuccess(payload: {
   authMethod: AccountAuthMethod;
   rawIdentifier: string;
+  auth: AuthResponse;
   nickname?: string;
-  otpCode?: string;
-  password?: string;
 }): void {
-  void (async () => {
-    const res = await authenticateWithBackend({
-      prevSession: state.accountSession,
-      authMethod: payload.authMethod,
-      rawIdentifier: payload.rawIdentifier,
-      credential: payload.otpCode || payload.password || payload.rawIdentifier,
-      nickname: payload.nickname,
-      isOnline: onlineState,
-    });
-    const nextProgress = res.remoteProgress
-      ? mergeProgressBackup(state.progress, res.remoteProgress)
-      : state.progress;
-    setState({
-      accountSession: res.nextSession,
-      progress: nextProgress,
-      loginModalOpen: false,
-      accountInitialSection: 'card',
-      accountDrawerOpen: true,
-    });
-    scheduleSaveSession(res.nextSession);
-    if (res.remoteProgress) scheduleSaveProgress(nextProgress);
-  })();
+  const prevLedger = loadSyncLedger();
+  if (prevLedger.userId && prevLedger.userId !== payload.auth.user.userId) {
+    clearSyncLedger();
+  }
+  const ledger = prevLedger.userId === payload.auth.user.userId
+    ? prevLedger
+    : { ...loadSyncLedger(), userId: payload.auth.user.userId };
+  ledger.userId = payload.auth.user.userId;
+  saveSyncLedger(ledger);
+
+  const nextSession = buildAccountSessionFromAuth(
+    state.accountSession,
+    payload.auth,
+    payload.authMethod,
+    payload.rawIdentifier
+  );
+
+  setState({
+    accountSession: nextSession,
+    cloudSyncError: null,
+    loginModalOpen: false,
+    accountInitialSection: 'card',
+    accountDrawerOpen: true,
+  });
+  scheduleSaveSession(nextSession);
+
+  void handleRefreshCloudState();
+  handleTriggerSync();
 }
 
 export function handleUpdateAccountProfile(patch: { nickname: string; sealChar: string }): void {
@@ -1088,50 +1117,232 @@ export function handleUpdateAccountProfile(patch: { nickname: string; sealChar: 
   };
   setState({ accountSession: nextSession });
   scheduleSaveSession(nextSession);
+
+  if (onlineState && getStoredAccessToken()) {
+    void updateRemoteProfile({ nickname: patch.nickname }).catch(() => {});
+  }
+}
+
+export async function handleRefreshCloudState(): Promise<void> {
+  if (!onlineState || !getStoredAccessToken() || !state.accountSession.isLoggedIn) return;
+  try {
+    const [entRes, devsRes, meRes] = await Promise.allSettled([
+      fetchRemoteEntitlements(),
+      fetchRemoteDevices(),
+      fetchRemoteMe(),
+    ]);
+    const nextEntitlements = entRes.status === 'fulfilled' ? entRes.value : state.cloudEntitlements;
+    let nextSession = state.accountSession;
+    if (devsRes.status === 'fulfilled') {
+      const mapped = devsRes.value.map(mapRemoteDeviceToLinkedDevice);
+      nextSession = {
+        ...nextSession,
+        sync: {
+          ...nextSession.sync,
+          devices: mapped.length > 0 ? mapped : nextSession.sync.devices,
+        },
+      };
+    }
+    if (meRes.status === 'fulfilled' && nextSession.profile) {
+      const nick = meRes.value.nickname || nextSession.profile.nickname;
+      nextSession = {
+        ...nextSession,
+        profile: {
+          ...nextSession.profile,
+          nickname: nick,
+        },
+      };
+    }
+    setState({
+      cloudEntitlements: nextEntitlements,
+      accountSession: nextSession,
+    });
+    scheduleSaveSession(nextSession);
+  } catch {
+    // Keep offline cache on transient errors
+  }
+}
+
+async function runRealCloudSync(): Promise<void> {
+  if (!state.accountSession.isLoggedIn || !getStoredAccessToken()) return;
+  if (!onlineState) {
+    const pending = buildPendingMutations({
+      ledger: loadSyncLedger(),
+      progress: state.progress,
+      prefs: state.prefs,
+    }).mutations.length;
+    const nextSession: AccountSessionState = {
+      ...state.accountSession,
+      sync: {
+        ...state.accountSession.sync,
+        status: 'offline',
+        pendingChangesCount: pending,
+      },
+    };
+    setState({ accountSession: nextSession });
+    scheduleSaveSession(nextSession);
+    return;
+  }
+
+  try {
+    let ledger = loadSyncLedger();
+    if (state.accountSession.profile?.uid && ledger.userId !== state.accountSession.profile.uid) {
+      ledger = { ...ledger, userId: state.accountSession.profile.uid };
+    }
+    let curProgress = state.progress;
+    let curPrefs = state.prefs;
+    let totalConflicts = 0;
+    let totalQuotaRejected = 0;
+    const syncPrefs = state.accountSession.sync.syncPrefsToCloud;
+
+    // 1. Push dirty mutations in batches
+    for (let round = 0; round < 16; round++) {
+      const batch = buildPendingMutations({
+        ledger,
+        progress: curProgress,
+        prefs: curPrefs,
+      });
+      const filteredMutations = syncPrefs
+        ? batch.mutations
+        : batch.mutations.filter((m) => m.entityType !== 'pref');
+      if (filteredMutations.length === 0) break;
+
+      const pushResp = await pushSyncMutations(filteredMutations);
+      const pushOut = applyPushResults({
+        ledger,
+        results: pushResp.results,
+        mutations: filteredMutations,
+        candidateHashes: batch.candidateHashes,
+      });
+      ledger = pushOut.nextLedger;
+      totalConflicts += pushOut.conflictCount;
+      totalQuotaRejected += pushOut.quotaRejectedCount;
+
+      if (pushOut.extraRecordsToMerge.length > 0) {
+        const mergedExtra = mergePulledRecords({
+          ledger,
+          records: pushOut.extraRecordsToMerge as SyncRecord[],
+          nextCursor: ledger.cursor,
+          progress: curProgress,
+          prefs: curPrefs,
+          isSummary: false,
+        });
+        ledger = mergedExtra.nextLedger;
+        curProgress = mergedExtra.nextProgress;
+        if (syncPrefs && mergedExtra.changedPrefs) {
+          curPrefs = mergedExtra.nextPrefs;
+        }
+      }
+
+      if (pushOut.pushedCount === 0 && pushOut.conflictCount === 0) {
+        break;
+      }
+    }
+
+    // 2. Pull incremental deltas until hasMore == false
+    const isWeapp = process.env.TARO_ENV === 'weapp';
+    for (let page = 0; page < 64; page++) {
+      const pullResp = await pullSyncRecords(ledger.cursor, 200, isWeapp ? 'summary' : 'full');
+      const pulled = mergePulledRecords({
+        ledger,
+        records: pullResp.records,
+        nextCursor: pullResp.nextCursor,
+        progress: curProgress,
+        prefs: curPrefs,
+        isSummary: isWeapp,
+      });
+      ledger = pulled.nextLedger;
+      curProgress = pulled.nextProgress;
+      if (syncPrefs && pulled.changedPrefs) {
+        curPrefs = pulled.nextPrefs;
+      }
+      if (!pullResp.hasMore) break;
+    }
+
+    saveSyncLedger(ledger);
+    if (curProgress !== state.progress) {
+      scheduleSaveProgress(curProgress);
+    }
+    if (curPrefs !== state.prefs) {
+      scheduleSavePrefs(curPrefs);
+      syncThemeToDom(curPrefs.theme);
+    }
+
+    const [ent, devs] = await Promise.all([
+      fetchRemoteEntitlements().catch(() => state.cloudEntitlements),
+      fetchRemoteDevices().catch(() => []),
+    ]);
+
+    const remainingDirty = buildPendingMutations({
+      ledger,
+      progress: curProgress,
+      prefs: curPrefs,
+    }).mutations.length;
+
+    const nextSession: AccountSessionState = {
+      ...state.accountSession,
+      sync: {
+        ...state.accountSession.sync,
+        status: 'synced',
+        lastSyncedAt: Date.now(),
+        pendingChangesCount: remainingDirty,
+        devices: devs.length > 0 ? devs.map(mapRemoteDeviceToLinkedDevice) : state.accountSession.sync.devices,
+        conflict: null,
+      },
+    };
+
+    let noticeErr: string | null = null;
+    if (totalQuotaRejected > 0) {
+      noticeErr = `有 ${totalQuotaRejected} 局棋谱超出当前同步配额，暂保留在本机`;
+    } else if (totalConflicts > 0) {
+      noticeErr = `已自动保留 ${totalConflicts} 份并发编辑冲突副本`;
+    }
+
+    setState({
+      progress: curProgress,
+      prefs: curPrefs,
+      accountSession: nextSession,
+      cloudEntitlements: ent,
+      cloudSyncError: noticeErr,
+    });
+    scheduleSaveSession(nextSession);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '云同步失败，请稍后重试';
+    const nextSession: AccountSessionState = {
+      ...state.accountSession,
+      sync: {
+        ...state.accountSession.sync,
+        status: onlineState ? 'idle' : 'offline',
+      },
+    };
+    setState({
+      accountSession: nextSession,
+      cloudSyncError: msg,
+    });
+    scheduleSaveSession(nextSession);
+  }
 }
 
 export function handleTriggerSync(): void {
+  if (!state.accountSession.isLoggedIn) return;
   setState((prev) => ({
     ...prev,
+    cloudSyncError: null,
     accountSession: {
       ...prev.accountSession,
       sync: { ...prev.accountSession.sync, status: 'syncing' },
     },
   }));
   if (syncTimer) clearTimeout(syncTimer);
-  syncTimer = setTimeout(async () => {
-    const syncResult = await syncArchiveWithBackend({
-      session: state.accountSession,
-      progress: state.progress,
-      prefs: state.prefs,
-      isOnline: onlineState,
-    });
-    setState({
-      progress: syncResult.nextProgress,
-      accountSession: syncResult.nextSession,
-    });
-    scheduleSaveProgress(syncResult.nextProgress);
-    scheduleSaveSession(syncResult.nextSession);
-  }, 320);
+  syncTimer = setTimeout(() => {
+    void runRealCloudSync();
+  }, 180);
 }
 
 export function handleToggleSyncPrefs(enabled: boolean): void {
   const nextSession: AccountSessionState = {
     ...state.accountSession,
     sync: { ...state.accountSession.sync, syncPrefsToCloud: enabled },
-  };
-  setState({ accountSession: nextSession });
-  scheduleSaveSession(nextSession);
-}
-
-export function handleSimulateConflict(): void {
-  const nextSession: AccountSessionState = {
-    ...state.accountSession,
-    sync: {
-      ...state.accountSession.sync,
-      status: 'conflict',
-      conflict: generateMockSyncConflict(state.progress, state.accountSession.sync.devices),
-    },
   };
   setState({ accountSession: nextSession });
   scheduleSaveSession(nextSession);
@@ -1171,33 +1382,48 @@ export function handleResolveConflict(strategy: 'merge' | 'cloud-override'): voi
   scheduleSaveSession(nextSession);
 }
 
-export function handleRemoveDevice(deviceId: string): void {
+export function handleRemoveDevice(sessionIdOrDeviceId: string): void {
+  if (onlineState && getStoredAccessToken()) {
+    void revokeRemoteDevice(sessionIdOrDeviceId)
+      .then(() => handleRefreshCloudState())
+      .catch((err) => {
+        setState({
+          cloudSyncError: err instanceof Error ? err.message : '移除设备失败',
+        });
+      });
+  }
   const nextSession: AccountSessionState = {
     ...state.accountSession,
     sync: {
       ...state.accountSession.sync,
-      devices: state.accountSession.sync.devices.filter((d) => d.id !== deviceId || d.isCurrent),
+      devices: state.accountSession.sync.devices.filter(
+        (d) => d.id !== sessionIdOrDeviceId || d.isCurrent
+      ),
     },
   };
   setState({ accountSession: nextSession });
   scheduleSaveSession(nextSession);
 }
 
-export function handleAddSimulatedDesktop(): void {
-  const prev = state.accountSession;
-  const nextSession: AccountSessionState = {
-    ...prev,
-    sync: {
-      ...prev.sync,
-      devices: [
-        ...prev.sync.devices.filter((d) => d.isCurrent),
-        createSimulatedDesktopDevice(),
-        ...prev.sync.devices.filter((d) => !d.isCurrent),
-      ].slice(0, 6),
-    },
+export async function handleRedeemCode(code: string): Promise<RedeemResponse> {
+  const res = await redeemMembershipCode(code);
+  await handleRefreshCloudState();
+  return res;
+}
+
+export async function hydrateSavedGameIfNeeded(item: SavedGameItem): Promise<SavedGameItem> {
+  if (!item.needsHydration) return item;
+  const hydrated = await fetchFullSyncedGame(item.id);
+  const nextGames = state.progress.savedGames.map((g) =>
+    g.id === item.id ? { ...hydrated, needsHydration: undefined } : g
+  );
+  const nextProgress: UserProgress = {
+    ...state.progress,
+    savedGames: nextGames,
   };
-  setState({ accountSession: nextSession });
-  scheduleSaveSession(nextSession);
+  setState({ progress: nextProgress });
+  scheduleSaveProgress(nextProgress);
+  return { ...hydrated, needsHydration: undefined };
 }
 
 export function handleLogout(): void {
@@ -1205,7 +1431,9 @@ export function handleLogout(): void {
     clearTimeout(syncTimer);
     syncTimer = null;
   }
+  void logoutRemoteAccount(false);
   clearAuthToken();
+  clearSyncLedger();
   const nextSession: AccountSessionState = {
     ...state.accountSession,
     isLoggedIn: false,
@@ -1219,7 +1447,11 @@ export function handleLogout(): void {
       devices: [detectCurrentDevice()],
     },
   };
-  setState({ accountSession: nextSession });
+  setState({
+    accountSession: nextSession,
+    cloudEntitlements: null,
+    cloudSyncError: null,
+  });
   scheduleSaveSession(nextSession);
 }
 

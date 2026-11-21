@@ -1,0 +1,274 @@
+export const SYNC_PROTOCOL_VERSION = 1;
+export const MAX_MUTATIONS_PER_PUSH = 200;
+export const DEFAULT_PULL_LIMIT = 200;
+
+export type Platform =
+  | 'desktop-mac'
+  | 'desktop-win'
+  | 'desktop-linux'
+  | 'weapp'
+  | 'h5'
+  | 'ios'
+  | 'android';
+
+export type EntityType = 'game' | 'folder' | 'bookmark' | 'mistake_card' | 'pref' | 'kv';
+
+export type MutationOp = 'upsert' | 'delete';
+
+export type MutationStatus =
+  | 'applied'
+  | 'merged'
+  | 'conflict_copied'
+  | 'duplicate'
+  | 'superseded'
+  | 'rejected';
+
+export type PullMode = 'full' | 'summary';
+
+export type QrTicketStatus = 'pending' | 'scanned' | 'approved' | 'rejected' | 'expired';
+
+export interface GamePayloadV1 {
+  pgn: string;
+  fingerprint: string;
+  title?: string;
+  source: string;
+  pinned?: boolean;
+  folderIds?: string[];
+  tags?: string[];
+  createdAt: number;
+  review?: Record<string, unknown>;
+  conflictOf?: string;
+  ext?: Record<string, unknown>;
+}
+
+export interface FolderPayloadV1 {
+  name: string;
+  createdAt: number;
+  parentId?: string;
+  sortOrder?: number;
+}
+
+export interface BookmarkPayloadV1 {
+  entityType: string;
+  targetRef: string;
+  fen?: string;
+  title?: string;
+  folder?: string;
+  tags?: string[];
+  note?: string;
+  createdAt: number;
+}
+
+export interface MistakeReviewState {
+  count?: number;
+  reviewBox?: number;
+  mastered?: boolean;
+  lastReviewedAt?: number;
+  nextReviewAt?: number;
+}
+
+export interface MistakeCardPayloadV1 {
+  sourceGameId?: string;
+  sourceLabel?: string;
+  fen: string;
+  badMoveUci: string;
+  badMoveNotation?: string;
+  bestMoveUci: string;
+  bestMoveNotation?: string;
+  lossCp?: number;
+  quality?: string;
+  openingTag?: string;
+  comment?: string;
+  createdAt: number;
+  review?: MistakeReviewState;
+  extra?: Record<string, unknown>;
+}
+
+export interface PrefPayloadV1 {
+  key: string;
+  value: unknown;
+}
+
+export interface KvPayloadV1 {
+  namespace: string;
+  key: string;
+  value: unknown;
+}
+
+export interface Mutation {
+  mutationId: string;
+  entityType: EntityType;
+  entityId: string;
+  baseVersion: number;
+  op: MutationOp;
+  clientUpdatedAt: number;
+  payload?: unknown;
+}
+
+export interface SyncRecord {
+  entityType: EntityType;
+  entityId: string;
+  serverVersion: number;
+  schemaVersion: number;
+  deleted: boolean;
+  clientUpdatedAt: number;
+  deviceId: string;
+  payload?: unknown;
+  payloadHash?: string;
+  payloadBytes?: number;
+  fingerprint?: string;
+}
+
+export interface MutationResult {
+  mutationId: string;
+  entityType: EntityType;
+  entityId: string;
+  status: MutationStatus;
+  serverVersion?: number;
+  record?: SyncRecord;
+  conflictRecord?: SyncRecord;
+  existingEntityId?: string;
+  droppedFields?: string[];
+  errorCode?: string;
+  errorDetail?: string;
+}
+
+export interface PushRequest {
+  deviceId: string;
+  mutations: Mutation[];
+}
+
+export interface PushResponse {
+  results: MutationResult[];
+  serverSeq: number;
+  serverTimeMs: number;
+}
+
+export interface PullResponse {
+  records: SyncRecord[];
+  nextCursor: number;
+  hasMore: boolean;
+  serverTimeMs: number;
+}
+
+export interface TokenPair {
+  accessToken: string;
+  refreshToken: string;
+  expiresInSec: number;
+  tokenType: string;
+}
+
+export interface UserProfile {
+  userId: string;
+  nickname: string;
+  avatarUrl?: string;
+  providers: string[];
+  syncSeq: number;
+  createdAt: number;
+}
+
+export interface AuthResponse {
+  user: UserProfile;
+  tokens: TokenPair;
+  sessionId: string;
+}
+
+export interface DeviceInfo {
+  sessionId?: string;
+  deviceId: string;
+  deviceName: string;
+  platform: Platform;
+  appVersion: string;
+  lastSeenAt?: number;
+  isCurrent?: boolean;
+}
+
+export interface DevicesResponse {
+  devices: DeviceInfo[];
+}
+
+export interface PlanFeaturesDto {
+  maxSyncedGames: number;
+  maxDevices: number;
+  syncReview: boolean;
+  cloudBookChannel: string;
+  visionDaily: number;
+  snapshotDays: number;
+}
+
+export interface UsageDto {
+  syncedGames: number;
+  activeDevices: number;
+  visionUsedToday: number;
+}
+
+export interface EntitlementsResponse {
+  planCode: string;
+  planName: string;
+  expiresAt?: number;
+  features: PlanFeaturesDto;
+  usage: UsageDto;
+}
+
+export interface OtpSendResponse {
+  sent: boolean;
+  cooldownSec: number;
+  expiresInSec: number;
+}
+
+export interface RedeemResponse {
+  redeemed: boolean;
+  planCode: string;
+  expiresAt?: number;
+}
+
+export interface QrTicketPreviewResponse {
+  ticketId: string;
+  status: QrTicketStatus;
+  deviceName: string;
+  platform: Platform;
+  appVersion: string;
+  expiresAt: number;
+}
+
+export interface QrTicketPollResponse {
+  ticketId: string;
+  status: QrTicketStatus;
+  expiresAt: number;
+  auth?: AuthResponse;
+}
+
+export interface MetaFeatureFlags {
+  syncEnabled: boolean;
+  weappLoginEnabled: boolean;
+  qrWeappLoginEnabled: boolean;
+  emailLoginEnabled: boolean;
+  smsLoginEnabled: boolean;
+  redeemUiEnabled: boolean;
+  cloudBooksEnabled: boolean;
+  visionEnabled: boolean;
+  loginNudgesEnabled: boolean;
+}
+
+export interface MetaResponse {
+  service: string;
+  apiVersion: string;
+  protocolVersion: number;
+  loginMethods: string[];
+  minClientVersions: {
+    desktop: string;
+    weapp: string;
+    h5: string;
+  };
+  features: MetaFeatureFlags;
+  serverTimeMs: number;
+}
+
+export interface ProblemDetails {
+  type: string;
+  title: string;
+  status: number;
+  code: string;
+  detail?: string;
+  requestId?: string;
+}

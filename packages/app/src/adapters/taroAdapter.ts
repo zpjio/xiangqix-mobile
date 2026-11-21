@@ -281,7 +281,7 @@ export async function httpRequestCrossPlatform<T = unknown>(
   if (isWeappEnv()) {
     const res = await Taro.request<T>({
       url: options.url,
-      method: options.method || 'GET',
+      method: (options.method || 'GET') as Parameters<typeof Taro.request>[0]['method'],
       header: options.headers,
       data: options.data,
       timeout: options.timeoutMs || 15000,

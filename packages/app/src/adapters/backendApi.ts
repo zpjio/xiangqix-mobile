@@ -2,27 +2,91 @@ import Taro from '@tarojs/taro';
 import {
   AccountAuthMethod,
   AccountSessionState,
-  buildLoginSession,
+  AuthResponse,
   Camp,
+  DEFAULT_PULL_LIMIT,
   detectCurrentDevice,
+  DeviceInfo,
+  DevicePlatform,
+  EntitlementsResponse,
+  GamePayloadV1,
+  generateUuidV4,
   getCoreStorage,
   LinkedDevice,
-  mergeProgressBackup,
-  normalizePointsWallet,
-  syncPointsWalletWithMockDb,
-  UserPreferences,
-  UserProgress,
+  MetaResponse,
+  Mutation,
+  OtpSendResponse,
+  payloadToSavedGame,
+  Platform,
+  ProblemDetails,
+  PullMode,
+  PullResponse,
+  PushResponse,
+  QrTicketPollResponse,
+  QrTicketPreviewResponse,
+  RedeemResponse,
+  SavedGameItem,
+  TokenPair,
+  UserProfile,
 } from '@xiangqix/core';
 import { httpRequestCrossPlatform } from './taroAdapter';
 
-const rawApiBase = (process.env.TARO_APP_API_BASE_URL || '').trim().replace(/\/+$/, '');
-const DEFAULT_DEV_API =
-  process.env.TARO_ENV === 'weapp' ? 'http://127.0.0.1:3100' : 'http://localhost:3100';
-const API_BASE_URL = rawApiBase || (process.env.NODE_ENV === 'development' ? DEFAULT_DEV_API : '');
-const ACCESS_TOKEN_STORAGE_KEY = 'xiangqix_jwt_access_token_v1';
+export const DEFAULT_CLOUD_API_BASE = 'https://api.xiangqix.com';
 
-function buildApiUrl(routePath: string): string {
-  return API_BASE_URL ? `${API_BASE_URL}${routePath}` : routePath;
+const rawApiBase = (
+  process.env.TARO_APP_API_BASE_URL ||
+  process.env.TARO_APP_API_BASE ||
+  ''
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+const LEGACY_API_BASE = rawApiBase;
+const API_BASE_OVERRIDE_KEY = 'xiangqix_cloud_api_base_v1';
+const ACCESS_TOKEN_STORAGE_KEY = 'xiangqix_jwt_access_token_v1';
+const REFRESH_TOKEN_STORAGE_KEY = 'xiangqix_jwt_refresh_token_v1';
+const CLOUD_DEVICE_ID_KEY = 'xiangqix_cloud_device_id_v1';
+const CLOUD_SESSION_ID_KEY = 'xiangqix_cloud_session_id_v1';
+const CLOUD_ENTITLEMENTS_KEY = 'xiangqix_cloud_entitlements_v1';
+
+const APP_VERSION = '1.0.0';
+
+function isWeappEnv(): boolean {
+  return process.env.TARO_ENV === 'weapp' || Taro.getEnv() === Taro.ENV_TYPE.WEAPP;
+}
+
+export function getCloudApiBase(): string {
+  try {
+    const saved = getCoreStorage().getItem(API_BASE_OVERRIDE_KEY)?.trim().replace(/\/+$/, '');
+    if (saved && (saved.startsWith('https://') || saved.startsWith('http://'))) {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return rawApiBase || DEFAULT_CLOUD_API_BASE;
+}
+
+export function setCloudApiBaseOverride(url: string): string {
+  const clean = url.trim().replace(/\/+$/, '');
+  const s = getCoreStorage();
+  if (!clean) {
+    s.removeItem(API_BASE_OVERRIDE_KEY);
+    return getCloudApiBase();
+  }
+  if (!clean.startsWith('https://') && !clean.startsWith('http://')) {
+    throw new Error('服务器地址必须以 https:// 或 http:// 开头');
+  }
+  s.setItem(API_BASE_OVERRIDE_KEY, clean);
+  return clean;
+}
+
+function buildCloudUrl(routePath: string): string {
+  return `${getCloudApiBase()}${routePath}`;
+}
+
+function buildLegacyUrl(routePath: string): string {
+  return LEGACY_API_BASE ? `${LEGACY_API_BASE}${routePath}` : routePath;
 }
 
 export interface BackendConnectionInfo {
@@ -30,48 +94,6 @@ export interface BackendConnectionInfo {
   endpointLabel: string;
   protocolVersion: string;
   hasJwtToken: boolean;
-}
-
-export interface SsoExchangeRequest {
-  authMethod: AccountAuthMethod;
-  credential: string;
-  otpCode?: string;
-  nickname?: string;
-  clientDevice: LinkedDevice;
-}
-
-export interface SsoExchangeResponse {
-  uid: string;
-  nickname: string;
-  sealChar: string;
-  identifierMask: string;
-  accessToken: string;
-  linkedDevices: LinkedDevice[];
-  remoteProgress?: Partial<UserProgress>;
-}
-
-export interface AccountSyncPayload {
-  uid: string;
-  clientRevision: number;
-  device: LinkedDevice;
-  syncPrefsToCloud: boolean;
-  prefs?: Partial<UserPreferences>;
-  progress: UserProgress;
-}
-
-export interface AccountSyncResponse {
-  status: 'synced' | 'conflict';
-  serverRevision: number;
-  syncedAt: number;
-  mergedProgress?: UserProgress;
-  linkedDevices?: LinkedDevice[];
-  conflict?: {
-    sourceDeviceName: string;
-    remoteElo: number;
-    remoteSavedGamesCount: number;
-    remoteSolvedPuzzlesCount: number;
-    detectedAt: number;
-  };
 }
 
 export interface ArenaLeaderboardEntry {
@@ -111,341 +133,480 @@ export function setStoredAccessToken(token: string | null): void {
   }
 }
 
+export function getStoredRefreshToken(): string | null {
+  try {
+    return getCoreStorage().getItem(REFRESH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveTokenPair(tokens: TokenPair, sessionId?: string): void {
+  const s = getCoreStorage();
+  s.setItem(ACCESS_TOKEN_STORAGE_KEY, tokens.accessToken);
+  s.setItem(REFRESH_TOKEN_STORAGE_KEY, tokens.refreshToken);
+  if (sessionId) {
+    s.setItem(CLOUD_SESSION_ID_KEY, sessionId);
+  }
+}
+
 export function clearAuthToken(): void {
-  setStoredAccessToken(null);
+  try {
+    const s = getCoreStorage();
+    s.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+    s.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+    s.removeItem(CLOUD_SESSION_ID_KEY);
+    s.removeItem(CLOUD_ENTITLEMENTS_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function getCachedEntitlements(): EntitlementsResponse | null {
+  try {
+    const raw = getCoreStorage().getItem(CLOUD_ENTITLEMENTS_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as EntitlementsResponse;
+  } catch {
+    return null;
+  }
+}
+
+function setCachedEntitlements(ent: EntitlementsResponse | null): void {
+  try {
+    const s = getCoreStorage();
+    if (!ent) s.removeItem(CLOUD_ENTITLEMENTS_KEY);
+    else s.setItem(CLOUD_ENTITLEMENTS_KEY, JSON.stringify(ent));
+  } catch {
+    // ignore
+  }
+}
+
+export function getOrCreateCloudDeviceId(): string {
+  try {
+    const s = getCoreStorage();
+    const existing = s.getItem(CLOUD_DEVICE_ID_KEY);
+    if (existing && existing.trim().length > 0) return existing.trim();
+    const prefix = isWeappEnv() ? 'wx' : 'h5';
+    const created = `${prefix}_${generateUuidV4().replace(/-/g, '').slice(0, 20)}`;
+    s.setItem(CLOUD_DEVICE_ID_KEY, created);
+    return created;
+  } catch {
+    return `mob_${Date.now().toString(36)}`;
+  }
+}
+
+export function getClientPlatform(): Platform {
+  return isWeappEnv() ? 'weapp' : 'h5';
 }
 
 export function getBackendConnectionInfo(): BackendConnectionInfo {
-  const isCloud = Boolean(rawApiBase);
+  const base = getCloudApiBase();
   return {
-    mode: isCloud ? 'cloud-production' : 'public-beta-sandbox',
-    endpointLabel: API_BASE_URL || '同源云书房服务',
-    protocolVersion: 'v2.5',
+    mode: 'cloud-production',
+    endpointLabel: base.replace(/^https?:\/\//, ''),
+    protocolVersion: 'v1',
     hasJwtToken: Boolean(getStoredAccessToken()),
   };
 }
 
-export async function requestPhoneOtp(phone: string): Promise<{
-  ok: boolean;
-  sandboxCode?: string;
-  cooldownSec: number;
-  message: string;
-}> {
-  if (API_BASE_URL) {
-    try {
-      const res = await httpRequestCrossPlatform<{
-        sandboxCode?: string;
-        cooldownSec?: number;
-        message?: string;
-      }>({
-        url: buildApiUrl('/api/v1/auth/send-otp'),
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        data: { phone },
-      });
-      if (res.ok) {
-        return {
-          ok: true,
-          sandboxCode: res.data.sandboxCode,
-          cooldownSec: res.data.cooldownSec ?? 60,
-          message: res.data.message || '验证码已发送至您的手机，请注意查收',
-        };
-      }
-    } catch {
-      // fallback
+function parseProblemMessage(status: number, data: unknown, fallback: string): string {
+  if (data && typeof data === 'object') {
+    const pd = data as Partial<ProblemDetails> & { message?: string };
+    const detail = pd.detail?.trim() || pd.message?.trim() || pd.title?.trim();
+    if (detail) {
+      return pd.code ? `[${pd.code}] ${detail}` : detail;
     }
   }
+  if (typeof data === 'string' && data.trim()) {
+    return `${fallback}（HTTP ${status}）：${data.trim().slice(0, 120)}`;
+  }
+  return `${fallback}（HTTP ${status || '网络异常'}）`;
+}
+
+async function tryRefreshTokens(): Promise<string | null> {
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) return null;
+  try {
+    const res = await httpRequestCrossPlatform<TokenPair>({
+      url: buildCloudUrl('/v1/auth/refresh'),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: {
+        refreshToken,
+        deviceId: getOrCreateCloudDeviceId(),
+      },
+    });
+    if (res.ok && res.data?.accessToken && res.data?.refreshToken) {
+      saveTokenPair(res.data);
+      return res.data.accessToken;
+    }
+    if (res.status === 401 || res.status === 403) {
+      clearAuthToken();
+    }
+  } catch {
+    // network error — keep tokens intact
+  }
+  return null;
+}
+
+async function authorizedJson<R>(options: {
+  path: string;
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  data?: Record<string, unknown> | unknown;
+  fallbackError: string;
+}): Promise<R> {
+  let token = getStoredAccessToken();
+  if (!token) {
+    throw new Error('尚未登录云端账号');
+  }
+
+  const exec = (bearer: string) =>
+    httpRequestCrossPlatform<R>({
+      url: buildCloudUrl(options.path),
+      method: options.method,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bearer}`,
+      },
+      data: options.data,
+    });
+
+  let res = await exec(token);
+  if (res.status === 401) {
+    const nextToken = await tryRefreshTokens();
+    if (!nextToken) {
+      throw new Error('登录状态已失效，请重新登录');
+    }
+    token = nextToken;
+    res = await exec(token);
+  }
+
+  if (!res.ok) {
+    throw new Error(parseProblemMessage(res.status, res.data, options.fallbackError));
+  }
+  return res.data;
+}
+
+export function mapRemoteDeviceToLinkedDevice(dev: DeviceInfo): LinkedDevice {
+  const platform: DevicePlatform =
+    dev.platform === 'desktop-mac'
+      ? 'desktop-mac'
+      : dev.platform === 'desktop-win' || dev.platform === 'desktop-linux'
+      ? 'desktop-win'
+      : dev.platform === 'h5'
+      ? 'web'
+      : 'mobile';
 
   return {
-    ok: true,
-    sandboxCode: '8888',
-    cooldownSec: 60,
-    message: '免密直通码 8888 已自动填入',
+    id: dev.sessionId || dev.deviceId,
+    name: dev.deviceName,
+    platform,
+    appLabel: `${dev.platform} · v${dev.appVersion}`,
+    lastActiveAt: dev.lastSeenAt || Date.now(),
+    isCurrent: Boolean(dev.isCurrent),
+    locationHint: dev.isCurrent ? '当前设备' : '云端在线终端',
   };
 }
 
-export async function loginWithWeappCode(params: {
-  prevSession: AccountSessionState;
-  nickname?: string;
-  isOnline: boolean;
-}): Promise<{ nextSession: AccountSessionState; remoteProgress?: UserProgress }> {
-  let code = `wx_local_${Date.now().toString(36)}`;
-  if (process.env.TARO_ENV === 'weapp' || Taro.getEnv() === Taro.ENV_TYPE.WEAPP) {
-    try {
-      const res = await Taro.login();
-      if (res.code) code = res.code;
-    } catch {
-      // ignore
-    }
-  }
-  const currentDevice = detectCurrentDevice();
+export function buildAccountSessionFromAuth(
+  prevSession: AccountSessionState,
+  auth: AuthResponse,
+  authMethod: AccountAuthMethod,
+  identifierMask: string,
+  devices?: DeviceInfo[]
+): AccountSessionState {
+  saveTokenPair(auth.tokens, auth.sessionId);
+  const current = detectCurrentDevice();
+  const mappedDevices =
+    devices && devices.length > 0 ? devices.map(mapRemoteDeviceToLinkedDevice) : [current];
+  const nick = auth.user.nickname || '象棋X 棋友';
+  const sealChar = Array.from(nick.trim())[0]?.toUpperCase() || '棋';
 
-  if (params.isOnline && API_BASE_URL) {
-    try {
-      const res = await httpRequestCrossPlatform<SsoExchangeResponse>({
-        url: buildApiUrl('/api/v1/auth/weapp-login'),
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        data: {
-          code,
-          nickname: params.nickname,
-          clientDevice: currentDevice,
-        },
-      });
-      if (res.ok && res.data?.uid) {
-        setStoredAccessToken(res.data.accessToken);
-        const now = Date.now();
-        return {
-          nextSession: {
-            isLoggedIn: true,
-            profile: {
-              uid: res.data.uid,
-              nickname: res.data.nickname,
-              sealChar: res.data.sealChar,
-              authMethod: 'weapp',
-              identifierMask: res.data.identifierMask,
-              createdAt: now,
-            },
-            sync: {
-              ...params.prevSession.sync,
-              status: 'synced',
-              lastSyncedAt: now,
-              pendingChangesCount: 0,
-              devices:
-                Array.isArray(res.data.linkedDevices) && res.data.linkedDevices.length > 0
-                  ? res.data.linkedDevices
-                  : [currentDevice],
-              conflict: null,
-            },
-          },
-          remoteProgress: res.data.remoteProgress as UserProgress | undefined,
-        };
-      }
-    } catch {
-      // fallback to local session
-    }
-  }
-
-  const nextSession = buildLoginSession(params.prevSession, {
-    authMethod: 'weapp',
-    rawIdentifier: code,
-    nickname: params.nickname || '微信棋友',
-    isOnline: params.isOnline,
-  });
-  setStoredAccessToken(`xqx_local_jwt_${nextSession.profile?.uid || 'weapp'}`);
-  return { nextSession };
-}
-
-export async function authenticateWithBackend(params: {
-  prevSession: AccountSessionState;
-  authMethod: AccountAuthMethod;
-  rawIdentifier: string;
-  credential?: string;
-  nickname?: string;
-  isOnline: boolean;
-}): Promise<{
-  nextSession: AccountSessionState;
-  remoteProgress?: UserProgress;
-}> {
-  if (params.authMethod === 'weapp') {
-    return loginWithWeappCode({
-      prevSession: params.prevSession,
-      nickname: params.nickname,
-      isOnline: params.isOnline,
-    });
-  }
-
-  const currentDevice = detectCurrentDevice();
-
-  if (params.isOnline && API_BASE_URL) {
-    try {
-      const reqBody: SsoExchangeRequest = {
-        authMethod: params.authMethod,
-        credential: params.credential || params.rawIdentifier,
-        nickname: params.nickname,
-        clientDevice: currentDevice,
-      };
-      const res = await httpRequestCrossPlatform<SsoExchangeResponse>({
-        url: buildApiUrl('/api/v1/auth/sso-exchange'),
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        data: reqBody,
-      });
-
-      if (res.ok && res.data?.uid) {
-        setStoredAccessToken(res.data.accessToken);
-        const now = Date.now();
-        const nextSession: AccountSessionState = {
-          isLoggedIn: true,
-          profile: {
-            uid: res.data.uid,
-            nickname: res.data.nickname,
-            sealChar: res.data.sealChar,
-            authMethod: params.authMethod,
-            identifierMask: res.data.identifierMask,
-            createdAt: now,
-          },
-          sync: {
-            ...params.prevSession.sync,
-            status: 'synced',
-            lastSyncedAt: now,
-            pendingChangesCount: 0,
-            devices:
-              Array.isArray(res.data.linkedDevices) && res.data.linkedDevices.length > 0
-                ? res.data.linkedDevices
-                : [currentDevice],
-            conflict: null,
-          },
-        };
-        return { nextSession, remoteProgress: res.data.remoteProgress as UserProgress | undefined };
-      }
-    } catch {
-      // Fallback to local session
-    }
-  }
-
-  const nextSession = buildLoginSession(params.prevSession, {
-    authMethod: params.authMethod,
-    rawIdentifier: params.rawIdentifier,
-    nickname: params.nickname,
-    isOnline: params.isOnline,
-  });
-  setStoredAccessToken(`xqx_local_jwt_${nextSession.profile?.uid || 'guest'}`);
-  return { nextSession };
-}
-
-export async function syncArchiveWithBackend(params: {
-  session: AccountSessionState;
-  progress: UserProgress;
-  prefs: UserPreferences;
-  isOnline: boolean;
-}): Promise<{
-  nextProgress: UserProgress;
-  nextSession: AccountSessionState;
-}> {
-  const wallet = normalizePointsWallet(params.progress.pointsWallet);
-  const currentDevice = detectCurrentDevice();
-
-  if (params.isOnline && API_BASE_URL && params.session.isLoggedIn && params.session.profile) {
-    try {
-      const token = getStoredAccessToken();
-      const payload: AccountSyncPayload = {
-        uid: params.session.profile.uid,
-        clientRevision: wallet.syncMeta.version,
-        device: currentDevice,
-        syncPrefsToCloud: params.session.sync.syncPrefsToCloud,
-        prefs: params.session.sync.syncPrefsToCloud
-          ? {
-              difficulty: params.prefs.difficulty,
-              radarEnabled: params.prefs.radarEnabled,
-              blunderGuardEnabled: params.prefs.blunderGuardEnabled,
-              boardMaterial: params.prefs.boardMaterial,
-              pieceCraft: params.prefs.pieceCraft,
-            }
-          : undefined,
-        progress: params.progress,
-      };
-
-      const sendSync = (bearerToken: string | null) =>
-        httpRequestCrossPlatform<AccountSyncResponse>({
-          url: buildApiUrl('/api/v1/account/sync'),
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
-          },
-          data: payload,
-        });
-
-      let res = await sendSync(token);
-      if (res.status === 401 && params.session.profile) {
-        const refreshRes = await httpRequestCrossPlatform<SsoExchangeResponse>({
-          url: buildApiUrl('/api/v1/auth/sso-exchange'),
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          data: {
-            authMethod: params.session.profile.authMethod,
-            credential: params.session.profile.identifierMask,
-            uidHint: params.session.profile.uid,
-            nickname: params.session.profile.nickname,
-            clientDevice: currentDevice,
-          },
-        });
-        if (refreshRes.ok && refreshRes.data?.accessToken) {
-          setStoredAccessToken(refreshRes.data.accessToken);
-          res = await sendSync(refreshRes.data.accessToken);
-        }
-      }
-
-      if (res.ok) {
-        const data = res.data;
-        if (data.status === 'conflict' && data.conflict) {
-          return {
-            nextProgress: params.progress,
-            nextSession: {
-              ...params.session,
-              sync: {
-                ...params.session.sync,
-                status: 'conflict',
-                conflict: data.conflict,
-              },
-            },
-          };
-        }
-
-        const mergedProgress = data.mergedProgress
-          ? mergeProgressBackup(params.progress, data.mergedProgress)
-          : params.progress;
-
-        return {
-          nextProgress: mergedProgress,
-          nextSession: {
-            ...params.session,
-            sync: {
-              ...params.session.sync,
-              status: 'synced',
-              lastSyncedAt: data.syncedAt || Date.now(),
-              pendingChangesCount: 0,
-              devices: data.linkedDevices || params.session.sync.devices,
-              conflict: null,
-            },
-          },
-        };
-      }
-    } catch {
-      // Fallback
-    }
-  }
-
-  const syncedWallet = await syncPointsWalletWithMockDb(wallet, params.isOnline);
-  const nextProgress: UserProgress = {
-    ...params.progress,
-    pointsWallet: syncedWallet,
-  };
-  const nextSession: AccountSessionState = {
-    ...params.session,
+  return {
+    isLoggedIn: true,
+    profile: {
+      uid: auth.user.userId,
+      nickname: nick,
+      sealChar,
+      authMethod,
+      identifierMask,
+      createdAt: auth.user.createdAt || Date.now(),
+    },
     sync: {
-      ...params.session.sync,
-      status: params.isOnline ? 'synced' : 'offline',
-      lastSyncedAt: params.isOnline ? Date.now() : params.session.sync.lastSyncedAt,
-      pendingChangesCount: params.isOnline ? 0 : Math.max(1, params.session.sync.pendingChangesCount),
+      ...prevSession.sync,
+      status: 'synced',
+      lastSyncedAt: Date.now(),
+      pendingChangesCount: 0,
+      devices: mappedDevices,
       conflict: null,
     },
   };
+}
 
-  return { nextProgress, nextSession };
+export async function fetchServerMeta(): Promise<MetaResponse | null> {
+  try {
+    const res = await httpRequestCrossPlatform<MetaResponse>({
+      url: buildCloudUrl('/v1/meta'),
+      method: 'GET',
+    });
+    return res.ok ? res.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function sendEmailOtp(email: string): Promise<OtpSendResponse> {
+  const cleanEmail = email.trim();
+  const res = await httpRequestCrossPlatform<OtpSendResponse>({
+    url: buildCloudUrl('/v1/auth/email/send'),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    data: { email: cleanEmail },
+  });
+  if (!res.ok) {
+    throw new Error(parseProblemMessage(res.status, res.data, '发送邮箱验证码失败'));
+  }
+  return res.data;
+}
+
+export async function verifyEmailOtp(params: {
+  email: string;
+  code: string;
+  agreedLegalVersion?: string;
+}): Promise<AuthResponse> {
+  const dev = detectCurrentDevice();
+  const res = await httpRequestCrossPlatform<AuthResponse>({
+    url: buildCloudUrl('/v1/auth/email/verify'),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    data: {
+      email: params.email.trim(),
+      code: params.code.trim(),
+      deviceId: getOrCreateCloudDeviceId(),
+      deviceName: dev.name,
+      platform: getClientPlatform(),
+      appVersion: APP_VERSION,
+      agreedLegalVersion: params.agreedLegalVersion,
+    },
+  });
+  if (!res.ok || !res.data?.tokens?.accessToken) {
+    throw new Error(parseProblemMessage(res.status, res.data, '邮箱验证码验证失败'));
+  }
+  saveTokenPair(res.data.tokens, res.data.sessionId);
+  return res.data;
+}
+
+export async function loginWithWeappCode(params: {
+  agreedLegalVersion?: string;
+  nickname?: string;
+}): Promise<AuthResponse> {
+  if (!isWeappEnv()) {
+    throw new Error('当前非微信小程序环境，请使用邮箱验证码登录');
+  }
+  const loginRes = await Taro.login();
+  if (!loginRes?.code) {
+    throw new Error('未能获取微信登录凭证（wx.login）');
+  }
+  const dev = detectCurrentDevice();
+  const res = await httpRequestCrossPlatform<AuthResponse>({
+    url: buildCloudUrl('/v1/auth/weapp/login'),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    data: {
+      code: loginRes.code,
+      deviceId: getOrCreateCloudDeviceId(),
+      deviceName: dev.name,
+      appVersion: APP_VERSION,
+      nickname: params.nickname?.trim() || undefined,
+      agreedLegalVersion: params.agreedLegalVersion,
+    },
+  });
+  if (!res.ok || !res.data?.tokens?.accessToken) {
+    throw new Error(parseProblemMessage(res.status, res.data, '微信授权登录失败'));
+  }
+  saveTokenPair(res.data.tokens, res.data.sessionId);
+  return res.data;
+}
+
+export async function logoutRemoteAccount(allDevices = false): Promise<void> {
+  const token = getStoredAccessToken();
+  const refreshToken = getStoredRefreshToken();
+  if (token) {
+    try {
+      await httpRequestCrossPlatform({
+        url: buildCloudUrl('/v1/auth/logout'),
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        data: {
+          refreshToken: refreshToken || undefined,
+          allDevices,
+        },
+      });
+    } catch {
+      // Clear local session regardless of network reachability
+    }
+  }
+  clearAuthToken();
+}
+
+export async function fetchRemoteMe(): Promise<UserProfile> {
+  return await authorizedJson<UserProfile>({
+    path: '/v1/me',
+    method: 'GET',
+    fallbackError: '获取账号信息失败',
+  });
+}
+
+export async function updateRemoteProfile(patch: {
+  nickname?: string;
+  avatarUrl?: string;
+}): Promise<UserProfile> {
+  return await authorizedJson<UserProfile>({
+    path: '/v1/me',
+    method: 'PATCH',
+    data: patch,
+    fallbackError: '更新个人资料失败',
+  });
+}
+
+export async function fetchRemoteEntitlements(): Promise<EntitlementsResponse> {
+  const ent = await authorizedJson<EntitlementsResponse>({
+    path: '/v1/me/entitlements',
+    method: 'GET',
+    fallbackError: '获取云同步配额失败',
+  });
+  setCachedEntitlements(ent);
+  return ent;
+}
+
+export async function fetchRemoteDevices(): Promise<DeviceInfo[]> {
+  const res = await authorizedJson<{ devices: DeviceInfo[] }>({
+    path: '/v1/me/devices',
+    method: 'GET',
+    fallbackError: '获取登录设备列表失败',
+  });
+  return Array.isArray(res.devices) ? res.devices : [];
+}
+
+export async function revokeRemoteDevice(sessionId: string): Promise<void> {
+  await authorizedJson<Record<string, never>>({
+    path: `/v1/me/devices/${encodeURIComponent(sessionId)}`,
+    method: 'DELETE',
+    fallbackError: '移除设备会话失败',
+  });
+}
+
+export async function redeemMembershipCode(code: string): Promise<RedeemResponse> {
+  const res = await authorizedJson<RedeemResponse>({
+    path: '/v1/redeem',
+    method: 'POST',
+    data: { code: code.trim() },
+    fallbackError: '兑换会员码失败',
+  });
+  await fetchRemoteEntitlements().catch(() => null);
+  return res;
+}
+
+export async function pushSyncMutations(mutations: Mutation[]): Promise<PushResponse> {
+  return await authorizedJson<PushResponse>({
+    path: '/v1/sync/push',
+    method: 'POST',
+    data: {
+      deviceId: getOrCreateCloudDeviceId(),
+      mutations,
+    },
+    fallbackError: '上传云同步变更失败',
+  });
+}
+
+export async function pullSyncRecords(
+  cursor: number,
+  limit = DEFAULT_PULL_LIMIT,
+  mode?: PullMode
+): Promise<PullResponse> {
+  const effectiveMode: PullMode = mode ?? (isWeappEnv() ? 'summary' : 'full');
+  return await authorizedJson<PullResponse>({
+    path: `/v1/sync/pull?cursor=${encodeURIComponent(String(cursor))}&limit=${encodeURIComponent(
+      String(limit)
+    )}&mode=${effectiveMode}`,
+    method: 'GET',
+    fallbackError: '拉取云端增量数据失败',
+  });
+}
+
+export async function fetchFullSyncedGame(entityId: string): Promise<SavedGameItem> {
+  const rec = await authorizedJson<{
+    entityType: string;
+    entityId: string;
+    clientUpdatedAt: number;
+    payload?: GamePayloadV1;
+  }>({
+    path: `/v1/sync/records/game/${encodeURIComponent(entityId)}`,
+    method: 'GET',
+    fallbackError: '获取完整云端棋谱失败',
+  });
+  if (!rec.payload) {
+    throw new Error('云端棋谱内容为空');
+  }
+  return payloadToSavedGame(rec.entityId, rec.payload, {
+    isSummary: false,
+    fallbackTimestamp: rec.clientUpdatedAt,
+  });
+}
+
+export async function previewQrLoginTicket(ticketId: string): Promise<QrTicketPreviewResponse> {
+  const res = await httpRequestCrossPlatform<QrTicketPreviewResponse>({
+    url: buildCloudUrl(`/v1/auth/qr/tickets/${encodeURIComponent(ticketId)}/preview`),
+    method: 'GET',
+  });
+  if (!res.ok) {
+    throw new Error(parseProblemMessage(res.status, res.data, '二维码票据无效或已过期'));
+  }
+  return res.data;
+}
+
+export async function confirmQrLoginTicket(
+  ticketId: string,
+  approve: boolean,
+  weappCode?: string
+): Promise<QrTicketPollResponse> {
+  const token = getStoredAccessToken();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await httpRequestCrossPlatform<QrTicketPollResponse>({
+    url: buildCloudUrl(`/v1/auth/qr/tickets/${encodeURIComponent(ticketId)}/confirm`),
+    method: 'POST',
+    headers,
+    data: {
+      approve,
+      weappCode: weappCode || undefined,
+    },
+  });
+  if (!res.ok) {
+    throw new Error(parseProblemMessage(res.status, res.data, '确认扫码登录失败'));
+  }
+  if (res.data?.auth?.tokens?.accessToken) {
+    saveTokenPair(res.data.auth.tokens, res.data.auth.sessionId);
+  }
+  return res.data;
 }
 
 export async function recognizeBoardImageToFen(imageDataUrl: string): Promise<VisionBoardToFenResult> {
-  if (!API_BASE_URL) {
+  if (!LEGACY_API_BASE) {
     return {
       ok: false,
-      message: '未配置云端识谱服务地址（TARO_APP_API_BASE_URL），请使用纯摆局手动摆盘',
+      message: '未配置识谱服务地址，请使用纯摆局手动摆盘',
     };
   }
   try {
     const res = await httpRequestCrossPlatform<VisionBoardToFenResult>({
-      url: buildApiUrl('/api/v1/vision/board-to-fen'),
+      url: buildLegacyUrl('/api/v1/vision/board-to-fen'),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       data: { imageDataUrl },
@@ -469,9 +630,9 @@ export async function fetchArenaLeaderboard(
   puzzleKey: string,
   parSteps = 3
 ): Promise<ArenaLeaderboardEntry[]> {
-  if (!API_BASE_URL) return [];
+  if (!LEGACY_API_BASE) return [];
   try {
-    const url = buildApiUrl(
+    const url = buildLegacyUrl(
       `/api/v1/arena/leaderboard?puzzleKey=${encodeURIComponent(puzzleKey)}&parSteps=${encodeURIComponent(
         String(parSteps)
       )}`
@@ -495,13 +656,13 @@ export async function submitArenaLeaderboardScore(params: {
   elo: number;
   parSteps: number;
 }): Promise<{ userRank: number | null; entries: ArenaLeaderboardEntry[] }> {
-  if (!API_BASE_URL) return { userRank: null, entries: [] };
+  if (!LEGACY_API_BASE) return { userRank: null, entries: [] };
   try {
     const res = await httpRequestCrossPlatform<{
       userRank?: number;
       entries?: ArenaLeaderboardEntry[];
     }>({
-      url: buildApiUrl('/api/v1/arena/leaderboard'),
+      url: buildLegacyUrl('/api/v1/arena/leaderboard'),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       data: params,

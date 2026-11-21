@@ -39,6 +39,10 @@
       "types": "./dist/state/index.d.ts",
       "import": "./dist/state/index.js"
     },
+    "./sync": {
+      "types": "./dist/sync/index.d.ts",
+      "import": "./dist/sync/index.js"
+    },
     "./data/dailyPuzzles": {
       "types": "./dist/data/dailyPuzzles.d.ts",
       "import": "./dist/data/dailyPuzzles.js"
