@@ -1,0 +1,135 @@
+import React from 'react';
+import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
+import {
+  handleAddSimulatedDesktop,
+  handleCheckIn,
+  handleDismissTriage,
+  handleImportBackup,
+  handleLoginSuccess,
+  handleLogout,
+  handleOpenAccount,
+  handleOpenChallengeShortcut,
+  handleOpenStudioShortcut,
+  handleRemoveDevice,
+  handleResolveConflict,
+  handleSimulateConflict,
+  handleToggleSyncPrefs,
+  handleTriageChoice,
+  handleTriggerSync,
+  handleUpdateAccountProfile,
+  handleUpdatePrefs,
+  setAccountDrawerOpen,
+  setActiveTab,
+  setLoginModalOpen,
+  setSettingsOpen,
+  useAppStoreSelector,
+} from '@/store/appStore';
+import { LoginModal } from './LoginModal';
+import { NewcomerTriageModal } from './NewcomerTriageModal';
+import { PersonalCenterDrawer } from './PersonalCenterDrawer';
+import { PointsFeedbackToast } from './PointsFeedbackToast';
+import { SettingsModal } from './SettingsModal';
+import { PosterPreviewModal } from './ui/PosterPreviewModal';
+
+export const GlobalOverlays: React.FC = React.memo(() => {
+  const overlay = useAppStoreSelector((s) => ({
+    theme: s.prefs.theme,
+    isOnline: s.isOnline,
+    settingsOpen: s.settingsOpen,
+    accountDrawerOpen: s.accountDrawerOpen,
+    accountInitialSection: s.accountInitialSection,
+    loginModalOpen: s.loginModalOpen,
+    pointsToast: s.pointsToast,
+    triageOpen: !s.progress.onboardingTriageCompleted && !s.triageSuppressedForDuel,
+    prefs: s.settingsOpen || s.accountDrawerOpen ? s.prefs : null,
+    progress: s.settingsOpen || s.accountDrawerOpen || s.loginModalOpen ? s.progress : null,
+    accountSession: s.accountDrawerOpen ? s.accountSession : null,
+  }));
+
+  const insets = getTaroSystemSafeInsets();
+  const safeStyle = {
+    '--xq-capsule-right-inset': `${insets.capsuleRightInsetPx}px`,
+    '--xq-status-bar-top': `${insets.statusBarTopPx}px`,
+    '--xq-safe-bottom': `${insets.safeBottomPx}px`,
+  } as React.CSSProperties;
+
+  return (
+    <div
+      className={`xq-root xq-theme-${overlay.theme} ${overlay.theme === 'dark' ? 'dark' : ''}`}
+      style={safeStyle}
+    >
+      {overlay.settingsOpen && overlay.prefs && overlay.progress && (
+        <SettingsModal
+          open
+          prefs={overlay.prefs}
+          progress={overlay.progress}
+          onUpdatePrefs={handleUpdatePrefs}
+          onImportBackup={handleImportBackup}
+          onOpenWorkshop={() => {
+            setSettingsOpen(false);
+            handleOpenAccount('wallet');
+          }}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {overlay.accountDrawerOpen && overlay.accountSession && overlay.progress && overlay.prefs && (
+        <PersonalCenterDrawer
+          open
+          isOnline={overlay.isOnline}
+          session={overlay.accountSession}
+          progress={overlay.progress}
+          prefs={overlay.prefs}
+          initialSection={overlay.accountInitialSection}
+          suppressEscape={overlay.loginModalOpen || overlay.settingsOpen}
+          onClose={() => setAccountDrawerOpen(false)}
+          onOpenLogin={() => setLoginModalOpen(true)}
+          onUpdateProfile={handleUpdateAccountProfile}
+          onUpdatePrefs={handleUpdatePrefs}
+          onTriggerSync={handleTriggerSync}
+          onToggleSyncPrefs={handleToggleSyncPrefs}
+          onSimulateConflict={handleSimulateConflict}
+          onResolveConflict={handleResolveConflict}
+          onRemoveDevice={handleRemoveDevice}
+          onAddSimulatedDesktop={handleAddSimulatedDesktop}
+          onLogout={handleLogout}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onNavigateTab={(tab) => {
+            setAccountDrawerOpen(false);
+            setActiveTab(tab);
+          }}
+          onOpenChallengeShortcut={(target) => {
+            setAccountDrawerOpen(false);
+            handleOpenChallengeShortcut(target);
+          }}
+          onOpenStudioShortcut={(target) => {
+            setAccountDrawerOpen(false);
+            handleOpenStudioShortcut(target);
+          }}
+          onCheckIn={handleCheckIn}
+        />
+      )}
+
+      {overlay.loginModalOpen && overlay.progress && (
+        <LoginModal
+          open
+          progress={overlay.progress}
+          onClose={() => setLoginModalOpen(false)}
+          onLoginSuccess={handleLoginSuccess}
+        />
+      )}
+
+      {overlay.triageOpen && (
+        <NewcomerTriageModal
+          open
+          onSelect={handleTriageChoice}
+          onClose={handleDismissTriage}
+        />
+      )}
+
+      <PosterPreviewModal />
+
+      {overlay.pointsToast && <PointsFeedbackToast toast={overlay.pointsToast} />}
+    </div>
+  );
+});

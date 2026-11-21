@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "象棋X · 中国象棋与引擎分析",
+  "short_name": "象棋X",
+  "description": "现代新中式中国象棋移动端应用，内置本地引擎胜率分析、古谱残局闯关、开局定式与摆盘导入。",
+  "theme_color": "#E7E0CD",
+  "background_color": "#E7E0CD",
+  "display": "standalone",
+  "start_url": "/",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+import path from 'node:path';
+import { defineConfig, type UserConfigExport } from '@tarojs/cli';
+import { UnifiedWebpackPluginV5 } from 'weapp-tailwindcss/webpack';
+import devConfig from './dev';
+import prodConfig from './prod';
+
+export default defineConfig<'webpack5'>(async (merge) => {
+  const baseConfig: UserConfigExport<'webpack5'> = {
+    projectName: 'xiangqix-mobile',
+    date: '2026-11-19',
+    designWidth: 375,
+    deviceRatio: {
+      640: 2.34 / 2,
+      750: 1,
+      375: 2,
+      828: 1.81 / 2,
+    },
+    sourceRoot: 'src',
+    outputRoot: `dist/${process.env.TARO_ENV}`,
+    plugins: [
+      '@tarojs/plugin-framework-react',
+      '@tarojs/plugin-platform-weapp',
+      '@tarojs/plugin-platform-h5',
+      '@tarojs/plugin-html',
+    ],
+    defineConstants: {
+      'process.env.TARO_APP_API_BASE_URL': JSON.stringify(process.env.TARO_APP_API_BASE_URL || ''),
+      'process.env.TARO_APP_CLOUD_ENGINE_URL': JSON.stringify(process.env.TARO_APP_CLOUD_ENGINE_URL || ''),
+      'process.env.TARO_APP_AUDIO_BASE_URL': JSON.stringify(process.env.TARO_APP_AUDIO_BASE_URL || ''),
+      'process.env.TARO_APP_DESKTOP_DEEP_LINK_SCHEME': JSON.stringify(
+        process.env.TARO_APP_DESKTOP_DEEP_LINK_SCHEME || 'xiangqix-desktop'
+      ),
+    },
+    copy: {
+      patterns: [
+        ...(process.env.TARO_ENV === 'weapp'
+          ? [
+              { from: 'src/workers/xiangqiEngine.js', to: 'dist/weapp/workers/xiangqiEngine.js' },
+              { from: 'src/assets/audio/', to: 'dist/weapp/assets/audio/' },
+              { from: 'src/assets/logo.png', to: 'dist/weapp/assets/logo.png' },
+            ]
+          : []),
+        ...(process.env.TARO_ENV === 'h5'
+          ? [{ from: 'public/', to: 'dist/h5/' }]
+          : []),
+      ],
+      options: {},
+    },
+    framework: 'react',
+    compiler: 'webpack5',
+    cache: {
+      enable: false,
+    },
+    alias: {
+      '@': path.resolve(__dirname, '../src'),
+    },
+    mini: {
+      postcss: {
+        pxtransform: {
+          enable: true,
+          config: {},
+        },
+        url: {
+          enable: true,
+          config: {
+            limit: 1024,
+          },
+        },
+        cssModules: {
+          enable: false,
+          config: {
+            namingPattern: 'module',
+            generateScopedName: '[name]__[local]___[hash:base64:5]',
+          },
+        },
+      },
+      webpackChain(chain) {
+        chain.resolve.alias.set(
+          'lucide-react',
+          path.resolve(__dirname, '../src/components/icons/lucideWeappShim.tsx')
+        );
+        chain.plugin('weapp-tailwindcss').use(UnifiedWebpackPluginV5, [
+          {
+            appType: 'taro',
+            rem2rpx: true,
+          },
+        ]);
+      },
+    },
+    h5: {
+      publicPath: '/',
+      staticDirectory: 'static',
+      miniCssExtractPluginOption: {
+        ignoreOrder: true,
+        filename: 'css/[name].[hash].css',
+        chunkFilename: 'css/[name].[chunkhash].css',
+      },
+      postcss: {
+        autoprefixer: {
+          enable: true,
+          config: {},
+        },
+        cssModules: {
+          enable: false,
+          config: {
+            namingPattern: 'module',
+            generateScopedName: '[name]__[local]___[hash:base64:5]',
+          },
+        },
+      },
+    },
+  };
+
+  if (process.env.NODE_ENV === 'development') {
+    return merge({}, baseConfig, devConfig);
+  }
+  return merge({}, baseConfig, prodConfig);
+});

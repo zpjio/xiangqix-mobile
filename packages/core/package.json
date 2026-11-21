@@ -1,0 +1,102 @@
+{
+  "name": "@xiangqix/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./types": {
+      "types": "./dist/types/xiangqi.d.ts",
+      "import": "./dist/types/xiangqi.js"
+    },
+    "./adapter": {
+      "types": "./dist/adapter/PlatformAdapter.d.ts",
+      "import": "./dist/adapter/PlatformAdapter.js"
+    },
+    "./rules": {
+      "types": "./dist/rules/index.d.ts",
+      "import": "./dist/rules/index.js"
+    },
+    "./pgn": {
+      "types": "./dist/pgn/branchPgn.d.ts",
+      "import": "./dist/pgn/branchPgn.js"
+    },
+    "./radar": {
+      "types": "./dist/radar/index.d.ts",
+      "import": "./dist/radar/index.js"
+    },
+    "./engine": {
+      "types": "./dist/engine/xiangqiEngineCore.d.ts",
+      "import": "./dist/engine/xiangqiEngineCore.js"
+    },
+    "./state": {
+      "types": "./dist/state/index.d.ts",
+      "import": "./dist/state/index.js"
+    },
+    "./data/dailyPuzzles": {
+      "types": "./dist/data/dailyPuzzles.d.ts",
+      "import": "./dist/data/dailyPuzzles.js"
+    },
+    "./data/puzzles": {
+      "types": "./dist/data/puzzles.d.ts",
+      "import": "./dist/data/puzzles.js"
+    },
+    "./data/tacticEncyclopedia": {
+      "types": "./dist/data/tacticEncyclopedia.d.ts",
+      "import": "./dist/data/tacticEncyclopedia.js"
+    },
+    "./data/endgameTheory": {
+      "types": "./dist/data/endgameTheory.d.ts",
+      "import": "./dist/data/endgameTheory.js"
+    },
+    "./data/blindfoldDrills": {
+      "types": "./dist/data/blindfoldDrills.d.ts",
+      "import": "./dist/data/blindfoldDrills.js"
+    },
+    "./data/proRepertoires": {
+      "types": "./dist/data/proRepertoires.d.ts",
+      "import": "./dist/data/proRepertoires.js"
+    },
+    "./data/openings": {
+      "types": "./dist/data/openings.d.ts",
+      "import": "./dist/data/openings.js"
+    },
+    "./data/openingBook": {
+      "types": "./dist/data/openingBook.d.ts",
+      "import": "./dist/data/openingBook.js"
+    },
+    "./data/onboardingLessons": {
+      "types": "./dist/data/onboardingLessons.d.ts",
+      "import": "./dist/data/onboardingLessons.js"
+    },
+    "./data/skillPath": {
+      "types": "./dist/data/skillPath.d.ts",
+      "import": "./dist/data/skillPath.js"
+    },
+    "./data/rankSystem": {
+      "types": "./dist/data/rankSystem.d.ts",
+      "import": "./dist/data/rankSystem.js"
+    },
+    "./data/chessMbti": {
+      "types": "./dist/data/chessMbti.d.ts",
+      "import": "./dist/data/chessMbti.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:wasm-parity": "vitest run tests/wasm-parity.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "typescript": "^5.7.3",
+    "vitest": "^3.1.3"
+  }
+}

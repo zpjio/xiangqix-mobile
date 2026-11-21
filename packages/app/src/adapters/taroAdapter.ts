@@ -1,0 +1,334 @@
+import Taro from '@tarojs/taro';
+import {
+  getPlatformAdapter,
+  HapticKind,
+  PlatformAdapter,
+  PlatformHttpRequestOptions,
+  PlatformHttpResponse,
+  PlatformStorage,
+  setPlatformAdapter,
+  SystemSafeInsets,
+} from '@xiangqix/core';
+
+const isWeappEnv = (): boolean => process.env.TARO_ENV === 'weapp' || Taro.getEnv() === Taro.ENV_TYPE.WEAPP;
+
+const memFallback = new Map<string, string>();
+
+export const taroStorage: PlatformStorage = {
+  getItem(key: string): string | null {
+    try {
+      if (isWeappEnv()) {
+        const val = Taro.getStorageSync(key);
+        if (val === '' || val === undefined || val === null) return null;
+        return typeof val === 'string' ? val : JSON.stringify(val);
+      }
+      if (typeof localStorage !== 'undefined') {
+        return localStorage.getItem(key);
+      }
+    } catch {
+      // fallback
+    }
+    return memFallback.has(key) ? memFallback.get(key)! : null;
+  },
+  setItem(key: string, value: string): void {
+    try {
+      if (isWeappEnv()) {
+        Taro.setStorageSync(key, value);
+        return;
+      }
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(key, value);
+        return;
+      }
+    } catch {
+      // fallback
+    }
+    memFallback.set(key, value);
+  },
+  removeItem(key: string): void {
+    try {
+      if (isWeappEnv()) {
+        Taro.removeStorageSync(key);
+        return;
+      }
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(key);
+        return;
+      }
+    } catch {
+      // fallback
+    }
+    memFallback.delete(key);
+  },
+};
+
+let cachedInsets: SystemSafeInsets | null = null;
+
+export function getTaroSystemSafeInsets(): SystemSafeInsets {
+  if (cachedInsets) return cachedInsets;
+
+  if (isWeappEnv()) {
+    try {
+      const sys = Taro.getSystemInfoSync();
+      const statusBarTopPx = sys.statusBarHeight || 20;
+      let capsuleRightInsetPx = 94;
+      if (typeof Taro.getMenuButtonBoundingClientRect === 'function') {
+        const rect = Taro.getMenuButtonBoundingClientRect();
+        if (rect && rect.width > 0 && sys.windowWidth > 0) {
+          capsuleRightInsetPx = Math.max(88, Math.round(sys.windowWidth - rect.left + 8));
+        }
+      }
+      const safeBottomPx = sys.safeArea ? Math.max(0, sys.screenHeight - sys.safeArea.bottom) : 0;
+      const bench = (sys as unknown as { benchmarkLevel?: number }).benchmarkLevel;
+      const isLowEndDevice = typeof bench === 'number' && bench > 0 && bench < 15;
+      cachedInsets = {
+        statusBarTopPx,
+        capsuleRightInsetPx,
+        safeBottomPx,
+        windowWidth: sys.windowWidth || 375,
+        windowHeight: sys.windowHeight || 667,
+        isLowEndDevice,
+      };
+      return cachedInsets;
+    } catch {
+      // fallback
+    }
+  }
+
+  const win = typeof window !== 'undefined' ? window : undefined;
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+  const sp =
+    process.env.TARO_ENV !== 'weapp' && win?.location?.search ? new URLSearchParams(win.location.search) : null;
+  const qCapsule = sp ? Number(sp.get('capsuleRight')) : NaN;
+  const qStatus = sp ? Number(sp.get('statusBarTop')) : NaN;
+  const hw = nav?.hardwareConcurrency || 4;
+  const mem = (nav as unknown as { deviceMemory?: number } | undefined)?.deviceMemory || 4;
+
+  cachedInsets = {
+    statusBarTopPx: !Number.isNaN(qStatus) && qStatus >= 0 ? Math.min(64, Math.round(qStatus)) : 0,
+    capsuleRightInsetPx: !Number.isNaN(qCapsule) && qCapsule > 0 ? Math.min(140, Math.round(qCapsule)) : 0,
+    safeBottomPx: 0,
+    windowWidth: win?.innerWidth || 375,
+    windowHeight: win?.innerHeight || 812,
+    isLowEndDevice: hw <= 4 && mem <= 3,
+  };
+  return cachedInsets;
+}
+
+export function triggerTaroHaptic(kind: HapticKind, enabled = true): void {
+  if (!enabled) return;
+  const style: 'light' | 'medium' | 'heavy' =
+    kind === 'mate' || kind === 'check' ? 'heavy' : kind === 'capture' ? 'medium' : 'light';
+  try {
+    if (isWeappEnv()) {
+      Taro.vibrateShort({ type: style }).catch(() => {});
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      const w = window as unknown as {
+        XiangqiNativeBridge?: { vibrate?: (s: string) => void };
+        wx?: { vibrateShort?: (o: { type: string }) => void };
+      };
+      if (w.XiangqiNativeBridge?.vibrate) {
+        w.XiangqiNativeBridge.vibrate(style);
+        return;
+      }
+      if (w.wx?.vibrateShort) {
+        w.wx.vibrateShort({ type: style });
+        return;
+      }
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      if (kind === 'move') navigator.vibrate(10);
+      else if (kind === 'capture') navigator.vibrate([14, 24, 14]);
+      else if (kind === 'check') navigator.vibrate([20, 28, 20]);
+      else if (kind === 'mate') navigator.vibrate([32, 36, 48, 34, 72]);
+      else navigator.vibrate([8, 20, 8]);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export async function copyTextCrossPlatform(text: string): Promise<boolean> {
+  try {
+    if (isWeappEnv()) {
+      await Taro.setClipboardData({ data: text });
+      return true;
+    }
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback below
+  }
+  if (typeof document !== 'undefined') {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export async function saveImageToAlbumCrossPlatform(
+  tempFilePathOrDataUrl: string,
+  filename = 'xiangqix-poster.png'
+): Promise<boolean> {
+  if (isWeappEnv()) {
+    try {
+      let filePath = tempFilePathOrDataUrl;
+      if (tempFilePathOrDataUrl.startsWith('data:image/')) {
+        const fsMgr = Taro.getFileSystemManager();
+        const wxGlobal = globalThis as unknown as { wx?: { env?: { USER_DATA_PATH?: string } } };
+        const dir = wxGlobal.wx?.env?.USER_DATA_PATH || Taro.env.USER_DATA_PATH || '';
+        filePath = `${dir}/${Date.now()}_${filename}`;
+        const base64Body = tempFilePathOrDataUrl.split(',')[1] || '';
+        fsMgr.writeFileSync(filePath, base64Body, 'base64');
+      }
+      await Taro.saveImageToPhotosAlbum({ filePath });
+      Taro.showToast({ title: '已保存至系统相册', icon: 'success' });
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : JSON.stringify(err || '');
+      if (msg.includes('auth deny') || msg.includes('authorize')) {
+        const res = await Taro.showModal({
+          title: '需要相册权限',
+          content: '请在设置中允许象棋X保存战报海报到您的手机相册',
+          confirmText: '前往开启',
+        });
+        if (res.confirm) {
+          await Taro.openSetting();
+        }
+      }
+      return false;
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    const a = document.createElement('a');
+    a.href = tempFilePathOrDataUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return true;
+  }
+  return false;
+}
+
+export async function pickAndEncodeBoardImageCrossPlatform(): Promise<string | null> {
+  if (isWeappEnv()) {
+    try {
+      const media = await Taro.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sourceType: ['album', 'camera'],
+        sizeType: ['compressed'],
+      });
+      const rawPath = media.tempFiles?.[0]?.tempFilePath;
+      if (!rawPath) return null;
+      const compressed = await Taro.compressImage({
+        src: rawPath,
+        quality: 82,
+        compressedWidth: 1080,
+      }).catch(() => ({ tempFilePath: rawPath }));
+      const fsMgr = Taro.getFileSystemManager();
+      const base64 = fsMgr.readFileSync(compressed.tempFilePath, 'base64') as string;
+      return `data:image/jpeg;base64,${base64}`;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export async function pickTextFileCrossPlatform(
+  extensions: string[] = ['pgn', 'fen', 'txt', 'json']
+): Promise<{ name: string; content: string } | null> {
+  if (isWeappEnv()) {
+    try {
+      const res = await Taro.chooseMessageFile({
+        count: 1,
+        type: 'file',
+        extension: extensions,
+      });
+      const file = res.tempFiles?.[0];
+      if (!file?.path) return null;
+      const fsMgr = Taro.getFileSystemManager();
+      const content = fsMgr.readFileSync(file.path, 'utf8') as string;
+      return { name: file.name || 'imported.txt', content };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export async function httpRequestCrossPlatform<T = unknown>(
+  options: PlatformHttpRequestOptions
+): Promise<PlatformHttpResponse<T>> {
+  if (isWeappEnv()) {
+    const res = await Taro.request<T>({
+      url: options.url,
+      method: options.method || 'GET',
+      header: options.headers,
+      data: options.data,
+      timeout: options.timeoutMs || 15000,
+    });
+    return {
+      status: res.statusCode,
+      ok: res.statusCode >= 200 && res.statusCode < 300,
+      data: res.data,
+    };
+  }
+
+  const res = await fetch(options.url, {
+    method: options.method || 'GET',
+    headers: options.headers,
+    body: options.data !== undefined ? JSON.stringify(options.data) : undefined,
+  });
+  const data = (await res.json().catch(() => ({}))) as T;
+  return {
+    status: res.status,
+    ok: res.ok,
+    data,
+  };
+}
+
+export const taroPlatformAdapter: PlatformAdapter = {
+  platform: isWeappEnv() ? 'weapp' : 'web',
+  storage: taroStorage,
+  triggerHaptic: triggerTaroHaptic,
+  playMoveAudio: () => {
+    // 委托至 adapters/soundEffects
+  },
+  speakMoveNotation: () => {
+    // 委托至 adapters/soundEffects
+  },
+  getSystemSafeInsets: getTaroSystemSafeInsets,
+  setClipboardText: copyTextCrossPlatform,
+  saveCanvasImageToAlbum: saveImageToAlbumCrossPlatform,
+  pickAndEncodeBoardImage: pickAndEncodeBoardImageCrossPlatform,
+  pickTextFile: pickTextFileCrossPlatform,
+  httpRequest: httpRequestCrossPlatform,
+};
+
+export function initTaroPlatformAdapter(): PlatformAdapter {
+  if (getPlatformAdapter() !== taroPlatformAdapter) {
+    setPlatformAdapter(taroPlatformAdapter);
+  }
+  return taroPlatformAdapter;
+}
+
+initTaroPlatformAdapter();
