@@ -6,7 +6,7 @@
 
 - `packages/core` (`@xiangqix/core`): 零 DOM 依赖的象棋规则、多分支 PGN、战术雷达、Zobrist TT + PVS 搜索内核、积分与器物解锁状态、题库数据与 `xq_rules` 对拍层
 - `packages/app` (`@xiangqix/app`): Taro 4 跨端客户端（支持微信小程序主包+三分包 & 双层 Canvas 2D 棋盘，以及 H5 高精 SVG + 可切 Canvas 2D 双模式）
-- `packages/server` (`@xiangqix/server`): 本地联调与云同步 API 服务（登录、乐观锁深度合并同步、擂台榜、拍照识谱转 FEN）
+- `packages/server` (`@xiangqix/server`): **本地联调原型**（JSON 文件存储）；正式生产后端与多端同步契约将由独立私有仓库 `xiangqix-server` 在 Phase 1 接替，迁移映射见 [docs/account-sync-migration.md](docs/account-sync-migration.md)
 
 ## 常用命令
 
