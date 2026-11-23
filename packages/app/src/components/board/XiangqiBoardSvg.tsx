@@ -9,6 +9,17 @@ import {
   PieceCraftStyle,
 } from '@xiangqix/core';
 import { unlockAudioContext } from '@/adapters/soundEffects';
+
+const readNowMs = (): number => {
+  try {
+    if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+      return performance.now();
+    }
+  } catch {
+    // 兼容未暴露 performance 的运行时
+  }
+  return Date.now();
+};
 import { XiangqiPiece, XiangqiPieceSharedDefs } from './XiangqiPiece';
 
 export interface BoardArrow {
@@ -544,7 +555,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
         ref={boardInnerRef}
         onPointerDown={(e) => {
           if (!onSwipeStep || dragCandidateRef.current) return;
-          swipeTrackRef.current = { startX: e.clientX, startY: e.clientY, startTime: performance.now() };
+          swipeTrackRef.current = { startX: e.clientX, startY: e.clientY, startTime: readNowMs() };
         }}
         onPointerUp={(e) => {
           const sw = swipeTrackRef.current;
@@ -552,7 +563,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
           if (!sw || !onSwipeStep || dragState) return;
           const dx = e.clientX - sw.startX;
           const dy = e.clientY - sw.startY;
-          const dt = performance.now() - sw.startTime;
+          const dt = readNowMs() - sw.startTime;
           if (dt < 550 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.85) {
             suppressNextClickRef.current = true;
             window.setTimeout(() => {

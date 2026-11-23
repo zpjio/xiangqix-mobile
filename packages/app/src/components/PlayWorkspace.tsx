@@ -193,11 +193,37 @@ const CLOCK_PRESETS: Record<ClockPresetId, { label: string; initialMs: number; i
   'classical-20-10': { label: '慢棋 20+10', initialMs: 20 * 60 * 1000, incrementMs: 10000 },
 };
 
+// 微信小程序 appservice 未暴露全局 performance，直接调用会抛 ReferenceError 并让页面卡死。
+// 默认棋钟预设是 rapid-10-5，走第一步后计时器启动，正是该报错的触发点。
+function readClockMs(): number {
+  try {
+    if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+      return performance.now();
+    }
+  } catch {
+    // 部分宿主声明了 performance 但读取时仍抛错
+  }
+  return Date.now();
+}
+
 function formatClock(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+/** 引擎彻底不可用时，从当前局面取一个合法着法，保证棋盘不会永久停在「电脑思考中」 */
+function findFallbackMoveIccs(board: BoardMatrix, turn: Camp): string | null {
+  for (let row = 0; row < 10; row++) {
+    for (let col = 0; col < 9; col++) {
+      const piece = board[row]?.[col];
+      if (!piece || piece.camp !== turn) continue;
+      const target = getLegalMovesForSquare(board, row, col)[0];
+      if (target) return coordsToIccs(row, col, target.toRow, target.toCol);
+    }
+  }
+  return null;
 }
 
 export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
@@ -1624,50 +1650,65 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         }
         if (cancelled) return;
         setIsBotThinking(false);
-        if (res.iccs) {
-          const coords = iccsToCoords(res.iccs);
-          if (coords) {
-            const targetPiece = currentPosition.board[coords.toRow][coords.toCol];
-            const { nextBoard } = applyMoveOnBoard(
-              currentPosition.board,
-              coords.fromRow,
-              coords.fromCol,
-              coords.toRow,
-              coords.toCol
-            );
-            const givesCheck = isCampInCheck(nextBoard, humanCamp);
-            commitMove(coords.fromRow, coords.fromCol, coords.toRow, coords.toCol);
 
-            if (prefs.aiBanterEnabled !== false && !prefs.zenModeEnabled) {
-              const plyGap = moves.length - lastBanterPlyRef.current;
-              let banter: string | null = null;
-              if (res.fromBook && moves.length <= 4 && lastBanterPlyRef.current < 0) {
-                banter = '按开局定式应对，请先走稳阵脚';
-              } else if (givesCheck && plyGap >= 6) {
-                banter = '这一手将军，请留神老将退路！';
-              } else if (
-                targetPiece &&
-                (targetPiece.type === 'rook' || targetPiece.type === 'horse' || targetPiece.type === 'cannon') &&
-                plyGap >= 6
-              ) {
-                banter = '收下这枚大子，中局节奏要收紧了';
-              }
-              if (banter) {
-                lastBanterPlyRef.current = moves.length;
-                setAiBanterText(banter);
-                if (banterTimerRef.current !== null) {
-                  window.clearTimeout(banterTimerRef.current);
-                }
-                banterTimerRef.current = window.setTimeout(() => {
-                  setAiBanterText((cur) => (cur === banter ? null : cur));
-                  banterTimerRef.current = null;
-                }, 3600);
-              }
+        const primaryIccs = res.iccs || findFallbackMoveIccs(currentPosition.board, currentPosition.turn);
+        let coords = primaryIccs ? iccsToCoords(primaryIccs) : null;
+        let committed = coords
+          ? commitMove(coords.fromRow, coords.fromCol, coords.toRow, coords.toCol)
+          : false;
+        if (!committed) {
+          const altIccs = findFallbackMoveIccs(currentPosition.board, currentPosition.turn);
+          coords = altIccs ? iccsToCoords(altIccs) : null;
+          committed = coords
+            ? commitMove(coords.fromRow, coords.fromCol, coords.toRow, coords.toCol)
+            : false;
+        }
+        if (!committed || !coords) return;
+
+        const targetPiece = currentPosition.board[coords.toRow][coords.toCol];
+        const { nextBoard } = applyMoveOnBoard(
+          currentPosition.board,
+          coords.fromRow,
+          coords.fromCol,
+          coords.toRow,
+          coords.toCol
+        );
+        const givesCheck = isCampInCheck(nextBoard, humanCamp);
+
+        if (prefs.aiBanterEnabled !== false && !prefs.zenModeEnabled) {
+          const plyGap = moves.length - lastBanterPlyRef.current;
+          let banter: string | null = null;
+          if (res.fromBook && moves.length <= 4 && lastBanterPlyRef.current < 0) {
+            banter = '按开局定式应对，请先走稳阵脚';
+          } else if (givesCheck && plyGap >= 6) {
+            banter = '这一手将军，请留神老将退路！';
+          } else if (
+            targetPiece &&
+            (targetPiece.type === 'rook' || targetPiece.type === 'horse' || targetPiece.type === 'cannon') &&
+            plyGap >= 6
+          ) {
+            banter = '收下这枚大子，中局节奏要收紧了';
+          }
+          if (banter) {
+            lastBanterPlyRef.current = moves.length;
+            setAiBanterText(banter);
+            if (banterTimerRef.current !== null) {
+              window.clearTimeout(banterTimerRef.current);
             }
+            banterTimerRef.current = window.setTimeout(() => {
+              setAiBanterText((cur) => (cur === banter ? null : cur));
+              banterTimerRef.current = null;
+            }, 3600);
           }
         }
       } catch {
-        if (!cancelled) setIsBotThinking(false);
+        if (cancelled) return;
+        setIsBotThinking(false);
+        const altIccs = findFallbackMoveIccs(currentPosition.board, currentPosition.turn);
+        const coords = altIccs ? iccsToCoords(altIccs) : null;
+        if (coords) {
+          commitMove(coords.fromRow, coords.fromCol, coords.toRow, coords.toCol);
+        }
       }
     }, 16);
 
@@ -1697,9 +1738,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
   const lastWarnSecRef = useRef<{ red: number; black: number }>({ red: -1, black: -1 });
   useEffect(() => {
     if (prefs.clockPreset === 'none' || !clockRunning || clockPaused || endState || setupSheetOpen || sandboxBranch) return;
-    let lastTick = performance.now();
+    let lastTick = readClockMs();
     const interval = setInterval(() => {
-      const now = performance.now();
+      const now = readClockMs();
       const dt = Math.max(0, Math.round(now - lastTick));
       lastTick = now;
       if (currentPosition.turn === 'red') {

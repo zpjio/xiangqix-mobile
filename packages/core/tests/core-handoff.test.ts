@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applyMoveOnBoard,
   createDefaultPointsWallet,
@@ -25,7 +25,12 @@ import {
   STANDARD_FEN,
   analyzeBoardTactics,
 } from '../src';
-import { searchPosition } from '../src/engine/xiangqiEngineCore';
+import {
+  handleEngineWorkerMessage,
+  searchPosition,
+  type EngineWorkerInboundMessage,
+  type EngineWorkerOutboundMessage,
+} from '../src/engine/xiangqiEngineCore';
 
 describe('@xiangqix/core handoff suites (0 DOM dependencies)', () => {
   it('1. 象棋规则、纵线记谱、FEN 往返与蹩马腿坐标诊断', () => {
@@ -190,5 +195,26 @@ describe('@xiangqix/core handoff suites (0 DOM dependencies)', () => {
     expect(res.bestMoveIccs).toBeTruthy();
     expect(res.pvs.length).toBeGreaterThanOrEqual(1);
     expect(res.nodes).toBeGreaterThan(0);
+  });
+
+  it('7. Worker 握手探针返回 pong 且携带原始 requestId', () => {
+    const replies: EngineWorkerOutboundMessage[] = [];
+    const msg: EngineWorkerInboundMessage = { type: 'ping', requestId: 42 };
+    handleEngineWorkerMessage(msg, (payload) => replies.push(payload));
+    expect(replies).toEqual([{ type: 'pong', requestId: 42 }]);
+  });
+
+  it('8. performance 缺失/恒定时搜索仍能按挂钟收敛，不会死循环', () => {
+    // 复现微信小程序 Worker：全局 performance 未定义，或 performance.now() 恒定
+    vi.stubGlobal('performance', { now: () => 1 });
+    try {
+      const t0 = Date.now();
+      const res = searchPosition(STANDARD_FEN, { maxDepth: 6, timeLimitMs: 120, multiPv: 1 });
+      expect(Date.now() - t0).toBeLessThan(3000);
+      expect(res.bestMoveIccs).toBeTruthy();
+      expect(res.nodes).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

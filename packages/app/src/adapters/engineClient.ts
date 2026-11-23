@@ -141,23 +141,56 @@ interface EngineTransport {
   postMessage: (msg: EngineWorkerInboundMessage) => void;
 }
 
+interface PendingRequest {
+  resolve: (data: unknown) => void;
+  reject: (err: unknown) => void;
+  onProgress?: (completed: number, total: number) => void;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+// 微信小程序 Worker 偶发首包消息丢失 / Worker 被系统回收，任何请求都不能无限等待
+const WORKER_READY_TIMEOUT_MS = 1200;
+const PLAY_MOVE_TIMEOUT_MS = 3600;
+const ANALYZE_TIMEOUT_MS = 4200;
+const REVIEW_TIMEOUT_MS = 30000;
+const INLINE_MOVE_TIME_BUDGET_MS = 220;
+
+/** 兼容不同宿主对 Worker 消息的包装方式，统一取出带 requestId 的载荷 */
+function normalizeInboundMessage(raw: unknown): EngineWorkerOutboundMessage | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const outer = raw as Record<string, unknown>;
+  if ('requestId' in outer && 'type' in outer) {
+    return outer as unknown as EngineWorkerOutboundMessage;
+  }
+  for (const key of ['message', 'data', 'msg']) {
+    const inner = outer[key];
+    if (inner && typeof inner === 'object') {
+      const obj = inner as Record<string, unknown>;
+      if ('requestId' in obj && 'type' in obj) {
+        return obj as unknown as EngineWorkerOutboundMessage;
+      }
+    }
+  }
+  return null;
+}
+
+function makeTimeoutError(label: string): Error {
+  const err = new Error(`${label} timed out`);
+  err.name = 'TimeoutError';
+  return err;
+}
+
 class XiangqiEngineClient {
   private transport: EngineTransport | null = null;
+  private usingInlineTransport = false;
   private reqCounter = 1;
   private evalCache = new Map<string, EngineEvaluation>();
   private analyzeInFlight = false;
   private latestQueuedAnalyze: QueuedAnalyzeJob | null = null;
-  private pending = new Map<
-    number,
-    {
-      resolve: (data: unknown) => void;
-      reject: (err: unknown) => void;
-      onProgress?: (completed: number, total: number) => void;
-    }
-  >();
+  private pending = new Map<number, PendingRequest>();
 
   private handleInboundResponse(msg: EngineWorkerOutboundMessage): void {
-    if (!msg || !msg.requestId) return;
+    if (!msg || typeof msg.requestId !== 'number') return;
     const entry = this.pending.get(msg.requestId);
     if (!entry) return;
     if (msg.type === 'reviewProgress') {
@@ -165,6 +198,7 @@ class XiangqiEngineClient {
       return;
     }
     this.pending.delete(msg.requestId);
+    if (entry.timer !== null) clearTimeout(entry.timer);
     entry.resolve(msg);
   }
 
@@ -175,52 +209,26 @@ class XiangqiEngineClient {
       this.latestQueuedAnalyze = null;
     }
     for (const entry of this.pending.values()) {
+      if (entry.timer !== null) clearTimeout(entry.timer);
       entry.reject(err);
     }
     this.pending.clear();
   }
 
-  private ensureTransport(): EngineTransport {
-    if (this.transport) return this.transport;
-
-    if (process.env.TARO_ENV === 'weapp') {
-      try {
-        const wxWorker = Taro.createWorker('workers/xiangqiEngine.js');
-        wxWorker.onMessage((res) => {
-          this.handleInboundResponse(res as unknown as EngineWorkerOutboundMessage);
-        });
-        this.transport = {
-          postMessage: (msg) => wxWorker.postMessage(msg),
-        };
-        return this.transport;
-      } catch {
-        // 小程序不支持或 Worker 数量上限时平滑回退至异步时间切片主线程内核
-      }
-    } else if (typeof Worker !== 'undefined') {
-      try {
-        const webWorker = new Worker(new URL('../workers/h5EngineWorker.ts', import.meta.url), {
-          type: 'module',
-        });
-        webWorker.onmessage = (e: MessageEvent<EngineWorkerOutboundMessage>) => {
-          this.handleInboundResponse(e.data);
-        };
-        webWorker.onerror = (err) => {
-          this.handleTransportError(err);
-        };
-        this.transport = {
-          postMessage: (msg) => webWorker.postMessage(msg),
-        };
-        return this.transport;
-      } catch {
-        // Fallback to async inline core
-      }
-    }
-
-    this.transport = {
+  /** 主线程内联引擎：不依赖任何 Worker，作为最终兜底 */
+  private createInlineTransport(): EngineTransport {
+    return {
       postMessage: (msg) => {
+        // 主线程兜底必须收紧时间预算，避免深层搜索阻塞 UI 造成「卡死」体感
+        const bounded: EngineWorkerInboundMessage =
+          msg.type === 'playMove' && !msg.timeLimitMs
+            ? { ...msg, timeLimitMs: INLINE_MOVE_TIME_BUDGET_MS }
+            : msg.type === 'analyze'
+            ? { ...msg, timeLimitMs: Math.min(msg.timeLimitMs ?? 360, INLINE_MOVE_TIME_BUDGET_MS) }
+            : msg;
         setTimeout(() => {
           try {
-            handleEngineWorkerMessage(msg, (payload) => {
+            handleEngineWorkerMessage(bounded, (payload) => {
               this.handleInboundResponse(payload);
             });
           } catch (err) {
@@ -229,7 +237,162 @@ class XiangqiEngineClient {
         }, 0);
       },
     };
-    return this.transport;
+  }
+
+  /** Worker 不可用/超时后永久切换到内联引擎，避免每步都白等一个超时周期 */
+  private useInlineTransport(): void {
+    if (this.usingInlineTransport) return;
+    this.usingInlineTransport = true;
+    this.transport = this.createInlineTransport();
+  }
+
+  private createWeappWorkerTransport(): EngineTransport | null {
+    try {
+      const wxWorker = Taro.createWorker('workers/xiangqiEngine.js');
+      const workerAny = wxWorker as unknown as {
+        onError?: (cb: (err: unknown) => void) => void;
+        onProcessKilled?: (cb: () => void) => void;
+      };
+      const queue: EngineWorkerInboundMessage[] = [];
+      let ready = false;
+      let disabled = false;
+
+      const disable = () => {
+        if (disabled) return;
+        disabled = true;
+        this.useInlineTransport();
+        const buffered = queue.splice(0);
+        const transport = this.ensureTransport();
+        for (const m of buffered) transport.postMessage(m);
+      };
+
+      const readyWatchdog = setTimeout(disable, WORKER_READY_TIMEOUT_MS);
+
+      wxWorker.onMessage((res: unknown) => {
+        const msg = normalizeInboundMessage(res);
+        if (!msg) return;
+        if (msg.type === 'pong') {
+          if (ready) return;
+          ready = true;
+          clearTimeout(readyWatchdog);
+          const buffered = queue.splice(0);
+          for (const m of buffered) {
+            try {
+              wxWorker.postMessage(m);
+            } catch {
+              disable();
+              this.transport?.postMessage(m);
+            }
+          }
+          return;
+        }
+        this.handleInboundResponse(msg);
+      });
+
+      if (typeof workerAny.onError === 'function') workerAny.onError(() => disable());
+      if (typeof workerAny.onProcessKilled === 'function') workerAny.onProcessKilled(() => disable());
+
+      // 握手探针：确认 Worker 脚本已加载并注册 onMessage，避免首条落子请求被丢弃
+      wxWorker.postMessage({ type: 'ping', requestId: -1 });
+
+      return {
+        postMessage: (msg) => {
+          if (disabled) {
+            this.ensureTransport().postMessage(msg);
+            return;
+          }
+          if (!ready) {
+            queue.push(msg);
+            return;
+          }
+          try {
+            wxWorker.postMessage(msg);
+          } catch {
+            disable();
+            this.ensureTransport().postMessage(msg);
+          }
+        },
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private ensureTransport(): EngineTransport {
+    if (this.transport) return this.transport;
+
+    // 注意：必须保留 `if (TARO_ENV === 'weapp') ... else if (typeof Worker ...)` 的结构。
+    // DefinePlugin 会把 weapp 构建中的 else 分支整段消除，从而不把 H5 的
+    // new Worker(new URL(..., import.meta.url)) 纳入模块图；否则会多出一个异步 chunk，
+    // 与 Taro 的 common 分包冲突并导致 webpack SplitChunksPlugin 报错。
+    if (process.env.TARO_ENV === 'weapp') {
+      const created = this.createWeappWorkerTransport();
+      if (created && !this.transport) this.transport = created;
+    } else if (typeof Worker !== 'undefined') {
+      try {
+        const webWorker = new Worker(new URL('../workers/h5EngineWorker.ts', import.meta.url), {
+          type: 'module',
+        });
+        webWorker.onmessage = (e: MessageEvent<unknown>) => {
+          const msg = normalizeInboundMessage(e.data);
+          if (msg && msg.type !== 'pong') this.handleInboundResponse(msg);
+        };
+        webWorker.onerror = (err) => {
+          this.useInlineTransport();
+          this.handleTransportError(err);
+        };
+        this.transport = { postMessage: (msg) => webWorker.postMessage(msg) };
+      } catch {
+        // 回退到主线程内联引擎
+      }
+    }
+
+    if (!this.transport) {
+      this.useInlineTransport();
+    }
+    return this.transport as EngineTransport;
+  }
+
+  /**
+   * 统一发请求：注册 pending + 看门狗超时，保证 Promise 一定会 settle。
+   * 超时后自动切换到内联引擎，后续请求不再依赖失联的 Worker。
+   */
+  private send(
+    msg: EngineWorkerInboundMessage,
+    timeoutMs: number,
+    onProgress?: (completed: number, total: number) => void
+  ): Promise<unknown> {
+    const requestId = msg.requestId;
+    return new Promise<unknown>((resolve, reject) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const finish = (fn: (v: unknown) => void, value: unknown) => {
+        if (settled) return;
+        settled = true;
+        this.pending.delete(requestId);
+        if (timer !== null) clearTimeout(timer);
+        fn(value);
+      };
+      const entry: PendingRequest = {
+        resolve: (data) => finish(resolve, data),
+        reject: (err) => finish(reject, err),
+        onProgress,
+        timer: null,
+      };
+      timer = setTimeout(() => {
+        this.useInlineTransport();
+        entry.reject(makeTimeoutError(msg.type));
+      }, timeoutMs);
+      entry.timer = timer;
+      this.pending.set(requestId, entry);
+
+      try {
+        this.ensureTransport().postMessage(msg);
+      } catch (err) {
+        this.useInlineTransport();
+        entry.reject(err);
+      }
+    });
   }
 
   private formatIccsToChinese(fen: string, iccs: string | null): string | null {
@@ -254,7 +417,7 @@ class XiangqiEngineClient {
     return out;
   }
 
-  private dispatchAnalyzeJob(job: QueuedAnalyzeJob): void {
+  private async dispatchAnalyzeJob(job: QueuedAnalyzeJob): Promise<void> {
     const cached = this.evalCache.get(job.cacheKey);
     if (cached) {
       job.resolve({ ...cached, fen: job.fen });
@@ -263,59 +426,55 @@ class XiangqiEngineClient {
     }
 
     this.analyzeInFlight = true;
-    const transport = this.ensureTransport();
     const requestId = this.reqCounter++;
+    try {
+      const data = await this.send(
+        {
+          type: 'analyze',
+          requestId,
+          fen: job.fen,
+          maxDepth: job.maxDepth,
+          timeLimitMs: job.timeLimitMs,
+          multiPv: job.multiPv,
+        },
+        ANALYZE_TIMEOUT_MS
+      );
+      const raw = (data as { result: WorkerAnalysisRaw }).result;
+      const pvs: PvLine[] = raw.pvs.map((pv) => ({
+        rank: pv.rank,
+        scoreCp: pv.scoreCp,
+        winRateRed: pv.winRateRed,
+        movesIccs: pv.movesIccs,
+        movesNotation: this.formatPvToChinese(job.fen, pv.movesIccs),
+      }));
 
-    this.pending.set(requestId, {
-      resolve: (data: unknown) => {
-        this.analyzeInFlight = false;
-        const raw = (data as { result: WorkerAnalysisRaw }).result;
-        const pvs: PvLine[] = raw.pvs.map((pv) => ({
-          rank: pv.rank,
-          scoreCp: pv.scoreCp,
-          winRateRed: pv.winRateRed,
-          movesIccs: pv.movesIccs,
-          movesNotation: this.formatPvToChinese(job.fen, pv.movesIccs),
-        }));
+      const evaluation: EngineEvaluation = {
+        fen: raw.fen,
+        depth: raw.depth,
+        nodes: raw.nodes,
+        timeMs: raw.timeMs,
+        scoreCp: raw.scoreCp,
+        winRateRed: raw.winRateRed,
+        bestMoveIccs: raw.bestMoveIccs,
+        bestMoveNotation: this.formatIccsToChinese(job.fen, raw.bestMoveIccs),
+        threatMoveIccs: raw.threatMoveIccs,
+        threatMoveNotation: this.formatIccsToChinese(job.fen, raw.threatMoveIccs),
+        pvs,
+        mateIn: raw.mateIn ?? null,
+      };
 
-        const evaluation: EngineEvaluation = {
-          fen: raw.fen,
-          depth: raw.depth,
-          nodes: raw.nodes,
-          timeMs: raw.timeMs,
-          scoreCp: raw.scoreCp,
-          winRateRed: raw.winRateRed,
-          bestMoveIccs: raw.bestMoveIccs,
-          bestMoveNotation: this.formatIccsToChinese(job.fen, raw.bestMoveIccs),
-          threatMoveIccs: raw.threatMoveIccs,
-          threatMoveNotation: this.formatIccsToChinese(job.fen, raw.threatMoveIccs),
-          pvs,
-          mateIn: raw.mateIn ?? null,
-        };
-
-        if (this.evalCache.size >= 192) {
-          const oldestKey = this.evalCache.keys().next().value;
-          if (oldestKey) this.evalCache.delete(oldestKey);
-        }
-        this.evalCache.set(job.cacheKey, evaluation);
-        job.resolve(evaluation);
-        this.pumpNextAnalyze();
-      },
-      reject: (err: unknown) => {
-        this.analyzeInFlight = false;
-        job.reject(err);
-        this.pumpNextAnalyze();
-      },
-    });
-
-    transport.postMessage({
-      type: 'analyze',
-      requestId,
-      fen: job.fen,
-      maxDepth: job.maxDepth,
-      timeLimitMs: job.timeLimitMs,
-      multiPv: job.multiPv,
-    });
+      if (this.evalCache.size >= 192) {
+        const oldestKey = this.evalCache.keys().next().value;
+        if (oldestKey) this.evalCache.delete(oldestKey);
+      }
+      this.evalCache.set(job.cacheKey, evaluation);
+      job.resolve(evaluation);
+    } catch (err) {
+      job.reject(err);
+    } finally {
+      this.analyzeInFlight = false;
+      this.pumpNextAnalyze();
+    }
   }
 
   private pumpNextAnalyze(): void {
@@ -363,18 +522,60 @@ class XiangqiEngineClient {
     });
   }
 
+  /** 主线程内置引擎直接算一步（限时），仅用于 Worker 失联时兜底 */
+  private computeInlineBotMove(
+    fen: string,
+    difficulty: DifficultyLevel,
+    recentFens: string[]
+  ): { iccs: string | null; scoreCp: number; fromBook?: boolean } | null {
+    try {
+      const holder: { value: EngineWorkerOutboundMessage | null } = { value: null };
+      handleEngineWorkerMessage(
+        {
+          type: 'playMove',
+          requestId: -1,
+          fen,
+          difficulty,
+          recentFens,
+          timeLimitMs: INLINE_MOVE_TIME_BUDGET_MS,
+        },
+        (payload) => {
+          holder.value = payload;
+        }
+      );
+      const out = holder.value;
+      if (out && out.type === 'playMoveResult') {
+        return {
+          iccs: out.iccs ?? null,
+          scoreCp: out.scoreCp ?? 0,
+          fromBook: !!out.fromBook,
+        };
+      }
+    } catch {
+      // 兜底计算本身失败时交由上层再取一个合法着法
+    }
+    return null;
+  }
+
   async pickBotMove(
     fen: string,
     difficulty: DifficultyLevel,
     recentFens: string[] = []
   ): Promise<{ iccs: string | null; scoreCp: number; fromBook?: boolean }> {
-    const transport = this.ensureTransport();
     const requestId = this.reqCounter++;
-    const msg = (await new Promise<unknown>((resolve, reject) => {
-      this.pending.set(requestId, { resolve, reject });
-      transport.postMessage({ type: 'playMove', requestId, fen, difficulty, recentFens });
-    })) as { iccs: string | null; scoreCp: number; fromBook?: boolean };
-    return { iccs: msg.iccs, scoreCp: msg.scoreCp, fromBook: !!msg.fromBook };
+    try {
+      const msg = (await this.send(
+        { type: 'playMove', requestId, fen, difficulty, recentFens },
+        PLAY_MOVE_TIMEOUT_MS
+      )) as { iccs: string | null; scoreCp: number; fromBook?: boolean };
+      return { iccs: msg.iccs, scoreCp: msg.scoreCp, fromBook: !!msg.fromBook };
+    } catch {
+      // Worker 不可用/超时：改用主线程内核限时算一步，保证对局不会卡在「电脑思考中」
+      this.useInlineTransport();
+      const fallback = this.computeInlineBotMove(fen, difficulty, recentFens);
+      if (fallback) return fallback;
+      return { iccs: null, scoreCp: 0 };
+    }
   }
 
   async reviewGame(
@@ -382,14 +583,14 @@ class XiangqiEngineClient {
     moves: MoveRecord[],
     onProgress?: (completed: number, total: number) => void
   ): Promise<MoveRecord[]> {
-    const transport = this.ensureTransport();
     const requestId = this.reqCounter++;
     const fens = [baseFen, ...moves.map((m) => m.fenAfter)];
 
-    const msg = (await new Promise<unknown>((resolve, reject) => {
-      this.pending.set(requestId, { resolve, reject, onProgress });
-      transport.postMessage({ type: 'reviewGame', requestId, fens });
-    })) as {
+    const msg = (await this.send(
+      { type: 'reviewGame', requestId, fens },
+      REVIEW_TIMEOUT_MS,
+      onProgress
+    )) as {
       results: { plyIndex: number; scoreCp: number; winRateRed: number; bestMoveIccs: string | null }[];
     };
 

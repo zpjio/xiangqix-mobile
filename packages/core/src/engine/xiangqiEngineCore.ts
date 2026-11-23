@@ -1,11 +1,21 @@
 // 纯 TypeScript 零 DOM 象棋搜索引擎核心 (可用于 Web Worker / 微信小程序 Worker / 主线程异步回退)
+// 注意：小程序 Worker 环境可能完全没有 globalThis.performance，也可能提供一个恒定的 performance.now()，
+// 因此必须使用 Date.now() 作为绝对可信的挂钟兜底，否则搜索截止时间失效会造成主线程/Worker 死循环。
 const nowMs = (): number => {
-  const perf = (globalThis as unknown as { performance?: { now?: () => number } }).performance;
-  return perf && typeof perf.now === "function" ? perf.now() : Date.now();
+  try {
+    const perf = (globalThis as unknown as { performance?: { now?: () => number } }).performance;
+    if (perf && typeof perf.now === "function") {
+      const t = perf.now();
+      if (Number.isFinite(t)) return t;
+    }
+  } catch {
+    // globalThis / performance 在部分小程序运行时不可用
+  }
+  return Date.now();
 };
 
 export interface EngineWorkerInboundMessage {
-  type: "analyze" | "playMove" | "reviewGame";
+  type: "analyze" | "playMove" | "reviewGame" | "ping";
   requestId: number;
   fen?: string;
   maxDepth?: number;
@@ -17,7 +27,7 @@ export interface EngineWorkerInboundMessage {
 }
 
 export interface EngineWorkerOutboundMessage {
-  type: "analyzeResult" | "playMoveResult" | "reviewProgress" | "reviewResult";
+  type: "analyzeResult" | "playMoveResult" | "reviewProgress" | "reviewResult" | "pong";
   requestId: number;
   result?: unknown;
   iccs?: string | null;
@@ -792,8 +802,15 @@ function evaluateBoard(board: Int8Array, side: number): number {
 }
 
 let searchDeadline = 0;
+// Date.now() 计算的第二重绝对截止时间：即使 performance.now() 缺失/恒定，也能保证搜索收敛
+let searchWallDeadline = 0;
 let searchAborted = false;
 let nodeCount = 0;
+const MAX_SEARCH_NODES = 600_000;
+
+function isSearchExpired(): boolean {
+  return nowMs() > searchDeadline || Date.now() > searchWallDeadline || nodeCount >= MAX_SEARCH_NODES;
+}
 
 function scoreMoveOrder(board: Int8Array, move: number, ttMove: number, ply: number): number {
   if (move === ttMove) return 2_000_000;
@@ -836,7 +853,7 @@ function orderMoves(board: Int8Array, moves: number[], ttMove: number, ply: numb
 
 function quiescence(board: Int8Array, side: number, alpha: number, beta: number, qDepth: number): number {
   nodeCount++;
-  if ((nodeCount & 1023) === 0 && nowMs() > searchDeadline) {
+  if ((nodeCount & 1023) === 0 && isSearchExpired()) {
     searchAborted = true;
     return 0;
   }
@@ -896,7 +913,7 @@ function alphaBeta(
   allowNull = true
 ): number {
   nodeCount++;
-  if ((nodeCount & 1023) === 0 && nowMs() > searchDeadline) {
+  if ((nodeCount & 1023) === 0 && isSearchExpired()) {
     searchAborted = true;
     return 0;
   }
@@ -1120,6 +1137,8 @@ export function searchPosition(
 
   nodeCount = 0;
   searchDeadline = t0 + options.timeLimitMs;
+  // 给调度/消息传输留出余量，避免正常 Worker 往返被误判为超时
+  searchWallDeadline = Date.now() + options.timeLimitMs + 250;
   searchAborted = false;
 
   const multiPv = Math.min(options.multiPv || 1, legalMoves.length);
@@ -1278,6 +1297,12 @@ export function handleEngineWorkerMessage(
 ): void {
   if (!msg || !msg.type) return;
 
+  // 握手探针：小程序 Worker 在脚本初始化完成前可能丢弃首批消息，主线程据此确认 Worker 已就绪
+  if (msg.type === 'ping') {
+    postMessage({ type: 'pong', requestId: msg.requestId });
+    return;
+  }
+
   if (msg.type === 'analyze') {
     const fen = msg.fen || "";
     const res = searchPosition(fen, {
@@ -1357,6 +1382,11 @@ export function handleEngineWorkerMessage(
         : diff === 'master'
         ? { maxDepth: 5, timeLimitMs: 620 }
         : { maxDepth: 6, timeLimitMs: 950 };
+
+    // 主线程兜底路径会传入更小的时间预算，避免阻塞 UI 线程
+    if (typeof msg.timeLimitMs === 'number' && msg.timeLimitMs > 0) {
+      cfg.timeLimitMs = Math.min(cfg.timeLimitMs, msg.timeLimitMs);
+    }
 
     const res = searchPosition(msg.fen || "", { ...cfg, multiPv: 1 });
     let ranked = res.rankedMoves || [];
