@@ -1126,7 +1126,7 @@ export function handleUpdateAccountProfile(patch: { nickname: string; sealChar: 
 }
 
 export async function handleSendBindCode(email: string): Promise<number> {
-  const res = await sendEmailOtp(email);
+  const res = await sendEmailOtp(email, 'bind');
   return res.cooldownSec || 60;
 }
 

@@ -243,6 +243,7 @@ export interface MetaFeatureFlags {
   weappLoginEnabled: boolean;
   qrWeappLoginEnabled: boolean;
   emailLoginEnabled: boolean;
+  emailBindEnabled?: boolean;
   smsLoginEnabled: boolean;
   redeemUiEnabled: boolean;
   cloudBooksEnabled: boolean;

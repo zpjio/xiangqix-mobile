@@ -22,7 +22,6 @@ import {
   Mutation,
   OtpSendResponse,
   payloadToSavedGame,
-  Platform,
   ProblemDetails,
   PullMode,
   PullResponse,
@@ -201,10 +200,6 @@ export function getOrCreateCloudDeviceId(): string {
   }
 }
 
-export function getClientPlatform(): Platform {
-  return isWeappEnv() ? 'weapp' : 'h5';
-}
-
 export function getBackendConnectionInfo(): BackendConnectionInfo {
   const base = getCloudApiBase();
   return {
@@ -362,44 +357,22 @@ export async function fetchServerMeta(): Promise<MetaResponse | null> {
   }
 }
 
-export async function sendEmailOtp(email: string): Promise<OtpSendResponse> {
+export type EmailOtpPurpose = 'login' | 'bind';
+
+export async function sendEmailOtp(
+  email: string,
+  purpose: EmailOtpPurpose = 'bind'
+): Promise<OtpSendResponse> {
   const cleanEmail = email.trim();
   const res = await httpRequestCrossPlatform<OtpSendResponse>({
     url: buildCloudUrl('/v1/auth/email/send'),
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    data: { email: cleanEmail },
+    data: { email: cleanEmail, purpose },
   });
   if (!res.ok) {
     throw new Error(parseProblemMessage(res.status, res.data, '发送邮箱验证码失败'));
   }
-  return res.data;
-}
-
-export async function verifyEmailOtp(params: {
-  email: string;
-  code: string;
-  agreedLegalVersion?: string;
-}): Promise<AuthResponse> {
-  const dev = detectCurrentDevice();
-  const res = await httpRequestCrossPlatform<AuthResponse>({
-    url: buildCloudUrl('/v1/auth/email/verify'),
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    data: {
-      email: params.email.trim(),
-      code: params.code.trim(),
-      deviceId: getOrCreateCloudDeviceId(),
-      deviceName: dev.name,
-      platform: getClientPlatform(),
-      appVersion: APP_VERSION,
-      agreedLegalVersion: params.agreedLegalVersion,
-    },
-  });
-  if (!res.ok || !res.data?.tokens?.accessToken) {
-    throw new Error(parseProblemMessage(res.status, res.data, '邮箱验证码验证失败'));
-  }
-  saveTokenPair(res.data.tokens, res.data.sessionId);
   return res.data;
 }
 
@@ -431,7 +404,7 @@ export async function loginWithWeappCode(params: {
   nickname?: string;
 }): Promise<AuthResponse> {
   if (!isWeappEnv()) {
-    throw new Error('当前非微信小程序环境，请使用邮箱验证码登录');
+    throw new Error('当前非微信小程序环境，请打开「象棋X」小程序完成登录');
   }
   const loginRes = await Taro.login();
   if (!loginRes?.code) {

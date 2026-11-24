@@ -42,6 +42,7 @@ import {
   isBoardMaterialUnlocked,
   isPieceCraftUnlocked,
 } from '@xiangqix/core';
+import { fetchServerMeta } from '@/adapters/backendApi';
 import {
   getEffectiveConsecutiveDays,
   getNextCheckInReward,
@@ -133,10 +134,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [bindCooldown, setBindCooldown] = useState(0);
   const [bindError, setBindError] = useState<string | null>(null);
   const [bindSuccess, setBindSuccess] = useState<string | null>(null);
+  // null = meta 尚未拉取；旧网关省略字段时默认允许绑定。
+  const [emailBindEnabled, setEmailBindEnabled] = useState<boolean | null>(null);
 
   // 已绑邮箱 = 当前账号的 providers 含 email。旧版本缓存的会话没有 providers 字段，
   // 会自然落到「未绑定」，登录后由云端刷新回填。
   const emailBound = Boolean(session.profile?.providers?.includes('email'));
+  const showEmailBind = emailBindEnabled !== false;
 
   // 重发倒计时：每秒递减一次，只在倒计时归零时移除定时器，避免 setInterval 被反复重建。
   useEffect(() => {
@@ -262,6 +266,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     setActiveSection(initialSection);
     if (session.isLoggedIn) {
       onRefreshCloud?.();
+      void fetchServerMeta().then((m) => {
+        if (!m) return;
+        setEmailBindEnabled(m.features.emailBindEnabled ?? true);
+      });
     }
   }, [open, initialSection, session.isLoggedIn, onRefreshCloud]);
 
@@ -1180,7 +1188,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 )}
 
                 {/* 邮箱绑定：微信账号的可迁移凭证 */}
-                {session.isLoggedIn && onBindEmail && (
+                {session.isLoggedIn && onBindEmail && showEmailBind && (
                   <div
                     className="p-3.5 rounded-xl xq-surface border flex flex-col gap-2.5"
                     style={{ borderColor: 'var(--xq-border-subtle)' }}
