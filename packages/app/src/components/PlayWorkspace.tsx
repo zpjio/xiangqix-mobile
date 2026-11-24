@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
   ArrowUpDown,
   Award,
   BookmarkPlus,
   BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -29,9 +29,8 @@ import {
   ShieldCheck,
   Sliders,
   Undo2,
-  X,
 } from 'lucide-react';
-import { getChessMbtiArchetype, updateStyleProfileFromGame } from '@xiangqix/core/data/chessMbti';
+import { updateStyleProfileFromGame } from '@xiangqix/core/data/chessMbti';
 import { identifyOpeningName } from '@xiangqix/core/data/openingBook';
 import { ALL_BUILTIN_REPERTOIRE_TREES } from '@xiangqix/core/data/proRepertoires';
 import { AI_PROFILE_MAP, getRankForElo } from '@xiangqix/core/data/rankSystem';
@@ -109,12 +108,12 @@ import {
   generateCoachComment,
 } from '@xiangqix/core';
 import { CapturedPiecesBar } from './CapturedPiecesBar';
-import { ChessStyleModal } from './ChessStyleModal';
 import { PlaySetupSheetModal } from './play/PlaySetupSheetModal';
 import { ShareChallengeModal } from './ShareChallengeModal';
 import { BottomSheetModal } from './ui/BottomSheetModal';
 import { SegmentedTabs } from './ui/SegmentedTabs';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from '@/components/board/XiangqiBoard';
+import { setStyleModalOpen } from '@/store/appStore';
 
 export interface ExternalLoadPayload {
   id: number;
@@ -130,6 +129,7 @@ export interface ExternalLoadPayload {
   escortMode?: boolean;
   enableRadar?: boolean;
   enableBlunderGuard?: boolean;
+  isPromotionTrial?: boolean;
 }
 
 interface PlayWorkspaceProps {
@@ -244,8 +244,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
   prefs,
   rankProfile,
   styleProfile,
-  onboardingCompletedCount = 0,
-  firstRunBannerDismissed = false,
   externalLoad,
   savedMistakeBook = [],
   customRepertoires = [],
@@ -258,14 +256,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
   onRecordRankedResult,
   onUpdatePrefs,
   onUpdateStyleProfile,
-  onDismissFirstRunBanner,
-  onOpenOnboarding,
-  onStartEscortMatch,
   onSaveGame,
   onTransferToStudy,
 }) => {
   const currentRankInfo = useMemo(() => getRankForElo(rankProfile.elo), [rankProfile.elo]);
-  const mbtiArchetype = useMemo(() => getChessMbtiArchetype(styleProfile), [styleProfile]);
   const [opponentMode, setOpponentMode] = useState<PlayOpponentMode>('ai');
   const [humanCamp, setHumanCamp] = useState<Camp>('red');
   const [handicap, setHandicap] = useState<HandicapMode>('none');
@@ -303,7 +297,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     coachHeadline: string;
     safeSuggestions: string[];
   } | null>(null);
-  const [styleModalOpen, setStyleModalOpen] = useState(false);
   const turnStartTimeRef = useRef<number>(Date.now());
   const humanThinkMsRef = useRef<number[]>([]);
   const styleRecordedRef = useRef<boolean>(false);
@@ -339,7 +332,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
 
   // 分析、雷达（仅当前页面独立控制，默认关闭）、复盘、GIF 与约战弹窗状态
   const [analysisEnabled, setAnalysisEnabled] = useState(false);
-  const [radarEnabled, setRadarEnabled] = useState(false);
+  const [radarEnabled, setRadarEnabled] = useState(() => !!prefs.radarEnabled);
   const [evaluation, setEvaluation] = useState<EngineEvaluation | null>(null);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
@@ -614,7 +607,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     setSealDismissed(false);
     setLastMatchDelta(null);
     setPromotedBanner(null);
-    setIsPromotionTrial(false);
+    setIsPromotionTrial(!!externalLoad.isPromotionTrial);
     setClockRunning(false);
     setClockPaused(false);
     setIsBotThinking(false);
@@ -2162,7 +2155,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
       redName,
       blackName,
     });
-    showToast('已保存至「研社 · 珍藏」');
+    showToast('已保存到收藏棋谱');
   };
 
   // 错题本收集
@@ -2455,11 +2448,19 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     const isRed = camp === 'red';
     const isActiveTurn = !endState && currentPosition.turn === camp;
     const isChecked = !endState && currentPosition.inCheckCamp === camp;
-    const name = isRed ? redName : blackName;
     const clockMs = isRed ? redClockMs : blackClockMs;
     const showClock = prefs.clockPreset !== 'none';
     const lowTime = showClock && clockMs <= 30000;
     const isHumanSeat = opponentMode === 'ai' && camp === humanCamp;
+    const isAiSeat = opponentMode === 'ai' && camp !== humanCamp;
+    const displayName =
+      opponentMode === 'ai'
+        ? isHumanSeat
+          ? '我方'
+          : `象棋X · ${AI_PROFILE_MAP[prefs.difficulty]?.name ?? '中级'}`
+        : isRed
+        ? '红方'
+        : '黑方';
     const capturedPieces = isRed ? currentPosition.material.capturedByRed : currentPosition.material.capturedByBlack;
     const visibleCaptured = capturedPieces.slice(0, 5);
     const overflowCaptured = Math.max(0, capturedPieces.length - 5);
@@ -2481,9 +2482,32 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
       ? '算路'
       : '均势';
 
+    const statusLabel = isChecked
+      ? '被将军'
+      : isAiSeat && isActiveTurn && isBotThinking
+      ? '思考中…'
+      : null;
+
+    const openSetup = () => {
+      if (isTopSeat && !isZenMode) setSetupSheetOpen(true);
+    };
+
     return (
       <div
-        className="xq-board-stage rounded-xl border xq-elevated overflow-hidden"
+        role={isTopSeat && !isZenMode ? 'button' : undefined}
+        tabIndex={isTopSeat && !isZenMode ? 0 : undefined}
+        onClick={openSetup}
+        onKeyDown={(e) => {
+          if (!isTopSeat || isZenMode) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openSetup();
+          }
+        }}
+        title={isTopSeat && !isZenMode ? '轻点调整对局设定' : undefined}
+        className={`xq-board-stage rounded-xl border xq-elevated overflow-hidden ${
+          isTopSeat && !isZenMode ? 'cursor-pointer active:scale-[0.995] transition-transform duration-150' : ''
+        }`}
         style={{
           borderColor: isChecked
             ? 'var(--xq-eval-red)'
@@ -2492,35 +2516,58 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
             : 'var(--xq-border-subtle)',
         }}
       >
-        <div className="px-2.5 py-1 sm:px-3 sm:py-1.5 flex items-center justify-between gap-2 min-h-[38px]">
+        <div className="px-2.5 py-1 sm:px-3 sm:py-1.5 flex items-center justify-between gap-2 min-h-[44px]">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            {isActiveTurn && (
+              <span
+                className="text-[11px] font-bold shrink-0 leading-none"
+                style={{ color: 'var(--xq-accent-gold)' }}
+                aria-hidden="true"
+              >
+                ▸
+              </span>
+            )}
             <span
               className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full shrink-0"
               style={{ backgroundColor: isRed ? 'var(--xq-eval-red)' : 'var(--xq-eval-black)' }}
               aria-hidden="true"
             />
-            <span className="text-xs sm:text-sm font-semibold truncate xq-text-primary">{name}</span>
+            <span className="text-xs sm:text-sm font-semibold truncate xq-text-primary">{displayName}</span>
             {isHumanSeat && (
-              <span className="text-[11px] font-mono-tabular whitespace-nowrap xq-text-muted shrink-0">
-                {currentRankInfo.current.shortName} · {rankProfile.elo}
+              <span className="text-[11px] whitespace-nowrap xq-text-muted shrink-0">
+                {currentRankInfo.current.shortName}
               </span>
             )}
-            {isChecked ? (
-              <span className="text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0" style={{ color: 'var(--xq-eval-red)' }}>
-                被将军
+            {isTopSeat && !isZenMode && (
+              <span
+                className="inline-flex items-center justify-center w-6 h-6 rounded-md shrink-0"
+                style={{ backgroundColor: 'var(--xq-bg-hover)' }}
+                aria-hidden="true"
+              >
+                <ChevronDown className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
               </span>
-            ) : (
-              isActiveTurn && (
-                <span className="text-[11px] sm:text-xs font-medium whitespace-nowrap shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
-                  {opponentMode === 'ai' && camp !== humanCamp && isBotThinking ? '思考中…' : '行棋'}
-                </span>
-              )
+            )}
+            {isAiSeat && escortMode && (
+              <span className="text-[10px] xq-text-muted shrink-0 whitespace-nowrap">护航</span>
+            )}
+            {isHumanSeat && isPromotionTrial && (
+              <span className="text-[11px] font-semibold whitespace-nowrap" style={{ color: 'var(--xq-accent-crimson)' }}>
+                晋级赛
+              </span>
+            )}
+            {statusLabel && (
+              <span
+                className="text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0"
+                style={{ color: isChecked ? 'var(--xq-eval-red)' : 'var(--xq-accent-gold)' }}
+              >
+                {statusLabel}
+              </span>
             )}
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {!isZenMode && visibleCaptured.length > 0 && (
-              <span className="hidden min-[380px]:inline-flex items-center gap-0.5 font-serif-sc text-[11px] leading-none">
+            {!isZenMode && (visibleCaptured.length > 0 || netAdvForCamp > 0) && (
+              <span className="inline-flex items-center gap-0.5 font-serif-sc text-[11px] leading-none">
                 {visibleCaptured.map((p, idx) => (
                   <span
                     key={`${p.id}-${idx}`}
@@ -2540,18 +2587,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
                 )}
               </span>
             )}
-            {isTopSeat && !isZenMode && openingMatch?.name && visibleCaptured.length === 0 && (
-              <span
-                className="hidden sm:inline text-[11px] font-serif-sc xq-text-muted max-w-[140px] truncate"
-                title={openingMatch.name}
-              >
-                {openingMatch.name}
-              </span>
-            )}
             {showEmbeddedEval && (
               <button
                 type="button"
-                onClick={() => setMobileSheetOpen(true)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMobileSheetOpen(true);
+                }}
                 title="点击查看本地引擎详细局势与着法推荐"
                 className="lg:pointer-events-none text-[11px] font-mono-tabular font-semibold whitespace-nowrap cursor-pointer"
                 style={{
@@ -2566,14 +2608,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
                 {evalScoreText}
               </button>
             )}
-            {isHumanSeat && isPromotionTrial && (
-              <span className="text-[11px] font-semibold whitespace-nowrap" style={{ color: 'var(--xq-accent-crimson)' }}>
-                晋级赛
-              </span>
-            )}
             {showClock && (
               <span
-                className="font-mono-tabular text-xs sm:text-sm font-bold"
+                className="font-mono-tabular text-xs sm:text-sm font-bold tabular-nums"
                 style={{ color: lowTime ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)' }}
               >
                 {formatClock(clockMs)}
@@ -2582,10 +2619,12 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
           </div>
         </div>
 
-        {/* Row 2 底部嵌入式 3px 胜率细线（仅分析开启时显现，零高度跳动） */}
         {showEmbeddedEval && (
           <div
-            onClick={() => setMobileSheetOpen(true)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setMobileSheetOpen(true);
+            }}
             role="presentation"
             className="h-[3px] w-full flex cursor-pointer lg:cursor-default"
             style={{ backgroundColor: 'var(--xq-eval-black)' }}
@@ -2613,8 +2652,8 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     >
       {/* 左侧主舞台：棋盘中心主义紧凑一屏 */}
       <div className="min-w-0 flex flex-col gap-1 sm:gap-2">
-        {/* 顶部模式与核心开关栏 */}
-        <div className="xq-board-stage flex items-center justify-between gap-1.5">
+        {/* 桌面端保留模式与开关栏；移动端首屏彻底移除，设定改由对手栏唤起 */}
+        <div className="hidden lg:flex xq-board-stage items-center justify-between gap-1.5">
           {!isZenMode ? (
             <SegmentedTabs
               size="sm"
@@ -2635,22 +2674,8 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
                 }
               }}
               items={[
-                {
-                  id: 'ai',
-                  label: (
-                    <>
-                      实战<span className="hidden sm:inline">对弈</span>
-                    </>
-                  ),
-                },
-                {
-                  id: 'local-pvp',
-                  label: (
-                    <>
-                      双人<span className="hidden sm:inline">摆盘</span>
-                    </>
-                  ),
-                },
+                { id: 'ai', label: '实战对弈' },
+                { id: 'local-pvp', label: '双人摆盘' },
               ]}
             />
           ) : (
@@ -2659,47 +2684,32 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
             </div>
           )}
 
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {!isZenMode && prefs.clockPreset !== 'none' && clockRunning && !endState && (
               <button
                 type="button"
                 onClick={() => setClockPaused((p) => !p)}
-                className="hidden sm:flex min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs items-center gap-1 cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs items-center gap-1 cursor-pointer whitespace-nowrap flex"
               >
                 {clockPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
                 <span>{clockPaused ? '继续' : '暂停'}</span>
               </button>
             )}
             {!isZenMode && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setSetupSheetOpen(true)}
-                  title="选择执子、电脑棋力档位、让子与棋钟"
-                  className="min-h-[40px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Sliders className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    <span className="hidden min-[390px]:inline">棋局</span>设定
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRadarEnabled((v) => !v)}
-                  title="当前页面丢子预警开关（高亮受攻威胁、可白吃目标与高危落点）"
-                  className={`min-h-[40px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
-                    radarEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
-                  }`}
-                >
-                  <Radar className="w-3.5 h-3.5 shrink-0" />
-                  <span>{radarEnabled ? '预警开' : '预警关'}</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => setSetupSheetOpen(true)}
+                title="选择执子、电脑棋力档位、让子与棋钟"
+                className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Sliders className="w-3.5 h-3.5 shrink-0" />
+                <span>对局设定</span>
+              </button>
             )}
             <button
               type="button"
               onClick={() => onUpdatePrefs({ zenModeEnabled: !isZenMode })}
-              className={`min-h-[40px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
                 isZenMode ? 'xq-btn-primary' : 'xq-btn-secondary'
               }`}
               title="隐藏胜率条与辅助伴读条，专注纯棋盘对弈"
@@ -2841,135 +2851,17 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
 
         {renderSeatBar(bottomCamp)}
 
-        {/* 新手护航 / 破冰引导 / 对手短评下沉至棋盘下方，彻底保障棋盘首屏不上下跳动 */}
-        {!isZenMode && escortMode && !endState ? (
-          <div
-            className="xq-board-stage px-2.5 py-1 rounded-xl border flex items-center justify-between gap-2 xq-elevated text-xs"
-            style={{ borderColor: 'var(--xq-accent-jade)' }}
-          >
-            <div className="flex items-center gap-1.5 min-w-0">
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-              <span className="font-medium xq-text-primary truncate">
-                护航首战 · 电脑让双马 · {guardMutedForGame ? '防白送提醒已暂免' : '大子防白送拦截已开'}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                requestSafeReset('切换标准分先对局', '确定退出让双马护航，开启标准分先对弈吗？', '开启分先', () => {
-                  setEscortMode(false);
-                  setHandicap('none');
-                  onUpdatePrefs({ blunderGuardEnabled: false });
-                  startNewGame('ai', 'red', 'none', prefs.clockPreset, prefs.difficulty, false, false);
-                })
-              }
-              className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
-            >
-              切换分先
-            </button>
-          </div>
-        ) : !isZenMode &&
-          rankProfile.rankedGames === 0 &&
-          onboardingCompletedCount >= 12 &&
-          !firstRunBannerDismissed &&
-          moves.length === 0 &&
-          onStartEscortMatch ? (
-          <div
-            className="xq-board-stage px-2.5 py-1 rounded-xl border flex items-center justify-between gap-1.5 xq-elevated"
-            style={{ borderColor: 'var(--xq-accent-jade)' }}
-          >
-            <button
-              type="button"
-              onClick={onStartEscortMatch}
-              className="flex items-center justify-start gap-1.5 min-w-0 text-left cursor-pointer flex-1 min-h-[40px]"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-              <span className="text-xs font-medium xq-text-primary truncate">
-                破冰 12 关已毕业 · 一键开启让双马护航首战
-              </span>
-            </button>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={onStartEscortMatch}
-                className="min-h-[40px] px-2.5 rounded-lg xq-btn-engine-on text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-              >
-                开启首战
-              </button>
-              {onDismissFirstRunBanner && (
-                <button
-                  type="button"
-                  onClick={onDismissFirstRunBanner}
-                  aria-label="隐藏护航提示"
-                  className="min-w-[40px] min-h-[40px] rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-        ) : !isZenMode &&
-          rankProfile.rankedGames === 0 &&
-          onboardingCompletedCount < 12 &&
-          !firstRunBannerDismissed &&
-          moves.length === 0 &&
-          onOpenOnboarding ? (
-          <div
-            className="xq-board-stage px-2.5 py-1 rounded-xl border flex items-center justify-between gap-1.5 xq-elevated"
-            style={{ borderColor: 'var(--xq-accent-gold)' }}
-          >
-            <button
-              type="button"
-              onClick={onOpenOnboarding}
-              className="flex items-center justify-start gap-1.5 min-w-0 text-left cursor-pointer flex-1 min-h-[40px]"
-            >
-              <GraduationCap className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span className="text-xs font-medium xq-text-primary truncate">
-                {onboardingCompletedCount > 0
-                  ? `棋道破冰进行中（${onboardingCompletedCount}/12 关）`
-                  : '零基础？3 分钟闯关「棋道破冰 12 关」'}
-              </span>
-            </button>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={onOpenOnboarding}
-                className="min-h-[40px] px-2.5 rounded-lg xq-btn-primary text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-              >
-                {onboardingCompletedCount > 0 ? '继续学棋' : '去学棋'}
-              </button>
-              {onDismissFirstRunBanner && (
-                <button
-                  type="button"
-                  onClick={onDismissFirstRunBanner}
-                  aria-label="隐藏入门提示"
-                  className="min-w-[40px] min-h-[40px] rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-        ) : null}
-
-        {!isZenMode && aiBanterText && opponentMode === 'ai' && !selectedSquare && (
-          <div
-            className="xq-board-stage px-2.5 py-1 rounded-xl border xq-elevated text-[11px] xq-text-primary flex items-center justify-between gap-2"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
-          >
-            <span className="truncate">
-              <strong style={{ color: 'var(--xq-accent-gold)' }}>{AI_PROFILE_MAP[prefs.difficulty]?.name ?? '中级'}：</strong>
-              {aiBanterText}
-            </span>
-          </div>
-        )}
-
-        {/* 零位移固定单行伴读槽（整合棋规预警 · 雷达警报 · 教练点评 · 教练语态与棋风名片，彻底消除按钮跳动） */}
-        {!isZenMode && !guidedActive ? (
+        {/* 单一互斥轻量提示槽：棋规 > 受攻预警 > 开启教练后的点评；空闲时不占位 */}
+        {!isZenMode &&
+          !guidedActive &&
+          !pendingTapTarget &&
+          !sandboxBranch &&
+          !(activePly < moves.length) &&
           (() => {
             const threats = radarEnabled && tacticalOverlay ? tacticalOverlay.threatenedSquares : [];
             const hasThreatAlert = threats.length > 0;
             const visibleCoach = prefs.coachPersona !== 'off' ? coachComment : null;
+            if (!turnFoulRisk && !hasThreatAlert && !visibleCoach && !aiBanterText) return null;
 
             const borderColor = turnFoulRisk
               ? 'var(--xq-eval-red)'
@@ -2981,150 +2873,56 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
               ? 'var(--xq-accent-jade)'
               : 'var(--xq-border-subtle)';
 
-            const fullDetailTip = turnFoulRisk
-              ? `棋规预警：${turnFoulRisk.label}（选子后棋盘将标注「禁/警」警示环）`
-              : hasThreatAlert
-              ? `受攻预警：${threats[0].reason}${threats.length > 1 ? `（另有 ${threats.length - 1} 处子力受攻）` : ''}`
-              : visibleCoach
-              ? `${visibleCoach.tag} · ${visibleCoach.headline}${visibleCoach.detail ? ` —— ${visibleCoach.detail}` : ''}`
-              : '';
-
             return (
               <div
-                className="xq-board-stage min-h-[42px] px-2.5 py-1 rounded-xl border xq-elevated flex items-center justify-between gap-2 text-xs"
+                className="xq-board-stage min-h-[40px] px-2.5 py-1 rounded-xl border xq-elevated flex items-center gap-1.5 text-xs"
                 style={{ borderColor }}
               >
-                <div
-                  role={fullDetailTip ? 'button' : undefined}
-                  tabIndex={fullDetailTip ? 0 : undefined}
-                  onClick={() => {
-                    if (fullDetailTip) showToast(fullDetailTip);
-                  }}
-                  onKeyDown={(e) => {
-                    if (fullDetailTip && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault();
-                      showToast(fullDetailTip);
-                    }
-                  }}
-                  title={fullDetailTip || undefined}
-                  className={`flex items-center gap-1.5 min-w-0 flex-1 truncate ${fullDetailTip ? 'cursor-pointer' : ''}`}
-                >
-                  {turnFoulRisk ? (
-                    <>
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
-                      <span className="font-semibold truncate" style={{ color: 'var(--xq-eval-red)' }}>
-                        棋规预警：{turnFoulRisk.label}
-                      </span>
-                    </>
-                  ) : hasThreatAlert ? (
-                    <>
-                      <Radar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
-                      <span className="font-semibold shrink-0" style={{ color: 'var(--xq-eval-red)' }}>
-                        受攻预警
-                      </span>
-                      <span className="xq-text-muted shrink-0">·</span>
-                      <span className="font-medium xq-text-primary truncate">{threats[0].reason}</span>
-                      {threats.length > 1 && (
-                        <span className="text-[11px] font-mono-tabular xq-text-muted shrink-0">
-                          +{threats.length - 1}
-                        </span>
-                      )}
-                    </>
-                  ) : visibleCoach ? (
-                    <>
-                      <MessageSquareQuote
-                        className="w-3.5 h-3.5 shrink-0"
-                        style={{
-                          color:
-                            visibleCoach.tone === 'blunder'
-                              ? 'var(--xq-eval-red)'
-                              : visibleCoach.tone === 'praise'
-                              ? 'var(--xq-accent-jade)'
-                              : 'var(--xq-accent-gold)',
-                        }}
-                      />
-                      <span
-                        className="font-semibold shrink-0"
-                        style={{
-                          color:
-                            visibleCoach.tone === 'blunder'
-                              ? 'var(--xq-eval-red)'
-                              : visibleCoach.tone === 'praise'
-                              ? 'var(--xq-accent-jade)'
-                              : 'var(--xq-accent-gold)',
-                        }}
-                      >
-                        {visibleCoach.tag}
-                      </span>
-                      <span className="xq-text-muted shrink-0">·</span>
-                      <span className="font-medium xq-text-primary truncate">
-                        {visibleCoach.headline}
-                        {visibleCoach.detail ? ` · ${visibleCoach.detail}` : ''}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="xq-text-muted truncate">
-                      {endState
-                        ? `${endState.label} · 可点击复盘或再来一局`
-                        : isBotThinking
-                        ? '电脑思考应手中…'
-                        : currentPosition.turn === 'red'
-                        ? '红方行棋 · 轻点选子或拖拽落子'
-                        : '黑方行棋 · 轻点选子或拖拽落子'}
+                {turnFoulRisk ? (
+                  <>
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
+                    <span className="font-semibold truncate" style={{ color: 'var(--xq-eval-red)' }}>
+                      棋规预警：{turnFoulRisk.label}
                     </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const cycle: CoachPersona[] = ['sharp', 'classic', 'off'];
-                      const cur = prefs.coachPersona || 'sharp';
-                      const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
-                      onUpdatePrefs({ coachPersona: next });
-                      showToast(
-                        next === 'sharp' ? '已切换：毒舌锐评教练' : next === 'classic' ? '已切换：国风温雅教练' : '白话教练已静音'
-                      );
-                    }}
-                    title="切换白话教练点评风格"
-                    className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <MessageSquareQuote className="w-3 h-3 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <span>
-                      {prefs.coachPersona === 'classic' ? '国风' : prefs.coachPersona === 'off' ? '教练关' : '毒舌'}
+                  </>
+                ) : hasThreatAlert ? (
+                  <>
+                    <Radar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
+                    <span className="font-semibold shrink-0" style={{ color: 'var(--xq-eval-red)' }}>
+                      受攻预警
                     </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setStyleModalOpen(true)}
-                    title="查看我的棋风四维图谱与 MBTI 称号"
-                    className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <Compass className="w-3 h-3 shrink-0" style={{ color: 'var(--xq-accent-crimson)' }} />
-                    <span className="hidden min-[380px]:inline">棋风·</span>
-                    <span className="font-mono-tabular font-bold" style={{ color: 'var(--xq-accent-gold)' }}>
-                      {mbtiArchetype.code}
+                    <span className="xq-text-muted shrink-0">·</span>
+                    <span className="font-medium xq-text-primary truncate">{threats[0].reason}</span>
+                  </>
+                ) : visibleCoach ? (
+                  <>
+                    <MessageSquareQuote
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{
+                        color:
+                          visibleCoach.tone === 'blunder'
+                            ? 'var(--xq-eval-red)'
+                            : visibleCoach.tone === 'praise'
+                            ? 'var(--xq-accent-jade)'
+                            : 'var(--xq-accent-gold)',
+                      }}
+                    />
+                    <span className="font-medium xq-text-primary truncate">
+                      {visibleCoach.headline}
+                      {visibleCoach.detail ? ` · ${visibleCoach.detail}` : ''}
                     </span>
-                  </button>
-                </div>
+                  </>
+                ) : (
+                  <span className="xq-text-primary truncate">
+                    <strong style={{ color: 'var(--xq-accent-gold)' }}>
+                      {AI_PROFILE_MAP[prefs.difficulty]?.name ?? '中级'}：
+                    </strong>
+                    {aiBanterText}
+                  </span>
+                )}
               </div>
             );
-          })()
-        ) : (
-          turnFoulRisk && (
-            <div
-              className="xq-board-stage px-3 py-1.5 rounded-xl border flex items-center gap-2 xq-elevated text-xs"
-              style={{ borderColor: 'var(--xq-eval-red)' }}
-            >
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
-              <span className="font-medium truncate" style={{ color: 'var(--xq-eval-red)' }}>
-                棋规预警：{turnFoulRisk.label}（选子后棋盘将标注「禁/警」警示环）
-              </span>
-            </div>
-          )
-        )}
+          })()}
 
         {/* 二次确认落子提醒 */}
         {pendingTapTarget && (
@@ -3443,111 +3241,195 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
           </div>
         )}
 
-        {/* 拇指热区主操作栏（高频优先：悔棋 · 支招 · 上步 · 下步 · 棋谱/翻转 · 更多/重开） */}
-        <div className="xq-board-stage grid grid-cols-6 gap-1 sm:gap-1.5">
-          <button
-            type="button"
-            disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0) || isBotThinking}
-            onClick={handleUndo}
-            className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
-          >
-            <Undo2 className="w-4 h-4" />
-            <span>{sandboxBranch ? '退步' : '悔棋'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={
-              guidedActive ||
-              (!!endState && !isExploringVariation) ||
-              isBotThinking ||
-              (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)
+        {/* 情景自适应拇指操作栏：常态 悔棋·支招·棋谱·更多；回看/沙盒/终局翻谱 → 上步·下步·回最新·棋谱 */}
+        {(() => {
+          const isBrowseMode = !!sandboxBranch || activePly < moves.length || !!endState;
+          const stepPrev = () => {
+            setPendingTapTarget(null);
+            if (sandboxBranch) {
+              setSandboxBranch((sb) => (sb ? { ...sb, activePly: Math.max(0, sb.activePly - 1) } : null));
+            } else {
+              setActivePly((p) => Math.max(0, p - 1));
             }
-            onClick={handleHint}
-            title="本地引擎实时支招（100% 免费开放）"
-            className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
-          >
-            <Lightbulb className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
-            <span>支招</span>
-          </button>
-          <button
-            type="button"
-            disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)}
-            onClick={() => {
-              setPendingTapTarget(null);
-              if (sandboxBranch) {
-                setSandboxBranch((sb) => (sb ? { ...sb, activePly: Math.max(0, sb.activePly - 1) } : null));
-              } else {
-                setActivePly((p) => Math.max(0, p - 1));
-              }
-            }}
-            className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>上步</span>
-          </button>
-          <button
-            type="button"
-            disabled={
-              guidedActive ||
-              (sandboxBranch
-                ? sandboxBranch.activePly >= sandboxBranch.moves.length
-                : activePly >= moves.length)
+          };
+          const stepNext = () => {
+            setPendingTapTarget(null);
+            if (sandboxBranch) {
+              setSandboxBranch((sb) =>
+                sb ? { ...sb, activePly: Math.min(sb.moves.length, sb.activePly + 1) } : null
+              );
+            } else {
+              setActivePly((p) => Math.min(moves.length, p + 1));
             }
-            onClick={() => {
-              setPendingTapTarget(null);
-              if (sandboxBranch) {
-                setSandboxBranch((sb) =>
-                  sb ? { ...sb, activePly: Math.min(sb.moves.length, sb.activePly + 1) } : null
-                );
-              } else {
-                setActivePly((p) => Math.min(moves.length, p + 1));
-              }
-            }}
-            className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
-          >
-            <ChevronRight className="w-4 h-4" />
-            <span>下步</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileSheetOpen(true)}
-            className="lg:hidden min-h-[44px] rounded-xl xq-btn-primary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
-          >
-            <ListOrdered className="w-4 h-4" />
-            <span>棋谱</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMoreSheetOpen(true)}
-            className="lg:hidden min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
-          >
-            <MoreHorizontal className="w-4 h-4" />
-            <span>更多</span>
-          </button>
+          };
+          const canStepPrev = !guidedActive && (sandboxBranch ? sandboxBranch.activePly > 0 : activePly > 0);
+          const canStepNext =
+            !guidedActive &&
+            (sandboxBranch
+              ? sandboxBranch.activePly < sandboxBranch.moves.length
+              : activePly < moves.length);
 
-          {/* 桌面端高频操作直接呈现：翻转与重开 */}
-          <button
-            type="button"
-            onClick={() => setFlipped((f) => !f)}
-            title="上下翻转棋盘（红黑视角互换）"
-            className="hidden lg:flex min-h-[44px] rounded-xl xq-btn-secondary flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
-          >
-            <ArrowUpDown className="w-4 h-4" />
-            <span>翻转</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              requestSafeReset('重开新局', '当前对局正在进行中，确定清空当前棋盘重新开局吗？', '确认重开', () => {
-                startNewGame();
-              })
-            }
-            className="hidden lg:flex min-h-[44px] rounded-xl xq-btn-secondary flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>重开</span>
-          </button>
-        </div>
+          return (
+            <>
+              {/* 移动端：情景自适应 4 键 */}
+              <div className="lg:hidden xq-board-stage grid grid-cols-4 gap-1.5 transition-[opacity,transform] duration-150">
+                {isBrowseMode ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!canStepPrev}
+                      onClick={stepPrev}
+                      className="min-h-[48px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                      <span>上步</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canStepNext}
+                      onClick={stepNext}
+                      className="min-h-[48px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                      <span>下步</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (sandboxBranch) {
+                          handleExitSandbox();
+                        } else {
+                          setActivePly(moves.length);
+                          setPendingTapTarget(null);
+                        }
+                      }}
+                      className="min-h-[48px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>{sandboxBranch ? '退沙盒' : '回最新'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMobileSheetOpen(true)}
+                      className="min-h-[48px] rounded-xl xq-btn-primary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
+                    >
+                      <ListOrdered className="w-4 h-4" />
+                      <span>棋谱</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={guidedActive || activePly === 0 || isBotThinking}
+                      onClick={handleUndo}
+                      className="min-h-[48px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                    >
+                      <Undo2 className="w-4 h-4" />
+                      <span>悔棋</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        guidedActive ||
+                        !!endState ||
+                        isBotThinking ||
+                        (opponentMode === 'ai' && currentPosition.turn !== humanCamp)
+                      }
+                      onClick={handleHint}
+                      title="本地引擎实时支招"
+                      className="min-h-[48px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                    >
+                      <Lightbulb className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
+                      <span>支招</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMobileSheetOpen(true)}
+                      className="min-h-[48px] rounded-xl xq-btn-primary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
+                    >
+                      <ListOrdered className="w-4 h-4" />
+                      <span>棋谱</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMoreSheetOpen(true)}
+                      className="min-h-[48px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
+                    >
+                      <MoreHorizontal className="w-4 h-4" />
+                      <span>更多</span>
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {/* 桌面端：保留完整操作栅格 */}
+              <div className="hidden lg:grid xq-board-stage grid-cols-6 gap-1.5">
+                <button
+                  type="button"
+                  disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0) || isBotThinking}
+                  onClick={handleUndo}
+                  className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                >
+                  <Undo2 className="w-4 h-4" />
+                  <span>{sandboxBranch ? '退步' : '悔棋'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    guidedActive ||
+                    (!!endState && !isExploringVariation) ||
+                    isBotThinking ||
+                    (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)
+                  }
+                  onClick={handleHint}
+                  className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                >
+                  <Lightbulb className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>支招</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!canStepPrev}
+                  onClick={stepPrev}
+                  className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>上步</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!canStepNext}
+                  onClick={stepNext}
+                  className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                  <span>下步</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFlipped((f) => !f)}
+                  className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
+                >
+                  <ArrowUpDown className="w-4 h-4" />
+                  <span>翻转</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    requestSafeReset('重开新局', '当前对局正在进行中，确定清空当前棋盘重新开局吗？', '确认重开', () => {
+                      startNewGame();
+                    })
+                  }
+                  className="min-h-[44px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>重开</span>
+                </button>
+              </div>
+            </>
+          );
+        })()}
 
         {/* 桌面端二级低频操作栏（静心模式隐藏） */}
         {!isZenMode && (
@@ -3600,7 +3482,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
                 className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <BookmarkPlus className="w-3.5 h-3.5" />
-                <span>珍藏棋谱</span>
+                <span>保存棋谱</span>
               </button>
               <button
                 type="button"
@@ -3796,7 +3678,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
               className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <BookmarkPlus className="w-3.5 h-3.5" />
-              <span>珍藏</span>
+              <span>保存</span>
             </button>
           </div>
         }
@@ -3869,7 +3751,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         </div>
       </BottomSheetModal>
 
-      {/* 对局设置与段位匹配抽屉 */}
+      {/* 纯粹对局设定抽屉（无段位卡） */}
       <PlaySetupSheetModal
         open={setupSheetOpen}
         onClose={() => setSetupSheetOpen(false)}
@@ -3879,8 +3761,11 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         difficulty={prefs.difficulty}
         clockPreset={prefs.clockPreset}
         clockPresetLabels={CLOCK_PRESETS}
-        rankProfile={rankProfile}
-        currentRankInfo={currentRankInfo}
+        onSelectOpponentMode={(nextMode) => {
+          if (nextMode === opponentMode) return;
+          setOpponentMode(nextMode);
+          if (nextMode === 'local-pvp') setHumanCamp('red');
+        }}
         onSelectHumanCamp={setHumanCamp}
         onSelectDifficulty={(diff) => {
           setIsPromotionTrial(false);
@@ -3891,24 +3776,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
           setHandicap(nextHandicap);
         }}
         onSelectClockPreset={(cid) => onUpdatePrefs({ clockPreset: cid })}
-        onStartPromotionTrial={(nextTier) => {
-          const recDiff = nextTier.recommendedDifficulty;
-          setSetupSheetOpen(false);
-          setOpponentMode('ai');
-          setHumanCamp('red');
-          setHandicap('none');
-          setIsPromotionTrial(true);
-          onUpdatePrefs({ difficulty: recDiff });
-          requestSafeReset(
-            `开启「${nextTier.name}」晋级挑战赛`,
-            `本局须分先战胜「${AI_PROFILE_MAP[recDiff].name}」方可成功晋升段位。`,
-            '迎战晋级',
-            () => {
-              setEscortMode(false);
-              startNewGame('ai', 'red', 'none', prefs.clockPreset, recDiff, true, false);
-            }
-          );
-        }}
         onApplyAndStart={() => {
           setSetupSheetOpen(false);
           requestSafeReset('应用新参数并重开', '修改规制与棋钟将重新开局，确定放弃当前进度吗？', '应用并重开', () => {
@@ -3918,128 +3785,224 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         }}
       />
 
-      {/* 移动端「更多操作」抽屉 */}
+      {/* 移动端「更多」分组抽屉：本局控制 / 对局辅助 / 棋谱与分享 */}
       <BottomSheetModal
         open={moreSheetOpen}
         onClose={() => setMoreSheetOpen(false)}
         mobileOnly
-        title="更多对局操作"
+        title="更多"
         closeLabel="关闭操作菜单"
       >
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setFlipped((f) => !f);
-              setMoreSheetOpen(false);
-            }}
-            className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <ArrowUpDown className="w-4 h-4" />
-            <span>翻转棋盘</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              handleSaveToArchive();
-              setMoreSheetOpen(false);
-            }}
-            className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <BookmarkPlus className="w-4 h-4" />
-            <span>珍藏本局</span>
-          </button>
+        <div className="flex flex-col gap-4">
+          <div>
+            <div className="text-[11px] font-semibold xq-text-muted mb-2 px-0.5">本局控制</div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreSheetOpen(false);
+                  requestSafeReset('重开新局', '当前对局正在进行中，确定清空当前棋盘重新开局吗？', '确认重开', () => {
+                    startNewGame();
+                  });
+                }}
+                className="min-h-[46px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>重开新局</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreSheetOpen(false);
+                  setSetupSheetOpen(true);
+                }}
+                className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Sliders className="w-4 h-4" />
+                <span>对局设定</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFlipped((f) => !f);
+                  setMoreSheetOpen(false);
+                }}
+                className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ArrowUpDown className="w-4 h-4" />
+                <span>翻转棋盘</span>
+              </button>
+              <button
+                type="button"
+                disabled={!!endState}
+                onClick={() => {
+                  setMoreSheetOpen(false);
+                  handleOfferDraw();
+                }}
+                className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40"
+              >
+                <Handshake className="w-4 h-4" />
+                <span>提和</span>
+              </button>
+              <button
+                type="button"
+                disabled={!!endState}
+                onClick={() => {
+                  setMoreSheetOpen(false);
+                  handleResign();
+                }}
+                className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40"
+              >
+                <Flag className="w-4 h-4" />
+                <span>认输</span>
+              </button>
+              {prefs.clockPreset !== 'none' && clockRunning && !endState && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClockPaused((p) => !p);
+                    setMoreSheetOpen(false);
+                  }}
+                  className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {clockPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+                  <span>{clockPaused ? '恢复棋钟' : '暂停棋钟'}</span>
+                </button>
+              )}
+            </div>
+          </div>
 
-          <button
-            type="button"
-            disabled={moves.length === 0 || isExportingReport}
-            onClick={() => {
-              setMoreSheetOpen(false);
-              void handleExportReport();
-            }}
-            className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
-          >
-            <ImageDown className="w-4 h-4" />
-            <span>{isExportingReport ? '生成中…' : '战报长图'}</span>
-          </button>
+          <div>
+            <div className="text-[11px] font-semibold xq-text-muted mb-2 px-0.5">对局辅助</div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !radarEnabled;
+                  setRadarEnabled(next);
+                  onUpdatePrefs({ radarEnabled: next });
+                  showToast(next ? '丢子预警已开启' : '丢子预警已关闭');
+                }}
+                className={`min-h-[46px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-2 cursor-pointer ${
+                  radarEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
+                }`}
+              >
+                <Radar className="w-4 h-4" />
+                <span>丢子预警</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const cycle: CoachPersona[] = ['off', 'sharp', 'classic'];
+                  const cur = prefs.coachPersona || 'off';
+                  const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
+                  onUpdatePrefs({ coachPersona: next });
+                  showToast(
+                    next === 'sharp'
+                      ? '白话教练：毒舌'
+                      : next === 'classic'
+                      ? '白话教练：国风'
+                      : '白话教练已关闭'
+                  );
+                }}
+                className={`min-h-[46px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-2 cursor-pointer ${
+                  prefs.coachPersona !== 'off' ? 'xq-btn-engine-on' : 'xq-btn-secondary'
+                }`}
+              >
+                <MessageSquareQuote className="w-4 h-4" />
+                <span>
+                  {prefs.coachPersona === 'classic' ? '教练·国风' : prefs.coachPersona === 'sharp' ? '教练·毒舌' : '白话教练'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdatePrefs({ zenModeEnabled: !isZenMode });
+                  setMoreSheetOpen(false);
+                }}
+                className={`col-span-2 min-h-[46px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-2 cursor-pointer ${
+                  isZenMode ? 'xq-btn-primary' : 'xq-btn-secondary'
+                }`}
+              >
+                {isZenMode ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                <span>{isZenMode ? '退出静心模式' : '静心模式'}</span>
+              </button>
+            </div>
+          </div>
 
-          <button
-            type="button"
-            disabled={moves.length === 0 || isExportingGif}
-            onClick={() => {
-              setMoreSheetOpen(false);
-              void handleExportGif();
-            }}
-            className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
-          >
-            <Film className="w-4 h-4" />
-            <span className="tabular-nums">{isExportingGif ? `GIF ${gifProgress}%` : '动态 GIF'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMoreSheetOpen(false);
-              setShareModalOpen(true);
-            }}
-            className="col-span-2 min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <QrCode className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
-            <span>生成局面口令与扫码海报</span>
-          </button>
-
-          {prefs.clockPreset !== 'none' && clockRunning && !endState && (
-            <button
-              type="button"
-              onClick={() => {
-                setClockPaused((p) => !p);
-                setMoreSheetOpen(false);
-              }}
-              className="col-span-2 min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {clockPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-              <span>{clockPaused ? '恢复棋钟计时' : '暂停棋钟计时'}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            disabled={!!endState}
-            onClick={() => {
-              setMoreSheetOpen(false);
-              handleOfferDraw();
-            }}
-            className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40"
-          >
-            <Handshake className="w-4 h-4" />
-            <span>{opponentMode === 'ai' ? '向电脑提和' : '双方议和'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={!!endState}
-            onClick={() => {
-              setMoreSheetOpen(false);
-              handleResign();
-            }}
-            className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40"
-          >
-            <Flag className="w-4 h-4" />
-            <span>认输</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMoreSheetOpen(false);
-              requestSafeReset('重开新局', '当前对局正在进行中，确定清空当前棋盘重新开局吗？', '确认重开', () => {
-                startNewGame();
-              });
-            }}
-            className="col-span-2 min-h-[46px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>重开新局</span>
-          </button>
+          <div>
+            <div className="text-[11px] font-semibold xq-text-muted mb-2 px-0.5">棋谱与分享</div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  handleSaveToArchive();
+                  setMoreSheetOpen(false);
+                }}
+                className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <BookmarkPlus className="w-4 h-4" />
+                <span>保存棋谱</span>
+              </button>
+              {onTransferToStudy && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreSheetOpen(false);
+                    onTransferToStudy({
+                      baseFen,
+                      movesIccs: moves.map((m) => m.iccs),
+                      currentPly: activePly,
+                      flipped,
+                      title: openingMatch?.name ? `拆棋 · ${openingMatch.name}` : '实战转入拆棋',
+                      redName,
+                      blackName,
+                      autoRunReview: moves.length >= 2,
+                    });
+                  }}
+                  className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>转拆棋复盘</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={moves.length === 0 || isExportingReport}
+                onClick={() => {
+                  setMoreSheetOpen(false);
+                  void handleExportReport();
+                }}
+                className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+              >
+                <ImageDown className="w-4 h-4" />
+                <span>{isExportingReport ? '生成中…' : '战报长图'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={moves.length === 0 || isExportingGif}
+                onClick={() => {
+                  setMoreSheetOpen(false);
+                  void handleExportGif();
+                }}
+                className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+              >
+                <Film className="w-4 h-4" />
+                <span className="tabular-nums">{isExportingGif ? `GIF ${gifProgress}%` : '动态 GIF'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreSheetOpen(false);
+                  setShareModalOpen(true);
+                }}
+                className="col-span-2 min-h-[46px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <QrCode className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span>扫码约战</span>
+              </button>
+            </div>
+          </div>
         </div>
       </BottomSheetModal>
 
@@ -4176,15 +4139,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         />
       )}
 
-      {styleModalOpen && (
-        <ChessStyleModal
-          open={styleModalOpen}
-          styleProfile={styleProfile}
-          rankProfile={rankProfile}
-          onUpdateStyleProfile={(next) => onUpdateStyleProfile?.(next)}
-          onClose={() => setStyleModalOpen(false)}
-        />
-      )}
     </div>
   );
 });

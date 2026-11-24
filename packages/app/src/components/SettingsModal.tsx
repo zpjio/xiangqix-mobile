@@ -104,7 +104,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setBackupFeedback({
         type: 'ok',
-        text: `已导出全量档案（珍藏 ${progress.savedGames.length} 局 · 破关 ${Object.keys(progress.solvedPuzzles).length} 题）`,
+        text: `已导出全量档案（收藏 ${progress.savedGames.length} 局 · 破关 ${Object.keys(progress.solvedPuzzles).length} 题）`,
       });
     } catch {
       setBackupFeedback({ type: 'err', text: '当前环境暂不支持文件导出' });
@@ -427,7 +427,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div>
               <div className="text-xs font-semibold xq-text-primary">进度备份与跨设备迁移（.xqxbackup）</div>
               <div className="text-[11px] xq-text-muted">
-                离线存档包含段位、积分钱包、错题复习盒、棋风画像、珍藏棋谱与连击记录
+                离线存档包含段位、积分钱包、错题复习盒、棋风画像、收藏棋谱与连击记录
               </div>
             </div>
           </div>
@@ -500,7 +500,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               <div className="text-[11px] xq-text-secondary font-mono-tabular">
                 {pendingBackup.summary.rankName} · {pendingBackup.summary.elo} ELO · 积分{' '}
-                {pendingBackup.summary.pointsBalance} · 珍藏 {pendingBackup.summary.savedGamesCount} 局 · 破关{' '}
+                {pendingBackup.summary.pointsBalance} · 收藏 {pendingBackup.summary.savedGamesCount} 局 · 破关{' '}
                 {pendingBackup.summary.solvedPuzzlesCount} 题
               </div>
               <div className="flex flex-wrap gap-2 pt-0.5">

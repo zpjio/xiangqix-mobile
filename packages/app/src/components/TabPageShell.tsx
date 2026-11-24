@@ -25,7 +25,6 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
     nickname: s.accountSession.profile?.nickname,
     sealChar: s.accountSession.profile?.sealChar,
     syncStatus: s.accountSession.sync.status,
-    pointsBalance: s.progress.pointsWallet?.balance ?? 0,
   }));
 
   const handleOpenSettings = useCallback(() => setSettingsOpen(true), []);
@@ -41,7 +40,6 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         nickname={shell.nickname}
         sealChar={shell.sealChar}
         syncStatus={shell.syncStatus}
-        pointsBalance={shell.pointsBalance}
         onChangeTab={setActiveTab}
         onPrefetchTab={onPrefetchTab}
         onCycleTheme={handleCycleTheme}

@@ -404,13 +404,14 @@ page,
 
 .xq-board-stage {
   width: 100%;
-  max-width: clamp(272px, min(100%, calc((100vh - 236px - var(--xq-status-bar-top, 0px)) * 0.9)), 540px);
+  /* 首屏极简化后壳层更薄：顶栏+双方简栏+4键+底栏，释放棋盘垂直视野 */
+  max-width: clamp(288px, min(100%, calc((100vh - 198px - var(--xq-status-bar-top, 0px)) * 0.92)), 560px);
   margin-left: auto;
   margin-right: auto;
 }
 
 .xq-stage-compact .xq-board-stage {
-  max-width: clamp(256px, min(100%, calc((100vh - 284px - var(--xq-status-bar-top, 0px)) * 0.9)), 520px);
+  max-width: clamp(272px, min(100%, calc((100vh - 228px - var(--xq-status-bar-top, 0px)) * 0.92)), 540px);
 }
 
 .xq-piece-shell {

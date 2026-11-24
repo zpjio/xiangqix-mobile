@@ -776,12 +776,12 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
                   创建 / 导入个人多分支背谱树
                 </h3>
                 <p className="text-xs xq-text-secondary mt-0.5 leading-relaxed">
-                  粘贴含 (变着) 与 {'{批注}'} 的中文纵线 PGN，或从「局面编辑 · 我的珍藏」一键转入背谱库
+                  粘贴含 (变着) 与 {'{批注}'} 的中文纵线 PGN，或从「局面编辑 · 收藏棋谱」一键转入背谱库
                 </p>
               </div>
               {progress.savedGames.length > 0 && (
                 <div className="flex items-center gap-1.5 max-w-full overflow-x-auto no-scrollbar">
-                  <span className="text-[11px] xq-text-muted shrink-0">从珍藏调入：</span>
+                  <span className="text-[11px] xq-text-muted shrink-0">从收藏调入：</span>
                   {progress.savedGames.slice(0, 3).map((g) => (
                     <button
                       key={g.id}

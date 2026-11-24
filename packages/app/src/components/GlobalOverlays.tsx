@@ -15,17 +15,21 @@ import {
   handleRefreshCloudState,
   handleRemoveDevice,
   handleResolveConflict,
+  handleStartPromotionTrial,
   handleToggleSyncPrefs,
   handleTriageChoice,
   handleTriggerSync,
   handleUpdateAccountProfile,
   handleUpdatePrefs,
+  handleUpdateStyleProfile,
   setAccountDrawerOpen,
   setActiveTab,
   setLoginModalOpen,
   setSettingsOpen,
+  setStyleModalOpen,
   useAppStoreSelector,
 } from '@/store/appStore';
+import { ChessStyleModal } from './ChessStyleModal';
 import { LoginModal } from './LoginModal';
 import { NewcomerTriageModal } from './NewcomerTriageModal';
 import { PersonalCenterDrawer } from './PersonalCenterDrawer';
@@ -41,10 +45,12 @@ export const GlobalOverlays: React.FC = React.memo(() => {
     accountDrawerOpen: s.accountDrawerOpen,
     accountInitialSection: s.accountInitialSection,
     loginModalOpen: s.loginModalOpen,
+    styleModalOpen: s.styleModalOpen,
     pointsToast: s.pointsToast,
     triageOpen: !s.progress.onboardingTriageCompleted && !s.triageSuppressedForDuel,
-    prefs: s.settingsOpen || s.accountDrawerOpen ? s.prefs : null,
-    progress: s.settingsOpen || s.accountDrawerOpen || s.loginModalOpen ? s.progress : null,
+    prefs: s.settingsOpen || s.accountDrawerOpen || s.styleModalOpen ? s.prefs : null,
+    progress:
+      s.settingsOpen || s.accountDrawerOpen || s.loginModalOpen || s.styleModalOpen ? s.progress : null,
     accountSession: s.accountDrawerOpen ? s.accountSession : null,
     cloudEntitlements: s.accountDrawerOpen ? s.cloudEntitlements : null,
     cloudSyncError: s.accountDrawerOpen ? s.cloudSyncError : null,
@@ -114,7 +120,25 @@ export const GlobalOverlays: React.FC = React.memo(() => {
             setAccountDrawerOpen(false);
             handleOpenStudioShortcut(target);
           }}
+          onOpenChessStyle={() => {
+            setAccountDrawerOpen(false);
+            setStyleModalOpen(true);
+          }}
+          onStartPromotionTrial={() => {
+            setAccountDrawerOpen(false);
+            handleStartPromotionTrial();
+          }}
           onCheckIn={handleCheckIn}
+        />
+      )}
+
+      {overlay.styleModalOpen && overlay.progress && (
+        <ChessStyleModal
+          open
+          styleProfile={overlay.progress.styleProfile}
+          rankProfile={overlay.progress.rankProfile}
+          onUpdateStyleProfile={handleUpdateStyleProfile}
+          onClose={() => setStyleModalOpen(false)}
         />
       )}
 

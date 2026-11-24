@@ -122,7 +122,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               本地功能永久离线免费 · 登录后可跨电脑与手机增量同步
             </div>
             <div className="text-[11px] xq-text-secondary font-mono-tabular mt-0.5">
-              本机档案：{digest.rankName} ({digest.elo} 分) · 珍藏 {digest.savedGamesCount} 局 · 错题 {digest.mistakeCount} 道
+              本机档案：{digest.rankName} ({digest.elo} 分) · 收藏 {digest.savedGamesCount} 局 · 错题 {digest.mistakeCount} 道
             </div>
           </div>
         </div>

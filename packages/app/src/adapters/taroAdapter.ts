@@ -69,30 +69,57 @@ export function getTaroSystemSafeInsets(): SystemSafeInsets {
 
   if (isWeappEnv()) {
     try {
-      const sys = Taro.getSystemInfoSync();
-      const statusBarTopPx = sys.statusBarHeight || 20;
+      // 优先使用新 API，避免 wx.getSystemInfoSync 弃用警告
+      const winInfo =
+        typeof Taro.getWindowInfo === 'function'
+          ? Taro.getWindowInfo()
+          : null;
+      const deviceInfo =
+        typeof Taro.getDeviceInfo === 'function'
+          ? Taro.getDeviceInfo()
+          : null;
+      const appBase =
+        typeof Taro.getAppBaseInfo === 'function'
+          ? Taro.getAppBaseInfo()
+          : null;
+      const legacy =
+        !winInfo || !deviceInfo
+          ? (Taro.getSystemInfoSync() as Taro.getSystemInfoSync.Result)
+          : null;
+
+      const windowWidth = winInfo?.windowWidth ?? legacy?.windowWidth ?? 375;
+      const windowHeight = winInfo?.windowHeight ?? legacy?.windowHeight ?? 667;
+      const screenHeight = winInfo?.screenHeight ?? legacy?.screenHeight ?? windowHeight;
+      const statusBarTopPx =
+        winInfo?.statusBarHeight ??
+        (appBase as { statusBarHeight?: number } | null)?.statusBarHeight ??
+        legacy?.statusBarHeight ??
+        20;
+      const safeArea = winInfo?.safeArea ?? legacy?.safeArea;
+
       let capsuleRightInsetPx = 94;
       if (typeof Taro.getMenuButtonBoundingClientRect === 'function') {
         const rect = Taro.getMenuButtonBoundingClientRect();
-        if (rect && rect.width > 0 && sys.windowWidth > 0) {
-          capsuleRightInsetPx = Math.max(88, Math.round(sys.windowWidth - rect.left + 8));
+        if (rect && rect.width > 0 && windowWidth > 0) {
+          capsuleRightInsetPx = Math.max(88, Math.round(windowWidth - rect.left + 8));
         }
       }
       // 部分机型 safeArea.bottom 的坐标系与 screenHeight 不一致，差值会算出上百 px，
       // 经 --xq-safe-bottom 传导到页面 paddingBottom 后表现为「底部一大段拉不到底的空白」。
       // Home Indicator / 手势条通常不超过 34px，钳制到 48px 足以覆盖且能挡住异常值。
-      const rawSafeBottom = sys.safeArea
-        ? Math.max(0, (sys.screenHeight || sys.windowHeight || 0) - sys.safeArea.bottom)
+      const rawSafeBottom = safeArea
+        ? Math.max(0, screenHeight - safeArea.bottom)
         : 0;
       const safeBottomPx = Math.min(48, rawSafeBottom);
-      const bench = (sys as unknown as { benchmarkLevel?: number }).benchmarkLevel;
+      const bench = (deviceInfo as { benchmarkLevel?: number } | null)?.benchmarkLevel
+        ?? (legacy as { benchmarkLevel?: number } | null)?.benchmarkLevel;
       const isLowEndDevice = typeof bench === 'number' && bench > 0 && bench < 15;
       cachedInsets = {
         statusBarTopPx,
         capsuleRightInsetPx,
         safeBottomPx,
-        windowWidth: sys.windowWidth || 375,
-        windowHeight: sys.windowHeight || 667,
+        windowWidth,
+        windowHeight,
         isLowEndDevice,
       };
       return cachedInsets;

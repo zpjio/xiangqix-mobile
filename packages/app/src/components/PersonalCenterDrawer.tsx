@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Award,
   CalendarCheck2,
   Check,
   CheckCircle2,
@@ -82,6 +83,8 @@ interface PersonalCenterDrawerProps {
   onNavigateTab: (tab: MobileTab) => void;
   onOpenChallengeShortcut?: (target: 'daily' | 'mistakes' | 'repertoire') => void;
   onOpenStudioShortcut?: (target: 'archive') => void;
+  onOpenChessStyle?: () => void;
+  onStartPromotionTrial?: () => void;
   onCheckIn: () => { awarded: number; consecutiveDays: number; alreadyCheckedIn: boolean };
 }
 
@@ -112,6 +115,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onNavigateTab,
   onOpenChallengeShortcut,
   onOpenStudioShortcut,
+  onOpenChessStyle,
+  onStartPromotionTrial,
   onCheckIn,
 }) => {
   const [activeSection, setActiveSection] = useState<PersonalCenterSection>(initialSection);
@@ -348,7 +353,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         icon: CloudOff,
         color: 'var(--xq-text-muted)',
         title: '尚未登录云端账号',
-        detail: '登录后可自动将珍藏棋谱、错题本与训练进度与桌面客户端实时互通',
+        detail: '登录后可自动将收藏棋谱、错题本与训练进度与桌面客户端实时互通',
       };
     }
     if (session.sync.status === 'syncing') {
@@ -441,7 +446,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   };
 
   const syncScopeItems: { label: string; count: string; detail: string }[] = [
-    { label: '珍藏棋谱库', count: `${digest.savedGamesCount} 局`, detail: '实战对弈、拆棋复盘与局面编辑自存棋谱' },
+    { label: '收藏棋谱库', count: `${digest.savedGamesCount} 局`, detail: '实战对弈、拆棋复盘与局面编辑自存棋谱' },
     { label: '错题复习盒', count: `${digest.mistakeCount} 道`, detail: '间隔记忆盒子状态与复盘记录' },
     { label: '专项特训（残局与背谱）', count: `${digest.solvedPuzzlesCount} 题 · ${digest.openingDrillsCount} 套`, detail: '破关步数、杀法连击与多分支开局掌握度' },
     { label: '棋力档案与棋风', count: `${digest.elo} 分`, detail: '实战自测段位成长与四维棋风画像' },
@@ -663,9 +668,28 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   />
                 </div>
                 <div className="text-[11px] xq-text-secondary flex items-center justify-between font-mono-tabular">
-                  <span>{rankInfo.next ? `距「${rankInfo.next.name}」还差 ${rankInfo.pointsToNext} 分` : '已达最高宗师段位'}</span>
+                  <span>
+                    {progress.rankProfile.promotionReadyTierId && rankInfo.next
+                      ? `晋级赛资格已解锁 · 「${rankInfo.next.name}」`
+                      : rankInfo.next
+                      ? `距「${rankInfo.next.name}」还差 ${rankInfo.pointsToNext} 分`
+                      : '已达最高宗师段位'}
+                  </span>
                   <span>{rankInfo.progressPct}%</span>
                 </div>
+                {progress.rankProfile.promotionReadyTierId && rankInfo.next && onStartPromotionTrial && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onStartPromotionTrial();
+                    }}
+                    className="w-full min-h-[44px] rounded-xl xq-btn-accent text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer mt-1 whitespace-nowrap"
+                  >
+                    <Award className="w-4 h-4 shrink-0" />
+                    <span>开启「{rankInfo.next.name}」晋级挑战赛</span>
+                  </button>
+                )}
               </div>
 
               {/* 棋风画像 */}
@@ -686,12 +710,16 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    if (onOpenChessStyle) {
+                      onOpenChessStyle();
+                      return;
+                    }
                     onClose();
                     onNavigateTab('play');
                   }}
                   className="min-h-[44px] px-3 rounded-lg xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer"
                 >
-                  <span>{hasStyleData ? '对弈页详情' : '去测棋风'}</span>
+                  <span>{hasStyleData ? '查看棋风' : '去测棋风'}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -800,7 +828,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   }}
                   className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap truncate"
                 >
-                  珍藏棋谱 ({digest.savedGamesCount} 局)
+                  收藏棋谱 ({digest.savedGamesCount} 局)
                 </button>
               </div>
             </div>
@@ -1304,7 +1332,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       远端更新摘要 · {session.sync.conflict.sourceDeviceName}
                     </div>
                     <div className="text-[11px] xq-text-secondary font-mono-tabular">
-                      云端：{session.sync.conflict.remoteElo} 分 · 珍藏 {session.sync.conflict.remoteSavedGamesCount} 局 · 破关{' '}
+                      云端：{session.sync.conflict.remoteElo} 分 · 收藏 {session.sync.conflict.remoteSavedGamesCount} 局 · 破关{' '}
                       {session.sync.conflict.remoteSolvedPuzzlesCount} 题
                     </div>
                     <div className="flex flex-col gap-1.5 pt-0.5">
@@ -1317,7 +1345,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         }}
                         className="w-full min-h-[44px] px-3 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer"
                       >
-                        智能合并双端进度（保留全部珍藏与高分）
+                        智能合并双端进度（保留全部收藏棋谱与高分）
                       </button>
                       <button
                         type="button"

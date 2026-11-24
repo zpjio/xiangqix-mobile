@@ -48,7 +48,7 @@ import {
 } from '@xiangqix/core';
 import { getLocalDateKey, recordDailyPuzzleSolve } from '@xiangqix/core/data/dailyPuzzles';
 import { PUZZLE_CHALLENGES } from '@xiangqix/core/data/puzzles';
-import { applyRankedMatchOutcome } from '@xiangqix/core/data/rankSystem';
+import { AI_PROFILE_MAP, applyRankedMatchOutcome, getRankForElo, XIANGQI_RANK_TIERS } from '@xiangqix/core/data/rankSystem';
 import { grantHabitXp, normalizeHabitState } from '@xiangqix/core/data/skillPath';
 import { initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import {
@@ -105,6 +105,7 @@ export interface AppStoreState {
   accountDrawerOpen: boolean;
   accountInitialSection: PersonalCenterSection;
   loginModalOpen: boolean;
+  styleModalOpen: boolean;
   openModalCount: number;
   externalLoad: ExternalLoadPayload | null;
   studyLoad: StudyLoadPayload | null;
@@ -159,6 +160,7 @@ let state: AppStoreState = {
   accountDrawerOpen: false,
   accountInitialSection: 'card',
   loginModalOpen: false,
+  styleModalOpen: false,
   openModalCount: 0,
   externalLoad: null,
   studyLoad: null,
@@ -1006,6 +1008,31 @@ export function handleStartEscortMatch(): void {
     redName: '我方（红）',
     blackName: '护航陪练 · 初学童子',
   });
+}
+
+export function handleStartPromotionTrial(nextTierId?: string): void {
+  const elo = state.progress.rankProfile.elo;
+  const rankInfo = getRankForElo(elo);
+  const nextTier =
+    (nextTierId ? XIANGQI_RANK_TIERS.find((t) => t.id === nextTierId) : null) || rankInfo.next;
+  if (!nextTier) return;
+  const recDiff = nextTier.recommendedDifficulty;
+  handleUpdatePrefs({ difficulty: recDiff });
+  handleRouteToPlay({
+    baseFen: STANDARD_FEN,
+    movesIccs: [],
+    opponentMode: 'ai',
+    handicap: 'none',
+    difficulty: recDiff,
+    humanCamp: 'red',
+    isPromotionTrial: true,
+    redName: '我方（红）',
+    blackName: `象棋X · ${AI_PROFILE_MAP[recDiff]?.name ?? '中级'}`,
+  });
+}
+
+export function setStyleModalOpen(open: boolean): void {
+  setState({ styleModalOpen: open });
 }
 
 export function handleDismissTriage(): void {

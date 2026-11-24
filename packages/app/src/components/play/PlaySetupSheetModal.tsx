@@ -1,5 +1,4 @@
 import React from 'react';
-import { Award, Trophy } from 'lucide-react';
 import { AI_DIFFICULTY_PROFILES } from '@xiangqix/core/data/rankSystem';
 import {
   Camp,
@@ -7,17 +6,9 @@ import {
   DifficultyLevel,
   HandicapMode,
   PlayOpponentMode,
-  RankProfile,
-  RankTier,
 } from '@xiangqix/core';
 import { BottomSheetModal } from '../ui/BottomSheetModal';
-
-export interface PlayRankInfo {
-  current: RankTier;
-  next: RankTier | null;
-  progressPct: number;
-  pointsToNext: number;
-}
+import { SegmentedTabs } from '../ui/SegmentedTabs';
 
 interface PlaySetupSheetModalProps {
   open: boolean;
@@ -28,13 +19,11 @@ interface PlaySetupSheetModalProps {
   difficulty: DifficultyLevel;
   clockPreset: ClockPresetId;
   clockPresetLabels: Record<ClockPresetId, { label: string }>;
-  rankProfile: RankProfile;
-  currentRankInfo: PlayRankInfo;
+  onSelectOpponentMode: (mode: PlayOpponentMode) => void;
   onSelectHumanCamp: (camp: Camp) => void;
   onSelectDifficulty: (diff: DifficultyLevel) => void;
   onSelectHandicap: (handicap: HandicapMode) => void;
   onSelectClockPreset: (preset: ClockPresetId) => void;
-  onStartPromotionTrial: (nextTier: RankTier) => void;
   onApplyAndStart: () => void;
 }
 
@@ -47,67 +36,37 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
   difficulty,
   clockPreset,
   clockPresetLabels,
-  rankProfile,
-  currentRankInfo,
+  onSelectOpponentMode,
   onSelectHumanCamp,
   onSelectDifficulty,
   onSelectHandicap,
   onSelectClockPreset,
-  onStartPromotionTrial,
   onApplyAndStart,
 }) => {
   return (
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title="棋手段位与对局设定"
+      title="对局设定"
       closeLabel="关闭对局设定"
     >
       <div className="flex flex-col gap-4">
-        {/* 棋手段位战绩卡 */}
-        <div className="p-3.5 rounded-2xl xq-surface flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Trophy className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span className="font-serif-sc font-bold text-sm xq-text-primary">
-                {currentRankInfo.current.name}
-              </span>
-              <span className="font-mono-tabular text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
-                {rankProfile.elo} ELO
-              </span>
-            </div>
-            <span className="text-[11px] font-mono-tabular xq-text-muted">
-              {rankProfile.wins}胜 {rankProfile.losses}负 {rankProfile.draws}和
-            </span>
-          </div>
-
-          {currentRankInfo.next && (
-            <div>
-              <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-bg-hover)' }}>
-                <div
-                  className="h-full rounded-full transition-all"
-                  style={{ width: `${currentRankInfo.progressPct}%`, backgroundColor: 'var(--xq-accent-gold)' }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-[11px] xq-text-muted mt-1">
-                <span>下一段位：{currentRankInfo.next.name}</span>
-                <span className="font-mono-tabular">
-                  {rankProfile.promotionReadyTierId ? '晋级赛资格已解锁' : `差 ${currentRankInfo.pointsToNext} 分`}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {rankProfile.promotionReadyTierId && currentRankInfo.next && (
-            <button
-              type="button"
-              onClick={() => onStartPromotionTrial(currentRankInfo.next!)}
-              className="w-full min-h-[44px] rounded-xl xq-btn-accent text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer mt-1 whitespace-nowrap"
-            >
-              <Award className="w-4 h-4 shrink-0" />
-              <span>开启「{currentRankInfo.next.name}」晋级挑战赛</span>
-            </button>
-          )}
+        <div>
+          <div className="text-xs font-semibold xq-text-secondary mb-2">对弈模式</div>
+          <SegmentedTabs
+            fullWidth
+            size="md"
+            ariaLabel="对弈模式切换"
+            value={opponentMode}
+            onChange={(nextMode) => {
+              if (nextMode === opponentMode) return;
+              onSelectOpponentMode(nextMode);
+            }}
+            items={[
+              { id: 'ai', label: '人机实战' },
+              { id: 'local-pvp', label: '双人摆盘' },
+            ]}
+          />
         </div>
 
         {opponentMode === 'ai' && (

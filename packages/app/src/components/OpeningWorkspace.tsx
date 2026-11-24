@@ -1419,14 +1419,14 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = React.memo(({
                       });
                       showNotice(
                         branches.length > 1
-                          ? `已连同 ${branches.length} 条分支与批注存入「我的珍藏」`
-                          : '已连同拆棋批注保存至「局面编辑 · 我的珍藏」'
+                          ? `已连同 ${branches.length} 条分支与批注存入「收藏棋谱」`
+                          : '已连同拆棋批注保存至「局面编辑 · 收藏棋谱」'
                       );
                     }}
                     className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <BookmarkPlus className="w-3.5 h-3.5" />
-                    <span>保存至珍藏</span>
+                    <span>保存棋谱</span>
                   </button>
                 )}
                 {activeMove && (
@@ -1757,7 +1757,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = React.memo(({
         )}
       </BottomSheetModal>
 
-      {/* 移动端底部抽屉 2：更多拆棋动作（续战 AI / 全盘复盘 / 珍藏 / 跨端分享 / 三步杀招长图） */}
+      {/* 移动端底部抽屉 2：更多拆棋动作（续战 AI / 全盘复盘 / 收藏 / 跨端分享 / 三步杀招长图） */}
       <BottomSheetModal
         open={mobileSheetMode === 'more'}
         onClose={() => setMobileSheetMode('none')}
@@ -1851,14 +1851,14 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = React.memo(({
                 setMobileSheetMode('none');
                 showNotice(
                   branches.length > 1
-                    ? `已连同 ${branches.length} 条分支与批注存入「我的珍藏」`
-                    : '已连同拆棋批注保存至「局面编辑 · 我的珍藏」'
+                    ? `已连同 ${branches.length} 条分支与批注存入「收藏棋谱」`
+                    : '已连同拆棋批注保存至「局面编辑 · 收藏棋谱」'
                 );
               }}
               className="min-h-[48px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <BookmarkPlus className="w-4 h-4 shrink-0" />
-              <span>保存至我的珍藏</span>
+              <span>保存棋谱</span>
             </button>
           )}
 

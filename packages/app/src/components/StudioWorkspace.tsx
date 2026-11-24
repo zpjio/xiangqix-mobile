@@ -861,7 +861,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
         <div className="min-w-0">
           <h1 className="text-base sm:text-xl font-bold font-serif-sc xq-text-primary">局面编辑</h1>
           <p className="hidden sm:block text-xs xq-text-secondary mt-0.5">
-            纯摆局编辑器 · 跨端 #share= 与 PGN 导入导出 · 我的珍藏
+            纯摆局编辑器 · 跨端 #share= 与 PGN 导入导出 · 收藏棋谱
           </p>
         </div>
 
@@ -873,7 +873,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
             items={[
               { id: 'setup', label: '纯摆局编辑' },
               { id: 'import', label: '导入导出' },
-              { id: 'archive', label: `我的珍藏 (${progress.savedGames.length})` },
+              { id: 'archive', label: `收藏棋谱 (${progress.savedGames.length})` },
             ]}
           />
         </div>
@@ -1191,12 +1191,12 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                       redName: '自摆·红',
                       blackName: '自摆·黑',
                     });
-                    setSetupHint('已存入「我的珍藏」，支持跨端同步与随时调阅');
+                    setSetupHint('已存入「收藏棋谱」，支持跨端同步与随时调阅');
                   }}
                   className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <BookmarkPlus className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-                  <span>存入珍藏</span>
+                  <span>保存棋谱</span>
                 </button>
               </div>
             </div>
@@ -1460,7 +1460,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                 type="text"
                 value={importTitle}
                 onChange={(e) => setImportTitle(e.target.value)}
-                placeholder="棋谱标题（可选，保存至珍藏时使用）"
+                placeholder="棋谱标题（可选，保存棋谱时使用）"
                 className="w-full min-h-[42px] px-3 py-2.5 rounded-xl border text-xs xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               />
@@ -1565,13 +1565,13 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                       blackName: importPreview.parsed.blackName || '黑方',
                       pgnText: hasRichPgn ? importInput.trim() : importPreview.pgnOut,
                     });
-                    setSavedNotice('已保存至「我的珍藏」');
+                    setSavedNotice('已保存至「收藏棋谱」');
                     window.setTimeout(() => setSavedNotice(null), 2200);
                   }}
                   className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <BookmarkPlus className="w-4 h-4 shrink-0" />
-                  <span>保存至珍藏</span>
+                  <span>保存棋谱</span>
                 </button>
                 {onSaveToRepertoire && importPreview?.ok && importPreview.branchStudy && importPreview.branchStudy.mainLineIds.length > 0 && (
                   <button
@@ -1633,7 +1633,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
         </div>
       )}
 
-      {/* 子标签 3：我的珍藏 */}
+      {/* 子标签 3：收藏棋谱 */}
       {subTab === 'archive' && (
         <div className="flex flex-col gap-3">
           {/* 官方云端精选谱包（按需折叠拉取，离线安全） */}
@@ -1663,7 +1663,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                       </span>
                     </div>
                     <div className="text-[11px] xq-text-muted truncate">
-                      获取经典古谱与官方精选棋谱专题并一键存入「我的珍藏」（支持指纹去重）
+                      获取经典古谱与官方精选棋谱专题并一键存入「收藏棋谱」（支持指纹去重）
                     </div>
                   </div>
                 </div>
@@ -1806,7 +1806,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               <FolderOpen className="w-8 h-8 xq-text-muted" />
-              <div className="text-sm font-semibold xq-text-primary">暂无珍藏棋谱</div>
+              <div className="text-sm font-semibold xq-text-primary">暂无收藏棋谱</div>
               <p className="text-xs xq-text-secondary max-w-sm">
                 您可以在「对弈」中点击存谱，或在「导入 / 导出」解析棋谱后保存至此，随时离线复盘。
               </p>
@@ -2021,7 +2021,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                 onClick={() => setVisibleArchiveCount((prev) => prev + 18)}
                 className="min-h-[42px] px-5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
               >
-                展开更多珍藏棋谱（剩余 {progress.savedGames.length - visibleArchiveCount} 局）
+                展开更多收藏棋谱（剩余 {progress.savedGames.length - visibleArchiveCount} 局）
               </button>
             </div>
           )}
