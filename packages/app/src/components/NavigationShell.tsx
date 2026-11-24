@@ -11,6 +11,8 @@ interface NavigationShellProps {
   nickname?: string;
   sealChar?: string;
   syncStatus?: SyncStatus;
+  /** 今日尚未签到时，在头像右上角显示轻量红点 */
+  showCheckInDot?: boolean;
   onChangeTab: (tab: MobileTab) => void;
   onPrefetchTab?: (tab: MobileTab) => void;
   onCycleTheme: () => void;
@@ -36,6 +38,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   nickname,
   sealChar,
   syncStatus = 'idle',
+  showCheckInDot = false,
   onChangeTab,
   onPrefetchTab,
   onCycleTheme,
@@ -82,18 +85,23 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
             paddingRight: 'max(0.625rem, calc(0.5rem + var(--xq-capsule-right-inset, 0px)))',
           }}
         >
-          {/* Zone 1: 个人中心入口（替代原 Logo） */}
+          {/* Zone 1: 身份入口（印章徽章可点，非工具按钮） */}
           <button
             type="button"
             onClick={onOpenAccount}
-            aria-label={isLoggedIn ? `打开个人中心（${nickname || '棋友'}）` : '打开个人中心'}
-            title="个人中心"
-            className="min-h-[40px] px-2 sm:px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+            aria-label={
+              isLoggedIn
+                ? `打开个人中心（${nickname || '棋友'}${showCheckInDot ? '，今日待签到' : ''}）`
+                : `打开个人中心${showCheckInDot ? '，今日待签到' : ''}`
+            }
+            title={showCheckInDot ? '个人中心 · 今日待签到' : '个人中心'}
+            className="min-h-[40px] px-1.5 sm:px-2 rounded-lg flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer border transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] hover:bg-[var(--xq-bg-hover)]"
+            style={{ borderColor: 'var(--xq-border-subtle)', backgroundColor: 'transparent' }}
           >
-            {isLoggedIn ? (
-              <>
+            <span className="relative inline-flex shrink-0">
+              {isLoggedIn ? (
                 <span
-                  className="w-5 h-5 rounded-[5px] inline-flex items-center justify-center text-[11px] font-serif-sc font-bold shrink-0 shadow-xs"
+                  className="w-6 h-6 rounded-[6px] inline-flex items-center justify-center text-[12px] font-serif-sc font-bold shadow-xs ring-1 ring-[var(--xq-border-subtle)]"
                   style={{
                     backgroundColor: 'var(--xq-eval-red)',
                     color: 'var(--xq-text-on-accent)',
@@ -101,13 +109,32 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
                 >
                   {sealChar || '棋'}
                 </span>
-                <span className="max-w-[72px] truncate">{nickname || '我的'}</span>
-              </>
+              ) : (
+                <span
+                  className="w-6 h-6 rounded-[6px] inline-flex items-center justify-center"
+                  style={{ backgroundColor: 'var(--xq-bg-elevated)', border: '1px dashed var(--xq-border-strong)' }}
+                >
+                  <User className="w-3.5 h-3.5 xq-text-secondary" />
+                </span>
+              )}
+              {showCheckInDot && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2"
+                  style={{
+                    backgroundColor: 'var(--xq-accent-gold)',
+                    // ring 用画布色抠出边缘，避免红印上糊成一团
+                    boxShadow: '0 0 0 1.5px var(--xq-bg-surface)',
+                  }}
+                />
+              )}
+            </span>
+            {isLoggedIn ? (
+              <span className="hidden min-[390px]:inline max-w-[68px] truncate xq-text-primary">
+                {nickname || '我的'}
+              </span>
             ) : (
-              <>
-                <User className="w-3.5 h-3.5 xq-text-secondary shrink-0" />
-                <span>我的</span>
-              </>
+              <span className="xq-text-primary">我的</span>
             )}
             {syncStatus === 'conflict' && (
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-radar-warn)' }} />
