@@ -35,6 +35,7 @@ export const DEFAULT_PREFS: UserPreferences = {
   blunderGuardEnabled: false,
   zenModeEnabled: false,
   aiBanterEnabled: true,
+  useTraditionalChar: false,
   coachPersona: 'off',
   difficulty: 'novice',
   clockPreset: 'rapid-10-5',

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Piece, PieceCraftStyle, PIECE_LABELS } from '@xiangqix/core';
+import { Piece, PieceCraftStyle, resolvePieceGlyph } from '@xiangqix/core';
+import { useAppStoreSelector } from '@/store/appStore';
 
 interface XiangqiPieceProps {
   piece: Piece;
@@ -70,7 +71,8 @@ export const XiangqiPiece: React.FC<XiangqiPieceProps> = React.memo(
     useSharedSymbol = false,
   }) => {
     const isRed = piece.camp === 'red';
-    const label = PIECE_LABELS[piece.camp][piece.type];
+    const useTraditionalChar = useAppStoreSelector((s) => !!s.prefs.useTraditionalChar);
+    const label = resolvePieceGlyph(piece.camp, piece.type, useTraditionalChar);
 
     const surfaceClass =
       craftStyle === 'boxwood-ebony'

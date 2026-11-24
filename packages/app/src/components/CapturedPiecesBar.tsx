@@ -1,6 +1,7 @@
 import React from 'react';
 import { Camp, Piece } from '@xiangqix/core';
-import { PIECE_LABELS } from '@xiangqix/core';
+import { resolvePieceGlyph } from '@xiangqix/core';
+import { useAppStoreSelector } from '@/store/appStore';
 
 interface CapturedPiecesBarProps {
   capturedByTop: Piece[];
@@ -19,6 +20,7 @@ export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = ({
   openingName,
   analysisEnabled = false,
 }) => {
+  const useTraditionalChar = useAppStoreSelector((s) => !!s.prefs.useTraditionalChar);
   const totalCaptured = capturedByTop.length + capturedByBottom.length;
   if (!analysisEnabled && totalCaptured === 0) {
     return null;
@@ -46,9 +48,9 @@ export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = ({
             style={{
               color: p.camp === 'red' ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
             }}
-            title={`${viewerCamp === 'red' ? '红方' : '黑方'}吃掉${PIECE_LABELS[p.camp][p.type]}`}
+            title={`${viewerCamp === 'red' ? '红方' : '黑方'}吃掉${resolvePieceGlyph(p.camp, p.type, useTraditionalChar)}`}
           >
-            {PIECE_LABELS[p.camp][p.type]}
+            {resolvePieceGlyph(p.camp, p.type, useTraditionalChar)}
           </span>
         ))}
         {overflow > 0 && <span className="text-[10px] font-mono-tabular xq-text-muted">+{overflow}</span>}

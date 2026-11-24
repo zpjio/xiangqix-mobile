@@ -518,6 +518,8 @@ export interface UserPreferences {
   blunderGuardEnabled?: boolean;
   zenModeEnabled?: boolean;
   aiBanterEnabled?: boolean;
+  /** 棋子铭文使用繁体字（默认 false = 简体），对齐桌面版 useTraditionalChar */
+  useTraditionalChar?: boolean;
   coachPersona: CoachPersona;
   difficulty: DifficultyLevel;
   clockPreset: ClockPresetId;

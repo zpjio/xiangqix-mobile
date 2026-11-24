@@ -7,7 +7,7 @@ import {
   GameEndState,
   MoveRecord,
   parseFen,
-  PIECE_LABELS,
+  resolvePieceGlyph,
 } from '@xiangqix/core';
 
 export interface GifReplayPayload {
@@ -19,6 +19,7 @@ export interface GifReplayPayload {
   flipped: boolean;
   boardMaterial: BoardMaterial;
   endState: GameEndState | null;
+  useTraditionalChar?: boolean;
   onProgress?: (pct: number) => void;
 }
 
@@ -44,9 +45,10 @@ function drawBoardFrame(
     winRateRed: number;
     lastMove: { fromRow: number; fromCol: number; toRow: number; toCol: number } | null;
     endBanner?: string | null;
+    useTraditionalChar?: boolean;
   }
 ) {
-  const { W, H, board, flipped, boardMaterial, redName, blackName, ply, totalPlies, notation, winRateRed, lastMove, endBanner } = opts;
+  const { W, H, board, flipped, boardMaterial, redName, blackName, ply, totalPlies, notation, winRateRed, lastMove, endBanner, useTraditionalChar = false } = opts;
 
   ctx.fillStyle = '#EFE8D5';
   ctx.fillRect(0, 0, W, H);
@@ -189,7 +191,7 @@ function drawBoardFrame(
       ctx.font = `bold ${Math.round(pieceR * 1.05)}px "Noto Serif SC", serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(PIECE_LABELS[p.camp][p.type], px, py + 1);
+      ctx.fillText(resolvePieceGlyph(p.camp, p.type, useTraditionalChar), px, py + 1);
     }
   }
 
@@ -267,6 +269,7 @@ export async function exportAnimatedGifReplay(payload: GifReplayPayload): Promis
       winRateRed,
       lastMove,
       endBanner,
+      useTraditionalChar: payload.useTraditionalChar,
     });
     const imgData = ctx.getImageData(0, 0, W, H);
     const palette = quantize(imgData.data, 64);

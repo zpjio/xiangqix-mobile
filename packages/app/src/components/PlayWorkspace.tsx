@@ -96,7 +96,7 @@ import {
   iccsToCoords,
   isCampInCheck,
   parseFen,
-  PIECE_LABELS,
+  resolvePieceGlyph,
   serializeFen,
   STANDARD_FEN,
 } from '@xiangqix/core';
@@ -283,6 +283,8 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
 
   // 危险雷达、白话教练、护航防白送拦截与棋风 MBTI 状态
   const [coachComment, setCoachComment] = useState<CoachCommentary | null>(null);
+  // 点评槽展开态：收起时固定 40px 高度，避免每次走子提示显隐造成棋盘上方布局抖动
+  const [hintExpanded, setHintExpanded] = useState(false);
   const [blockedHint, setBlockedHint] = useState<BlockedSquareFeedback | null>(null);
   const [escortMode, setEscortMode] = useState(false);
   const [guardSavesCount, setGuardSavesCount] = useState(0);
@@ -972,6 +974,28 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     if (opponentMode === 'ai' && currentPosition.turn !== humanCamp && activePly === moves.length) return null;
     return hasTurnFoulRisk(currentPosition.board, currentPosition.turn, currentPosition.repetitionTags);
   }, [guidedActive, endState, isBotThinking, sandboxBranch, opponentMode, currentPosition, humanCamp, activePly, moves.length]);
+
+  // 点评槽内容身份变化（含旁白超时后回到 idle）时强制收起，避免占位态残留展开高度
+  const hintSlotKey = useMemo(() => {
+    const threats = radarEnabled && tacticalOverlay ? tacticalOverlay.threatenedSquares : [];
+    const visibleCoach = prefs.coachPersona !== 'off' ? coachComment : null;
+    if (turnFoulRisk) return `foul:${turnFoulRisk.label}`;
+    if (threats.length > 0) return `threat:${threats[0]?.reason ?? ''}`;
+    if (visibleCoach) return `coach:${visibleCoach.id}`;
+    if (aiBanterText) return `banter:${aiBanterText}`;
+    return 'idle';
+  }, [
+    radarEnabled,
+    tacticalOverlay,
+    prefs.coachPersona,
+    coachComment,
+    turnFoulRisk,
+    aiBanterText,
+  ]);
+
+  useEffect(() => {
+    setHintExpanded(false);
+  }, [moves.length, hintSlotKey]);
 
   const canDragPiece = useCallback(
     (piece: Piece) => {
@@ -2209,6 +2233,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         boardMaterial: prefs.boardMaterial,
         moves,
         endState,
+        useTraditionalChar: prefs.useTraditionalChar,
       });
       showToast(outcome === 'shared' ? '已调起系统分享战报长图' : '战报长图已保存至本地');
     } catch {
@@ -2216,7 +2241,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     } finally {
       setIsExportingReport(false);
     }
-  }, [moves, isExportingReport, redName, blackName, openingMatch, currentPosition.board, flipped, prefs.boardMaterial, endState, showToast]);
+  }, [moves, isExportingReport, redName, blackName, openingMatch, currentPosition.board, flipped, prefs.boardMaterial, prefs.useTraditionalChar, endState, showToast]);
 
   // 多帧动态 GIF 复盘导出（按需动态加载 gifenc 编码模块）
   const handleExportGif = useCallback(async () => {
@@ -2234,6 +2259,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         flipped,
         boardMaterial: prefs.boardMaterial,
         endState,
+        useTraditionalChar: prefs.useTraditionalChar,
         onProgress: setGifProgress,
       });
       showToast(outcome === 'shared' ? '已调起系统分享动态复盘 GIF' : '动态复盘 GIF 已保存至本地');
@@ -2242,7 +2268,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     } finally {
       setIsExportingGif(false);
     }
-  }, [moves, isExportingGif, redName, blackName, openingMatch, baseFen, flipped, prefs.boardMaterial, endState, showToast]);
+  }, [moves, isExportingGif, redName, blackName, openingMatch, baseFen, flipped, prefs.boardMaterial, prefs.useTraditionalChar, endState, showToast]);
 
   // 三步杀招分解长图海报导出
   const [isExportingKillPoster, setIsExportingKillPoster] = useState(false);
@@ -2293,6 +2319,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         rankName: `${currentRankInfo.current.name}（${rankProfile.elo}）`,
         sealChar: endState?.winner === 'black' ? '勝' : '殺',
         qrUrl: buildDuelShareUrl(token),
+        useTraditionalChar: prefs.useTraditionalChar,
       });
       showToast(outcome === 'shared' ? '已调起分享三步杀招长图' : '三步杀招分解长图已保存至本地');
     } catch {
@@ -2308,6 +2335,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     blackName,
     openingMatch?.name,
     prefs.boardMaterial,
+    prefs.useTraditionalChar,
     flipped,
     currentRankInfo.current.name,
     rankProfile.elo,
@@ -2574,7 +2602,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
                     className="font-bold"
                     style={{ color: p.camp === 'red' ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)' }}
                   >
-                    {PIECE_LABELS[p.camp][p.type]}
+                    {resolvePieceGlyph(p.camp, p.type, !!prefs.useTraditionalChar)}
                   </span>
                 ))}
                 {overflowCaptured > 0 && (
@@ -2851,7 +2879,8 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
 
         {renderSeatBar(bottomCamp)}
 
-        {/* 单一互斥轻量提示槽：棋规 > 受攻预警 > 开启教练后的点评；空闲时不占位 */}
+        {/* 单一互斥轻量提示槽：棋规 > 受攻预警 > 教练点评 > AI 旁白
+            收起态锁定 40px 高度、点击展开全文；开局后常驻占位，避免每步显隐/换行把棋盘顶动 */}
         {!isZenMode &&
           !guidedActive &&
           !pendingTapTarget &&
@@ -2861,7 +2890,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
             const threats = radarEnabled && tacticalOverlay ? tacticalOverlay.threatenedSquares : [];
             const hasThreatAlert = threats.length > 0;
             const visibleCoach = prefs.coachPersona !== 'off' ? coachComment : null;
-            if (!turnFoulRisk && !hasThreatAlert && !visibleCoach && !aiBanterText) return null;
+            const hasAny = !!(turnFoulRisk || hasThreatAlert || visibleCoach || aiBanterText);
+            if (!hasAny && moves.length === 0) return null;
+            // 占位态（旁白超时等）始终锁定收起高度，避免抖动修复回退
+            const expanded = hintExpanded && hasAny;
 
             const borderColor = turnFoulRisk
               ? 'var(--xq-eval-red)'
@@ -2873,31 +2905,53 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
               ? 'var(--xq-accent-jade)'
               : 'var(--xq-border-subtle)';
 
+            const textCls = expanded ? 'whitespace-pre-wrap break-words leading-relaxed' : 'truncate';
+            const iconCls = `w-3.5 h-3.5 shrink-0${expanded ? ' mt-0.5' : ''}`;
+
             return (
               <div
-                className="xq-board-stage min-h-[40px] px-2.5 py-1 rounded-xl border xq-elevated flex items-center gap-1.5 text-xs"
-                style={{ borderColor }}
+                role={hasAny ? 'button' : undefined}
+                tabIndex={hasAny ? 0 : undefined}
+                onClick={() => {
+                  if (hasAny) setHintExpanded((v) => !v);
+                }}
+                onKeyDown={(e) => {
+                  if (!hasAny) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setHintExpanded((v) => !v);
+                  }
+                }}
+                className={`xq-board-stage xq-board-fill px-2.5 rounded-xl border xq-elevated flex gap-1.5 text-xs ${
+                  expanded ? 'py-2 items-start max-h-[42vh] overflow-y-auto' : 'h-10 items-center overflow-hidden'
+                } ${hasAny ? 'cursor-pointer' : ''}`}
+                style={{ borderColor: hasAny ? borderColor : 'var(--xq-border-subtle)' }}
+                title={hasAny ? (expanded ? '点击收起' : '点击查看完整内容') : undefined}
               >
-                {turnFoulRisk ? (
+                {!hasAny ? (
+                  <span className="xq-text-muted truncate">
+                    轮{currentPosition.turn === 'red' ? '红' : '黑'}方行棋
+                  </span>
+                ) : turnFoulRisk ? (
                   <>
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
-                    <span className="font-semibold truncate" style={{ color: 'var(--xq-eval-red)' }}>
+                    <AlertTriangle className={iconCls} style={{ color: 'var(--xq-eval-red)' }} />
+                    <span className={`font-semibold flex-1 min-w-0 ${textCls}`} style={{ color: 'var(--xq-eval-red)' }}>
                       棋规预警：{turnFoulRisk.label}
                     </span>
                   </>
                 ) : hasThreatAlert ? (
                   <>
-                    <Radar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
+                    <Radar className={iconCls} style={{ color: 'var(--xq-eval-red)' }} />
                     <span className="font-semibold shrink-0" style={{ color: 'var(--xq-eval-red)' }}>
                       受攻预警
                     </span>
                     <span className="xq-text-muted shrink-0">·</span>
-                    <span className="font-medium xq-text-primary truncate">{threats[0].reason}</span>
+                    <span className={`font-medium xq-text-primary flex-1 min-w-0 ${textCls}`}>{threats[0].reason}</span>
                   </>
                 ) : visibleCoach ? (
                   <>
                     <MessageSquareQuote
-                      className="w-3.5 h-3.5 shrink-0"
+                      className={iconCls}
                       style={{
                         color:
                           visibleCoach.tone === 'blunder'
@@ -2907,13 +2961,17 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
                             : 'var(--xq-accent-gold)',
                       }}
                     />
-                    <span className="font-medium xq-text-primary truncate">
+                    <span className={`font-medium xq-text-primary flex-1 min-w-0 ${textCls}`}>
                       {visibleCoach.headline}
-                      {visibleCoach.detail ? ` · ${visibleCoach.detail}` : ''}
+                      {visibleCoach.detail
+                        ? expanded
+                          ? `\n${visibleCoach.detail}`
+                          : ` · ${visibleCoach.detail}`
+                        : ''}
                     </span>
                   </>
                 ) : (
-                  <span className="xq-text-primary truncate">
+                  <span className={`xq-text-primary flex-1 min-w-0 ${textCls}`}>
                     <strong style={{ color: 'var(--xq-accent-gold)' }}>
                       {AI_PROFILE_MAP[prefs.difficulty]?.name ?? '中级'}：
                     </strong>

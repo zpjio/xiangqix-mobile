@@ -6,6 +6,7 @@ import { shareOrDownloadDuelPoster } from '@/adapters/shareCardCanvas';
 import { buildDuelCommandText } from '@xiangqix/core';
 import { BoardMatrix } from '@xiangqix/core';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
+import { useAppStoreSelector } from '@/store/appStore';
 import { BottomSheetModal } from './ui/BottomSheetModal';
 
 interface ShareChallengeModalProps {
@@ -43,6 +44,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   hintIdea,
   onClose,
 }) => {
+  const useTraditionalChar = useAppStoreSelector((s) => !!s.prefs.useTraditionalChar);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedMode, setCopiedMode] = useState<'cmd' | 'url' | 'desktop' | 'err' | null>(null);
   const [exportingPoster, setExportingPoster] = useState(false);
@@ -137,6 +139,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
         rankLabel,
         mystery: isMystery,
         hintIdea,
+        useTraditionalChar,
       });
     } finally {
       setExportingPoster(false);

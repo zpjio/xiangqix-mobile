@@ -65,7 +65,18 @@ export const taroStorage: PlatformStorage = {
 let cachedInsets: SystemSafeInsets | null = null;
 
 export function getTaroSystemSafeInsets(): SystemSafeInsets {
-  if (cachedInsets) return cachedInsets;
+  if (cachedInsets) {
+    // H5 窗口宽高会随横竖屏/缩放变化；其余 inset 仍用首次缓存。
+    // weapp 冷启动后尺寸基本不变，保持全量缓存即可。
+    if (!isWeappEnv() && typeof window !== 'undefined') {
+      return {
+        ...cachedInsets,
+        windowWidth: window.innerWidth || cachedInsets.windowWidth,
+        windowHeight: window.innerHeight || cachedInsets.windowHeight,
+      };
+    }
+    return cachedInsets;
+  }
 
   if (isWeappEnv()) {
     try {

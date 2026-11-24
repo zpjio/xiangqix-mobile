@@ -23,6 +23,36 @@ export const PIECE_LABELS: Record<Camp, Record<PieceType, string>> = {
   },
 };
 
+/**
+ * 棋子铭文简繁字形（对齐桌面版 xiangqiConstants 的 traditional/simplified 结构）。
+ * PIECE_LABELS 保持繁体，用于记谱与文案；棋盘/棋子渲染走 resolvePieceGlyph。
+ */
+export const PIECE_GLYPHS: Record<Camp, Record<PieceType, { traditional: string; simplified: string }>> = {
+  red: {
+    general: { traditional: '帥', simplified: '帅' },
+    advisor: { traditional: '仕', simplified: '仕' },
+    elephant: { traditional: '相', simplified: '相' },
+    horse: { traditional: '傌', simplified: '马' },
+    rook: { traditional: '俥', simplified: '车' },
+    cannon: { traditional: '炮', simplified: '炮' },
+    pawn: { traditional: '兵', simplified: '兵' },
+  },
+  black: {
+    general: { traditional: '將', simplified: '将' },
+    advisor: { traditional: '士', simplified: '士' },
+    elephant: { traditional: '象', simplified: '象' },
+    horse: { traditional: '馬', simplified: '马' },
+    rook: { traditional: '車', simplified: '车' },
+    cannon: { traditional: '砲', simplified: '炮' },
+    pawn: { traditional: '卒', simplified: '卒' },
+  },
+};
+
+export function resolvePieceGlyph(camp: Camp, type: PieceType, useTraditionalChar: boolean): string {
+  const glyph = PIECE_GLYPHS[camp][type];
+  return useTraditionalChar ? glyph.traditional : glyph.simplified;
+}
+
 export const PIECE_LIMITS: Record<PieceType, number> = {
   general: 1,
   advisor: 2,

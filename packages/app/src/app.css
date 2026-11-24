@@ -414,13 +414,26 @@ page,
   max-width: clamp(272px, min(100%, calc((100vh - 228px - var(--xq-status-bar-top, 0px)) * 0.92)), 540px);
 }
 
+/* 棋盘本体在窄屏抵消 NavigationShell main 的 px-2.5，左右各留 4px 呼吸；
+   高度预留 198→160、系数 0.92→0.96，让棋盘接近满屏。
+   仅作用于棋盘根容器（xq-board-fill），不影响同样用 xq-board-stage 的工具栏/卡片。 */
+@media (max-width: 639px) {
+  .xq-board-fill,
+  .xq-stage-compact .xq-board-fill {
+    width: calc(100% + 12px);
+    margin-left: -6px;
+    margin-right: -6px;
+    max-width: clamp(280px, min(calc(100% + 12px), calc((100vh - 160px - var(--xq-status-bar-top, 0px)) * 0.96)), 600px);
+  }
+}
+
 .xq-piece-shell {
   container-type: inline-size;
 }
 
 .xq-piece-glyph {
-  font-size: clamp(0.75rem, 4.3vw, 1.48rem);
-  font-size: 47cqi;
+  font-size: clamp(0.8rem, 4.8vw, 1.6rem);
+  font-size: 52cqi;
 }
 
 .xq-btn-primary {

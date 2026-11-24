@@ -262,6 +262,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
 
+        <div>
+          <div className="text-xs font-semibold xq-text-secondary mb-2">棋子铭文简繁</div>
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { traditional: false, label: '简体', sample: '帅 马 车 炮' },
+              { traditional: true, label: '繁体', sample: '帥 馬 車 砲' },
+            ].map((opt) => {
+              const active = !!prefs.useTraditionalChar === opt.traditional;
+              return (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => onUpdatePrefs({ useTraditionalChar: opt.traditional })}
+                  className={`min-h-[48px] px-2 py-1.5 rounded-xl text-xs font-medium flex flex-col items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer ${
+                    active ? 'xq-btn-primary' : 'xq-btn-secondary'
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                  <span className="text-[10px] font-serif-sc opacity-80">{opt.sample}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="text-[11px] xq-text-muted mt-1.5">仅改变棋子铭文字形，不影响记谱与文案</div>
+        </div>
+
         {/* 采用去边框极细分割线列表，避免卡片套卡片 */}
         <div className="flex flex-col divide-y rounded-xl xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
           <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">

@@ -8,7 +8,7 @@ import {
   FoulWarningInfo,
   iccsToCoords,
   Piece,
-  PIECE_LABELS,
+  resolvePieceGlyph,
   PieceCraftStyle,
 } from '@xiangqix/core';
 import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
@@ -193,13 +193,18 @@ const CANNON_PAWN_STARS: [number, number][] = [
 
 let canvasInstanceCounter = 1;
 
-function resolveBoardDimensions(): { width: number; height: number } {
+function resolveBoardDimensions(): { width: number; height: number; fill: boolean } {
   const insets = getTaroSystemSafeInsets();
-  const maxHBased = (insets.windowHeight - insets.statusBarTopPx - insets.safeBottomPx - 216) * 0.9;
-  const maxWBased = insets.windowWidth - 20;
-  const width = Math.round(Math.max(256, Math.min(Math.min(maxWBased, maxHBased), 520)));
+  // 窄屏（<640px）抵消父容器 main 的 px-2.5，左右各留 4px 呼吸 → 宽 = 屏宽 - 8；
+  // 宽屏保留 px-2.5 由 mx-auto 居中，不额外扣减。
+  const fill = insets.windowWidth < 640;
+  // 高度预留 216→150、系数 0.9→0.96，避免矮屏/多 UI 页面把棋盘压小；
+  // 常规竖屏宽度先到顶，该分支仅在矮屏生效。
+  const maxHBased = (insets.windowHeight - insets.statusBarTopPx - insets.safeBottomPx - 150) * 0.96;
+  const maxWBased = insets.windowWidth - (fill ? 8 : 20);
+  const width = Math.round(Math.max(256, Math.min(Math.min(maxWBased, maxHBased), 600)));
   const height = Math.round(width / 0.9);
-  return { width, height };
+  return { width, height, fill };
 }
 
 function drawRoundedRect(
@@ -260,6 +265,7 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
   } = props;
 
   const storeTheme = useAppStoreSelector((s) => s.prefs.theme);
+  const useTraditionalChar = useAppStoreSelector((s) => !!s.prefs.useTraditionalChar);
   const hideNativeCanvas = useAppStoreSelector(
     (s) =>
       process.env.TARO_ENV === 'weapp' &&
@@ -350,7 +356,18 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
 
   useEffect(() => {
     if (process.env.TARO_ENV === 'weapp' || typeof window === 'undefined') return;
-    const onResize = () => setDims(resolveBoardDimensions());
+    // 移动端 H5 地址栏伸缩会触发 resize，但宽度未变；仅在宽度变化或高度大幅变化（横竖屏）时重算，
+    // 避免棋盘尺寸随浏览器 UI 收放反复跳变。
+    let lastW = window.innerWidth;
+    let lastH = window.innerHeight;
+    const onResize = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (w === lastW && Math.abs(h - lastH) < 120) return;
+      lastW = w;
+      lastH = h;
+      setDims(resolveBoardDimensions());
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -365,8 +382,9 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
     const cellH = innerH / 10;
     const ox = framePad + cellW / 2;
     const oy = framePad + cellH / 2;
-    const pieceRadius = Math.min(cellW, cellH) * 0.435;
-    return { W, H, framePad, innerW, innerH, cellW, cellH, ox, oy, pieceRadius };
+    // 棋子直径由格子的 87% 提升到 94%，吃掉大部分格间留白（相邻棋子仍留约 6% 间隙）。
+    const pieceRadius = Math.min(cellW, cellH) * 0.47;
+    return { W, H, framePad, innerW, innerH, cellW, cellH, ox, oy, pieceRadius, fill: dims.fill };
   }, [dims]);
 
   const toCanvasXY = useCallback(
@@ -694,14 +712,14 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
       }
 
       // 棋子文字阴刻：字体栈与 H5 SVG 的 .font-serif-sc 保持一致（宋体优先），
-      // 字重对齐 H5 的 font-black(900)；字号对齐 .xq-piece-glyph 的 47cqi ≈ 0.94r。
+      // 字重对齐 H5 的 font-black(900)；字号对齐 .xq-piece-glyph 的 52cqi ≈ 1.02r。
       ctx.globalAlpha = opts.alpha ?? 1;
       ctx.fillStyle = glyphColor;
-      ctx.font = `900 ${Math.round(r * 0.94)}px "Noto Serif SC", "Songti SC", "SimSun", serif`;
+      ctx.font = `900 ${Math.round(r * 1.02)}px "Noto Serif SC", "Songti SC", "SimSun", serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       // H5 textShadow：浅底亮边 + 暗侧阴影，Canvas 用两层错位 fillText 近似
-      const glyph = PIECE_LABELS[piece.camp][piece.type];
+      const glyph = resolvePieceGlyph(piece.camp, piece.type, useTraditionalChar);
       const isDarkGlyph = craft === 'ebony-gilt' || (!isRed && craft === 'boxwood-ebony');
       if (!isDarkGlyph) {
         ctx.fillStyle = 'rgba(255, 250, 240, 0.62)';
@@ -716,7 +734,7 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
       ctx.restore();
     },
     // activeTheme 未列入依赖会导致 eyecare ↔ light 互切时选中金环沿用旧色（两者 isDark 都为 false）
-    [activeIsDark, activeTheme]
+    [activeIsDark, activeTheme, useTraditionalChar]
   );
 
   const drawDynamicLayer = useCallback(() => {
@@ -1249,7 +1267,12 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
   return (
     <View
       className={`relative mx-auto select-none ${checkShake ? 'animate-board-check-shake' : ''}`}
-      style={{ width: `${geometry.W}px`, height: `${geometry.H}px` }}
+      style={{
+        width: `${geometry.W}px`,
+        height: `${geometry.H}px`,
+        // 仅窄屏抵消 NavigationShell main 的 px-2.5，左右各留 4px；宽屏保留 mx-auto 居中。
+        ...(geometry.fill ? { marginLeft: -6, marginRight: -6 } : {}),
+      }}
     >
       {hideNativeCanvas && (
         <View

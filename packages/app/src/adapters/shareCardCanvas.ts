@@ -6,7 +6,7 @@ import {
   ClubAssignmentReceipt,
   GameEndState,
   MoveRecord,
-  PIECE_LABELS,
+  resolvePieceGlyph,
 } from '@xiangqix/core';
 import { computePhaseAccuracy } from './engineClient';
 import {
@@ -76,6 +76,8 @@ export interface ShareCardPayload {
   boardMaterial: BoardMaterial;
   moves: MoveRecord[];
   endState: GameEndState | null;
+  /** 棋子铭文使用繁体字，默认简体 */
+  useTraditionalChar?: boolean;
 }
 
 const BOARD_PALETTES: Record<BoardMaterial, { paper1: string; paper2: string; line: string }> = {
@@ -267,7 +269,7 @@ export async function generateBattleReportPng(payload: ShareCardPayload): Promis
       ctx.font = `bold ${Math.round(pieceR * 1.05)}px "Noto Serif SC", serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(PIECE_LABELS[p.camp][p.type], px, py + 1);
+      ctx.fillText(resolvePieceGlyph(p.camp, p.type, !!payload.useTraditionalChar), px, py + 1);
     }
   }
 
@@ -448,7 +450,8 @@ function drawMiniBoardForPoster(
   frameX: number,
   frameY: number,
   frameW: number,
-  frameH: number
+  frameH: number,
+  useTraditionalChar = false
 ) {
   const palette = BOARD_PALETTES[boardMaterial] || BOARD_PALETTES.xuanpaper;
   const frameGrad = ctx.createLinearGradient(frameX, frameY, frameX + frameW, frameY + frameH);
@@ -534,7 +537,7 @@ function drawMiniBoardForPoster(
       ctx.font = `bold ${Math.round(pieceR * 1.05)}px "Noto Serif SC", serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(PIECE_LABELS[p.camp][p.type], px, py + 1);
+      ctx.fillText(resolvePieceGlyph(p.camp, p.type, useTraditionalChar), px, py + 1);
     }
   }
 }
@@ -549,6 +552,7 @@ export async function shareOrDownloadDuelPoster(params: {
   rankLabel?: string;
   mystery?: boolean;
   hintIdea?: string;
+  useTraditionalChar?: boolean;
 }): Promise<'shared' | 'downloaded'> {
   const W = 820;
   const H = 1160;
@@ -584,7 +588,7 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.font = '600 18px "PingFang SC", sans-serif';
   ctx.fillText(params.mystery ? '答案已隐藏 · 扫码独立推演破局' : params.subtitle, 118, 104, W - 168);
 
-  drawMiniBoardForPoster(ctx, params.board, params.flipped, params.boardMaterial, 112, 138, 596, 656);
+  drawMiniBoardForPoster(ctx, params.board, params.flipped, params.boardMaterial, 112, 138, 596, 656, !!params.useTraditionalChar);
 
   const footY = 830;
   ctx.fillStyle = '#F6F1E4';
@@ -640,6 +644,7 @@ export async function shareOrDownloadDailyStreakCard(params: {
   board: BoardMatrix;
   boardMaterial: BoardMaterial;
   qrUrl: string;
+  useTraditionalChar?: boolean;
 }): Promise<'shared' | 'downloaded'> {
   const W = 820;
   const H = 1180;
@@ -699,7 +704,7 @@ export async function shareOrDownloadDailyStreakCard(params: {
     ctx.fillText(m.sub, cx, 234);
   });
 
-  drawMiniBoardForPoster(ctx, params.board, false, params.boardMaterial, 148, 276, 524, 578);
+  drawMiniBoardForPoster(ctx, params.board, false, params.boardMaterial, 148, 276, 524, 578, !!params.useTraditionalChar);
 
   const footY = 884;
   ctx.fillStyle = '#F6F1E4';
@@ -1133,6 +1138,7 @@ export interface ThreeStepKillPosterPayload {
   rankName?: string;
   sealChar?: string;
   qrUrl: string;
+  useTraditionalChar?: boolean;
 }
 
 function drawMiniXiangqiBoardWithArrow(
@@ -1143,7 +1149,8 @@ function drawMiniXiangqiBoardWithArrow(
   w: number,
   h: number,
   boardMaterial: BoardMaterial,
-  flipped: boolean
+  flipped: boolean,
+  useTraditionalChar = false
 ) {
   const palette = BOARD_PALETTES[boardMaterial] || BOARD_PALETTES.xuanpaper;
   ctx.fillStyle = '#3B261B';
@@ -1227,7 +1234,7 @@ function drawMiniXiangqiBoardWithArrow(
       ctx.font = `bold ${Math.round(pieceR * 1.05)}px "Noto Serif SC", serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(PIECE_LABELS[p.camp][p.type], px, py + 1);
+      ctx.fillText(resolvePieceGlyph(p.camp, p.type, useTraditionalChar), px, py + 1);
     }
   }
 
@@ -1323,7 +1330,8 @@ export async function shareOrDownloadThreeStepKillPoster(
       312,
       344,
       payload.boardMaterial,
-      Boolean(payload.flipped)
+      Boolean(payload.flipped),
+      !!payload.useTraditionalChar
     );
 
     // 右侧分步讲解与着法大字

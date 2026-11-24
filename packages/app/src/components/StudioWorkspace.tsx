@@ -69,6 +69,7 @@ import {
   parseImportText,
   PIECE_LABELS,
   PIECE_LIMITS,
+  resolvePieceGlyph,
   serializeFen,
   STANDARD_FEN,
   validateSetupPosition,
@@ -843,7 +844,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                 color: active ? 'var(--xq-text-on-accent)' : isRed ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
               }}
             >
-              {PIECE_LABELS[camp][type]}
+              {resolvePieceGlyph(camp, type, !!prefs.useTraditionalChar)}
             </span>
             <span className={`text-[10px] font-mono-tech tabular-nums mt-0.5 ${active ? 'opacity-90' : 'xq-text-muted'}`}>
               余 {remaining}

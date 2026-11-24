@@ -522,7 +522,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
     <div
       data-board-material={boardMaterial}
       onContextMenu={(e) => e.preventDefault()}
-      className="relative xq-board-stage rounded-2xl p-1.5 sm:p-2.5 select-none"
+      className="relative xq-board-stage xq-board-fill rounded-2xl p-1.5 sm:p-2.5 select-none"
       style={{
         background: 'var(--xq-frame-zitan-bg)',
         boxShadow: sandboxActive
@@ -904,7 +904,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
                 style={{
                   left: `${xPct}%`,
                   top: `${yPct}%`,
-                  width: '9.8%',
+                  width: '10.5%',
                   aspectRatio: '1 / 1',
                   zIndex: isSelected ? 25 : 15,
                 }}
@@ -957,7 +957,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
               style={{
                 left: `${dragPosRef.current.xPct}%`,
                 top: `${dragPosRef.current.yPct}%`,
-                width: '10.4%',
+                width: '11.1%',
                 aspectRatio: '1 / 1',
               }}
             >
@@ -1052,7 +1052,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
                   style={{
                     left: `${(COL_X(moveEffect.col, flipped) / 900) * 100}%`,
                     top: `${(ROW_Y(moveEffect.row, flipped) / 1000) * 100}%`,
-                    width: '9.8%',
+                    width: '10.5%',
                     aspectRatio: '1 / 1',
                   }}
                 >
