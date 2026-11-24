@@ -17,6 +17,7 @@ import {
   generateUuidV4,
   getCoreStorage,
   LinkedDevice,
+  maskIdentifier,
   MetaResponse,
   Mutation,
   OtpSendResponse,
@@ -317,7 +318,7 @@ export function buildAccountSessionFromAuth(
   prevSession: AccountSessionState,
   auth: AuthResponse,
   authMethod: AccountAuthMethod,
-  identifierMask: string,
+  rawIdentifier: string,
   devices?: DeviceInfo[]
 ): AccountSessionState {
   saveTokenPair(auth.tokens, auth.sessionId);
@@ -334,7 +335,8 @@ export function buildAccountSessionFromAuth(
       nickname: nick,
       sealChar,
       authMethod,
-      identifierMask,
+      identifierMask: maskIdentifier(authMethod, rawIdentifier),
+      providers: auth.user.providers,
       createdAt: auth.user.createdAt || Date.now(),
     },
     sync: {
@@ -399,6 +401,29 @@ export async function verifyEmailOtp(params: {
   }
   saveTokenPair(res.data.tokens, res.data.sessionId);
   return res.data;
+}
+
+/**
+ * Bind an email identity to the signed-in account. Requires a valid access
+ * token; the verification code is sent via `sendEmailOtp`. No new session is
+ * returned — the caller stays on its current identity.
+ *
+ * Uses `authorizedJson` so a near-expiry access token is refreshed once
+ * before the bind call fails as「登录失效」.
+ */
+export async function bindEmail(params: {
+  email: string;
+  code: string;
+}): Promise<UserProfile> {
+  return await authorizedJson<UserProfile>({
+    path: '/v1/me/email/bind',
+    method: 'POST',
+    data: {
+      email: params.email.trim(),
+      code: params.code.trim(),
+    },
+    fallbackError: '邮箱绑定失败',
+  });
 }
 
 export async function loginWithWeappCode(params: {

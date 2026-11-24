@@ -67,6 +67,8 @@ interface PersonalCenterDrawerProps {
   onClose: () => void;
   onOpenLogin: () => void;
   onUpdateProfile: (patch: { nickname: string; sealChar: string }) => void;
+  onBindEmail?: (email: string, code: string) => Promise<void>;
+  onSendBindCode?: (email: string) => Promise<number>;
   onUpdatePrefs?: (patch: Partial<UserPreferences>) => void;
   onTriggerSync: () => void;
   onRefreshCloud?: () => void;
@@ -95,6 +97,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onClose,
   onOpenLogin,
   onUpdateProfile,
+  onBindEmail,
+  onSendBindCode,
   onUpdatePrefs,
   onTriggerSync,
   onRefreshCloud,
@@ -121,6 +125,79 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [redeemInput, setRedeemInput] = useState('');
   const [redeeming, setRedeeming] = useState(false);
   const [redeemError, setRedeemError] = useState<string | null>(null);
+  const [showBindEmail, setShowBindEmail] = useState(false);
+  const [bindEmailInput, setBindEmailInput] = useState('');
+  const [bindCode, setBindCode] = useState('');
+  const [bindSending, setBindSending] = useState(false);
+  const [bindSubmitting, setBindSubmitting] = useState(false);
+  const [bindCooldown, setBindCooldown] = useState(0);
+  const [bindError, setBindError] = useState<string | null>(null);
+  const [bindSuccess, setBindSuccess] = useState<string | null>(null);
+
+  // 已绑邮箱 = 当前账号的 providers 含 email。旧版本缓存的会话没有 providers 字段，
+  // 会自然落到「未绑定」，登录后由云端刷新回填。
+  const emailBound = Boolean(session.profile?.providers?.includes('email'));
+
+  // 重发倒计时：每秒递减一次，只在倒计时归零时移除定时器，避免 setInterval 被反复重建。
+  useEffect(() => {
+    if (bindCooldown <= 0) return;
+    const timer = setTimeout(() => setBindCooldown((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [bindCooldown]);
+
+  const handleSendBindCode = async () => {
+    if (!onSendBindCode || bindSending || bindCooldown > 0) return;
+    const clean = bindEmailInput.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+      setBindError('请输入有效的邮箱地址');
+      return;
+    }
+    setBindError(null);
+    setBindSuccess(null);
+    setBindSending(true);
+    try {
+      const cooldown = await onSendBindCode(clean);
+      setBindCooldown(cooldown || 60);
+    } catch (err) {
+      setBindError(err instanceof Error ? err.message : '发送验证码失败');
+    } finally {
+      setBindSending(false);
+    }
+  };
+
+  const handleBindSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onBindEmail) return;
+    const clean = bindEmailInput.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+      setBindError('请输入有效的邮箱地址');
+      return;
+    }
+    if (!/^\d{4,8}$/.test(bindCode.trim())) {
+      setBindError('请输入邮箱收到的验证码');
+      return;
+    }
+    const wasBound = emailBound;
+    setBindError(null);
+    setBindSuccess(null);
+    setBindSubmitting(true);
+    try {
+      await onBindEmail(clean, bindCode.trim());
+      setBindCode('');
+      setBindEmailInput('');
+      setBindCooldown(0);
+      setShowBindEmail(false);
+      setBindSuccess(
+        wasBound
+          ? `已将找回邮箱更换为 ${clean}，旧邮箱不再关联当前账号。`
+          : '已绑定，今后换设备或微信变动都能用邮箱验证码找回账号。',
+      );
+    } catch (err) {
+      setBindError(err instanceof Error ? err.message : '绑定失败');
+    } finally {
+      setBindSubmitting(false);
+    }
+  };
 
   const digest = useMemo(() => buildLocalArchiveDigest(progress), [progress]);
   const habit = useMemo(() => normalizeHabitState(progress.habitState, progress), [progress]);
@@ -1099,6 +1176,113 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <div className="text-xs flex items-center gap-1.5" style={{ color: 'var(--xq-accent-jade)' }}>
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                     <span>{syncNotice}</span>
+                  </div>
+                )}
+
+                {/* 邮箱绑定：微信账号的可迁移凭证 */}
+                {session.isLoggedIn && onBindEmail && (
+                  <div
+                    className="p-3.5 rounded-xl xq-surface border flex flex-col gap-2.5"
+                    style={{ borderColor: 'var(--xq-border-subtle)' }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold xq-text-primary">
+                          {emailBound ? '邮箱已绑定' : '邮箱绑定'}
+                        </div>
+                        <div className="text-[11px] xq-text-secondary mt-0.5 leading-relaxed">
+                          {emailBound
+                            ? '已绑定邮箱，换设备或微信变动时可用邮箱验证码找回账号；邮箱不再使用可随时换绑。'
+                            : '绑定常用邮箱，换设备或微信变动时也能找回云端棋谱与进度'}
+                        </div>
+                      </div>
+                      {!showBindEmail && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBindEmailInput('');
+                            setBindCode('');
+                            setShowBindEmail(true);
+                            setBindError(null);
+                            setBindSuccess(null);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg xq-btn-secondary text-xs whitespace-nowrap cursor-pointer"
+                        >
+                          {emailBound ? '换绑邮箱' : '去绑定'}
+                        </button>
+                      )}
+                    </div>
+
+                    {bindSuccess && (
+                      <div className="text-[11px] flex items-center gap-1" style={{ color: 'var(--xq-accent-jade)' }}>
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>{bindSuccess}</span>
+                      </div>
+                    )}
+
+                    {showBindEmail && (
+                      <form onSubmit={(e) => void handleBindSubmit(e)} className="flex flex-col gap-2">
+                        {emailBound && (
+                          <div className="text-[11px] xq-text-secondary">
+                            换绑后旧邮箱将不再关联当前账号，请填写新的常用邮箱。
+                          </div>
+                        )}
+                        <div className="flex gap-2">
+                          <input
+                            type="email"
+                            value={bindEmailInput}
+                            onChange={(e) => setBindEmailInput(e.target.value)}
+                            placeholder="name@example.com"
+                            className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary"
+                            style={{ borderColor: 'var(--xq-border-strong)' }}
+                          />
+                          <button
+                            type="button"
+                            disabled={!onSendBindCode || bindSending || bindSubmitting || bindCooldown > 0 || !bindEmailInput.trim()}
+                            onClick={() => void handleSendBindCode()}
+                            className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                          >
+                            {bindCooldown > 0 ? `${bindCooldown}s 后重发` : bindSending ? '发送中...' : '获取验证码'}
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={8}
+                          value={bindCode}
+                          onChange={(e) => setBindCode(e.target.value)}
+                          placeholder="输入邮箱收到的验证码"
+                          className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm font-mono-tabular xq-text-primary"
+                          style={{ borderColor: 'var(--xq-border-strong)' }}
+                        />
+                        {bindError && (
+                          <div className="text-xs flex items-start gap-1.5" style={{ color: 'var(--xq-accent-crimson)' }}>
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{bindError}</span>
+                          </div>
+                        )}
+                        <div className="flex gap-2">
+                          <button
+                            type="submit"
+                            disabled={bindSubmitting}
+                            className="px-4 min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer disabled:opacity-60"
+                          >
+                            {bindSubmitting
+                              ? '提交中...'
+                              : emailBound
+                                ? '确认换绑'
+                                : '确认绑定'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowBindEmail(false)}
+                            className="px-4 min-h-[44px] rounded-xl xq-btn-secondary text-xs cursor-pointer"
+                          >
+                            取消
+                          </button>
+                        </div>
+                      </form>
+                    )}
                   </div>
                 )}
 

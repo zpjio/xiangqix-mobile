@@ -52,6 +52,7 @@ import { applyRankedMatchOutcome } from '@xiangqix/core/data/rankSystem';
 import { grantHabitXp, normalizeHabitState } from '@xiangqix/core/data/skillPath';
 import { initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import {
+  bindEmail,
   buildAccountSessionFromAuth,
   clearAuthToken,
   fetchFullSyncedGame,
@@ -66,6 +67,7 @@ import {
   pushSyncMutations,
   redeemMembershipCode,
   revokeRemoteDevice,
+  sendEmailOtp,
   updateRemoteProfile,
 } from '@/adapters/backendApi';
 import type { ExternalLoadPayload } from '@/components/PlayWorkspace';
@@ -1123,6 +1125,38 @@ export function handleUpdateAccountProfile(patch: { nickname: string; sealChar: 
   }
 }
 
+export async function handleSendBindCode(email: string): Promise<number> {
+  const res = await sendEmailOtp(email);
+  return res.cooldownSec || 60;
+}
+
+export async function handleBindEmail(email: string, code: string): Promise<void> {
+  const profile = await bindEmail({ email, code });
+  const prev = state.accountSession;
+  // 后端若未回传 providers（旧版本网关），按绑定成功补一条，避免 UI 仍显示「未绑定」
+  const nextProviders =
+    profile.providers && profile.providers.length > 0
+      ? profile.providers
+      : Array.from(new Set([...(prev.profile?.providers || []), 'email']));
+  const nextSession: AccountSessionState = {
+    ...prev,
+    profile: {
+      // profile 可能为空（异常会话），此时用后端返回的信息补齐，避免绑定成功后本地状态丢失
+      ...(prev.profile || {
+        uid: profile.userId,
+        nickname: profile.nickname,
+        sealChar: '棋',
+        authMethod: 'weapp' as const,
+        identifierMask: '',
+        createdAt: profile.createdAt || Date.now(),
+      }),
+      providers: nextProviders,
+    },
+  };
+  setState({ accountSession: nextSession });
+  scheduleSaveSession(nextSession);
+}
+
 export async function handleRefreshCloudState(): Promise<void> {
   if (!onlineState || !getStoredAccessToken() || !state.accountSession.isLoggedIn) return;
   try {
@@ -1145,11 +1179,16 @@ export async function handleRefreshCloudState(): Promise<void> {
     }
     if (meRes.status === 'fulfilled' && nextSession.profile) {
       const nick = meRes.value.nickname || nextSession.profile.nickname;
+      // providers 决定「邮箱绑定」卡片的已绑定/去绑定状态，换设备登录后必须从云端回填，
+      // 否则旧设备绑过邮箱的用户在新设备上永远看到「去绑定」。
+      const remoteProviders = meRes.value.providers;
       nextSession = {
         ...nextSession,
         profile: {
           ...nextSession.profile,
           nickname: nick,
+          // 云端返回数组时始终覆盖（含 []），避免本地残留过期的「已绑定」状态。
+          ...(Array.isArray(remoteProviders) ? { providers: remoteProviders } : {}),
         },
       };
     }

@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   KeyRound,
-  Mail,
   ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -101,7 +100,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       const auth = await loginWithWeappCode({ agreedLegalVersion: LEGAL_VERSION });
       onLoginSuccess({
         authMethod: 'weapp',
-        rawIdentifier: 'wechat-weapp',
+        rawIdentifier: '',
         auth,
       });
     } catch (err) {
@@ -225,54 +224,65 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </button>
         )}
 
-        <form onSubmit={(e) => void handleSubmitEmail(e)} className="flex flex-col gap-3">
-          <div>
-            <label htmlFor="xqx-login-email" className="text-xs font-medium xq-text-secondary block mb-1.5">
-              {weappLoginAllowed ? '或使用邮箱验证码登录' : '邮箱验证码登录'}
-            </label>
-            <input
-              id="xqx-login-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@example.com"
-              className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
-              style={{ borderColor: 'var(--xq-border-strong)' }}
-            />
+        {weappLoginAllowed && (
+          <div className="text-[11px] leading-relaxed xq-text-muted px-1">
+            登录后可在「个人中心 → 统一账号与备份」绑定常用邮箱，换设备或微信变动时可用邮箱验证码找回云端棋谱。
           </div>
+        )}
 
-          <div>
-            <label htmlFor="xqx-login-otp" className="text-xs font-medium xq-text-secondary block mb-1.5">
-              邮箱验证码
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                id="xqx-login-otp"
-                type="text"
-                inputMode="numeric"
-                maxLength={8}
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-                placeholder="输入 6 位验证码"
-                className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
-                style={{ borderColor: 'var(--xq-border-strong)' }}
-              />
-              <button
-                type="button"
-                disabled={sendingOtp || countdown > 0 || !email.trim()}
-                onClick={() => void handleSendOtp()}
-                className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {countdown > 0 ? `${countdown}s 后重发` : sendingOtp ? '发送中...' : '获取验证码'}
-              </button>
-            </div>
-            {otpSent && otpMessage && (
-              <div className="mt-1.5 text-[11px] flex items-center gap-1" style={{ color: 'var(--xq-accent-jade)' }}>
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{otpMessage}</span>
+        <form onSubmit={(e) => void handleSubmitEmail(e)} className="flex flex-col gap-3">
+          {/* 微信一键登录可用时不再展示邮箱入口，避免两套登录方式在一屏内互相干扰 */}
+          {!weappLoginAllowed && (
+            <>
+              <div>
+                <label htmlFor="xqx-login-email" className="text-xs font-medium xq-text-secondary block mb-1.5">
+                  邮箱验证码登录
+                </label>
+                <input
+                  id="xqx-login-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
+                  style={{ borderColor: 'var(--xq-border-strong)' }}
+                />
               </div>
-            )}
-          </div>
+
+              <div>
+                <label htmlFor="xqx-login-otp" className="text-xs font-medium xq-text-secondary block mb-1.5">
+                  邮箱验证码
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="xqx-login-otp"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={8}
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    placeholder="输入 6 位验证码"
+                    className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
+                    style={{ borderColor: 'var(--xq-border-strong)' }}
+                  />
+                  <button
+                    type="button"
+                    disabled={sendingOtp || countdown > 0 || !email.trim()}
+                    onClick={() => void handleSendOtp()}
+                    className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
+                    {countdown > 0 ? `${countdown}s 后重发` : sendingOtp ? '发送中...' : '获取验证码'}
+                  </button>
+                </div>
+                {otpSent && otpMessage && (
+                  <div className="mt-1.5 text-[11px] flex items-center gap-1" style={{ color: 'var(--xq-accent-jade)' }}>
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{otpMessage}</span>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
 
           <label className="flex items-start gap-2 text-[11px] xq-text-secondary cursor-pointer select-none pt-0.5">
             <input
@@ -293,14 +303,16 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full min-h-[46px] mt-0.5 rounded-xl xq-btn-primary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
-          >
-            {isWeapp ? <Mail className="w-4 h-4 shrink-0" /> : <KeyRound className="w-4 h-4 shrink-0" />}
-            <span>{isSubmitting ? '正在验证并同步...' : '登录并启用云同步'}</span>
-          </button>
+          {!weappLoginAllowed && (
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full min-h-[46px] mt-0.5 rounded-xl xq-btn-primary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
+            >
+              <KeyRound className="w-4 h-4 shrink-0" />
+              <span>{isSubmitting ? '正在验证并同步...' : '登录并启用云同步'}</span>
+            </button>
+          )}
         </form>
 
         <button

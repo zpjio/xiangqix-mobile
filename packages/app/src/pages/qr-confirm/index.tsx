@@ -35,6 +35,22 @@ function platformText(platform: string): string {
   }
 }
 
+// QR tickets are short-lived (2 min) and single-use. The raw backend error
+// ([qr_ticket_not_found] ...) is confusing on mobile — map it to an actionable hint.
+function friendlyQrError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const code = raw.match(/^\[([^\]]+)\]/)?.[1];
+  switch (code) {
+    case 'qr_ticket_not_found':
+    case 'qr_ticket_expired':
+      return '二维码已过期（有效期约 2 分钟）。请回到电脑端点击「刷新二维码」后重新扫码。';
+    case 'qr_ticket_already_consumed':
+      return '该二维码已被使用。如非本人操作，请回到电脑端重新生成二维码。';
+    default:
+      return raw || '加载登录信息失败，请稍后重试';
+  }
+}
+
 export default function QrConfirmPage() {
   const [ticketId, setTicketId] = useState('');
   const [preview, setPreview] = useState<QrTicketPreviewResponse | null>(null);
@@ -69,7 +85,7 @@ export default function QrConfirmPage() {
         if (!cancelled) setPreview(data);
       })
       .catch((err) => {
-        if (!cancelled) setErrorText(err instanceof Error ? err.message : '加载登录信息失败');
+        if (!cancelled) setErrorText(friendlyQrError(err));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -96,7 +112,7 @@ export default function QrConfirmPage() {
       await confirmQrLoginTicket(ticketId, approve, weappCode);
       setDoneMessage(approve ? '已确认授权桌面端登录，请在电脑上查看同步状态' : '已取消本次扫码登录');
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : '提交确认失败');
+      setErrorText(friendlyQrError(err));
     } finally {
       setSubmitting(false);
     }
