@@ -39,9 +39,21 @@ export function notationToAudioClips(
   opts: { isCapture?: boolean; isCheck?: boolean; isMate?: boolean } = {}
 ): string[] {
   const norm = normalizeSpokenNotation(notation);
+  const chars = Array.from(norm);
   const clips: string[] = [];
-  for (const ch of norm) {
-    if (CHAR_TO_CLIP[ch]) clips.push(CHAR_TO_CLIP[ch]);
+  for (let i = 0; i < chars.length; i++) {
+    const leadClip = CHAR_TO_CLIP[chars[i]];
+    if (!leadClip) continue;
+    const digit = i + 1 < chars.length ? ZH_DIGIT_TO_CLIP[chars[i + 1]] : undefined;
+    if (digit && WEAPP_BIGRAM_LEADS.has(leadClip)) {
+      const bigram = `${leadClip}_${digit}`;
+      if (LOCAL_WEAPP_SFX[bigram]) {
+        clips.push(bigram);
+        i += 1;
+        continue;
+      }
+    }
+    clips.push(leadClip);
   }
   if (opts.isMate) clips.push('juesha');
   else if (opts.isCheck) clips.push('jiangjun');
@@ -56,15 +68,96 @@ const LOCAL_WEAPP_SFX: Record<string, string> = {
   clack_mate: '/assets/audio/clack_mate.wav',
   clack_invalid: '/assets/audio/clack_invalid.wav',
   chime_success: '/assets/audio/chime_success.wav',
+  // 内置中文着法语音包（macOS Tingting 离线合成，裁剪静音后压缩为 m4a）
+  ju: '/assets/audio/ju.m4a',
+  ma: '/assets/audio/ma.m4a',
+  pao: '/assets/audio/pao.m4a',
+  xiang: '/assets/audio/xiang.m4a',
+  shi: '/assets/audio/shi.m4a',
+  shuai: '/assets/audio/shuai.m4a',
+  jiang: '/assets/audio/jiang.m4a',
+  bing: '/assets/audio/bing.m4a',
+  zu: '/assets/audio/zu.m4a',
+  jin: '/assets/audio/jin.m4a',
+  tui: '/assets/audio/tui.m4a',
+  ping: '/assets/audio/ping.m4a',
+  qian: '/assets/audio/qian.m4a',
+  hou: '/assets/audio/hou.m4a',
+  zhong: '/assets/audio/zhong.m4a',
+  n1: '/assets/audio/n1.m4a',
+  n2: '/assets/audio/n2.m4a',
+  n3: '/assets/audio/n3.m4a',
+  n4: '/assets/audio/n4.m4a',
+  n5: '/assets/audio/n5.m4a',
+  n6: '/assets/audio/n6.m4a',
+  n7: '/assets/audio/n7.m4a',
+  n8: '/assets/audio/n8.m4a',
+  n9: '/assets/audio/n9.m4a',
+  juesha: '/assets/audio/juesha.m4a',
+  jiangjun: '/assets/audio/jiangjun.m4a',
+  chi: '/assets/audio/chi.m4a',
 };
 
+// 高频双字词组：一次朗读「棋子+列」或「动作+数」，显著减少字间停顿；未覆盖组合回退到单字。
+const WEAPP_BIGRAM_COLUMNS: Record<string, number[]> = {
+  pao: [1, 2, 3, 5, 7, 8, 9],
+  ma: [1, 2, 3, 7, 8, 9],
+  ju: [1, 2, 3, 7, 9],
+  bing: [1, 3, 5, 7, 9],
+  zu: [3, 7],
+  xiang: [3, 7],
+  shi: [4, 6],
+  shuai: [5],
+  jiang: [5],
+  ping: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  jin: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  tui: [1, 2, 3, 5, 7, 8],
+};
+for (const [key, cols] of Object.entries(WEAPP_BIGRAM_COLUMNS)) {
+  for (const col of cols) {
+    LOCAL_WEAPP_SFX[`${key}_n${col}`] = `/assets/audio/${key}_n${col}.m4a`;
+  }
+}
+
+const ZH_DIGIT_TO_CLIP: Record<string, string> = {
+  一: 'n1',
+  二: 'n2',
+  三: 'n3',
+  四: 'n4',
+  五: 'n5',
+  六: 'n6',
+  七: 'n7',
+  八: 'n8',
+  九: 'n9',
+};
+const WEAPP_BIGRAM_LEADS = new Set(Object.keys(WEAPP_BIGRAM_COLUMNS));
+
 const WEAPP_AUDIO_BASE = (process.env.TARO_APP_AUDIO_BASE_URL || '').replace(/\/+$/, '');
+const WEAPP_VOICE_CLIP_KEYS = Array.from(new Set([...Object.values(CHAR_TO_CLIP), 'juesha', 'jiangjun', 'chi']));
+// 双字 clip 缺失时着法会跳字，就绪检测必须覆盖 WEAPP_BIGRAM_COLUMNS 展开出的全部 key。
+const WEAPP_VOICE_READY_KEYS = Array.from(
+  new Set([
+    ...WEAPP_VOICE_CLIP_KEYS,
+    ...Object.keys(LOCAL_WEAPP_SFX).filter((key) => key.includes('_n')),
+  ])
+);
 const weappAudioPool: Taro.InnerAudioContext[] = [];
 let weappPoolIdx = 0;
 
+function resolveWeappClipSrc(clipKey: string): string {
+  return LOCAL_WEAPP_SFX[clipKey] || (WEAPP_AUDIO_BASE ? `${WEAPP_AUDIO_BASE}/${clipKey}.mp3` : '');
+}
+
+// 语音包是否完整只取决于打包进包内的资源表，模块加载时算一次即可，
+// 避免设置页每次渲染都遍历整表做字符串拼接。
+const WEAPP_VOICE_PACK_READY = WEAPP_VOICE_READY_KEYS.every((key) => Boolean(resolveWeappClipSrc(key)));
+
+function hasWeappVoicePack(): boolean {
+  return WEAPP_VOICE_PACK_READY;
+}
+
 function playWeappClip(clipKey: string): void {
-  const localSrc = LOCAL_WEAPP_SFX[clipKey];
-  const src = localSrc || (WEAPP_AUDIO_BASE ? `${WEAPP_AUDIO_BASE}/${clipKey}.mp3` : '');
+  const src = resolveWeappClipSrc(clipKey);
   if (!src) return;
   try {
     if (weappAudioPool.length < 4) {
@@ -81,22 +174,151 @@ function playWeappClip(clipKey: string): void {
   }
 }
 
+// 小程序播报队列：我方 / 对方着法常相隔不足 500ms，必须等上一句完整播完再播下一句。
+// 只在用户主动停止时清空；普通新播报一律入队，避免 InnerAudioContext 互相掐断。
+const MAX_WEAPP_VOICE_QUEUE = 3;
+const WEAPP_VOICE_GAP_MS = 100;
+let weappVoiceQueue: string[][] = [];
+let weappVoiceActive = false;
+let weappVoiceCtx: Taro.InnerAudioContext | null = null;
+let weappVoiceSeq = 0;
 let weappVoiceTimer: ReturnType<typeof setTimeout> | null = null;
-function playWeappClipSequence(clips: string[]): void {
-  if (!WEAPP_AUDIO_BASE || clips.length === 0) return;
-  if (weappVoiceTimer) {
+
+function clearWeappVoiceTimer(): void {
+  if (weappVoiceTimer !== null) {
     clearTimeout(weappVoiceTimer);
     weappVoiceTimer = null;
   }
-  let idx = 0;
-  const step = () => {
-    if (idx >= clips.length) return;
-    playWeappClip(clips[idx++]);
-    if (idx < clips.length) {
-      weappVoiceTimer = setTimeout(step, 260);
+}
+
+function stopWeappVoiceSequence(): void {
+  weappVoiceSeq += 1;
+  weappVoiceQueue = [];
+  weappVoiceActive = false;
+  clearWeappVoiceTimer();
+  if (weappVoiceCtx) {
+    const ctx = weappVoiceCtx;
+    weappVoiceCtx = null;
+    try {
+      ctx.stop();
+      ctx.destroy();
+    } catch {
+      // ignore
     }
+  }
+}
+
+function startWeappVoiceSequence(): void {
+  const clips = weappVoiceQueue.shift();
+  if (!clips || clips.length === 0) {
+    weappVoiceActive = false;
+    return;
+  }
+  weappVoiceActive = true;
+  weappVoiceSeq += 1;
+  const seq = weappVoiceSeq;
+
+  let ctx: Taro.InnerAudioContext;
+  try {
+    ctx = Taro.createInnerAudioContext();
+    ctx.obeyMuteSwitch = true;
+  } catch {
+    weappVoiceActive = false;
+    if (weappVoiceQueue.length > 0) startWeappVoiceSequence();
+    return;
+  }
+  weappVoiceCtx = ctx;
+  let idx = 0;
+  let finished = false;
+  let clipDone = false;
+
+  const handleClipDone = () => {
+    if (clipDone || finished || seq !== weappVoiceSeq) return;
+    clipDone = true;
+    clearWeappVoiceTimer();
+    playNextClip();
   };
-  step();
+
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearWeappVoiceTimer();
+    try {
+      ctx.offEnded(handleClipDone);
+      ctx.offError(handleClipDone);
+    } catch {
+      // ignore
+    }
+    if (weappVoiceCtx === ctx) weappVoiceCtx = null;
+    try {
+      ctx.stop();
+      ctx.destroy();
+    } catch {
+      // ignore
+    }
+    if (weappVoiceQueue.length === 0) {
+      weappVoiceActive = false;
+      return;
+    }
+    // 保留短暂间隔，避免两段人声粘连；期间 weappVoiceActive 仍为 true，新播报继续入队。
+    weappVoiceTimer = setTimeout(() => {
+      weappVoiceTimer = null;
+      if (seq === weappVoiceSeq) startWeappVoiceSequence();
+    }, WEAPP_VOICE_GAP_MS);
+  };
+
+  const playNextClip = () => {
+    if (finished || seq !== weappVoiceSeq) return;
+    if (idx >= clips.length) {
+      finish();
+      return;
+    }
+    const key = clips[idx++];
+    const src = resolveWeappClipSrc(key);
+    if (!src) {
+      playNextClip();
+      return;
+    }
+    clipDone = false;
+    clearWeappVoiceTimer();
+    try {
+      ctx.src = src;
+      ctx.play();
+    } catch {
+      handleClipDone();
+      return;
+    }
+    // onEnded/onError 在部分基础库会丢失，按片段真实时长兜底推进；
+    // 兜底值只用于推进队列，不会提前掐断上一段人声。
+    const measured = Number(ctx.duration);
+    const fallbackMs =
+      measured > 0 && measured < 5
+        ? Math.round(measured * 1000) + 90
+        : key === 'juesha' || key === 'jiangjun'
+        ? 950
+        : key.includes('_')
+        ? 680
+        : 460;
+    weappVoiceTimer = setTimeout(handleClipDone, fallbackMs);
+  };
+
+  try {
+    ctx.onEnded(handleClipDone);
+    ctx.onError(handleClipDone);
+  } catch {
+    // ignore
+  }
+  playNextClip();
+}
+
+function playWeappClipSequence(clips: string[]): void {
+  if (clips.length === 0) return;
+  weappVoiceQueue.push(clips);
+  if (weappVoiceQueue.length > MAX_WEAPP_VOICE_QUEUE) {
+    weappVoiceQueue = weappVoiceQueue.slice(-MAX_WEAPP_VOICE_QUEUE);
+  }
+  if (weappVoiceActive) return;
+  startWeappVoiceSequence();
 }
 
 let sharedAudioCtx: AudioContext | null = null;
@@ -753,6 +975,10 @@ function enqueueSpeech(
 }
 
 export function stopSpeech() {
+  if (process.env.TARO_ENV === 'weapp') {
+    stopWeappVoiceSequence();
+    return;
+  }
   clearSpeechTimers();
   speechQueue = [];
   if (activeUtterance) {
@@ -777,6 +1003,15 @@ export function getSpeechSupportStatus(): {
   voiceCount: number;
   voiceName?: string;
 } {
+  if (process.env.TARO_ENV === 'weapp') {
+    const ready = hasWeappVoicePack();
+    return {
+      supported: ready,
+      hasChineseVoice: ready,
+      voiceCount: ready ? WEAPP_VOICE_READY_KEYS.length : 0,
+      voiceName: ready ? '内置中文语音包' : undefined,
+    };
+  }
   const synth = getSpeechSynthesisSafe();
   if (!synth) {
     return { supported: false, hasChineseVoice: false, voiceCount: 0 };
@@ -926,6 +1161,13 @@ export function speakCustomPhrase(
   options: { interrupt?: boolean } = {}
 ) {
   if (!enabled) return;
+  // 小程序没有 speechSynthesis；自定义短句（如升段祝贺）用成功提示音兜底，
+  // 避免静默失败，同时与着法人声队列互不抢占。
+  if (process.env.TARO_ENV === 'weapp') {
+    if (options.interrupt) stopWeappVoiceSequence();
+    playWeappClip('chime_success');
+    return;
+  }
   enqueueSpeech(phrase, {
     rate: 1.05,
     pitch: 1.0,
@@ -936,18 +1178,13 @@ export function speakCustomPhrase(
 
 export function testVoiceAnnouncement(): { ok: boolean; status: ReturnType<typeof getSpeechSupportStatus> } {
   if (process.env.TARO_ENV === 'weapp') {
-    playWeappClip('clack_check');
-    if (WEAPP_AUDIO_BASE) {
-      playWeappClipSequence(['pao', 'n2', 'ping', 'n5', 'jiangjun']);
-      return {
-        ok: true,
-        status: { supported: true, hasChineseVoice: true, voiceCount: 1, voiceName: '小程序语音包' },
-      };
+    const status = getSpeechSupportStatus();
+    if (!status.supported) {
+      playWeappClip('clack_check');
+      return { ok: false, status };
     }
-    return {
-      ok: false,
-      status: { supported: false, hasChineseVoice: false, voiceCount: 0, voiceName: '已播放本地落子/将军音效' },
-    };
+    playWeappClipSequence(['pao_n2', 'ping_n5', 'jiangjun']);
+    return { ok: true, status };
   }
   unlockAudioContext();
   const status = getSpeechSupportStatus();
