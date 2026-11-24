@@ -49,7 +49,7 @@ export function loadActiveMatchDraft(): ActiveMatchDraft | null {
       opponentMode: parsed.opponentMode === 'local-pvp' ? 'local-pvp' : 'ai',
       humanCamp: parsed.humanCamp === 'black' ? 'black' : 'red',
       handicap: parsed.handicap || 'none',
-      difficulty: parsed.difficulty || 'casual',
+      difficulty: parsed.difficulty || 'novice',
       clockPreset: parsed.clockPreset || 'rapid-10-5',
       escortMode: Boolean(parsed.escortMode),
       isPromotionTrial: Boolean(parsed.isPromotionTrial),

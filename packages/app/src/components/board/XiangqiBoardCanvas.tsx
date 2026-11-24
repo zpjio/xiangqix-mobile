@@ -506,7 +506,8 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
     ctx.fillStyle = lineColor;
     ctx.globalAlpha = 0.78;
     const riverFontPx = Math.max(13, Math.round(cellH * 0.44));
-    ctx.font = `bold ${riverFontPx}px "Kaiti SC", "STKaiti", "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif CN", "SimSun", serif`;
+    // 与 H5 SVG 楚河汉界文字使用同一字体栈，避免两端书体不一致
+    ctx.font = `bold ${riverFontPx}px "Noto Serif SC", "Songti SC", "SimSun", serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const riverY = oy + 4.5 * cellH;
@@ -573,18 +574,20 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
       ctx.arc(cx, cy + (opts.isSelected ? 3.2 : 2.2), r * (opts.isSelected ? 1.05 : 1.01), 0, Math.PI * 2);
       ctx.fill();
 
-      // 四阶径向立体木雕/白玉渐层
+      // 四阶径向立体木雕/白玉渐层。
+      // H5 CSS 为 radial-gradient(circle at 32% 28%, ...)：相对棋子直径 2r，
+      // 高光中心偏移 = 32%*2r - r = -0.36r / 28%*2r - r = -0.44r。
       const grad = ctx.createRadialGradient(
-        cx - 0.18 * r,
-        cy - 0.22 * r,
-        r * 0.08,
+        cx - 0.36 * r,
+        cy - 0.44 * r,
+        r * 0.04,
         cx,
         cy,
         r
       );
       grad.addColorStop(0, stops[0]);
-      grad.addColorStop(0.45, stops[1]);
-      grad.addColorStop(0.78, stops[2]);
+      grad.addColorStop(0.44, stops[1]);
+      grad.addColorStop(0.76, stops[2]);
       grad.addColorStop(1, stops[3]);
 
       ctx.beginPath();
@@ -592,10 +595,12 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
       ctx.fillStyle = grad;
       ctx.fill();
 
-      // 选中 / 上手 / 提示外环
+      // 选中 / 上手 / 提示外环。
+      // 选中态对齐 H5 的 boxShadow：gold 外圈 + 整体放大上移（放大上移在 drawPieces 调用处处理）。
+      // Canvas 2D 不解析 CSS 变量，这里按 activeTheme 取 --xq-accent-gold 的对应色值。
       if (opts.isSelected) {
-        ctx.strokeStyle = '#D4A148';
-        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = activeIsDark ? '#D4A148' : activeTheme === 'light' ? '#9C6615' : '#9A6316';
+        ctx.lineWidth = Math.max(1.8, r * 0.05);
         ctx.stroke();
       } else if (opts.isHinted) {
         ctx.strokeStyle = '#226E50';
@@ -607,29 +612,31 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
         ctx.stroke();
       }
 
+      // SVG viewBox 为 100、棋子半径按 50 计，Canvas 半径 r 对应 50 单位：
+      // SVG r=47.5/44/38 -> Canvas 0.95r/0.88r/0.76r（此前 0.94/0.85/0.72 偏小，棋子显得更瘦）。
       // 外缘高光倒角线
-      ctx.strokeStyle = isRed ? 'rgba(255, 255, 255, 0.26)' : 'rgba(255, 255, 255, 0.18)';
-      ctx.lineWidth = 0.9;
+      ctx.strokeStyle = isRed ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = Math.max(0.7, r * 0.02);
       ctx.beginPath();
-      ctx.arc(cx, cy, r * 0.94, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r * 0.95, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 外弦纹阴刻圈
+      // 外弦纹阴刻圈（SVG r=44、strokeWidth 2.4 -> 0.88r / 2.4% 直径）
       ctx.strokeStyle = ringColor;
       ctx.globalAlpha = (opts.alpha ?? 1) * 0.88;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = Math.max(1, r * 0.048);
       ctx.beginPath();
-      ctx.arc(cx, cy, r * 0.85, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 红方内圆圈 vs 黑方八角八卦内纹（与 SVG XiangqiPiece 保持一致）
-      ctx.lineWidth = 1.05;
-      ctx.globalAlpha = (opts.alpha ?? 1) * 0.68;
+      // 红方内圆圈 vs 黑方八角八卦内纹（与 SVG XiangqiPiece 保持一致，r=38 -> 0.76r）
+      ctx.lineWidth = Math.max(0.8, r * 0.024);
+      ctx.globalAlpha = (opts.alpha ?? 1) * 0.65;
       ctx.beginPath();
       if (isRed) {
-        ctx.arc(cx, cy, r * 0.72, 0, Math.PI * 2);
+        ctx.arc(cx, cy, r * 0.76, 0, Math.PI * 2);
       } else {
-        const octR = r * 0.72;
+        const octR = r * 0.76;
         for (let k = 0; k < 8; k++) {
           const ang = (k * Math.PI) / 4;
           const vx = cx + Math.cos(ang) * octR;
@@ -641,17 +648,75 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
       }
       ctx.stroke();
 
-      // 棋子文字阴刻（微信 Canvas 2D 使用标准 bold 保障宋体/楷体回退生效）
+      // 四方位刻痕：H5 红方为 4 个菱形（尖端 r=44 → 0.88r），黑方为 4 个方块（中心 r=40 → 0.80r）
+      // 4 个图形合并为一条路径，只 fill 一次（小程序 Canvas 2D 每次路径提交都有开销）
+      ctx.globalAlpha = (opts.alpha ?? 1) * (isRed ? 0.72 : 0.75);
+      ctx.fillStyle = ringColor;
+      const tick = r * (isRed ? 0.88 : 0.8);
+      const tickSize = r * 0.06;
+      ctx.beginPath();
+      for (let k = 0; k < 4; k++) {
+        const ang = (k * Math.PI) / 2 - Math.PI / 2;
+        const tx = cx + Math.cos(ang) * tick;
+        const ty = cy + Math.sin(ang) * tick;
+        if (isRed) {
+          ctx.moveTo(tx, ty - tickSize * 1.35);
+          ctx.lineTo(tx + tickSize, ty);
+          ctx.lineTo(tx, ty + tickSize * 1.35);
+          ctx.lineTo(tx - tickSize, ty);
+          ctx.closePath();
+        } else {
+          const half = tickSize * 0.83;
+          ctx.rect(tx - half, ty - half, half * 2, half * 2);
+        }
+      }
+      ctx.fill();
+
+      // 将/帅额外四角小刻线（SVG M27,27 L33,27 M27,27 L27,33 -> 0.34r~0.46r 象限）
+      if (piece.type === 'general') {
+        ctx.globalAlpha = (opts.alpha ?? 1) * (isRed ? 0.65 : 0.7);
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = Math.max(0.8, r * 0.024);
+        const inner = r * 0.34;
+        const outer = r * 0.46;
+        ctx.beginPath();
+        for (const sx of [-1, 1]) {
+          for (const sy of [-1, 1]) {
+            const ax = cx + sx * inner;
+            const ay = cy + sy * inner;
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(ax + sx * (outer - inner), ay);
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(ax, ay + sy * (outer - inner));
+          }
+        }
+        ctx.stroke();
+      }
+
+      // 棋子文字阴刻：字体栈与 H5 SVG 的 .font-serif-sc 保持一致（宋体优先），
+      // 字重对齐 H5 的 font-black(900)；字号对齐 .xq-piece-glyph 的 47cqi ≈ 0.94r。
       ctx.globalAlpha = opts.alpha ?? 1;
       ctx.fillStyle = glyphColor;
-      ctx.font = `bold ${Math.round(r * 1.08)}px "Kaiti SC", "STKaiti", "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif CN", "SimSun", serif`;
+      ctx.font = `900 ${Math.round(r * 0.94)}px "Noto Serif SC", "Songti SC", "SimSun", serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(PIECE_LABELS[piece.camp][piece.type], cx, cy + 0.5);
+      // H5 textShadow：浅底亮边 + 暗侧阴影，Canvas 用两层错位 fillText 近似
+      const glyph = PIECE_LABELS[piece.camp][piece.type];
+      const isDarkGlyph = craft === 'ebony-gilt' || (!isRed && craft === 'boxwood-ebony');
+      if (!isDarkGlyph) {
+        ctx.fillStyle = 'rgba(255, 250, 240, 0.62)';
+        ctx.fillText(glyph, cx, cy + Math.max(0.6, r * 0.02));
+      } else {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.fillText(glyph, cx, cy + Math.max(0.8, r * 0.03));
+      }
+      ctx.fillStyle = glyphColor;
+      ctx.fillText(glyph, cx, cy + 0.5 - Math.max(0.3, r * 0.008));
 
       ctx.restore();
     },
-    [activeIsDark]
+    // activeTheme 未列入依赖会导致 eyecare ↔ light 互切时选中金环沿用旧色（两者 isDark 都为 false）
+    [activeIsDark, activeTheme]
   );
 
   const drawDynamicLayer = useCallback(() => {
@@ -839,11 +904,22 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
             ((p.lastMove.fromRow === r && p.lastMove.fromCol === c) ||
               (p.lastMove.toRow === r && p.lastMove.toCol === c));
           const isHinted = p.hintSquare?.row === r && p.hintSquare?.col === c;
-          drawSinglePiece(ctx, piece, x, y, pieceRadius, p.craftStyle, {
-            isSelected,
-            isLastMove,
-            isHinted,
-          });
+          // 选中态对齐 H5：外层容器 scale-[1.07] × 棋子内部 scale-[1.09] ≈ 1.166，
+          // 加上 -translate-y-1(4px)。相对格子高度换算以适配不同屏幕。
+          drawSinglePiece(
+            ctx,
+            piece,
+            x,
+            isSelected ? y - Math.max(3, cellH * 0.09) : y,
+            pieceRadius,
+            p.craftStyle,
+            {
+              isSelected,
+              isLastMove,
+              isHinted,
+              scale: isSelected ? 1.166 : 1,
+            }
+          );
         }
       }
     }

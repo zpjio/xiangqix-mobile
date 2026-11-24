@@ -1323,7 +1323,7 @@ export function handleEngineWorkerMessage(
       const allowBook =
         diff === 'novice' || diff === 'beginner'
           ? Math.random() < 0.25
-          : diff === 'casual' || diff === 'amateur'
+          : diff === 'club' || diff === 'amateur'
           ? bookEntry.ply < 4 && Math.random() < 0.72
           : true;
 
@@ -1373,14 +1373,10 @@ export function handleEngineWorkerMessage(
     const cfg =
       diff === 'novice' || diff === 'beginner'
         ? { maxDepth: 2, timeLimitMs: 100 }
-        : diff === 'casual' || diff === 'amateur'
-        ? { maxDepth: 3, timeLimitMs: 190 }
-        : diff === 'club'
+        : diff === 'club' || diff === 'amateur'
         ? { maxDepth: 3, timeLimitMs: 300 }
         : diff === 'provincial'
         ? { maxDepth: 4, timeLimitMs: 430 }
-        : diff === 'master'
-        ? { maxDepth: 5, timeLimitMs: 620 }
         : { maxDepth: 6, timeLimitMs: 950 };
 
     // 主线程兜底路径会传入更小的时间预算，避免阻塞 UI 线程
@@ -1442,16 +1438,13 @@ export function handleEngineWorkerMessage(
       if (diff === 'novice' || diff === 'beginner') {
         const pool = ranked.slice(0, Math.min(5, ranked.length));
         chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (diff === 'casual' || diff === 'amateur') {
+      } else if (diff === 'club' || diff === 'amateur') {
         const pool = ranked.filter((r) => best - r.scoreSide <= 95);
-        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (diff === 'club') {
-        const pool = ranked.filter((r) => best - r.scoreSide <= 48);
         chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
       } else if (diff === 'provincial') {
         const pool = ranked.filter((r) => best - r.scoreSide <= 22);
         chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (diff === 'master') {
+      } else {
         const pool = ranked.filter((r) => best - r.scoreSide <= 10);
         chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
       }

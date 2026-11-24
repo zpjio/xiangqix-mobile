@@ -1,19 +1,42 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="eyecare">
+<html lang="zh-CN" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>象棋X · 一方雅案，千变棋理</title>
     <meta name="description" content="承袭象棋X东方造物美学的移动端中国象棋与引擎分析工作台，内置本地象棋引擎实时胜率分析与复盘、古谱残局闯关、开局定式训练与FEN/PGN导入。" />
-    <meta name="theme-color" content="#E7E0CD" />
+    <meta name="theme-color" content="#141312" />
     <meta name="format-detection" content="telephone=no, email=no, address=no" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="象棋X" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="/pwa-192x192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <!--
+      首屏主题引导：默认主题已改为深色，老用户若停留在护眼/浅色，会先闪一帧深色。
+      这里在样式生效前读取本地偏好并回填 data-theme / theme-color，避免闪白/闪黑。
+      只改属性、不写内联 ?style，保证后续切换主题时仍由 CSS 变量接管。
+    -->
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('xiangqix_mobile_prefs_v1');
+          if (!raw) return;
+          var theme = (JSON.parse(raw) || {}).theme;
+          if (theme !== 'dark' && theme !== 'light' && theme !== 'eyecare') return;
+          var canvas = theme === 'dark' ? '#141312' : theme === 'light' ? '#EFF1ED' : '#E7E0CD';
+          document.documentElement.setAttribute('data-theme', theme);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', canvas);
+          var statusBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+          if (statusBar) statusBar.setAttribute('content', theme === 'dark' ? 'black-translucent' : 'default');
+        } catch (err) {
+          /* localStorage 被禁用或数据损坏：保持文档默认主题 */
+        }
+      })();
+    </script>
   </head>
   <body class="antialiased">
     <div id="app"></div>

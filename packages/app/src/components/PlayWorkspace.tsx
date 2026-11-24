@@ -65,6 +65,7 @@ import {
   UserPreferences,
 } from '@xiangqix/core';
 import { engineClient, extractMistakeCandidates } from '@/adapters/engineClient';
+import { readMonotonicMs } from '@/adapters/safeClock';
 import { detectGameHighlights } from '@xiangqix/core';
 import {
   formatGameFingerprint,
@@ -193,18 +194,30 @@ const CLOCK_PRESETS: Record<ClockPresetId, { label: string; initialMs: number; i
   'classical-20-10': { label: '慢棋 20+10', initialMs: 20 * 60 * 1000, incrementMs: 10000 },
 };
 
+// 小程序 WXSS 不生效 lg:/sm: 媒体查询，页面滚动也与 H5 的内部滚动容器不同。
+// 棋谱栏在小程序必须由页面统一滚动，H5 保持原有内联滚动区不变。
+const IS_WEAPP = process.env.TARO_ENV === 'weapp';
+
+/**
+ * 人机对弈的「思考节奏」区间（毫秒）。
+ * 引擎本身命中即返回，纯机器速度会让落子显得抽搐；统一给一段 3~6 秒的拟人停顿。
+ */
+const AI_PACE_RANGE_MS: Record<DifficultyLevel, [number, number]> = {
+  novice: [3000, 6000],
+  club: [3000, 6000],
+  provincial: [3000, 6000],
+  master: [3000, 6000],
+};
+
+function pickAiPaceMs(difficulty: DifficultyLevel): number {
+  const [min, max] = AI_PACE_RANGE_MS[difficulty] || AI_PACE_RANGE_MS.novice;
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
 // 微信小程序 appservice 未暴露全局 performance，直接调用会抛 ReferenceError 并让页面卡死。
 // 默认棋钟预设是 rapid-10-5，走第一步后计时器启动，正是该报错的触发点。
-function readClockMs(): number {
-  try {
-    if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
-      return performance.now();
-    }
-  } catch {
-    // 部分宿主声明了 performance 但读取时仍抛错
-  }
-  return Date.now();
-}
+// 统一走 adapters/safeClock 的探测实现，避免各处以不同方式重复兜底。
+const readClockMs = readMonotonicMs;
 
 function formatClock(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
@@ -263,7 +276,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
   const [activePly, setActivePly] = useState(0);
   const [sandboxBranch, setSandboxBranch] = useState<SandboxBranch | null>(null);
   const [redName, setRedName] = useState('我方（红）');
-  const [blackName, setBlackName] = useState(`象棋X · ${AI_PROFILE_MAP[prefs.difficulty]?.name ?? '市井棋友'}`);
+  const [blackName, setBlackName] = useState(`象棋X · ${AI_PROFILE_MAP[prefs.difficulty]?.name ?? '中级'}`);
 
   const [selectedSquare, setSelectedSquare] = useState<{ row: number; col: number } | null>(null);
   const [pendingTapTarget, setPendingTapTarget] = useState<{ row: number; col: number } | null>(null);
@@ -887,7 +900,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
       setClockRunning(false);
       setClockPaused(false);
 
-      const aiLabel = AI_PROFILE_MAP[nextDifficulty]?.name ?? '市井棋友';
+      const aiLabel = AI_PROFILE_MAP[nextDifficulty]?.name ?? '中级';
       if (nextMode === 'ai') {
         const aiTitle = nextPromotion
           ? `晋级守关 · ${aiLabel}`
@@ -1622,7 +1635,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     ]
   );
 
-  // 人机对弈 AI 自动应手（低延迟启动 Worker + 干脆自然的落子节奏）
+  // 人机对弈 AI 自动应手（Worker 命中后按难度节奏停顿，落子不像机器）
   useEffect(() => {
     if (opponentMode !== 'ai') return;
     if (endState) return;
@@ -1631,12 +1644,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
 
     let cancelled = false;
     const thinkStartAt = Date.now();
-    const minPaceMs =
-      prefs.difficulty === 'novice'
-        ? 180
-        : prefs.difficulty === 'casual'
-        ? 220
-        : 260 + Math.floor(Math.random() * 80);
+    const minPaceMs = pickAiPaceMs(prefs.difficulty);
 
     setIsBotThinking(true);
     const recentFens = [baseFen, ...moves.slice(-12).map((m) => m.fenAfter)];
@@ -2950,7 +2958,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             <span className="truncate">
-              <strong style={{ color: 'var(--xq-accent-gold)' }}>{AI_PROFILE_MAP[prefs.difficulty]?.name ?? '棋友'}：</strong>
+              <strong style={{ color: 'var(--xq-accent-gold)' }}>{AI_PROFILE_MAP[prefs.difficulty]?.name ?? '中级'}：</strong>
               {aiBanterText}
             </span>
           </div>
@@ -3607,9 +3615,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         )}
       </div>
 
-      {/* 桌面端右侧轻量着法棋谱与拆棋衔接栏 (>=1024px，静心模式隐藏) */}
+      {/* 着法棋谱与拆棋衔接栏：移动端内联在棋盘下方（下拉可见），桌面端为右侧栏 */}
       {!isZenMode && (
-        <aside className="hidden lg:flex flex-col gap-3 rounded-2xl border p-4 xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+        <aside className="flex flex-col gap-3 rounded-2xl border p-3 sm:p-4 xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold font-serif-sc xq-text-primary">着法棋谱记录</h2>
             <span className="text-xs font-mono-tabular xq-text-muted">第 {activePly}/{moves.length} 手</span>
@@ -3624,11 +3632,21 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
           />
 
           <div
-            className="min-h-[260px] max-h-[380px] overflow-y-auto rounded-xl border p-2.5 xq-elevated"
+            className={
+              IS_WEAPP
+                ? 'rounded-xl border p-2.5 xq-elevated'
+                : 'min-h-[140px] lg:min-h-[260px] max-h-[320px] lg:max-h-[380px] overflow-y-auto rounded-xl border p-2.5 xq-elevated'
+            }
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             {moves.length === 0 ? (
-              <div className="h-[220px] flex flex-col items-center justify-center text-center px-4 gap-1.5">
+              <div
+                className={
+                  IS_WEAPP
+                    ? 'py-4 flex flex-col items-center justify-center text-center px-4 gap-1.5'
+                    : 'min-h-[120px] lg:min-h-[220px] py-6 flex flex-col items-center justify-center text-center px-4 gap-1.5'
+                }
+              >
                 <span className="text-xs font-serif-sc font-semibold xq-text-secondary">棋枰待落子</span>
                 <span className="text-[11px] xq-text-muted">
                   落子后自动生成红黑回合着法谱，终局或中途均可一键转入「拆棋复盘」深度审局

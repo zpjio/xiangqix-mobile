@@ -131,8 +131,8 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
             </div>
 
             <div>
-              <div className="text-xs font-semibold xq-text-secondary mb-2">电脑棋力档位（6 阶匹配）</div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="text-xs font-semibold xq-text-secondary mb-2">电脑棋力档位（4 阶）</div>
+              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                 {AI_DIFFICULTY_PROFILES.map((profile) => {
                   const active = difficulty === profile.id;
                   return (

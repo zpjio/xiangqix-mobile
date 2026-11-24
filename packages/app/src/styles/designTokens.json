@@ -61,7 +61,7 @@
       "evalBlack": "#302E2B"
     },
     "dark": {
-      "label": "暗夜墨玉",
+      "label": "深色模式",
       "colorScheme": "dark",
       "bgCanvas": "#141312",
       "bgSurface": "#1C1A18",

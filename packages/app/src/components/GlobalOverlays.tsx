@@ -6,6 +6,8 @@ import {
   handleImportBackup,
   handleLoginSuccess,
   handleLogout,
+  handleBindEmail,
+  handleSendBindCode,
   handleOpenAccount,
   handleOpenChallengeShortcut,
   handleOpenStudioShortcut,
@@ -57,7 +59,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
 
   return (
     <div
-      className={`xq-root xq-theme-${overlay.theme} ${overlay.theme === 'dark' ? 'dark' : ''}`}
+      className={`xq-root xq-overlay-root xq-theme-${overlay.theme} ${overlay.theme === 'dark' ? 'dark' : ''}`}
       style={safeStyle}
     >
       {overlay.settingsOpen && overlay.prefs && overlay.progress && (
@@ -87,6 +89,8 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           onClose={() => setAccountDrawerOpen(false)}
           onOpenLogin={() => setLoginModalOpen(true)}
           onUpdateProfile={handleUpdateAccountProfile}
+          onBindEmail={handleBindEmail}
+          onSendBindCode={handleSendBindCode}
           onUpdatePrefs={handleUpdatePrefs}
           onTriggerSync={handleTriggerSync}
           onToggleSyncPrefs={handleToggleSyncPrefs}

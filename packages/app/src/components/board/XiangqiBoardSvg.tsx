@@ -9,17 +9,7 @@ import {
   PieceCraftStyle,
 } from '@xiangqix/core';
 import { unlockAudioContext } from '@/adapters/soundEffects';
-
-const readNowMs = (): number => {
-  try {
-    if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
-      return performance.now();
-    }
-  } catch {
-    // 兼容未暴露 performance 的运行时
-  }
-  return Date.now();
-};
+import { readMonotonicMs } from '@/adapters/safeClock';
 import { XiangqiPiece, XiangqiPieceSharedDefs } from './XiangqiPiece';
 
 export interface BoardArrow {
@@ -171,7 +161,7 @@ const BoardStaticGrid: React.FC<{
         width="818"
         height="918"
         fill="none"
-        stroke="var(--xq-board-line)"
+        stroke="currentColor"
         strokeWidth="4.2"
         strokeOpacity="0.88"
       />
@@ -182,7 +172,7 @@ const BoardStaticGrid: React.FC<{
         width="800"
         height="900"
         fill="none"
-        stroke="var(--xq-board-line)"
+        stroke="currentColor"
         strokeWidth="2.2"
         strokeOpacity="0.86"
       />
@@ -195,7 +185,7 @@ const BoardStaticGrid: React.FC<{
           y1={50 + r * 100}
           x2="850"
           y2={50 + r * 100}
-          stroke="var(--xq-board-line)"
+          stroke="currentColor"
           strokeWidth="1.9"
           strokeOpacity="0.84"
         />
@@ -207,14 +197,14 @@ const BoardStaticGrid: React.FC<{
         const x = 50 + c * 100;
         return (
           <g key={`v-${c}`}>
-            <line x1={x} y1="50" x2={x} y2="450" stroke="var(--xq-board-line)" strokeWidth="1.9" strokeOpacity="0.84" />
-            <line x1={x} y1="550" x2={x} y2="950" stroke="var(--xq-board-line)" strokeWidth="1.9" strokeOpacity="0.84" />
+            <line x1={x} y1="50" x2={x} y2="450" stroke="currentColor" strokeWidth="1.9" strokeOpacity="0.84" />
+            <line x1={x} y1="550" x2={x} y2="950" stroke="currentColor" strokeWidth="1.9" strokeOpacity="0.84" />
           </g>
         );
       })}
 
       {/* 南北九宫米字斜线 */}
-      <g stroke="var(--xq-board-line)" strokeWidth="1.8" strokeOpacity="0.82">
+      <g stroke="currentColor" strokeWidth="1.8" strokeOpacity="0.82">
         <line x1="350" y1="50" x2="550" y2="250" />
         <line x1="550" y1="50" x2="350" y2="250" />
         <line x1="350" y1="750" x2="550" y2="950" />
@@ -230,7 +220,7 @@ const BoardStaticGrid: React.FC<{
         const showLeft = c > 0;
         const showRight = c < 8;
         return (
-          <g key={`star-${r}-${c}`} stroke="var(--xq-board-line)" strokeWidth="2" strokeOpacity="0.78" fill="none">
+          <g key={`star-${r}-${c}`} stroke="currentColor" strokeWidth="2" strokeOpacity="0.78" fill="none">
             {showLeft && (
               <>
                 <polyline points={`${cx - g - len},${cy - g} ${cx - g},${cy - g} ${cx - g},${cy - g - len}`} />
@@ -248,7 +238,7 @@ const BoardStaticGrid: React.FC<{
       })}
 
       {/* 楚河 · 汉界碑刻铭文与河界方印 */}
-      <g fill="var(--xq-board-line)" fillOpacity="0.78" className="font-serif-sc" fontWeight="700" fontSize="42">
+      <g fill="currentColor" fillOpacity="0.78" className="font-serif-sc" fontWeight="700" fontSize="42">
         <text x="240" y="514" textAnchor="middle" letterSpacing="10">
           {flipped ? '漢 界' : '楚 河'}
         </text>
@@ -257,12 +247,21 @@ const BoardStaticGrid: React.FC<{
         </text>
       </g>
       <g opacity="0.34" transform="translate(450, 500)">
-        <rect x="-15" y="-15" width="30" height="30" rx="4" fill="none" stroke="var(--xq-eval-red)" strokeWidth="2.2" />
+        <rect
+          x="-15"
+          y="-15"
+          width="30"
+          height="30"
+          rx="4"
+          fill="none"
+          style={{ stroke: 'var(--xq-eval-red)' }}
+          strokeWidth="2.2"
+        />
         <text
           x="0"
           y="6"
           textAnchor="middle"
-          fill="var(--xq-eval-red)"
+          style={{ fill: 'var(--xq-eval-red)' }}
           fontSize="18"
           fontWeight="700"
           className="font-serif-sc"
@@ -273,7 +272,7 @@ const BoardStaticGrid: React.FC<{
 
       {/* 纵线坐标标尺 */}
       {showCoordinates && (
-        <g fill="var(--xq-board-line)" fillOpacity="0.62" fontSize="22" fontWeight="600" className="font-mono-tabular">
+        <g fill="currentColor" fillOpacity="0.62" fontSize="22" fontWeight="600" className="font-mono-tabular">
           {topCoords.map((lbl, idx) => (
             <text key={`tc-${idx}`} x={50 + idx * 100} y="27" textAnchor="middle">
               {lbl}
@@ -555,7 +554,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
         ref={boardInnerRef}
         onPointerDown={(e) => {
           if (!onSwipeStep || dragCandidateRef.current) return;
-          swipeTrackRef.current = { startX: e.clientX, startY: e.clientY, startTime: readNowMs() };
+          swipeTrackRef.current = { startX: e.clientX, startY: e.clientY, startTime: readMonotonicMs() };
         }}
         onPointerUp={(e) => {
           const sw = swipeTrackRef.current;
@@ -563,7 +562,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
           if (!sw || !onSwipeStep || dragState) return;
           const dx = e.clientX - sw.startX;
           const dy = e.clientY - sw.startY;
-          const dt = readNowMs() - sw.startTime;
+          const dt = readMonotonicMs() - sw.startTime;
           if (dt < 550 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.85) {
             suppressNextClickRef.current = true;
             window.setTimeout(() => {
@@ -590,7 +589,12 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
         }}
       >
         {/* Layer 1: 盘面材质纹理与九路十线矢量底盘 */}
-        <svg viewBox="0 0 900 1000" className="w-full h-full block pointer-events-none" aria-hidden="true">
+        <svg
+          viewBox="0 0 900 1000"
+          className="w-full h-full block pointer-events-none"
+          style={{ color: 'var(--xq-board-line)' }}
+          aria-hidden="true"
+        >
           <BoardStaticGrid
             boardMaterial={boardMaterial}
             flipped={flipped}

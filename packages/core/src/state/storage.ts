@@ -20,7 +20,7 @@ export const DEFAULT_STYLE_PROFILE: ChessStyleProfile = {
 };
 
 export const DEFAULT_PREFS: UserPreferences = {
-  theme: 'eyecare',
+  theme: 'dark',
   pieceCraft: 'boxwood-ebony',
   boardMaterial: 'xuanpaper',
   soundEnabled: true,
@@ -36,7 +36,7 @@ export const DEFAULT_PREFS: UserPreferences = {
   zenModeEnabled: false,
   aiBanterEnabled: true,
   coachPersona: 'sharp',
-  difficulty: 'casual',
+  difficulty: 'novice',
   clockPreset: 'rapid-10-5',
 };
 
@@ -68,19 +68,19 @@ export const DEFAULT_PROGRESS: UserProgress = {
 };
 
 function migrateDifficulty(raw: unknown): DifficultyLevel {
-  if (raw === 'beginner') return 'novice';
-  if (raw === 'amateur') return 'casual';
+  // 旧 6 档存档平滑映射到新 4 档：初级 / 中级 / 高级 / 大师
   if (
     raw === 'novice' ||
+    raw === 'beginner' ||
     raw === 'casual' ||
-    raw === 'club' ||
-    raw === 'provincial' ||
-    raw === 'master' ||
-    raw === 'grandmaster'
+    raw === 'amateur'
   ) {
-    return raw;
+    return 'novice';
   }
-  return 'casual';
+  if (raw === 'club') return 'club';
+  if (raw === 'provincial') return 'provincial';
+  if (raw === 'master' || raw === 'grandmaster') return 'master';
+  return 'novice';
 }
 
 function normalizeMistakeItem(m: MistakePuzzleItem): MistakePuzzleItem {

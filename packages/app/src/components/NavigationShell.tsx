@@ -46,13 +46,13 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   onOpenAccount,
   children,
 }) => {
-  const themeLabel = theme === 'eyecare' ? '护眼' : theme === 'light' ? '浅色' : '夜案';
+  const themeLabel = theme === 'eyecare' ? '护眼' : theme === 'light' ? '浅色' : '深色';
   const themeFullTitle =
     theme === 'eyecare'
       ? '当前：温润护眼（点击切换至清朗浅色）'
       : theme === 'light'
-      ? '当前：清朗浅色（点击切换至深色夜案）'
-      : '当前：深色夜案（点击切换至温润护眼）';
+      ? '当前：清朗浅色（点击切换至深色模式）'
+      : '当前：深色模式（点击切换至温润护眼）';
   const insets = getTaroSystemSafeInsets();
   const rootThemeStyle = {
     '--xq-capsule-right-inset': `${insets.capsuleRightInsetPx}px`,
@@ -210,7 +210,9 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
         style={
           IS_WEAPP
             ? {
-                paddingTop: 'calc(48px + var(--xq-status-bar-top, 0px))',
+                // 小程序 header 是 fixed，需手动让出它的高度：pt-safe(状态栏) + h-11(44px) + 边框(1px)。
+                // 56px = 45px 占位 + 11px 呼吸；只在此处统一控制，避免多处叠加。
+                paddingTop: 'calc(56px + var(--xq-status-bar-top, 0px))',
                 paddingBottom: 'calc(68px + var(--xq-safe-bottom, 0px))',
               }
             : undefined

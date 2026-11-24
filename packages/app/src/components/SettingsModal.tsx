@@ -60,7 +60,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         type: process.env.TARO_ENV === 'weapp' ? 'ok' : 'warn',
         text:
           process.env.TARO_ENV === 'weapp'
-            ? '已试听本地木质落子/将军音效；如需「炮二平五」中文唱谱，请配置 TARO_APP_AUDIO_BASE_URL 语音包'
+            ? '当前小程序未内置中文语音包，已试听本地木质落子/将军音效'
             : '当前浏览器不支持系统语音合成，建议使用 Chrome / Edge / Safari 体验唱谱',
       });
       return;
@@ -83,7 +83,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const themes: { id: AppTheme; label: string; desc: string }[] = [
     { id: 'eyecare', label: '温润护眼', desc: '熟宣低蓝光' },
     { id: 'light', label: '清朗浅色', desc: '日光高对比' },
-    { id: 'dark', label: '深色夜案', desc: '紫檀暗夜' },
+    { id: 'dark', label: '深色模式', desc: '柔和低光' },
   ];
 
   const hasAnyLockedCraft =

@@ -92,9 +92,9 @@ image {
 
 /* ============================================================================
    象棋X (XiangqiX) 三态护眼与 60-30-10 语义令牌体系 (--xq-*)
-   - eyecare (默认 · 温润熟宣纸)
+   - dark    (默认 · 深色模式)
+   - eyecare (温润熟宣纸)
    - light   (清朗素瓷白)
-   - dark    (玄檀暗夜)
    同时支持 H5 (`html[data-theme="..."]`) 与 微信小程序 (`.xq-theme-*`)
    ============================================================================ */
 
@@ -337,6 +337,14 @@ page,
   color: var(--xq-text-primary);
   font-family: "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   min-height: 100vh;
+}
+
+/* 全局弹层容器只作为主题变量挂载点；内部弹层全部 fixed 脱离文档流。
+   必须抵消 .xq-root 的 min-height:100vh，否则每个页面底部会多出一整屏空白，
+   且因为四个标签共用此壳层，短页面也被撑到与最长页面相同的高度。 */
+.xq-overlay-root {
+  min-height: 0;
+  height: 0;
 }
 
 .min-h-dvh {

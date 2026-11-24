@@ -78,7 +78,13 @@ export function getTaroSystemSafeInsets(): SystemSafeInsets {
           capsuleRightInsetPx = Math.max(88, Math.round(sys.windowWidth - rect.left + 8));
         }
       }
-      const safeBottomPx = sys.safeArea ? Math.max(0, sys.screenHeight - sys.safeArea.bottom) : 0;
+      // 部分机型 safeArea.bottom 的坐标系与 screenHeight 不一致，差值会算出上百 px，
+      // 经 --xq-safe-bottom 传导到页面 paddingBottom 后表现为「底部一大段拉不到底的空白」。
+      // Home Indicator / 手势条通常不超过 34px，钳制到 48px 足以覆盖且能挡住异常值。
+      const rawSafeBottom = sys.safeArea
+        ? Math.max(0, (sys.screenHeight || sys.windowHeight || 0) - sys.safeArea.bottom)
+        : 0;
+      const safeBottomPx = Math.min(48, rawSafeBottom);
       const bench = (sys as unknown as { benchmarkLevel?: number }).benchmarkLevel;
       const isLowEndDevice = typeof bench === 'number' && bench > 0 && bench < 15;
       cachedInsets = {

@@ -105,7 +105,7 @@ export const WEEKLY_LEAGUE_TIERS: WeeklyLeagueTierMeta[] = [
     promoteTopN: 5,
     demoteBottomN: 3,
     minBaseXp: 55,
-    aiSparDifficulty: 'casual',
+    aiSparDifficulty: 'novice',
   },
   {
     id: 'gold',

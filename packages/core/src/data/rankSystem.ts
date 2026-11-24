@@ -9,12 +9,10 @@ export interface AiDifficultyProfile {
 }
 
 export const AI_DIFFICULTY_PROFILES: AiDifficultyProfile[] = [
-  { id: 'novice', name: '初学童子', rankHint: '约9级', elo: 850, persona: '行棋温和，适合刚掌握马象走法的棋友' },
-  { id: 'casual', name: '市井棋友', rankHint: '约6级', elo: 1120, persona: '重视常规兑子，偶露破绽可捉双抽子' },
-  { id: 'club', name: '茶馆好手', rankHint: '约2级', elo: 1400, persona: '熟悉主流开局定式，擅长中局炮马配合' },
-  { id: 'provincial', name: '省市业段', rankHint: '约2段', elo: 1720, persona: '算路严密四层深算，攻守转换节奏紧凑' },
-  { id: 'master', name: '棋协大师', rankHint: '约2100', elo: 2100, persona: '深谋五层杀招，善抓缓手强攻肋道' },
-  { id: 'grandmaster', name: '特级宗师', rankHint: '约2400', elo: 2400, persona: '全速六层极深搜索，几乎不犯低级战术失误' },
+  { id: 'novice', name: '初级', rankHint: '入门', elo: 950, persona: '行棋温和，适合刚掌握马象走法的棋友' },
+  { id: 'club', name: '中级', rankHint: '约2级', elo: 1400, persona: '重视常规兑子与开局定式，偶露破绽可捉双抽子' },
+  { id: 'provincial', name: '高级', rankHint: '约2段', elo: 1750, persona: '算路严密四层深算，攻守转换节奏紧凑' },
+  { id: 'master', name: '大师', rankHint: '约2100+', elo: 2250, persona: '六层极深搜索，深谋杀招且几乎不犯低级失误' },
 ];
 
 export const AI_PROFILE_MAP: Record<DifficultyLevel, AiDifficultyProfile> = AI_DIFFICULTY_PROFILES.reduce(
@@ -28,16 +26,16 @@ export const AI_PROFILE_MAP: Record<DifficultyLevel, AiDifficultyProfile> = AI_D
 export const XIANGQI_RANK_TIERS: RankTier[] = [
   { id: 'kyu-9', name: '业余九级', shortName: '9级', minElo: 0, maxElo: 899, recommendedDifficulty: 'novice' },
   { id: 'kyu-8', name: '业余八级', shortName: '8级', minElo: 900, maxElo: 1029, recommendedDifficulty: 'novice' },
-  { id: 'kyu-7', name: '业余七级', shortName: '7级', minElo: 1030, maxElo: 1159, recommendedDifficulty: 'casual' },
-  { id: 'kyu-5', name: '业余五级', shortName: '5级', minElo: 1160, maxElo: 1299, recommendedDifficulty: 'casual' },
+  { id: 'kyu-7', name: '业余七级', shortName: '7级', minElo: 1030, maxElo: 1159, recommendedDifficulty: 'novice' },
+  { id: 'kyu-5', name: '业余五级', shortName: '5级', minElo: 1160, maxElo: 1299, recommendedDifficulty: 'novice' },
   { id: 'kyu-3', name: '业余三级', shortName: '3级', minElo: 1300, maxElo: 1449, recommendedDifficulty: 'club' },
   { id: 'kyu-1', name: '业余一级', shortName: '1级', minElo: 1450, maxElo: 1599, recommendedDifficulty: 'club' },
   { id: 'dan-1', name: '业余初段', shortName: '初段', minElo: 1600, maxElo: 1749, recommendedDifficulty: 'provincial' },
   { id: 'dan-3', name: '业余三段', shortName: '三段', minElo: 1750, maxElo: 1899, recommendedDifficulty: 'provincial' },
-  { id: 'local-master', name: '地方名手', shortName: '名手', minElo: 1900, maxElo: 2049, recommendedDifficulty: 'master' },
+  { id: 'local-master', name: '地方名手', shortName: '名手', minElo: 1900, maxElo: 2049, recommendedDifficulty: 'provincial' },
   { id: 'club-master', name: '棋协大师', shortName: '棋协', minElo: 2050, maxElo: 2199, recommendedDifficulty: 'master' },
-  { id: 'master', name: '象棋大师', shortName: '大师', minElo: 2200, maxElo: 2349, recommendedDifficulty: 'grandmaster' },
-  { id: 'grandmaster', name: '特级大师', shortName: '特大', minElo: 2350, maxElo: 9999, recommendedDifficulty: 'grandmaster' },
+  { id: 'master', name: '象棋大师', shortName: '大师', minElo: 2200, maxElo: 2349, recommendedDifficulty: 'master' },
+  { id: 'grandmaster', name: '特级大师', shortName: '特大', minElo: 2350, maxElo: 9999, recommendedDifficulty: 'master' },
 ];
 
 export const DEFAULT_RANK_PROFILE: RankProfile = {
