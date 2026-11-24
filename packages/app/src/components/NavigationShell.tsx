@@ -230,7 +230,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
         }}
         aria-label="移动端底部导航"
       >
-        <div className="grid grid-cols-4 h-[52px] items-stretch max-w-lg mx-auto">
+        <div className="grid grid-cols-4 h-[50px] items-stretch max-w-lg mx-auto">
           {TABS.map((t) => {
             const Icon = t.icon as React.ComponentType<{
               className?: string;

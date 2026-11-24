@@ -2520,7 +2520,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
             : 'var(--xq-border-subtle)',
         }}
       >
-        <div className="px-2.5 py-1 sm:px-3 sm:py-1.5 flex items-center justify-between gap-2 h-[44px] overflow-hidden box-border">
+        <div className="px-2 py-0.5 sm:px-3 sm:py-1.5 flex items-center justify-between gap-2 h-[34px] sm:h-[44px] overflow-hidden box-border">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             {isActiveTurn && (
               <span
@@ -2881,7 +2881,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
 
             return (
               <div
-                className="xq-board-stage xq-board-fill h-[52px] px-2.5 py-1.5 rounded-xl border xq-elevated flex items-start gap-1.5 text-xs overflow-y-auto box-border"
+                className="xq-board-stage xq-board-fill h-[44px] sm:h-[52px] px-2.5 py-1 rounded-xl border xq-elevated flex items-start gap-1.5 text-xs overflow-y-auto box-border"
                 style={{ borderColor: hasAny ? borderColor : 'var(--xq-border-subtle)' }}
               >
                 {!hasAny ? (

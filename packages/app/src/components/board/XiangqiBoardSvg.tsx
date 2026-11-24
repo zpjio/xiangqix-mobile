@@ -11,6 +11,15 @@ import {
 import { unlockAudioContext } from '@/adapters/soundEffects';
 import { readMonotonicMs } from '@/adapters/safeClock';
 import { XiangqiPiece, XiangqiPieceSharedDefs } from './XiangqiPiece';
+import {
+  FRAME_PAD_MOBILE_PX,
+  GRID_LINE_WIDTH_SVG,
+  PIECE_GLYPH_FONT_STACK,
+  SVG_COORD_BOTTOM_Y,
+  SVG_COORD_TOP_Y,
+  SVG_DRAG_WIDTH_PCT,
+  SVG_PIECE_WIDTH_PCT,
+} from './boardSpec';
 
 export interface BoardArrow {
   iccs: string;
@@ -186,7 +195,7 @@ const BoardStaticGrid: React.FC<{
           x2="850"
           y2={50 + r * 100}
           stroke="currentColor"
-          strokeWidth="1.9"
+          strokeWidth={GRID_LINE_WIDTH_SVG}
           strokeOpacity="0.84"
         />
       ))}
@@ -197,14 +206,14 @@ const BoardStaticGrid: React.FC<{
         const x = 50 + c * 100;
         return (
           <g key={`v-${c}`}>
-            <line x1={x} y1="50" x2={x} y2="450" stroke="currentColor" strokeWidth="1.9" strokeOpacity="0.84" />
-            <line x1={x} y1="550" x2={x} y2="950" stroke="currentColor" strokeWidth="1.9" strokeOpacity="0.84" />
+            <line x1={x} y1="50" x2={x} y2="450" stroke="currentColor" strokeWidth={GRID_LINE_WIDTH_SVG} strokeOpacity="0.84" />
+            <line x1={x} y1="550" x2={x} y2="950" stroke="currentColor" strokeWidth={GRID_LINE_WIDTH_SVG} strokeOpacity="0.84" />
           </g>
         );
       })}
 
       {/* 南北九宫米字斜线 */}
-      <g stroke="currentColor" strokeWidth="1.8" strokeOpacity="0.82">
+      <g stroke="currentColor" strokeWidth="2" strokeOpacity="0.82">
         <line x1="350" y1="50" x2="550" y2="250" />
         <line x1="550" y1="50" x2="350" y2="250" />
         <line x1="350" y1="750" x2="550" y2="950" />
@@ -237,8 +246,14 @@ const BoardStaticGrid: React.FC<{
         );
       })}
 
-      {/* 楚河 · 汉界碑刻铭文与河界方印 */}
-      <g fill="currentColor" fillOpacity="0.78" className="font-serif-sc" fontWeight="700" fontSize="42">
+      {/* 楚河 · 汉界粗楷铭文与河界方印 */}
+      <g
+        fill="currentColor"
+        fillOpacity="0.78"
+        fontWeight="700"
+        fontSize="46"
+        style={{ fontFamily: PIECE_GLYPH_FONT_STACK }}
+      >
         <text x="240" y="514" textAnchor="middle" letterSpacing="10">
           {flipped ? '漢 界' : '楚 河'}
         </text>
@@ -270,18 +285,34 @@ const BoardStaticGrid: React.FC<{
         </text>
       </g>
 
-      {/* 纵线坐标标尺 */}
+      {/* 纵线坐标阴刻在顶/底半格边距靠外缘（格线外，不落在棋盘格内；棋子可挡） */}
       {showCoordinates && (
-        <g fill="currentColor" fillOpacity="0.62" fontSize="22" fontWeight="600" className="font-mono-tabular">
+        <g
+          fontSize="22"
+          fontWeight="600"
+          textAnchor="middle"
+          dominantBaseline="middle"
+          style={{ fontFamily: PIECE_GLYPH_FONT_STACK }}
+        >
           {topCoords.map((lbl, idx) => (
-            <text key={`tc-${idx}`} x={50 + idx * 100} y="27" textAnchor="middle">
-              {lbl}
-            </text>
+            <g key={`tc-${idx}`}>
+              <text x={50 + idx * 100} y={SVG_COORD_TOP_Y + 1} fill="rgba(255,248,230,0.45)">
+                {lbl}
+              </text>
+              <text x={50 + idx * 100} y={SVG_COORD_TOP_Y} fill="rgba(60,42,28,0.55)">
+                {lbl}
+              </text>
+            </g>
           ))}
           {bottomCoords.map((lbl, idx) => (
-            <text key={`bc-${idx}`} x={50 + idx * 100} y="986" textAnchor="middle">
-              {lbl}
-            </text>
+            <g key={`bc-${idx}`}>
+              <text x={50 + idx * 100} y={SVG_COORD_BOTTOM_Y + 1} fill="rgba(255,248,230,0.45)">
+                {lbl}
+              </text>
+              <text x={50 + idx * 100} y={SVG_COORD_BOTTOM_Y} fill="rgba(60,42,28,0.55)">
+                {lbl}
+              </text>
+            </g>
           ))}
         </g>
       )}
@@ -518,17 +549,20 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
     }
   };
 
+  const pad = FRAME_PAD_MOBILE_PX;
+
   return (
     <div
       data-board-material={boardMaterial}
       onContextMenu={(e) => e.preventDefault()}
-      className="relative xq-board-stage xq-board-fill rounded-2xl p-1.5 sm:p-2.5 select-none"
+      className="relative xq-board-stage xq-board-fill rounded-xl sm:rounded-2xl select-none"
       style={{
         background: 'var(--xq-frame-zitan-bg)',
         boxShadow: sandboxActive
           ? '0 0 0 2.5px var(--xq-accent-gold), var(--xq-frame-shadow)'
           : 'var(--xq-frame-shadow)',
         WebkitTouchCallout: 'none',
+        padding: pad,
       }}
     >
       {/* 紫檀外框四角鎏金榫卯包角饰件 */}
@@ -571,7 +605,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
             onSwipeStep(dx < 0 ? 'next' : 'prev');
           }
         }}
-        className={`relative w-full aspect-[9/10] rounded-xl overflow-hidden ${canDragPiece ? 'touch-none' : ''} ${
+        className={`relative w-full aspect-[9/10] rounded-lg overflow-visible ${canDragPiece ? 'touch-none' : ''} ${
           mateShakeActive ? 'animate-mate-board-impact' : checkShakeActive ? 'animate-board-check-shake' : ''
         }`}
         style={{
@@ -719,11 +753,22 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
                     />
                   )}
 
-                  {/* 上一步起点微框 */}
-                  {(isLastFrom || isLastTo) && (!hasPiece || blindfoldMode === 'hide-pieces') && (
+                  {/* 上一步：起点金垫 + 起止角标（落子棋子另有加粗金环） */}
+                  {isLastFrom && (
                     <span
-                      className="w-3.5 h-3.5 rounded-sm border-2 opacity-70"
-                      style={{ borderColor: 'var(--xq-accent-gold)' }}
+                      className="absolute inset-[18%] rounded-full pointer-events-none"
+                      style={{ backgroundColor: 'rgba(184, 134, 45, 0.22)' }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {(isLastFrom || isLastTo) && (
+                    <span
+                      className="absolute inset-[6%] pointer-events-none opacity-90"
+                      style={{
+                        background:
+                          'linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) top left / 32% 2.5px no-repeat, linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) top left / 2.5px 32% no-repeat, linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) top right / 32% 2.5px no-repeat, linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) top right / 2.5px 32% no-repeat, linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) bottom left / 32% 2.5px no-repeat, linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) bottom left / 2.5px 32% no-repeat, linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) bottom right / 32% 2.5px no-repeat, linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) bottom right / 2.5px 32% no-repeat',
+                      }}
+                      aria-hidden="true"
                     />
                   )}
 
@@ -898,20 +943,36 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
                   };
                 }}
                 onClick={() => handleSafeSquareClick(p.row, p.col)}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-[left,top,transform,opacity] duration-180 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-[left,top,opacity] duration-180 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                   isSelected || isLast || isDraggingThis ? 'will-change-[left,top,transform]' : ''
-                } ${isDraggingThis ? 'opacity-20' : isSelected ? 'scale-[1.07]' : 'hover:scale-[1.04]'}`}
+                } ${isDraggingThis ? 'opacity-25' : ''}`}
                 style={{
                   left: `${xPct}%`,
                   top: `${yPct}%`,
-                  width: '10.5%',
+                  width: `${SVG_PIECE_WIDTH_PCT}%`,
                   aspectRatio: '1 / 1',
-                  zIndex: isSelected ? 25 : 15,
+                  zIndex: isSelected || isDraggingThis ? 25 : 15,
                 }}
               >
+                {/* 盘面原位：离地柔影 + 四角锚框（不随棋身 transform） */}
+                {isSelected && !isDraggingThis && (
+                  <>
+                    <span
+                      className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[104%] h-[58%] rounded-[50%] pointer-events-none"
+                      style={{
+                        background: 'rgba(28,20,12,0.38)',
+                        transform: 'translate(-42%, 12%)',
+                        filter: 'blur(3px)',
+                        zIndex: 0,
+                      }}
+                      aria-hidden="true"
+                    />
+                    <span className="xq-lift-anchors absolute inset-[-6%] pointer-events-none" aria-hidden="true" />
+                  </>
+                )}
                 {isKingChecked && (
                   <span
-                    className="absolute -inset-1 rounded-full border-2 pointer-events-none"
+                    className="absolute -inset-0.5 rounded-full border-2 pointer-events-none"
                     style={{
                       borderColor: 'var(--xq-eval-red)',
                       boxShadow: '0 0 12px rgba(163, 51, 44, 0.78)',
@@ -921,7 +982,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
                 {!isKingChecked && pieceThreat && (
                   <span
                     title={pieceThreat.reason}
-                    className="absolute -inset-1 rounded-full border-2 border-dashed pointer-events-none flex items-start justify-end"
+                    className="absolute -inset-0.5 rounded-full border-2 border-dashed pointer-events-none flex items-start justify-end"
                     style={{
                       borderColor: pieceThreat.severity === 'high' ? 'var(--xq-eval-red)' : 'var(--xq-radar-warn)',
                     }}
@@ -940,7 +1001,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
                 <XiangqiPiece
                   piece={p}
                   craftStyle={craftStyle}
-                  isSelected={isSelected}
+                  isSelected={isSelected && !isDraggingThis}
                   isLastMove={isLast}
                   isHinted={isHinted}
                   useSharedSymbol
@@ -953,11 +1014,11 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
           {blindfoldMode !== 'hide-pieces' && dragState && (
             <div
               ref={dragGhostRef}
-              className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-40 scale-115 drop-shadow-2xl will-change-[left,top]"
+              className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-40 will-change-[left,top]"
               style={{
                 left: `${dragPosRef.current.xPct}%`,
                 top: `${dragPosRef.current.yPct}%`,
-                width: '11.1%',
+                width: `${SVG_DRAG_WIDTH_PCT}%`,
                 aspectRatio: '1 / 1',
               }}
             >
@@ -965,6 +1026,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
                 piece={dragState.piece}
                 craftStyle={craftStyle}
                 isSelected
+                isDragging
                 isLastMove={false}
                 isHinted={false}
                 useSharedSymbol
@@ -1052,7 +1114,7 @@ export const XiangqiBoardSvg: React.FC<XiangqiBoardProps> = React.memo(({
                   style={{
                     left: `${(COL_X(moveEffect.col, flipped) / 900) * 100}%`,
                     top: `${(ROW_Y(moveEffect.row, flipped) / 1000) * 100}%`,
-                    width: '10.5%',
+                    width: `${SVG_PIECE_WIDTH_PCT}%`,
                     aspectRatio: '1 / 1',
                   }}
                 >

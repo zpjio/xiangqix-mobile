@@ -1,6 +1,18 @@
 import React from 'react';
 import { Piece, PieceCraftStyle, resolvePieceGlyph } from '@xiangqix/core';
 import { useAppStoreSelector } from '@/store/appStore';
+import {
+  BEVEL_RADIUS_RATIO,
+  BLACK_RING_RADIUS_RATIO,
+  GENERAL_RIM_RADIUS_RATIO,
+  LIFT_EASE,
+  LIFT_MS,
+  PIECE_GLYPH_FONT_STACK,
+  RING_RADIUS_RATIO,
+  SELECT_SCALE,
+  SVG_GLYPH_FONT_SIZE,
+  SVG_GLYPH_STROKE,
+} from './boardSpec';
 
 interface XiangqiPieceProps {
   piece: Piece;
@@ -8,57 +20,63 @@ interface XiangqiPieceProps {
   isSelected?: boolean;
   isLastMove?: boolean;
   isHinted?: boolean;
+  /** 拖拽幽灵：更大 scale，关闭呼吸 */
+  isDragging?: boolean;
   sizeClass?: string;
   useSharedSymbol?: boolean;
 }
 
-const OCTAGON_PTS = '50,15 75,25 85,50 75,75 50,85 25,75 15,50 25,25';
+const VB = 50; // viewBox 中心；半径单位按 50=棋子半径
+
+function ringPathRed(): string {
+  // 完整单圈（在 SVG 用 circle）
+  return '';
+}
 
 /**
- * 棋盘共享棋子弦纹 SVG Symbol 定义（挂载于 XiangqiBoard 一次，32 枚棋子通过 <use> 复用，减少 ~70% SVG 节点）
+ * 棋盘共享棋子弦纹 SVG Symbol（单圈外弦：红连续 / 黑四象微断 + 将帅尊位双缘）
  */
-export const XiangqiPieceSharedDefs: React.FC = React.memo(() => (
-  <svg width="0" height="0" className="absolute pointer-events-none overflow-hidden" aria-hidden="true">
-    <defs>
-      <symbol id="xq-piece-ring-red" viewBox="0 0 100 100">
-        <circle cx="50" cy="50" r="47.5" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1" />
-        <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="2.4" strokeOpacity="0.88" />
-        <circle cx="50" cy="50" r="38" fill="none" stroke="currentColor" strokeWidth="1.2" strokeOpacity="0.6" />
-        <polygon points="50,6 53,10 50,14 47,10" fill="currentColor" fillOpacity="0.72" />
-        <polygon points="50,86 53,90 50,94 47,90" fill="currentColor" fillOpacity="0.72" />
-        <polygon points="6,50 10,47 14,50 10,53" fill="currentColor" fillOpacity="0.72" />
-        <polygon points="86,50 90,47 94,50 90,53" fill="currentColor" fillOpacity="0.72" />
-      </symbol>
-      <symbol id="xq-piece-ring-red-gen" viewBox="0 0 100 100">
-        <use href="#xq-piece-ring-red" />
-        <g stroke="currentColor" strokeWidth="1.2" strokeOpacity="0.65" fill="none">
-          <path d="M27,27 L33,27 M27,27 L27,33" />
-          <path d="M73,27 L67,27 M73,27 L73,33" />
-          <path d="M27,73 L33,73 M27,73 L27,67" />
-          <path d="M73,73 L67,73 M73,73 L73,67" />
-        </g>
-      </symbol>
-      <symbol id="xq-piece-ring-black" viewBox="0 0 100 100">
-        <circle cx="50" cy="50" r="47.5" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
-        <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="2.4" strokeOpacity="0.88" />
-        <polygon points={OCTAGON_PTS} fill="none" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.75" />
-        <rect x="47.5" y="7.5" width="5" height="5" fill="currentColor" fillOpacity="0.75" />
-        <rect x="47.5" y="87.5" width="5" height="5" fill="currentColor" fillOpacity="0.75" />
-        <rect x="7.5" y="47.5" width="5" height="5" fill="currentColor" fillOpacity="0.75" />
-        <rect x="87.5" y="47.5" width="5" height="5" fill="currentColor" fillOpacity="0.75" />
-      </symbol>
-      <symbol id="xq-piece-ring-black-gen" viewBox="0 0 100 100">
-        <use href="#xq-piece-ring-black" />
-        <g stroke="currentColor" strokeWidth="1.2" strokeOpacity="0.7" fill="none">
-          <path d="M30,28 L35,28 M30,28 L30,33" />
-          <path d="M70,28 L65,28 M70,28 L70,33" />
-          <path d="M30,72 L35,72 M30,72 L30,67" />
-          <path d="M70,72 L65,72 M70,72 L70,67" />
-        </g>
-      </symbol>
-    </defs>
-  </svg>
-));
+export const XiangqiPieceSharedDefs: React.FC = React.memo(() => {
+  const bevel = VB * BEVEL_RADIUS_RATIO;
+  const ring = VB * RING_RADIUS_RATIO;
+  const blackRing = VB * BLACK_RING_RADIUS_RATIO;
+  const genRim = VB * GENERAL_RIM_RADIUS_RATIO;
+  // 四象断口：每象限中心留约 8° 空隙
+  const gap = 8;
+  const arcs = [90, 180, 270, 360].map((end, i) => {
+    const start = i * 90 + gap / 2;
+    const sweep = 90 - gap;
+    const toRad = (d: number) => ((d - 90) * Math.PI) / 180;
+    const x1 = 50 + blackRing * Math.cos(toRad(start));
+    const y1 = 50 + blackRing * Math.sin(toRad(start));
+    const x2 = 50 + blackRing * Math.cos(toRad(start + sweep));
+    const y2 = 50 + blackRing * Math.sin(toRad(start + sweep));
+    return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${blackRing} ${blackRing} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+  });
+
+  return (
+    <svg width="0" height="0" className="absolute pointer-events-none overflow-hidden" aria-hidden="true">
+      <defs>
+        <symbol id="xq-piece-ring-red" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r={bevel} fill="none" stroke="rgba(255,255,255,0.32)" strokeWidth="1.1" />
+          <circle cx="50" cy="50" r={ring} fill="none" stroke="currentColor" strokeWidth="2.6" strokeOpacity="0.9" />
+        </symbol>
+        <symbol id="xq-piece-ring-red-gen" viewBox="0 0 100 100">
+          <use href="#xq-piece-ring-red" />
+          <circle cx="50" cy="50" r={genRim} fill="none" stroke="currentColor" strokeWidth="1" strokeOpacity="0.55" />
+        </symbol>
+        <symbol id="xq-piece-ring-black" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r={bevel} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.1" />
+          <path d={arcs.join(' ')} fill="none" stroke="currentColor" strokeWidth="2.6" strokeOpacity="0.9" strokeLinecap="round" />
+        </symbol>
+        <symbol id="xq-piece-ring-black-gen" viewBox="0 0 100 100">
+          <use href="#xq-piece-ring-black" />
+          <circle cx="50" cy="50" r={genRim} fill="none" stroke="currentColor" strokeWidth="1" strokeOpacity="0.55" />
+        </symbol>
+      </defs>
+    </svg>
+  );
+});
 
 export const XiangqiPiece: React.FC<XiangqiPieceProps> = React.memo(
   ({
@@ -67,6 +85,7 @@ export const XiangqiPiece: React.FC<XiangqiPieceProps> = React.memo(
     isSelected = false,
     isLastMove = false,
     isHinted = false,
+    isDragging = false,
     sizeClass = 'w-full h-full',
     useSharedSymbol = false,
   }) => {
@@ -111,6 +130,9 @@ export const XiangqiPiece: React.FC<XiangqiPieceProps> = React.memo(
         ? 'var(--xq-engraved-red)'
         : 'var(--xq-engraved-ink)';
 
+    const isDarkGlyph = craftStyle === 'ebony-gilt' || (!isRed && craftStyle === 'boxwood-ebony');
+    const strokeW = isDarkGlyph ? SVG_GLYPH_STROKE * 0.9 : SVG_GLYPH_STROKE;
+
     const sharedHref = isRed
       ? piece.type === 'general'
         ? '#xq-piece-ring-red-gen'
@@ -119,19 +141,29 @@ export const XiangqiPiece: React.FC<XiangqiPieceProps> = React.memo(
       ? '#xq-piece-ring-black-gen'
       : '#xq-piece-ring-black';
 
+    const bevel = VB * BEVEL_RADIUS_RATIO;
+    const ring = VB * (isRed ? RING_RADIUS_RATIO : BLACK_RING_RADIUS_RATIO);
+    const genRim = VB * GENERAL_RIM_RADIUS_RATIO;
+
+    void ringPathRed;
+
     return (
       <div
-        className={`relative aspect-square rounded-full select-none flex items-center justify-center transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] xq-piece-shell ${surfaceClass} ${sizeClass} ${
-          isSelected ? '-translate-y-1 scale-[1.09]' : ''
-        }`}
+        className={`relative aspect-square rounded-full select-none flex items-center justify-center xq-piece-shell ${surfaceClass} ${sizeClass} ${
+          isSelected && !isDragging ? 'xq-piece-lift' : ''
+        } ${isDragging ? 'xq-piece-drag' : ''}`}
         style={{
-          boxShadow: isSelected
-            ? '0 0 0 2.5px var(--xq-accent-gold), 0 11px 20px -3px rgba(24, 16, 8, 0.52)'
-            : isHinted
-            ? '0 0 0 2.5px var(--xq-accent-jade), 0 6px 14px -2px rgba(42,112,83,0.45)'
-            : isLastMove
-            ? '0 0 0 1.5px var(--xq-accent-gold), var(--xq-piece-shadow-main)'
-            : undefined,
+          transition: isDragging || isSelected ? undefined : `transform ${LIFT_MS}ms ${LIFT_EASE}`,
+          // 选中呼吸由 .xq-piece-lift keyframes 驱动；拖拽用 inline
+          transform: isDragging ? `translateY(-18%) scale(${SELECT_SCALE * 1.055})` : undefined,
+          boxShadow:
+            isSelected || isDragging
+              ? undefined
+              : isHinted
+              ? '0 0 0 2.5px var(--xq-accent-jade), var(--xq-piece-shadow-main)'
+              : isLastMove
+              ? '0 0 0 2.6px var(--xq-accent-gold), 0 0 10px 2px rgba(184,134,45,0.35), var(--xq-piece-shadow-main)'
+              : undefined,
         }}
       >
         <svg
@@ -144,63 +176,69 @@ export const XiangqiPiece: React.FC<XiangqiPieceProps> = React.memo(
             <use href={sharedHref} width="100" height="100" />
           ) : (
             <>
-              <circle cx="50" cy="50" r="47.5" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1" />
-              <circle cx="50" cy="50" r="44" fill="none" stroke={ringColor} strokeWidth="2.4" strokeOpacity="0.88" />
+              <circle cx="50" cy="50" r={bevel} fill="none" stroke="rgba(255,255,255,0.32)" strokeWidth="1.1" />
               {isRed ? (
-                <>
-                  <circle cx="50" cy="50" r="38" fill="none" stroke={ringColor} strokeWidth="1.2" strokeOpacity="0.6" />
-                  <polygon points="50,6 53,10 50,14 47,10" fill={ringColor} fillOpacity="0.72" />
-                  <polygon points="50,86 53,90 50,94 47,90" fill={ringColor} fillOpacity="0.72" />
-                  <polygon points="6,50 10,47 14,50 10,53" fill={ringColor} fillOpacity="0.72" />
-                  <polygon points="86,50 90,47 94,50 90,53" fill={ringColor} fillOpacity="0.72" />
-                  {piece.type === 'general' && (
-                    <g stroke={ringColor} strokeWidth="1.2" strokeOpacity="0.65" fill="none">
-                      <path d="M27,27 L33,27 M27,27 L27,33" />
-                      <path d="M73,27 L67,27 M73,27 L73,33" />
-                      <path d="M27,73 L33,73 M27,73 L27,67" />
-                      <path d="M73,73 L67,73 M73,73 L73,67" />
-                    </g>
-                  )}
-                </>
+                <circle cx="50" cy="50" r={ring} fill="none" stroke={ringColor} strokeWidth="2.6" strokeOpacity="0.9" />
               ) : (
-                <>
-                  <polygon
-                    points={OCTAGON_PTS}
-                    fill="none"
-                    stroke={ringColor}
-                    strokeWidth="1.5"
-                    strokeOpacity="0.75"
-                  />
-                  <rect x="47.5" y="7.5" width="5" height="5" fill={ringColor} fillOpacity="0.75" />
-                  <rect x="47.5" y="87.5" width="5" height="5" fill={ringColor} fillOpacity="0.75" />
-                  <rect x="7.5" y="47.5" width="5" height="5" fill={ringColor} fillOpacity="0.75" />
-                  <rect x="87.5" y="47.5" width="5" height="5" fill={ringColor} fillOpacity="0.75" />
-                  {piece.type === 'general' && (
-                    <g stroke={ringColor} strokeWidth="1.2" strokeOpacity="0.7" fill="none">
-                      <path d="M30,28 L35,28 M30,28 L30,33" />
-                      <path d="M70,28 L65,28 M70,28 L70,33" />
-                      <path d="M30,72 L35,72 M30,72 L30,67" />
-                      <path d="M70,72 L65,72 M70,72 L70,67" />
-                    </g>
-                  )}
-                </>
+                <g stroke={ringColor} strokeWidth="2.6" strokeOpacity="0.9" fill="none" strokeLinecap="round">
+                  {[0, 1, 2, 3].map((i) => {
+                    const gap = 8;
+                    const start = i * 90 + gap / 2;
+                    const sweep = 90 - gap;
+                    const toRad = (d: number) => ((d - 90) * Math.PI) / 180;
+                    const x1 = 50 + ring * Math.cos(toRad(start));
+                    const y1 = 50 + ring * Math.sin(toRad(start));
+                    const x2 = 50 + ring * Math.cos(toRad(start + sweep));
+                    const y2 = 50 + ring * Math.sin(toRad(start + sweep));
+                    return (
+                      <path
+                        key={i}
+                        d={`M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${ring} ${ring} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`}
+                      />
+                    );
+                  })}
+                </g>
+              )}
+              {piece.type === 'general' && (
+                <circle cx="50" cy="50" r={genRim} fill="none" stroke={ringColor} strokeWidth="1" strokeOpacity="0.55" />
               )}
             </>
           )}
-        </svg>
 
-        <span
-          className="relative font-serif-sc font-black leading-none tracking-normal xq-piece-glyph"
-          style={{
-            color: textColor,
-            textShadow:
-              craftStyle === 'ebony-gilt' || (!isRed && craftStyle === 'boxwood-ebony')
-                ? '0 1.2px 1.2px rgba(0,0,0,0.72), 0 -0.5px 0 rgba(255,235,180,0.22)'
-                : '0 1px 0 rgba(255,250,240,0.62), 0 -0.6px 0.8px rgba(80,32,20,0.26)',
-          }}
-        >
-          {label}
-        </span>
+          {/* 粗楷大字：SVG text + paintOrder 光学描边，字心 63% */}
+          <text
+            x="50"
+            y="50"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill={textColor}
+            stroke={textColor}
+            strokeWidth={strokeW}
+            paintOrder="stroke fill"
+            strokeLinejoin="round"
+            fontSize={SVG_GLYPH_FONT_SIZE}
+            fontWeight={700}
+            style={{ fontFamily: PIECE_GLYPH_FONT_STACK }}
+          >
+            {label}
+          </text>
+          {/* 浅底阴刻亮边 */}
+          {!isDarkGlyph && (
+            <text
+              x="50"
+              y="50.8"
+              textAnchor="middle"
+              dominantBaseline="central"
+              fill="rgba(255,250,240,0.35)"
+              fontSize={SVG_GLYPH_FONT_SIZE}
+              fontWeight={700}
+              style={{ fontFamily: PIECE_GLYPH_FONT_STACK }}
+              opacity={0.55}
+            >
+              {label}
+            </text>
+          )}
+        </svg>
       </div>
     );
   }

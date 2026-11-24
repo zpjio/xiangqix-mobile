@@ -180,11 +180,11 @@ html[data-theme="eyecare"],
   --xq-piece-jade-2: #E8E1D2;
   --xq-piece-jade-3: #D4C9B5;
   --xq-piece-jade-4: #B8AB94;
-  --xq-piece-shadow-main: 0 4px 8px -2px rgba(40, 32, 22, 0.42), 0 1px 3px rgba(40, 32, 22, 0.28);
-  --xq-piece-rim-light: rgba(255, 248, 232, 0.56);
-  --xq-piece-rim-dark: rgba(92, 62, 30, 0.48);
-  --xq-piece-dark-rim-light: rgba(245, 240, 230, 0.16);
-  --xq-piece-jade-rim-light: rgba(255, 252, 245, 0.7);
+  --xq-piece-shadow-main: 0 5px 10px -3px rgba(28, 18, 10, 0.48), 0 2px 4px -1px rgba(28, 18, 10, 0.34);
+  --xq-piece-rim-light: rgba(255, 250, 236, 0.72);
+  --xq-piece-rim-dark: rgba(72, 44, 18, 0.58);
+  --xq-piece-dark-rim-light: rgba(250, 244, 230, 0.22);
+  --xq-piece-jade-rim-light: rgba(255, 253, 248, 0.82);
   --xq-engraved-red: #9E2623;
   --xq-engraved-gold: #D4AE54;
   --xq-engraved-crimson-gold: #DF6652;
@@ -318,9 +318,9 @@ html[data-theme="dark"],
   --xq-piece-boxwood-2: #D8BA8E;
   --xq-piece-boxwood-3: #BE9A68;
   --xq-piece-boxwood-4: #967248;
-  --xq-piece-shadow-main: 0 5px 10px -2px rgba(10, 6, 3, 0.62), 0 2px 4px rgba(10, 6, 3, 0.44);
-  --xq-piece-rim-light: rgba(247, 237, 216, 0.42);
-  --xq-piece-rim-dark: rgba(82, 52, 24, 0.52);
+  --xq-piece-shadow-main: 0 6px 12px -3px rgba(6, 3, 1, 0.66), 0 2px 5px -1px rgba(6, 3, 1, 0.48);
+  --xq-piece-rim-light: rgba(250, 242, 222, 0.55);
+  --xq-piece-rim-dark: rgba(62, 36, 14, 0.62);
   --xq-engraved-red: #9E2D29;
   --xq-engraved-gold: #CFA952;
   --xq-engraved-crimson-gold: #D96552;
@@ -404,26 +404,51 @@ page,
 
 .xq-board-stage {
   width: 100%;
-  /* 首屏极简化后壳层更薄：顶栏+双方简栏+4键+底栏，释放棋盘垂直视野 */
-  max-width: clamp(288px, min(100%, calc((100vh - 198px - var(--xq-status-bar-top, 0px)) * 0.92)), 560px);
+  /* 紧凑壳层：dvh 优先，vh 兜底；垂直预留约 172–204 */
+  max-width: clamp(
+    288px,
+    min(100%, calc((100dvh - 180px - var(--xq-status-bar-top, 0px)) * 0.96)),
+    560px
+  );
+  max-width: clamp(
+    288px,
+    min(100%, calc((100vh - 180px - var(--xq-status-bar-top, 0px)) * 0.96)),
+    560px
+  );
   margin-left: auto;
   margin-right: auto;
 }
 
 .xq-stage-compact .xq-board-stage {
-  max-width: clamp(272px, min(100%, calc((100vh - 228px - var(--xq-status-bar-top, 0px)) * 0.92)), 540px);
+  max-width: clamp(
+    272px,
+    min(100%, calc((100dvh - 200px - var(--xq-status-bar-top, 0px)) * 0.96)),
+    540px
+  );
+  max-width: clamp(
+    272px,
+    min(100%, calc((100vh - 200px - var(--xq-status-bar-top, 0px)) * 0.96)),
+    540px
+  );
 }
 
-/* 棋盘本体在窄屏抵消 NavigationShell main 的 px-2.5，左右各留 4px 呼吸；
-   高度预留 198→160、系数 0.92→0.96，让棋盘接近满屏。
-   仅作用于棋盘根容器（xq-board-fill），不影响同样用 xq-board-stage 的工具栏/卡片。 */
+/* 棋盘本体在窄屏抵消 NavigationShell main 的 px-2.5，左右各留 4px 呼吸 */
 @media (max-width: 639px) {
   .xq-board-fill,
   .xq-stage-compact .xq-board-fill {
     width: calc(100% + 12px);
     margin-left: -6px;
     margin-right: -6px;
-    max-width: clamp(280px, min(calc(100% + 12px), calc((100vh - 160px - var(--xq-status-bar-top, 0px)) * 0.96)), 600px);
+    max-width: clamp(
+      280px,
+      min(calc(100% + 12px), calc((100dvh - 160px - var(--xq-status-bar-top, 0px)) * 0.96)),
+      600px
+    );
+    max-width: clamp(
+      280px,
+      min(calc(100% + 12px), calc((100vh - 160px - var(--xq-status-bar-top, 0px)) * 0.96)),
+      600px
+    );
   }
 }
 
@@ -431,9 +456,60 @@ page,
   container-type: inline-size;
 }
 
-.xq-piece-glyph {
-  font-size: clamp(0.8rem, 4.8vw, 1.6rem);
-  font-size: 52cqi;
+/* 选中提子呼吸（GPU transform；尊重 reduced-motion） */
+@keyframes xqPieceFloat {
+  0%,
+  100% {
+    transform: translateY(-14%) scale(1.1);
+  }
+  50% {
+    transform: translateY(calc(-14% - 1.5px)) scale(1.1);
+  }
+}
+
+.xq-piece-lift {
+  animation: xqPieceFloat 1.6s ease-in-out infinite;
+}
+
+.xq-piece-drag {
+  /* 拖拽态由 inline transform 控制，关闭呼吸 */
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xq-piece-lift {
+    animation: none;
+    transform: translateY(-14%) scale(1.1);
+  }
+}
+
+/* 盘面四角 L 锚框 */
+.xq-lift-anchors::before,
+.xq-lift-anchors::after {
+  content: '';
+  position: absolute;
+  width: 28%;
+  height: 28%;
+  border-color: var(--xq-accent-gold);
+  border-style: solid;
+  opacity: 0.9;
+}
+.xq-lift-anchors::before {
+  left: 0;
+  top: 0;
+  border-width: 2px 0 0 2px;
+}
+.xq-lift-anchors::after {
+  right: 0;
+  bottom: 0;
+  border-width: 0 2px 2px 0;
+}
+.xq-lift-anchors {
+  background:
+    linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) top right / 28% 2px no-repeat,
+    linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) top right / 2px 28% no-repeat,
+    linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) bottom left / 28% 2px no-repeat,
+    linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) bottom left / 2px 28% no-repeat;
 }
 
 .xq-btn-primary {
@@ -533,62 +609,66 @@ button[disabled]:not([type]).xq-btn-accent {
 
 .piece-boxwood-red {
   background: radial-gradient(
-    circle at 32% 28%,
-    var(--xq-piece-boxwood-1) 0%,
-    var(--xq-piece-boxwood-2) 44%,
-    var(--xq-piece-boxwood-3) 76%,
+    circle at 30% 26%,
+    #f6e8d0 0%,
+    var(--xq-piece-boxwood-1) 18%,
+    var(--xq-piece-boxwood-2) 48%,
+    var(--xq-piece-boxwood-3) 78%,
     var(--xq-piece-boxwood-4) 100%
   );
   box-shadow:
     var(--xq-piece-shadow-main),
-    inset 0 2.5px 3px var(--xq-piece-rim-light),
-    inset 0 -3.5px 6px var(--xq-piece-rim-dark),
-    inset 0 0 0 1px rgba(255, 246, 224, 0.25);
+    inset 0 3px 4px var(--xq-piece-rim-light),
+    inset 0 -4.5px 8px var(--xq-piece-rim-dark),
+    inset 0 0 0 1.2px rgba(255, 246, 224, 0.32);
 }
 
 .piece-ebony-black {
   background: radial-gradient(
-    circle at 32% 28%,
-    var(--xq-piece-ebony-1) 0%,
-    var(--xq-piece-ebony-2) 46%,
-    var(--xq-piece-ebony-3) 78%,
+    circle at 30% 26%,
+    #4a433c 0%,
+    var(--xq-piece-ebony-1) 22%,
+    var(--xq-piece-ebony-2) 50%,
+    var(--xq-piece-ebony-3) 80%,
     var(--xq-piece-ebony-4) 100%
   );
   box-shadow:
     var(--xq-piece-shadow-main),
-    inset 0 2.5px 3px var(--xq-piece-dark-rim-light),
-    inset 0 -3.5px 6px rgba(0, 0, 0, 0.85),
-    inset 0 0 0 1px rgba(207, 169, 82, 0.14);
+    inset 0 3px 4px var(--xq-piece-dark-rim-light),
+    inset 0 -4.5px 8px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 1.2px rgba(207, 169, 82, 0.18);
 }
 
 .piece-ebony-red {
   background: radial-gradient(
-    circle at 32% 28%,
-    var(--xq-piece-ebony-red-1) 0%,
-    var(--xq-piece-ebony-red-2) 48%,
-    var(--xq-piece-ebony-red-3) 80%,
+    circle at 30% 26%,
+    #5c2c28 0%,
+    var(--xq-piece-ebony-red-1) 22%,
+    var(--xq-piece-ebony-red-2) 52%,
+    var(--xq-piece-ebony-red-3) 82%,
     var(--xq-piece-ebony-red-4) 100%
   );
   box-shadow:
     var(--xq-piece-shadow-main),
-    inset 0 2.5px 3px var(--xq-piece-dark-rim-light),
-    inset 0 -3.5px 6px rgba(0, 0, 0, 0.85),
-    inset 0 0 0 1px rgba(223, 102, 82, 0.16);
+    inset 0 3px 4px var(--xq-piece-dark-rim-light),
+    inset 0 -4.5px 8px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 1.2px rgba(223, 102, 82, 0.2);
 }
 
 .piece-jade-token {
   background: radial-gradient(
-    circle at 32% 28%,
-    var(--xq-piece-jade-1) 0%,
-    var(--xq-piece-jade-2) 46%,
-    var(--xq-piece-jade-3) 78%,
+    circle at 30% 26%,
+    #fbf8f1 0%,
+    var(--xq-piece-jade-1) 20%,
+    var(--xq-piece-jade-2) 50%,
+    var(--xq-piece-jade-3) 80%,
     var(--xq-piece-jade-4) 100%
   );
   box-shadow:
     var(--xq-piece-shadow-main),
-    inset 0 2.5px 3px var(--xq-piece-jade-rim-light),
-    inset 0 -3.5px 5px rgba(105, 95, 80, 0.38),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+    inset 0 3px 4px var(--xq-piece-jade-rim-light),
+    inset 0 -4.5px 7px rgba(90, 80, 65, 0.45),
+    inset 0 0 0 1.2px rgba(255, 255, 255, 0.5);
 }
 
 .pb-safe {

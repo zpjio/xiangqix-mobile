@@ -15,6 +15,37 @@ import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
 import { unlockAudioContext } from '@/adapters/soundEffects';
 import { useAppStoreSelector } from '@/store/appStore';
 import type { BoardArrow, BoardMoveEffect, SealStampInfo } from './XiangqiBoard';
+import {
+  BEVEL_RADIUS_RATIO,
+  BLACK_RING_RADIUS_RATIO,
+  BEVEL_BOTTOM_SHADE_RATIO,
+  BEVEL_HIGHLIGHT_RATIO,
+  CAST_SHADOW_ALPHA,
+  CONTACT_SHADOW_ALPHA,
+  COORD_MARGIN_FROM_OUTER,
+  GENERAL_RIM_RADIUS_RATIO,
+  GLYPH_RADIUS_FACTOR,
+  GRID_LINE_WIDTH_CANVAS,
+  LAST_MOVE_CORNER_ARM_RATIO,
+  LAST_MOVE_CORNER_HALF_RATIO,
+  LAST_MOVE_FROM_PAD_ALPHA,
+  LAST_MOVE_FROM_PAD_RATIO,
+  LAST_MOVE_GLOW_ALPHA,
+  LAST_MOVE_RING_WIDTH_RATIO,
+  RING_RADIUS_RATIO,
+  SELECT_SCALE,
+  DRAG_SCALE,
+  LIFT_RATIO,
+  FLOAT_AMPLITUDE_PX,
+  FLOAT_PERIOD_MS,
+  castShadowOffset,
+  computeBoardGeometry,
+  contactShadowOffset,
+  glyphFontCss,
+  glyphStrokeWidth,
+  resolveFramePads,
+  isBoardMobileWidth,
+} from './boardSpec';
 
 export interface XiangqiBoardCanvasProps {
   board: BoardMatrix;
@@ -193,17 +224,27 @@ const CANNON_PAWN_STARS: [number, number][] = [
 
 let canvasInstanceCounter = 1;
 
-function resolveBoardDimensions(): { width: number; height: number; fill: boolean } {
+function resolveBoardDimensions(showCoordinates: boolean): { width: number; height: number; fill: boolean } {
   const insets = getTaroSystemSafeInsets();
-  // 窄屏（<640px）抵消父容器 main 的 px-2.5，左右各留 4px 呼吸 → 宽 = 屏宽 - 8；
-  // 宽屏保留 px-2.5 由 mx-auto 居中，不额外扣减。
-  const fill = insets.windowWidth < 640;
-  // 高度预留 216→150、系数 0.9→0.96，避免矮屏/多 UI 页面把棋盘压小；
-  // 常规竖屏宽度先到顶，该分支仅在矮屏生效。
-  const maxHBased = (insets.windowHeight - insets.statusBarTopPx - insets.safeBottomPx - 150) * 0.96;
-  const maxWBased = insets.windowWidth - (fill ? 8 : 20);
-  const width = Math.round(Math.max(256, Math.min(Math.min(maxWBased, maxHBased), 600)));
-  const height = Math.round(width / 0.9);
+  // 窄屏抵消 main 左右留白后各留 4px → 宽 = 屏宽 - 8；宽屏保留居中余量。
+  const fill = isBoardMobileWidth(insets.windowWidth);
+  const frame = resolveFramePads(showCoordinates, fill);
+  // 垂直预留收紧至 ~172–204 档；系数 0.96。
+  const maxOuterH = (insets.windowHeight - insets.statusBarTopPx - insets.safeBottomPx - 172) * 0.96;
+  const maxOuterW = insets.windowWidth - (fill ? 8 : 20);
+  // 以外框总宽为钳制：先定宽度，再按 9:10 盘面 + 木框/坐标槽算高度。
+  let width = Math.round(Math.max(256, Math.min(maxOuterW, 600)));
+  let innerW = width - frame.left - frame.right;
+  let innerH = innerW * (10 / 9);
+  let height = Math.round(innerH + frame.top + frame.bottom);
+  if (height > maxOuterH && maxOuterH > 120) {
+    height = Math.round(maxOuterH);
+    innerH = height - frame.top - frame.bottom;
+    innerW = innerH * (9 / 10);
+    width = Math.round(innerW + frame.left + frame.right);
+    width = Math.max(256, Math.min(width, Math.round(maxOuterW)));
+    height = Math.round((width - frame.left - frame.right) * (10 / 9) + frame.top + frame.bottom);
+  }
   return { width, height, fill };
 }
 
@@ -285,12 +326,19 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
   const staticCanvasId = `xq-static-${instanceIdRef.current}`;
   const dynamicCanvasId = `xq-dynamic-${instanceIdRef.current}`;
 
-  const [dims, setDims] = useState(resolveBoardDimensions);
+  const [dims, setDims] = useState(() => resolveBoardDimensions(showCoordinates));
+
+  useEffect(() => {
+    setDims(resolveBoardDimensions(showCoordinates));
+  }, [showCoordinates]);
   const staticCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const dynamicCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
   const dprRef = useRef<number>(2);
   const [checkShake, setCheckShake] = useState(false);
+  /** 选中态柔和呼吸相位（px）；低端机恒为 0 */
+  const floatPhaseRef = useRef(0);
+  const floatRafRef = useRef<number | null>(null);
 
   // 拖拽状态保存在 ref 中，移动过程 0 次 React setState / setData，保证 60fps
   const gestureRef = useRef<{
@@ -366,26 +414,32 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
       if (w === lastW && Math.abs(h - lastH) < 120) return;
       lastW = w;
       lastH = h;
-      setDims(resolveBoardDimensions());
+      setDims(resolveBoardDimensions(showCoordinates));
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, []);
+  }, [showCoordinates]);
 
   const geometry = useMemo(() => {
-    const W = dims.width;
-    const H = dims.height;
-    const framePad = Math.max(8, Math.round(W * 0.024));
-    const innerW = W - framePad * 2;
-    const innerH = H - framePad * 2;
-    const cellW = innerW / 9;
-    const cellH = innerH / 10;
-    const ox = framePad + cellW / 2;
-    const oy = framePad + cellH / 2;
-    // 棋子直径由格子的 87% 提升到 94%，吃掉大部分格间留白（相邻棋子仍留约 6% 间隙）。
-    const pieceRadius = Math.min(cellW, cellH) * 0.47;
-    return { W, H, framePad, innerW, innerH, cellW, cellH, ox, oy, pieceRadius, fill: dims.fill };
-  }, [dims]);
+    const g = computeBoardGeometry(dims.width, dims.height, showCoordinates, dims.fill);
+    return {
+      W: g.width,
+      H: g.height,
+      framePad: g.frame.x,
+      frameTop: g.frame.top,
+      frameBottom: g.frame.bottom,
+      frameLeft: g.frame.left,
+      frameRight: g.frame.right,
+      innerW: g.innerW,
+      innerH: g.innerH,
+      cellW: g.cellW,
+      cellH: g.cellH,
+      ox: g.ox,
+      oy: g.oy,
+      pieceRadius: g.pieceRadius,
+      fill: g.fill,
+    };
+  }, [dims, showCoordinates]);
 
   const toCanvasXY = useCallback(
     (row: number, col: number) => {
@@ -419,7 +473,7 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
     if (!ctx) return;
 
     const dpr = dprRef.current;
-    const { W, H, framePad, innerW, innerH, cellW, cellH, ox, oy } = geometry;
+    const { W, H, frameLeft, frameTop, frameRight, frameBottom, innerW, innerH, cellW, cellH, ox, oy } = geometry;
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -430,18 +484,18 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
     const paper2 = pal.paper2;
     const lineColor = pal.line;
 
-    // 1. 紫檀外框
+    // 1. 极窄紫檀外框（含可选坐标槽）
     const frameGrad = ctx.createLinearGradient(0, 0, W, H);
     frameGrad.addColorStop(0, pal.frame1);
     frameGrad.addColorStop(1, pal.frame2);
     ctx.fillStyle = frameGrad;
-    drawRoundedRect(ctx, 0, 0, W, H, 12);
+    drawRoundedRect(ctx, 0, 0, W, H, Math.max(4, frameLeft + 2));
     ctx.fill();
 
     // 内嵌金边线
     ctx.strokeStyle = 'rgba(207, 169, 82, 0.28)';
     ctx.lineWidth = 1;
-    drawRoundedRect(ctx, framePad - 2, framePad - 2, innerW + 4, innerH + 4, 8);
+    drawRoundedRect(ctx, frameLeft - 1, frameTop - 1, innerW + 2, innerH + 2, 4);
     ctx.stroke();
 
     // 2. 盘面底纹
@@ -449,12 +503,12 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
     boardGrad.addColorStop(0, paper1);
     boardGrad.addColorStop(1, paper2);
     ctx.fillStyle = boardGrad;
-    drawRoundedRect(ctx, framePad, framePad, innerW, innerH, 6);
+    drawRoundedRect(ctx, frameLeft, frameTop, innerW, innerH, 3);
     ctx.fill();
 
     // 3. 棋盘十横九纵网格线
     ctx.strokeStyle = lineColor;
-    ctx.lineWidth = 1.25;
+    ctx.lineWidth = GRID_LINE_WIDTH_CANVAS;
     for (let r = 0; r < 10; r++) {
       const y = oy + r * cellH;
       ctx.beginPath();
@@ -520,12 +574,11 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
       }
     }
 
-    // 6. 楚河汉界
+    // 6. 楚河汉界（粗楷）
     ctx.fillStyle = lineColor;
     ctx.globalAlpha = 0.78;
-    const riverFontPx = Math.max(13, Math.round(cellH * 0.44));
-    // 与 H5 SVG 楚河汉界文字使用同一字体栈，避免两端书体不一致
-    ctx.font = `bold ${riverFontPx}px "Noto Serif SC", "Songti SC", "SimSun", serif`;
+    const riverFontPx = Math.max(14, Math.round(cellH * 0.48));
+    ctx.font = glyphFontCss(riverFontPx, 700);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const riverY = oy + 4.5 * cellH;
@@ -533,24 +586,66 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
     ctx.fillText(flipped ? '楚  河' : '漢  界', ox + 6 * cellW, riverY);
     ctx.globalAlpha = 1;
 
-    // 7. 纵线坐标刻字
+    // 7. 纵线坐标阴刻在顶/底半格边距靠外缘（格线外，不落在棋盘格内；棋子可挡）
     if (showCoordinates) {
       const topCoords = flipped ? [...RED_FILES_LABEL].reverse() : BLACK_FILES_LABEL;
       const bottomCoords = flipped ? [...BLACK_FILES_LABEL].reverse() : RED_FILES_LABEL;
-      const coordPx = Math.max(9, Math.round(cellW * 0.24));
-      ctx.font = `600 ${coordPx}px "PingFang SC", "Noto Serif SC", sans-serif`;
-      ctx.fillStyle = lineColor;
-      ctx.globalAlpha = 0.7;
+      const coordPx = Math.max(10, Math.round(cellW * 0.26));
+      const halfMargin = cellH * 0.5;
+      const topY = frameTop + halfMargin * COORD_MARGIN_FROM_OUTER;
+      const bottomY = frameTop + innerH - halfMargin * COORD_MARGIN_FROM_OUTER;
+      ctx.font = glyphFontCss(coordPx, 600);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
       for (let c = 0; c < 9; c++) {
         const x = ox + c * cellW;
-        ctx.fillText(topCoords[c], x, framePad + cellH * 0.16);
-        ctx.fillText(bottomCoords[c], x, H - framePad - cellH * 0.14);
+        for (const [label, y] of [
+          [topCoords[c], topY] as const,
+          [bottomCoords[c], bottomY] as const,
+        ]) {
+          // 浅亮边 + 深字，模拟盘面阴刻
+          ctx.fillStyle = 'rgba(255, 248, 230, 0.45)';
+          ctx.fillText(label, x, y + 0.7);
+          ctx.fillStyle = 'rgba(60, 42, 28, 0.55)';
+          ctx.fillText(label, x, y);
+        }
       }
-      ctx.globalAlpha = 1;
     }
 
     ctx.restore();
   }, [activeTheme, boardMaterial, flipped, geometry, showCoordinates]);
+
+  const drawCastShadowAndAnchors = useCallback(
+    (ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number) => {
+      const sh = castShadowOffset(radius);
+      ctx.save();
+      ctx.fillStyle = `rgba(28, 20, 12, ${CAST_SHADOW_ALPHA})`;
+      ctx.beginPath();
+      ctx.ellipse(cx + sh.dx, cy + sh.dy, sh.rx, sh.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const half = radius * 1.08;
+      const arm = Math.max(4, radius * 0.28);
+      ctx.strokeStyle = activeIsDark ? '#D4A148' : '#9A6316';
+      ctx.lineWidth = Math.max(1.4, radius * 0.06);
+      ctx.lineCap = 'square';
+      ctx.beginPath();
+      for (const [sx, sy] of [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ] as const) {
+        const ax = cx + sx * half;
+        const ay = cy + sy * half;
+        ctx.moveTo(ax, ay + sy * arm);
+        ctx.lineTo(ax, ay);
+        ctx.lineTo(ax + sx * arm, ay);
+      }
+      ctx.stroke();
+      ctx.restore();
+    },
+    [activeIsDark]
+  );
 
   const drawSinglePiece = useCallback(
     (
@@ -560,7 +655,13 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
       cy: number,
       radius: number,
       craft: PieceCraftStyle,
-      opts: { isSelected?: boolean; isLastMove?: boolean; isHinted?: boolean; scale?: number; alpha?: number } = {}
+      opts: {
+        isSelected?: boolean;
+        isLastMove?: boolean;
+        isHinted?: boolean;
+        scale?: number;
+        alpha?: number;
+      } = {}
     ) => {
       const pal = PIECE_PALETTE[craft] || PIECE_PALETTE['boxwood-ebony'];
       const isRed = piece.camp === 'red';
@@ -586,155 +687,112 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
       ctx.save();
       if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
 
-      // 高速软投影（避免每帧 32 次 shadowBlur 离屏高斯模糊造成的卡顿）
-      ctx.fillStyle = opts.isSelected ? 'rgba(154, 99, 22, 0.34)' : 'rgba(28, 20, 12, 0.24)';
-      ctx.beginPath();
-      ctx.arc(cx, cy + (opts.isSelected ? 3.2 : 2.2), r * (opts.isSelected ? 1.05 : 1.01), 0, Math.PI * 2);
-      ctx.fill();
+      if (!opts.isSelected) {
+        const sh = contactShadowOffset(r);
+        ctx.fillStyle = `rgba(28, 20, 12, ${CONTACT_SHADOW_ALPHA})`;
+        ctx.beginPath();
+        ctx.ellipse(cx + sh.dx, cy + sh.dy, sh.rx, sh.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      // 四阶径向立体木雕/白玉渐层。
-      // H5 CSS 为 radial-gradient(circle at 32% 28%, ...)：相对棋子直径 2r，
-      // 高光中心偏移 = 32%*2r - r = -0.36r / 28%*2r - r = -0.44r。
-      const grad = ctx.createRadialGradient(
-        cx - 0.36 * r,
-        cy - 0.44 * r,
-        r * 0.04,
-        cx,
-        cy,
-        r
-      );
+      const grad = ctx.createRadialGradient(cx - 0.4 * r, cy - 0.48 * r, r * 0.03, cx, cy, r);
       grad.addColorStop(0, stops[0]);
-      grad.addColorStop(0.44, stops[1]);
-      grad.addColorStop(0.76, stops[2]);
+      grad.addColorStop(0.38, stops[1]);
+      grad.addColorStop(0.72, stops[2]);
       grad.addColorStop(1, stops[3]);
-
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fillStyle = grad;
       ctx.fill();
 
-      // 选中 / 上手 / 提示外环。
-      // 选中态对齐 H5 的 boxShadow：gold 外圈 + 整体放大上移（放大上移在 drawPieces 调用处处理）。
-      // Canvas 2D 不解析 CSS 变量，这里按 activeTheme 取 --xq-accent-gold 的对应色值。
-      if (opts.isSelected) {
-        ctx.strokeStyle = activeIsDark ? '#D4A148' : activeTheme === 'light' ? '#9C6615' : '#9A6316';
-        ctx.lineWidth = Math.max(1.8, r * 0.05);
-        ctx.stroke();
-      } else if (opts.isHinted) {
+      // 顶缘高光 + 底缘暗弧（JJ 浮雕）
+      ctx.strokeStyle = isRed ? 'rgba(255, 252, 240, 0.55)' : 'rgba(255, 250, 235, 0.28)';
+      ctx.lineWidth = Math.max(1, r * 0.028);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * BEVEL_HIGHLIGHT_RATIO, -Math.PI * 0.95, -Math.PI * 0.05);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(20, 12, 6, 0.38)';
+      ctx.lineWidth = Math.max(1.2, r * 0.035);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * BEVEL_BOTTOM_SHADE_RATIO, Math.PI * 0.08, Math.PI * 0.92);
+      ctx.stroke();
+
+      if (opts.isHinted) {
         ctx.strokeStyle = '#226E50';
-        ctx.lineWidth = 2.2;
-        ctx.stroke();
-      } else if (opts.isLastMove) {
-        ctx.strokeStyle = 'rgba(154, 99, 22, 0.8)';
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-      }
-
-      // SVG viewBox 为 100、棋子半径按 50 计，Canvas 半径 r 对应 50 单位：
-      // SVG r=47.5/44/38 -> Canvas 0.95r/0.88r/0.76r（此前 0.94/0.85/0.72 偏小，棋子显得更瘦）。
-      // 外缘高光倒角线
-      ctx.strokeStyle = isRed ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.22)';
-      ctx.lineWidth = Math.max(0.7, r * 0.02);
-      ctx.beginPath();
-      ctx.arc(cx, cy, r * 0.95, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // 外弦纹阴刻圈（SVG r=44、strokeWidth 2.4 -> 0.88r / 2.4% 直径）
-      ctx.strokeStyle = ringColor;
-      ctx.globalAlpha = (opts.alpha ?? 1) * 0.88;
-      ctx.lineWidth = Math.max(1, r * 0.048);
-      ctx.beginPath();
-      ctx.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // 红方内圆圈 vs 黑方八角八卦内纹（与 SVG XiangqiPiece 保持一致，r=38 -> 0.76r）
-      ctx.lineWidth = Math.max(0.8, r * 0.024);
-      ctx.globalAlpha = (opts.alpha ?? 1) * 0.65;
-      ctx.beginPath();
-      if (isRed) {
-        ctx.arc(cx, cy, r * 0.76, 0, Math.PI * 2);
-      } else {
-        const octR = r * 0.76;
-        for (let k = 0; k < 8; k++) {
-          const ang = (k * Math.PI) / 4;
-          const vx = cx + Math.cos(ang) * octR;
-          const vy = cy + Math.sin(ang) * octR;
-          if (k === 0) ctx.moveTo(vx, vy);
-          else ctx.lineTo(vx, vy);
-        }
-        ctx.closePath();
-      }
-      ctx.stroke();
-
-      // 四方位刻痕：H5 红方为 4 个菱形（尖端 r=44 → 0.88r），黑方为 4 个方块（中心 r=40 → 0.80r）
-      // 4 个图形合并为一条路径，只 fill 一次（小程序 Canvas 2D 每次路径提交都有开销）
-      ctx.globalAlpha = (opts.alpha ?? 1) * (isRed ? 0.72 : 0.75);
-      ctx.fillStyle = ringColor;
-      const tick = r * (isRed ? 0.88 : 0.8);
-      const tickSize = r * 0.06;
-      ctx.beginPath();
-      for (let k = 0; k < 4; k++) {
-        const ang = (k * Math.PI) / 2 - Math.PI / 2;
-        const tx = cx + Math.cos(ang) * tick;
-        const ty = cy + Math.sin(ang) * tick;
-        if (isRed) {
-          ctx.moveTo(tx, ty - tickSize * 1.35);
-          ctx.lineTo(tx + tickSize, ty);
-          ctx.lineTo(tx, ty + tickSize * 1.35);
-          ctx.lineTo(tx - tickSize, ty);
-          ctx.closePath();
-        } else {
-          const half = tickSize * 0.83;
-          ctx.rect(tx - half, ty - half, half * 2, half * 2);
-        }
-      }
-      ctx.fill();
-
-      // 将/帅额外四角小刻线（SVG M27,27 L33,27 M27,27 L27,33 -> 0.34r~0.46r 象限）
-      if (piece.type === 'general') {
-        ctx.globalAlpha = (opts.alpha ?? 1) * (isRed ? 0.65 : 0.7);
-        ctx.strokeStyle = ringColor;
-        ctx.lineWidth = Math.max(0.8, r * 0.024);
-        const inner = r * 0.34;
-        const outer = r * 0.46;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        for (const sx of [-1, 1]) {
-          for (const sy of [-1, 1]) {
-            const ax = cx + sx * inner;
-            const ay = cy + sy * inner;
-            ctx.moveTo(ax, ay);
-            ctx.lineTo(ax + sx * (outer - inner), ay);
-            ctx.moveTo(ax, ay);
-            ctx.lineTo(ax, ay + sy * (outer - inner));
-          }
-        }
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (opts.isLastMove && !opts.isSelected) {
+        ctx.strokeStyle = `rgba(184, 134, 45, ${LAST_MOVE_GLOW_ALPHA})`;
+        ctx.lineWidth = Math.max(3.2, r * LAST_MOVE_RING_WIDTH_RATIO * 1.6);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 1.06, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = activeIsDark ? '#D4A148' : '#9A6316';
+        ctx.lineWidth = Math.max(2.4, r * LAST_MOVE_RING_WIDTH_RATIO);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 1.02, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // 棋子文字阴刻：字体栈与 H5 SVG 的 .font-serif-sc 保持一致（宋体优先），
-      // 字重对齐 H5 的 font-black(900)；字号对齐 .xq-piece-glyph 的 52cqi ≈ 1.02r。
-      ctx.globalAlpha = opts.alpha ?? 1;
-      ctx.fillStyle = glyphColor;
-      ctx.font = `900 ${Math.round(r * 1.02)}px "Noto Serif SC", "Songti SC", "SimSun", serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      // H5 textShadow：浅底亮边 + 暗侧阴影，Canvas 用两层错位 fillText 近似
+      ctx.strokeStyle = isRed ? 'rgba(255, 255, 255, 0.36)' : 'rgba(255, 255, 255, 0.24)';
+      ctx.lineWidth = Math.max(0.7, r * 0.022);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * BEVEL_RADIUS_RATIO, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = ringColor;
+      ctx.globalAlpha = (opts.alpha ?? 1) * 0.9;
+      ctx.lineWidth = Math.max(1.2, r * 0.052);
+      ctx.lineCap = 'round';
+      const ringR = r * (isRed ? RING_RADIUS_RATIO : BLACK_RING_RADIUS_RATIO);
+      if (isRed) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        const gap = (8 * Math.PI) / 180;
+        for (let i = 0; i < 4; i++) {
+          const start = -Math.PI / 2 + i * (Math.PI / 2) + gap / 2;
+          const end = start + Math.PI / 2 - gap;
+          ctx.beginPath();
+          ctx.arc(cx, cy, ringR, start, end);
+          ctx.stroke();
+        }
+      }
+
+      if (piece.type === 'general') {
+        ctx.globalAlpha = (opts.alpha ?? 1) * 0.55;
+        ctx.lineWidth = Math.max(0.7, r * 0.02);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * GENERAL_RIM_RADIUS_RATIO, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       const glyph = resolvePieceGlyph(piece.camp, piece.type, useTraditionalChar);
       const isDarkGlyph = craft === 'ebony-gilt' || (!isRed && craft === 'boxwood-ebony');
-      if (!isDarkGlyph) {
-        ctx.fillStyle = 'rgba(255, 250, 240, 0.62)';
-        ctx.fillText(glyph, cx, cy + Math.max(0.6, r * 0.02));
-      } else {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-        ctx.fillText(glyph, cx, cy + Math.max(0.8, r * 0.03));
-      }
+      const fontPx = r * GLYPH_RADIUS_FACTOR;
+      ctx.globalAlpha = opts.alpha ?? 1;
+      ctx.font = glyphFontCss(fontPx, 700);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+      ctx.lineWidth = glyphStrokeWidth(r, isDarkGlyph);
+      ctx.strokeStyle = glyphColor;
       ctx.fillStyle = glyphColor;
-      ctx.fillText(glyph, cx, cy + 0.5 - Math.max(0.3, r * 0.008));
+      ctx.strokeText(glyph, cx, cy);
+      if (!isDarkGlyph) {
+        ctx.fillStyle = 'rgba(255, 250, 240, 0.35)';
+        ctx.fillText(glyph, cx, cy + Math.max(0.5, r * 0.015));
+        ctx.fillStyle = glyphColor;
+      }
+      ctx.fillText(glyph, cx, cy);
 
       ctx.restore();
     },
-    // activeTheme 未列入依赖会导致 eyecare ↔ light 互切时选中金环沿用旧色（两者 isDark 都为 false）
-    [activeIsDark, activeTheme, useTraditionalChar]
+    [activeIsDark, useTraditionalChar]
   );
 
   const drawDynamicLayer = useCallback(() => {
@@ -752,27 +810,33 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
-    // 1. 上一步起止角标
+    // 1. 上一步：起点金垫 + 起止 L 角标（落点棋子环在 drawSinglePiece）
     if (p.lastMove) {
-      for (const pt of [
-        { row: p.lastMove.fromRow, col: p.lastMove.fromCol },
-        { row: p.lastMove.toRow, col: p.lastMove.toCol },
-      ]) {
-        const { x, y } = toCanvasXY(pt.row, pt.col);
-        const half = pieceRadius * 1.04;
-        const corner = Math.max(4, half * 0.34);
-        ctx.strokeStyle = 'rgba(154, 99, 22, 0.78)';
-        ctx.lineWidth = 1.8;
+      const fromPt = toCanvasXY(p.lastMove.fromRow, p.lastMove.fromCol);
+      const toPt = toCanvasXY(p.lastMove.toRow, p.lastMove.toCol);
+      ctx.save();
+      ctx.fillStyle = `rgba(184, 134, 45, ${LAST_MOVE_FROM_PAD_ALPHA})`;
+      ctx.beginPath();
+      ctx.arc(fromPt.x, fromPt.y, pieceRadius * LAST_MOVE_FROM_PAD_RATIO, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const half = pieceRadius * LAST_MOVE_CORNER_HALF_RATIO;
+      const arm = Math.max(5, pieceRadius * LAST_MOVE_CORNER_ARM_RATIO);
+      ctx.strokeStyle = activeIsDark ? 'rgba(212, 161, 72, 0.92)' : 'rgba(154, 99, 22, 0.9)';
+      ctx.lineWidth = Math.max(2.2, pieceRadius * 0.08);
+      ctx.lineCap = 'square';
+      for (const pt of [fromPt, toPt]) {
         for (const [sx, sy] of [
           [-1, -1],
           [1, -1],
           [-1, 1],
           [1, 1],
-        ]) {
+        ] as const) {
           ctx.beginPath();
-          ctx.moveTo(x + sx * half, y + sy * (half - corner));
-          ctx.lineTo(x + sx * half, y + sy * half);
-          ctx.lineTo(x + sx * (half - corner), y + sy * half);
+          ctx.moveTo(pt.x + sx * half, pt.y + sy * (half - arm));
+          ctx.lineTo(pt.x + sx * half, pt.y + sy * half);
+          ctx.lineTo(pt.x + sx * (half - arm), pt.y + sy * half);
           ctx.stroke();
         }
       }
@@ -908,8 +972,15 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
       ctx.restore();
     }
 
-    // 6. 绘制 32 枚立体棋子 (非盲棋全盲遮盖时)
+    // 6. 绘制棋子：静止子先绘；选中子压轴（含盘面离地影 + 四角锚框）
     if (p.blindfoldMode !== 'hide-pieces') {
+      let selectedDraw: {
+        piece: Piece;
+        x: number;
+        y: number;
+        isLastMove: boolean;
+        isHinted: boolean;
+      } | null = null;
       for (let r = 0; r < 10; r++) {
         for (let c = 0; c < 9; c++) {
           const piece = p.board[r]?.[c];
@@ -922,23 +993,34 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
             ((p.lastMove.fromRow === r && p.lastMove.fromCol === c) ||
               (p.lastMove.toRow === r && p.lastMove.toCol === c));
           const isHinted = p.hintSquare?.row === r && p.hintSquare?.col === c;
-          // 选中态对齐 H5：外层容器 scale-[1.07] × 棋子内部 scale-[1.09] ≈ 1.166，
-          // 加上 -translate-y-1(4px)。相对格子高度换算以适配不同屏幕。
-          drawSinglePiece(
-            ctx,
-            piece,
-            x,
-            isSelected ? y - Math.max(3, cellH * 0.09) : y,
-            pieceRadius,
-            p.craftStyle,
-            {
-              isSelected,
-              isLastMove,
-              isHinted,
-              scale: isSelected ? 1.166 : 1,
-            }
-          );
+          if (isSelected) {
+            selectedDraw = { piece, x, y, isLastMove, isHinted };
+            continue;
+          }
+          drawSinglePiece(ctx, piece, x, y, pieceRadius, p.craftStyle, {
+            isLastMove,
+            isHinted,
+          });
         }
+      }
+      if (selectedDraw) {
+        const lift = pieceRadius * 2 * Math.abs(LIFT_RATIO);
+        const floatY = floatPhaseRef.current;
+        drawCastShadowAndAnchors(ctx, selectedDraw.x, selectedDraw.y, pieceRadius);
+        drawSinglePiece(
+          ctx,
+          selectedDraw.piece,
+          selectedDraw.x,
+          selectedDraw.y - lift + floatY,
+          pieceRadius,
+          p.craftStyle,
+          {
+            isSelected: true,
+            isLastMove: selectedDraw.isLastMove,
+            isHinted: selectedDraw.isHinted,
+            scale: SELECT_SCALE,
+          }
+        );
       }
     }
 
@@ -999,9 +1081,11 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
         ctx.stroke();
         ctx.restore();
       }
-      drawSinglePiece(ctx, g.piece, g.curX, g.curY - 8, pieceRadius, p.craftStyle, {
+      const dragLift = pieceRadius * 2 * Math.abs(LIFT_RATIO) * 1.15;
+      drawCastShadowAndAnchors(ctx, g.curX, g.curY, pieceRadius);
+      drawSinglePiece(ctx, g.piece, g.curX, g.curY - dragLift, pieceRadius, p.craftStyle, {
         isSelected: true,
-        scale: 1.18,
+        scale: DRAG_SCALE,
       });
     }
 
@@ -1028,12 +1112,50 @@ export const XiangqiBoardCanvas: React.FC<XiangqiBoardCanvasProps> = React.memo(
 
     ctx.restore();
     void cellH;
-  }, [drawSinglePiece, effectRipple, fromLocalXY, geometry, sandboxActive, toCanvasXY]);
+  }, [
+    activeIsDark,
+    drawCastShadowAndAnchors,
+    drawSinglePiece,
+    effectRipple,
+    fromLocalXY,
+    geometry,
+    sandboxActive,
+    toCanvasXY,
+  ]);
 
   const drawStaticLayerRef = useRef(drawStaticLayer);
   drawStaticLayerRef.current = drawStaticLayer;
   const drawDynamicLayerRef = useRef(drawDynamicLayer);
   drawDynamicLayerRef.current = drawDynamicLayer;
+
+  // 选中态 ~30fps 轻呼吸；低端机 / 无选中立即停
+  useEffect(() => {
+    const lowEnd = getTaroSystemSafeInsets().isLowEndDevice;
+    const stop = () => {
+      if (floatRafRef.current != null) {
+        cancelAnimationFrame(floatRafRef.current);
+        floatRafRef.current = null;
+      }
+      floatPhaseRef.current = 0;
+    };
+    if (!selectedSquare || lowEnd) {
+      stop();
+      drawDynamicLayerRef.current();
+      return stop;
+    }
+    let last = 0;
+    const tick = (ts: number) => {
+      if (ts - last >= 33) {
+        last = ts;
+        floatPhaseRef.current =
+          Math.sin((ts / FLOAT_PERIOD_MS) * Math.PI * 2) * FLOAT_AMPLITUDE_PX;
+        drawDynamicLayerRef.current();
+      }
+      floatRafRef.current = requestAnimationFrame(tick);
+    };
+    floatRafRef.current = requestAnimationFrame(tick);
+    return stop;
+  }, [selectedSquare]);
 
   // 初始化双层 Canvas 2D 实例 (同时兼容微信小程序节点查询与 H5 DOM Canvas)
   useEffect(() => {
