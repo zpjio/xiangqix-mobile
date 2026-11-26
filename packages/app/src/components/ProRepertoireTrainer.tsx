@@ -1394,8 +1394,8 @@ export const ProRepertoireTrainer: React.FC<ProRepertoireTrainerProps> = ({
         <XiangqiBoard
           board={board}
           flipped={drillSide === 'black'}
-          craftStyle={prefs.pieceCraft}
-          boardMaterial={prefs.boardMaterial}
+          themeId={prefs.themeId}
+                fontScheme={prefs.fontScheme}
           showCoordinates={prefs.showCoordinates}
           selectedSquare={selectedSq}
           legalTargets={legalTargets}

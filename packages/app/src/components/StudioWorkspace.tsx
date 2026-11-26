@@ -887,8 +887,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
             <XiangqiBoard
               board={setupBoard}
               flipped={flipped}
-              craftStyle={prefs.pieceCraft}
-              boardMaterial={prefs.boardMaterial}
+              themeId={prefs.themeId}
+                fontScheme={prefs.fontScheme}
               showCoordinates={prefs.showCoordinates}
               selectedSquare={null}
               legalTargets={[]}
@@ -1233,8 +1233,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                 <XiangqiBoard
                   board={studyDisplayBoard}
                   flipped={studyFlipped}
-                  craftStyle={prefs.pieceCraft}
-                  boardMaterial={prefs.boardMaterial}
+                  themeId={prefs.themeId}
+                fontScheme={prefs.fontScheme}
                   showCoordinates={prefs.showCoordinates}
                   selectedSquare={trialSelected}
                   legalTargets={studyTrialLegalTargets}
@@ -2040,7 +2040,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
             redName={shareTarget.redName}
             blackName={shareTarget.blackName}
             board={shareTarget.board}
-            boardMaterial={prefs.boardMaterial}
+            themeId={prefs.themeId}
             rankLabel={currentRankName}
             allowMysteryToggle
             onClose={() => setShareTarget(null)}

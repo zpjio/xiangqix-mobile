@@ -17,10 +17,11 @@ export default defineAppConfig({
       pages: ['pages/index/index'],
     },
   ],
+  // Avoid preloading all three atlas-heavy subpackages at once (DevTools routeDone races).
   preloadRule: {
     'pages/index/index': {
-      network: 'all',
-      packages: ['play', 'opening', 'studio'],
+      network: 'wifi',
+      packages: ['play'],
     },
   },
   lazyCodeLoading: 'requiredComponents',

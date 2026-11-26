@@ -1219,8 +1219,8 @@ export const SkillPathLessonRunner: React.FC<SkillPathLessonRunnerProps> = ({
       <XiangqiBoard
         board={board}
         flipped={flipped}
-        craftStyle={prefs.pieceCraft}
-        boardMaterial={prefs.boardMaterial}
+        themeId={prefs.themeId}
+                fontScheme={prefs.fontScheme}
         showCoordinates={prefs.showCoordinates || activeQuestion.kind === 'blindfold'}
         blindfoldMode={
           activeQuestion.kind === 'blindfold' &&

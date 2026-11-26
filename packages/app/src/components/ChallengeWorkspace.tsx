@@ -1624,7 +1624,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = React.memo(
         streakDays: Math.max(1, progress.dailyChallenge.currentStreak),
         rankName: currentRank.name,
         board: parseFen(todayInfo.puzzle.fen).board,
-        boardMaterial: prefs.boardMaterial,
+        themeId: prefs.themeId,
         qrUrl: buildDuelShareUrl(token),
       });
     } finally {
@@ -1637,7 +1637,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = React.memo(
     dailySolvePercentile,
     progress.dailyChallenge.currentStreak,
     currentRank.name,
-    prefs.boardMaterial,
+    prefs.themeId,
   ]);
 
   const handleExportPuzzleKillPoster = useCallback(
@@ -1728,7 +1728,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = React.memo(
           title: `三步杀招图解 · ${targetPuzzle.title}`,
           subtitle: `${targetPuzzle.source} · ${targetPuzzle.difficulty} · 红先 ${targetPuzzle.expectedSteps} 步杀`,
           frames: posterFrames,
-          boardMaterial: prefs.boardMaterial,
+          themeId: prefs.themeId,
           rankName: currentRank.name,
           sealChar: '殺',
           qrUrl: buildDuelShareUrl(token),
@@ -1737,7 +1737,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = React.memo(
         setExportingKillPoster(false);
       }
     },
-    [exportingKillPoster, currentRank.name, prefs.boardMaterial]
+    [exportingKillPoster, currentRank.name, prefs.themeId]
   );
 
   // 多邻国式 3 分钟微单元闯关 / 错题回血专注运行台
@@ -3045,8 +3045,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = React.memo(
           <XiangqiBoard
             board={board}
             flipped={selectedMistake.camp === 'black'}
-            craftStyle={prefs.pieceCraft}
-            boardMaterial={prefs.boardMaterial}
+            themeId={prefs.themeId}
+                fontScheme={prefs.fontScheme}
             showCoordinates={prefs.showCoordinates}
             selectedSquare={selectedSquare}
             legalTargets={legalTargets}
@@ -3250,8 +3250,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = React.memo(
         <XiangqiBoard
           board={board}
           flipped={false}
-          craftStyle={prefs.pieceCraft}
-          boardMaterial={prefs.boardMaterial}
+          themeId={prefs.themeId}
+                fontScheme={prefs.fontScheme}
           showCoordinates={prefs.showCoordinates}
           selectedSquare={selectedSquare}
           legalTargets={legalTargets}
@@ -3530,7 +3530,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = React.memo(
             redName="挑战者（红）"
             blackName={activePuzzle.source}
             board={parseFen(activePuzzle.fen).board}
-            boardMaterial={prefs.boardMaterial}
+            themeId={prefs.themeId}
             rankLabel={currentRank.name}
             allowMysteryToggle
             defaultMode="mystery"

@@ -492,8 +492,8 @@ export const TacticEncyclopediaView: React.FC<TacticEncyclopediaViewProps> = ({
         <XiangqiBoard
           board={displayBoard}
           flipped={false}
-          craftStyle={prefs.pieceCraft}
-          boardMaterial={prefs.boardMaterial}
+          themeId={prefs.themeId}
+                fontScheme={prefs.fontScheme}
           showCoordinates={prefs.showCoordinates}
           selectedSquare={mode === 'drill' ? selectedSquare : null}
           legalTargets={legalTargets}

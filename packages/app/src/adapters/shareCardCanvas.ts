@@ -1,19 +1,20 @@
 import Taro from '@tarojs/taro';
 import QRCode from 'qrcode';
 import {
-  BoardMaterial,
+  XiangqiThemeId,
   BoardMatrix,
   ClubAssignmentReceipt,
   GameEndState,
   MoveRecord,
-  resolvePieceGlyph,
 } from '@xiangqix/core';
+import type { RuntimeAtlasSource } from '@/xiangqi-kit/raster';
 import { computePhaseAccuracy } from './engineClient';
 import {
   blobToDataUrl,
   detectPlatformEnvironment,
   openPosterPreviewModal,
 } from './platformBridge';
+import { drawAtlasBoardInRect, loadShareAtlasBundle } from './atlasBoardRender';
 
 function createCanvasCompat(width: number, height: number): HTMLCanvasElement {
   if (process.env.TARO_ENV === 'weapp' || typeof document === 'undefined') {
@@ -73,18 +74,13 @@ export interface ShareCardPayload {
   openingName?: string | null;
   board: BoardMatrix;
   flipped: boolean;
-  boardMaterial: BoardMaterial;
+  themeId: XiangqiThemeId;
   moves: MoveRecord[];
   endState: GameEndState | null;
   /** 棋子铭文使用繁体字，默认简体 */
   useTraditionalChar?: boolean;
 }
 
-const BOARD_PALETTES: Record<BoardMaterial, { paper1: string; paper2: string; line: string }> = {
-  xuanpaper: { paper1: '#E6D2AB', paper2: '#D5B988', line: '#3C2D20' },
-  nanmu: { paper1: '#DFB06E', paper2: '#C28A48', line: '#2F1D0E' },
-  qinghua: { paper1: '#E3EBE8', paper2: '#CBD9D6', line: '#1E3442' },
-};
 
 function roundRectPath(
   ctx: CanvasRenderingContext2D,
@@ -152,14 +148,12 @@ export async function generateBattleReportPng(payload: ShareCardPayload): Promis
     ctx.fillText(`布局阵型：${payload.openingName}`, 52, 146, W - 104);
   }
 
-  // 3. 棋盘终局快照 (centered 580 x 644)
-  const palette = BOARD_PALETTES[payload.boardMaterial] || BOARD_PALETTES.xuanpaper;
+  // 3. 棋盘终局快照 — craft 预烘焙图集合成（与 weapp / 黄金帧同轨）
   const frameX = 152;
   const frameY = 172;
   const frameW = 596;
   const frameH = 656;
 
-  // 紫檀框
   const frameGrad = ctx.createLinearGradient(frameX, frameY, frameX + frameW, frameY + frameH);
   frameGrad.addColorStop(0, '#4B3224');
   frameGrad.addColorStop(1, '#261710');
@@ -171,107 +165,14 @@ export async function generateBattleReportPng(payload: ShareCardPayload): Promis
   const innerY = frameY + 18;
   const innerW = frameW - 36;
   const innerH = frameH - 36;
-
-  const boardGrad = ctx.createRadialGradient(
-    innerX + innerW * 0.42,
-    innerY + innerH * 0.35,
-    30,
-    innerX + innerW * 0.5,
-    innerY + innerH * 0.5,
-    innerW * 0.8
+  const atlas = await loadShareAtlasBundle(payload.themeId, payload.useTraditionalChar !== false);
+  drawAtlasBoardInRect(
+    ctx,
+    atlas,
+    payload.board,
+    payload.flipped,
+    { x: innerX, y: innerY, w: innerW, h: innerH },
   );
-  boardGrad.addColorStop(0, palette.paper1);
-  boardGrad.addColorStop(1, palette.paper2);
-  ctx.fillStyle = boardGrad;
-  roundRectPath(ctx, innerX, innerY, innerW, innerH, 10);
-  ctx.fill();
-
-  const cellW = innerW / 9;
-  const cellH = innerH / 10;
-  const ox = innerX + cellW / 2;
-  const oy = innerY + cellH / 2;
-
-  ctx.strokeStyle = palette.line;
-  ctx.lineWidth = 1.6;
-
-  // 10 横线
-  for (let r = 0; r < 10; r++) {
-    ctx.beginPath();
-    ctx.moveTo(ox, oy + r * cellH);
-    ctx.lineTo(ox + 8 * cellW, oy + r * cellH);
-    ctx.stroke();
-  }
-  // 外框纵线 + 内纵线分段
-  for (let c = 0; c < 9; c++) {
-    const x = ox + c * cellW;
-    if (c === 0 || c === 8) {
-      ctx.beginPath();
-      ctx.moveTo(x, oy);
-      ctx.lineTo(x, oy + 9 * cellH);
-      ctx.stroke();
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(x, oy);
-      ctx.lineTo(x, oy + 4 * cellH);
-      ctx.moveTo(x, oy + 5 * cellH);
-      ctx.lineTo(x, oy + 9 * cellH);
-      ctx.stroke();
-    }
-  }
-  // 九宫斜线
-  ctx.beginPath();
-  ctx.moveTo(ox + 3 * cellW, oy);
-  ctx.lineTo(ox + 5 * cellW, oy + 2 * cellH);
-  ctx.moveTo(ox + 5 * cellW, oy);
-  ctx.lineTo(ox + 3 * cellW, oy + 2 * cellH);
-  ctx.moveTo(ox + 3 * cellW, oy + 7 * cellH);
-  ctx.lineTo(ox + 5 * cellW, oy + 9 * cellH);
-  ctx.moveTo(ox + 5 * cellW, oy + 7 * cellH);
-  ctx.lineTo(ox + 3 * cellW, oy + 9 * cellH);
-  ctx.stroke();
-
-  // 楚河汉界
-  ctx.fillStyle = palette.line;
-  ctx.font = 'bold 26px "Noto Serif SC", serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(payload.flipped ? '漢  界' : '楚  河', ox + 2 * cellW, oy + 4.5 * cellH);
-  ctx.fillText(payload.flipped ? '楚  河' : '漢  界', ox + 6 * cellW, oy + 4.5 * cellH);
-
-  // 绘制棋子
-  const pieceR = Math.min(cellW, cellH) * 0.42;
-  for (let r = 0; r < 10; r++) {
-    for (let c = 0; c < 9; c++) {
-      const p = payload.board[r][c];
-      if (!p) continue;
-      const drawCol = payload.flipped ? 8 - c : c;
-      const drawRow = payload.flipped ? 9 - r : r;
-      const px = ox + drawCol * cellW;
-      const py = oy + drawRow * cellH;
-
-      ctx.save();
-      ctx.shadowColor = 'rgba(20, 14, 8, 0.35)';
-      ctx.shadowBlur = 5;
-      ctx.shadowOffsetY = 2;
-      ctx.beginPath();
-      ctx.arc(px, py, pieceR, 0, Math.PI * 2);
-      ctx.fillStyle = p.camp === 'red' ? '#EFE0C3' : '#2C2622';
-      ctx.fill();
-      ctx.restore();
-
-      ctx.beginPath();
-      ctx.arc(px, py, pieceR * 0.85, 0, Math.PI * 2);
-      ctx.strokeStyle = p.camp === 'red' ? '#9E2623' : '#CFA952';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-
-      ctx.fillStyle = p.camp === 'red' ? '#9E2623' : '#D4AE54';
-      ctx.font = `bold ${Math.round(pieceR * 1.05)}px "Noto Serif SC", serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(resolvePieceGlyph(p.camp, p.type, !!payload.useTraditionalChar), px, py + 1);
-    }
-  }
 
   // 4. 胜率走势曲线 & 终局裁决
   const panelY = 852;
@@ -442,18 +343,18 @@ export async function shareOrDownloadReport(payload: ShareCardPayload): Promise<
   return triggerShareOrDownloadBlob(blob, filename, title);
 }
 
-function drawMiniBoardForPoster(
+async function drawMiniBoardForPoster(
   ctx: CanvasRenderingContext2D,
   board: BoardMatrix,
   flipped: boolean,
-  boardMaterial: BoardMaterial,
+  themeId: XiangqiThemeId,
   frameX: number,
   frameY: number,
   frameW: number,
   frameH: number,
-  useTraditionalChar = false
+  useTraditionalChar = false,
+  atlas?: RuntimeAtlasSource,
 ) {
-  const palette = BOARD_PALETTES[boardMaterial] || BOARD_PALETTES.xuanpaper;
   const frameGrad = ctx.createLinearGradient(frameX, frameY, frameX + frameW, frameY + frameH);
   frameGrad.addColorStop(0, '#4B3224');
   frameGrad.addColorStop(1, '#261710');
@@ -465,81 +366,8 @@ function drawMiniBoardForPoster(
   const innerY = frameY + 16;
   const innerW = frameW - 32;
   const innerH = frameH - 32;
-
-  ctx.fillStyle = palette.paper1;
-  roundRectPath(ctx, innerX, innerY, innerW, innerH, 10);
-  ctx.fill();
-
-  const cellW = innerW / 9;
-  const cellH = innerH / 10;
-  const ox = innerX + cellW / 2;
-  const oy = innerY + cellH / 2;
-
-  ctx.strokeStyle = palette.line;
-  ctx.lineWidth = 1.5;
-  for (let r = 0; r < 10; r++) {
-    ctx.beginPath();
-    ctx.moveTo(ox, oy + r * cellH);
-    ctx.lineTo(ox + 8 * cellW, oy + r * cellH);
-    ctx.stroke();
-  }
-  for (let c = 0; c < 9; c++) {
-    const x = ox + c * cellW;
-    ctx.beginPath();
-    if (c === 0 || c === 8) {
-      ctx.moveTo(x, oy);
-      ctx.lineTo(x, oy + 9 * cellH);
-    } else {
-      ctx.moveTo(x, oy);
-      ctx.lineTo(x, oy + 4 * cellH);
-      ctx.moveTo(x, oy + 5 * cellH);
-      ctx.lineTo(x, oy + 9 * cellH);
-    }
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.moveTo(ox + 3 * cellW, oy);
-  ctx.lineTo(ox + 5 * cellW, oy + 2 * cellH);
-  ctx.moveTo(ox + 5 * cellW, oy);
-  ctx.lineTo(ox + 3 * cellW, oy + 2 * cellH);
-  ctx.moveTo(ox + 3 * cellW, oy + 7 * cellH);
-  ctx.lineTo(ox + 5 * cellW, oy + 9 * cellH);
-  ctx.moveTo(ox + 5 * cellW, oy + 7 * cellH);
-  ctx.lineTo(ox + 3 * cellW, oy + 9 * cellH);
-  ctx.stroke();
-
-  ctx.fillStyle = palette.line;
-  ctx.font = 'bold 24px "Noto Serif SC", serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(flipped ? '漢  界' : '楚  河', ox + 2 * cellW, oy + 4.5 * cellH);
-  ctx.fillText(flipped ? '楚  河' : '漢  界', ox + 6 * cellW, oy + 4.5 * cellH);
-
-  const pieceR = Math.min(cellW, cellH) * 0.42;
-  for (let r = 0; r < 10; r++) {
-    for (let c = 0; c < 9; c++) {
-      const p = board[r][c];
-      if (!p) continue;
-      const dc = flipped ? 8 - c : c;
-      const dr = flipped ? 9 - r : r;
-      const px = ox + dc * cellW;
-      const py = oy + dr * cellH;
-      ctx.beginPath();
-      ctx.arc(px, py, pieceR, 0, Math.PI * 2);
-      ctx.fillStyle = p.camp === 'red' ? '#EFE0C3' : '#2C2622';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(px, py, pieceR * 0.85, 0, Math.PI * 2);
-      ctx.strokeStyle = p.camp === 'red' ? '#9E2623' : '#CFA952';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = p.camp === 'red' ? '#9E2623' : '#D4AE54';
-      ctx.font = `bold ${Math.round(pieceR * 1.05)}px "Noto Serif SC", serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(resolvePieceGlyph(p.camp, p.type, useTraditionalChar), px, py + 1);
-    }
-  }
+  const bundle = atlas ?? (await loadShareAtlasBundle(themeId, useTraditionalChar));
+  drawAtlasBoardInRect(ctx, bundle, board, flipped, { x: innerX, y: innerY, w: innerW, h: innerH });
 }
 
 export async function shareOrDownloadDuelPoster(params: {
@@ -547,7 +375,7 @@ export async function shareOrDownloadDuelPoster(params: {
   subtitle: string;
   board: BoardMatrix;
   flipped: boolean;
-  boardMaterial: BoardMaterial;
+  themeId: XiangqiThemeId;
   qrUrl: string;
   rankLabel?: string;
   mystery?: boolean;
@@ -588,7 +416,17 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.font = '600 18px "PingFang SC", sans-serif';
   ctx.fillText(params.mystery ? '答案已隐藏 · 扫码独立推演破局' : params.subtitle, 118, 104, W - 168);
 
-  drawMiniBoardForPoster(ctx, params.board, params.flipped, params.boardMaterial, 112, 138, 596, 656, !!params.useTraditionalChar);
+  await drawMiniBoardForPoster(
+    ctx,
+    params.board,
+    params.flipped,
+    params.themeId,
+    112,
+    138,
+    596,
+    656,
+    !!params.useTraditionalChar,
+  );
 
   const footY = 830;
   ctx.fillStyle = '#F6F1E4';
@@ -642,7 +480,7 @@ export async function shareOrDownloadDailyStreakCard(params: {
   streakDays: number;
   rankName: string;
   board: BoardMatrix;
-  boardMaterial: BoardMaterial;
+  themeId: XiangqiThemeId;
   qrUrl: string;
   useTraditionalChar?: boolean;
 }): Promise<'shared' | 'downloaded'> {
@@ -704,7 +542,17 @@ export async function shareOrDownloadDailyStreakCard(params: {
     ctx.fillText(m.sub, cx, 234);
   });
 
-  drawMiniBoardForPoster(ctx, params.board, false, params.boardMaterial, 148, 276, 524, 578, !!params.useTraditionalChar);
+  await drawMiniBoardForPoster(
+    ctx,
+    params.board,
+    false,
+    params.themeId,
+    148,
+    276,
+    524,
+    578,
+    !!params.useTraditionalChar,
+  );
 
   const footY = 884;
   ctx.fillStyle = '#F6F1E4';
@@ -1133,7 +981,7 @@ export interface ThreeStepKillPosterPayload {
   title: string;
   subtitle: string;
   frames: ThreeStepKillFrame[];
-  boardMaterial: BoardMaterial;
+  themeId: XiangqiThemeId;
   flipped?: boolean;
   rankName?: string;
   sealChar?: string;
@@ -1141,18 +989,18 @@ export interface ThreeStepKillPosterPayload {
   useTraditionalChar?: boolean;
 }
 
-function drawMiniXiangqiBoardWithArrow(
+async function drawMiniXiangqiBoardWithArrow(
   ctx: CanvasRenderingContext2D,
   frame: ThreeStepKillFrame,
   x: number,
   y: number,
   w: number,
   h: number,
-  boardMaterial: BoardMaterial,
+  themeId: XiangqiThemeId,
   flipped: boolean,
-  useTraditionalChar = false
+  useTraditionalChar = false,
+  atlas?: RuntimeAtlasSource,
 ) {
-  const palette = BOARD_PALETTES[boardMaterial] || BOARD_PALETTES.xuanpaper;
   ctx.fillStyle = '#3B261B';
   roundRectPath(ctx, x, y, w, h, 14);
   ctx.fill();
@@ -1162,83 +1010,26 @@ function drawMiniXiangqiBoardWithArrow(
   const innerY = y + pad;
   const innerW = w - pad * 2;
   const innerH = h - pad * 2;
+  const bundle = atlas ?? (await loadShareAtlasBundle(themeId, useTraditionalChar));
+  drawAtlasBoardInRect(
+    ctx,
+    bundle,
+    frame.boardAfter,
+    flipped,
+    { x: innerX, y: innerY, w: innerW, h: innerH },
+    {
+      fromRow: frame.fromRow,
+      fromCol: frame.fromCol,
+      toRow: frame.toRow,
+      toCol: frame.toCol,
+    },
+  );
 
-  ctx.fillStyle = palette.paper1;
-  roundRectPath(ctx, innerX, innerY, innerW, innerH, 8);
-  ctx.fill();
-
+  // Overlay kill-step arrow on top of atlas geometry (UI chrome, not golden-frame).
   const cellW = innerW / 9;
   const cellH = innerH / 10;
   const ox = innerX + cellW / 2;
   const oy = innerY + cellH / 2;
-
-  ctx.strokeStyle = palette.line;
-  ctx.lineWidth = 1.25;
-  for (let r = 0; r < 10; r++) {
-    ctx.beginPath();
-    ctx.moveTo(ox, oy + r * cellH);
-    ctx.lineTo(ox + 8 * cellW, oy + r * cellH);
-    ctx.stroke();
-  }
-  for (let c = 0; c < 9; c++) {
-    const cx = ox + c * cellW;
-    if (c === 0 || c === 8) {
-      ctx.beginPath();
-      ctx.moveTo(cx, oy);
-      ctx.lineTo(cx, oy + 9 * cellH);
-      ctx.stroke();
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(cx, oy);
-      ctx.lineTo(cx, oy + 4 * cellH);
-      ctx.moveTo(cx, oy + 5 * cellH);
-      ctx.lineTo(cx, oy + 9 * cellH);
-      ctx.stroke();
-    }
-  }
-  // 九宫
-  ctx.beginPath();
-  ctx.moveTo(ox + 3 * cellW, oy);
-  ctx.lineTo(ox + 5 * cellW, oy + 2 * cellH);
-  ctx.moveTo(ox + 5 * cellW, oy);
-  ctx.lineTo(ox + 3 * cellW, oy + 2 * cellH);
-  ctx.moveTo(ox + 3 * cellW, oy + 7 * cellH);
-  ctx.lineTo(ox + 5 * cellW, oy + 9 * cellH);
-  ctx.moveTo(ox + 5 * cellW, oy + 7 * cellH);
-  ctx.lineTo(ox + 3 * cellW, oy + 9 * cellH);
-  ctx.stroke();
-
-  // 绘制棋子（落子后快照）
-  const pieceR = Math.min(cellW, cellH) * 0.42;
-  for (let r = 0; r < 10; r++) {
-    for (let c = 0; c < 9; c++) {
-      const p = frame.boardAfter[r][c];
-      if (!p) continue;
-      const drawCol = flipped ? 8 - c : c;
-      const drawRow = flipped ? 9 - r : r;
-      const px = ox + drawCol * cellW;
-      const py = oy + drawRow * cellH;
-
-      ctx.beginPath();
-      ctx.arc(px, py, pieceR, 0, Math.PI * 2);
-      ctx.fillStyle = p.camp === 'red' ? '#EFE0C3' : '#2C2622';
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(px, py, pieceR * 0.84, 0, Math.PI * 2);
-      ctx.strokeStyle = p.camp === 'red' ? '#9E2623' : '#CFA952';
-      ctx.lineWidth = 1.3;
-      ctx.stroke();
-
-      ctx.fillStyle = p.camp === 'red' ? '#9E2623' : '#D4AE54';
-      ctx.font = `bold ${Math.round(pieceR * 1.05)}px "Noto Serif SC", serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(resolvePieceGlyph(p.camp, p.type, useTraditionalChar), px, py + 1);
-    }
-  }
-
-  // 绘制行棋箭头（从 from 到 to）
   const fCol = flipped ? 8 - frame.fromCol : frame.fromCol;
   const fRow = flipped ? 9 - frame.fromRow : frame.fromRow;
   const tCol = flipped ? 8 - frame.toCol : frame.toCol;
@@ -1247,7 +1038,6 @@ function drawMiniXiangqiBoardWithArrow(
   const sy = oy + fRow * cellH;
   const ex = ox + tCol * cellW;
   const ey = oy + tRow * cellH;
-
   const angle = Math.atan2(ey - sy, ex - sx);
   const headLen = 11;
   ctx.save();
@@ -1259,7 +1049,6 @@ function drawMiniXiangqiBoardWithArrow(
   ctx.moveTo(sx, sy);
   ctx.lineTo(ex - Math.cos(angle) * 6, ey - Math.sin(angle) * 6);
   ctx.stroke();
-
   ctx.beginPath();
   ctx.moveTo(ex, ey);
   ctx.lineTo(ex - headLen * Math.cos(angle - Math.PI / 6), ey - headLen * Math.sin(angle - Math.PI / 6));
@@ -1311,8 +1100,10 @@ export async function shareOrDownloadThreeStepKillPoster(
   const startY = 142;
   const cardH = 382;
   const gapY = 20;
+  const atlas = await loadShareAtlasBundle(payload.themeId, payload.useTraditionalChar !== false);
 
-  frames.forEach((f, idx) => {
+  for (let idx = 0; idx < frames.length; idx++) {
+    const f = frames[idx];
     const cy = startY + idx * (cardH + gapY);
     ctx.fillStyle = '#F8F4EA';
     roundRectPath(ctx, 52, cy, W - 104, cardH, 18);
@@ -1322,16 +1113,17 @@ export async function shareOrDownloadThreeStepKillPoster(
     ctx.stroke();
 
     // 左侧微缩棋盘 (312 x 344)
-    drawMiniXiangqiBoardWithArrow(
+    await drawMiniXiangqiBoardWithArrow(
       ctx,
       f,
       72,
       cy + 19,
       312,
       344,
-      payload.boardMaterial,
+      payload.themeId,
       Boolean(payload.flipped),
-      !!payload.useTraditionalChar
+      !!payload.useTraditionalChar,
+      atlas,
     );
 
     // 右侧分步讲解与着法大字
@@ -1377,7 +1169,7 @@ export async function shareOrDownloadThreeStepKillPoster(
       ctx.fillText('绝杀破局', rx + 64, cy + 303);
       ctx.restore();
     }
-  });
+  }
 
   // 4. 底部扫码挑战卡
   const footY = 1360;

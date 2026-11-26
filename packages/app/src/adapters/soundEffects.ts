@@ -4,61 +4,14 @@
 import Taro from '@tarojs/taro';
 import { triggerCrossPlatformHaptic } from './platformBridge';
 
-const CHAR_TO_CLIP: Record<string, string> = {
-  居: 'ju',
-  车: 'ju',
-  马: 'ma',
-  炮: 'pao',
-  相: 'xiang',
-  象: 'xiang',
-  士: 'shi',
-  仕: 'shi',
-  帅: 'shuai',
-  将: 'jiang',
-  兵: 'bing',
-  卒: 'zu',
-  进: 'jin',
-  退: 'tui',
-  平: 'ping',
-  前: 'qian',
-  后: 'hou',
-  中: 'zhong',
-  一: 'n1',
-  二: 'n2',
-  三: 'n3',
-  四: 'n4',
-  五: 'n5',
-  六: 'n6',
-  七: 'n7',
-  八: 'n8',
-  九: 'n9',
-};
-
+/** 仅返回将军/绝杀提示音（与 craft-pro 一致）；完整着法唱谱已移除。 */
 export function notationToAudioClips(
-  notation: string,
+  _notation: string,
   opts: { isCapture?: boolean; isCheck?: boolean; isMate?: boolean } = {}
 ): string[] {
-  const norm = normalizeSpokenNotation(notation);
-  const chars = Array.from(norm);
-  const clips: string[] = [];
-  for (let i = 0; i < chars.length; i++) {
-    const leadClip = CHAR_TO_CLIP[chars[i]];
-    if (!leadClip) continue;
-    const digit = i + 1 < chars.length ? ZH_DIGIT_TO_CLIP[chars[i + 1]] : undefined;
-    if (digit && WEAPP_BIGRAM_LEADS.has(leadClip)) {
-      const bigram = `${leadClip}_${digit}`;
-      if (LOCAL_WEAPP_SFX[bigram]) {
-        clips.push(bigram);
-        i += 1;
-        continue;
-      }
-    }
-    clips.push(leadClip);
-  }
-  if (opts.isMate) clips.push('juesha');
-  else if (opts.isCheck) clips.push('jiangjun');
-  else if (opts.isCapture) clips.push('chi');
-  return clips;
+  if (opts.isMate) return ['juesha'];
+  if (opts.isCheck) return ['jiangjun'];
+  return [];
 }
 
 const LOCAL_WEAPP_SFX: Record<string, string> = {
@@ -119,28 +72,9 @@ for (const [key, cols] of Object.entries(WEAPP_BIGRAM_COLUMNS)) {
   }
 }
 
-const ZH_DIGIT_TO_CLIP: Record<string, string> = {
-  一: 'n1',
-  二: 'n2',
-  三: 'n3',
-  四: 'n4',
-  五: 'n5',
-  六: 'n6',
-  七: 'n7',
-  八: 'n8',
-  九: 'n9',
-};
-const WEAPP_BIGRAM_LEADS = new Set(Object.keys(WEAPP_BIGRAM_COLUMNS));
-
 const WEAPP_AUDIO_BASE = (process.env.TARO_APP_AUDIO_BASE_URL || '').replace(/\/+$/, '');
-const WEAPP_VOICE_CLIP_KEYS = Array.from(new Set([...Object.values(CHAR_TO_CLIP), 'juesha', 'jiangjun', 'chi']));
-// 双字 clip 缺失时着法会跳字，就绪检测必须覆盖 WEAPP_BIGRAM_COLUMNS 展开出的全部 key。
-const WEAPP_VOICE_READY_KEYS = Array.from(
-  new Set([
-    ...WEAPP_VOICE_CLIP_KEYS,
-    ...Object.keys(LOCAL_WEAPP_SFX).filter((key) => key.includes('_n')),
-  ])
-);
+// 语音就绪只要求将军/绝杀两段（着法字音包保留在包内但不再参与播报）。
+const WEAPP_VOICE_READY_KEYS = ['jiangjun', 'juesha'] as const;
 const weappAudioPool: Taro.InnerAudioContext[] = [];
 let weappPoolIdx = 0;
 
@@ -1131,22 +1065,16 @@ export function speakXiangqiMove(
   } = {}
 ) {
   if (options.enabled === false) return;
+  // 对齐 craft-pro：只播「将军 / 绝杀」，不再人工唱完整着法。
+  const clips = notationToAudioClips(notation, options);
+  if (clips.length === 0) return;
+
   if (process.env.TARO_ENV === 'weapp') {
-    playWeappClipSequence(notationToAudioClips(notation, options));
+    playWeappClipSequence(clips);
     return;
   }
-  const normalized = normalizeSpokenNotation(notation);
-  if (!normalized) return;
 
-  let spoken = normalized;
-  if (options.isMate) {
-    spoken = `${spoken}，绝杀！`;
-  } else if (options.isCheck) {
-    spoken = `${spoken}，将军！`;
-  } else if (options.isCapture) {
-    spoken = `${spoken}，吃`;
-  }
-
+  const spoken = options.isMate ? '绝杀！' : '将军！';
   enqueueSpeech(spoken, {
     rate: 1.08,
     pitch: 1.02,
@@ -1183,7 +1111,7 @@ export function testVoiceAnnouncement(): { ok: boolean; status: ReturnType<typeo
       playWeappClip('clack_check');
       return { ok: false, status };
     }
-    playWeappClipSequence(['pao_n2', 'ping_n5', 'jiangjun']);
+    playWeappClipSequence(['jiangjun', 'juesha']);
     return { ok: true, status };
   }
   unlockAudioContext();
@@ -1191,7 +1119,7 @@ export function testVoiceAnnouncement(): { ok: boolean; status: ReturnType<typeo
   if (!status.supported) {
     return { ok: false, status };
   }
-  const ok = enqueueSpeech('炮二平五，将军！', {
+  const ok = enqueueSpeech('将军！绝杀！', {
     rate: 1.06,
     pitch: 1.02,
     volume: 1.0,

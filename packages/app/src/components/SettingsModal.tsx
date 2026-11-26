@@ -8,10 +8,9 @@ import {
   UserProgress,
 } from '@xiangqix/core';
 import {
-  CRAFT_BOARD_OPTIONS,
-  CRAFT_PIECE_OPTIONS,
-  isBoardMaterialUnlocked,
-  isPieceCraftUnlocked,
+  CRAFT_THEME_OPTIONS,
+  FONT_SCHEME_OPTIONS,
+  isThemeUnlocked,
 } from '@xiangqix/core';
 import { stopSpeech, testVoiceAnnouncement, unlockAudioContext } from '@/adapters/soundEffects';
 import { copyTextCrossPlatform, pickTextFileCrossPlatform } from '@/adapters/taroAdapter';
@@ -60,8 +59,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         type: process.env.TARO_ENV === 'weapp' ? 'ok' : 'warn',
         text:
           process.env.TARO_ENV === 'weapp'
-            ? '当前小程序未内置中文语音包，已试听本地木质落子/将军音效'
-            : '当前浏览器不支持系统语音合成，建议使用 Chrome / Edge / Safari 体验唱谱',
+            ? '当前小程序未内置将军/绝杀语音，已试听本地木质将军音效'
+            : '当前浏览器不支持系统语音合成，建议使用 Chrome / Edge / Safari',
       });
       return;
     }
@@ -75,8 +74,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setVoiceFeedback({
       type: 'ok',
       text: res.status.voiceName
-        ? `已试听「炮二平五，将军！」（${res.status.voiceName}）`
-        : '已试听「炮二平五，将军！」',
+        ? `已试听「将军！绝杀！」（${res.status.voiceName}）`
+        : '已试听「将军！绝杀！」',
     });
   };
 
@@ -86,9 +85,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     { id: 'dark', label: '深色模式', desc: '柔和低光' },
   ];
 
-  const hasAnyLockedCraft =
-    CRAFT_BOARD_OPTIONS.some((m) => !isBoardMaterialUnlocked(m.id, progress.pointsWallet)) ||
-    CRAFT_PIECE_OPTIONS.some((c) => !isPieceCraftUnlocked(c.id, progress.pointsWallet));
+  const hasAnyLockedCraft = CRAFT_THEME_OPTIONS.some(
+    (m) => !isThemeUnlocked(m.id, progress.pointsWallet)
+  );
 
   const handleExportBackup = () => {
     try {
@@ -179,7 +178,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <div>
           <div className="flex items-center justify-between gap-2 mb-2">
-            <span className="text-xs font-semibold xq-text-secondary">棋盘盘面材质</span>
+            <span className="text-xs font-semibold xq-text-secondary">雅集套系</span>
             {hasAnyLockedCraft && onOpenWorkshop && (
               <button
                 type="button"
@@ -191,34 +190,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            {CRAFT_BOARD_OPTIONS.map((m) => {
-              const unlocked = isBoardMaterialUnlocked(m.id, progress.pointsWallet);
-              const active = unlocked && (prefs.boardMaterial || 'xuanpaper') === m.id;
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {CRAFT_THEME_OPTIONS.map((m) => {
+              const unlocked = isThemeUnlocked(m.id, progress.pointsWallet);
+              const active = unlocked && prefs.themeId === m.id;
               return (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => {
                     if (unlocked) {
-                      onUpdatePrefs({ boardMaterial: m.id });
+                      onUpdatePrefs({ themeId: m.id });
                     } else if (onOpenWorkshop) {
                       onOpenWorkshop();
                     }
                   }}
-                  className={`min-h-[48px] px-2 py-1.5 rounded-xl text-xs font-medium flex flex-col items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[64px] px-2.5 py-2 rounded-xl text-xs font-medium flex flex-col items-stretch justify-center gap-1 cursor-pointer text-left ${
                     active ? 'xq-btn-primary' : unlocked ? 'xq-btn-secondary' : 'xq-btn-secondary opacity-70'
                   }`}
                 >
                   <span className="flex items-center gap-1.5">
                     <span
-                      className="w-2.5 h-2.5 rounded-full border shrink-0"
-                      style={{ backgroundColor: m.swatch, borderColor: 'rgba(45,40,33,0.3)' }}
+                      className="w-3 h-3 rounded-sm border shrink-0"
+                      style={{ backgroundColor: m.preview.boardSwatch, borderColor: m.preview.frameSwatch }}
                       aria-hidden="true"
                     />
-                    <span>{m.label}</span>
-                    {!unlocked && <Lock className="w-3 h-3 opacity-75 shrink-0" />}
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border shrink-0"
+                      style={{ backgroundColor: m.preview.redPieceSwatch, borderColor: 'rgba(45,40,33,0.25)' }}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border shrink-0"
+                      style={{ backgroundColor: m.preview.blackPieceSwatch, borderColor: 'rgba(45,40,33,0.25)' }}
+                      aria-hidden="true"
+                    />
+                    <span className="font-semibold">{m.label}</span>
+                    {!unlocked && <Lock className="w-3 h-3 opacity-75 shrink-0 ml-auto" />}
                   </span>
+                  <span className="text-[10px] opacity-80 leading-snug">{m.boardLabel}</span>
                   <span className="text-[10px] font-mono-tabular opacity-80">
                     {active ? '已装备' : unlocked ? '已解锁' : `需 ${m.requiredPoints} 分`}
                   </span>
@@ -228,39 +238,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
 
-        <div>
-          <div className="text-xs font-semibold xq-text-secondary mb-2">棋子胎骨工艺</div>
-          <div className="grid grid-cols-3 gap-2">
-            {CRAFT_PIECE_OPTIONS.map((c) => {
-              const unlocked = isPieceCraftUnlocked(c.id, progress.pointsWallet);
-              const active = unlocked && prefs.pieceCraft === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => {
-                    if (unlocked) {
-                      onUpdatePrefs({ pieceCraft: c.id });
-                    } else if (onOpenWorkshop) {
-                      onOpenWorkshop();
-                    }
-                  }}
-                  className={`min-h-[48px] px-2 py-1.5 rounded-xl text-xs font-medium flex flex-col items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer ${
-                    active ? 'xq-btn-primary' : unlocked ? 'xq-btn-secondary' : 'xq-btn-secondary opacity-70'
-                  }`}
-                >
-                  <span className="flex items-center gap-1">
-                    <span>{c.label}</span>
-                    {!unlocked && <Lock className="w-3 h-3 opacity-75 shrink-0" />}
-                  </span>
-                  <span className="text-[10px] font-mono-tabular opacity-80">
-                    {active ? '已装备' : unlocked ? '已解锁' : `需 ${c.requiredPoints} 分`}
-                  </span>
-                </button>
-              );
-            })}
+        {process.env.TARO_ENV !== 'weapp' && (
+          <div>
+            <div className="text-xs font-semibold xq-text-secondary mb-2">书法字体</div>
+            <div className="grid grid-cols-3 gap-2">
+              {FONT_SCHEME_OPTIONS.map((f) => {
+                const active = prefs.fontScheme === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => onUpdatePrefs({ fontScheme: f.id })}
+                    className={`min-h-[48px] px-2 py-1.5 rounded-xl text-xs font-medium flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                      active ? 'xq-btn-primary' : 'xq-btn-secondary'
+                    }`}
+                  >
+                    <span>{f.name}</span>
+                    <span className="text-[10px] opacity-80">{f.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         <div>
           <div className="text-xs font-semibold xq-text-secondary mb-2">棋子铭文简繁</div>
@@ -305,8 +305,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="px-3.5 py-3 min-h-[48px]">
             <div className="flex items-center justify-between gap-3">
               <label htmlFor="xq-voice-toggle" className="min-w-0 flex-1 cursor-pointer">
-                <div className="text-sm xq-text-primary">中文着法语音播报</div>
-                <div className="text-[11px] xq-text-muted">每步落子自动语音唱谱（如“炮二平五，将军”）</div>
+                <div className="text-sm xq-text-primary">将军 / 绝杀语音提示</div>
+                <div className="text-[11px] xq-text-muted">仅在将军或绝杀时播报，不再唱完整着法</div>
               </label>
               <div className="flex items-center gap-2.5 shrink-0">
                 <button
@@ -314,7 +314,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClick={handleTestVoice}
                   className="inline-flex items-center gap-1 px-2.5 min-h-[34px] rounded-lg text-xs font-medium whitespace-nowrap xq-btn-ghost border cursor-pointer"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
-                  title="试听中文着法语音"
+                  title="试听将军/绝杀语音"
                 >
                   <Volume2 className="w-3.5 h-3.5 shrink-0" />
                   <span>试听</span>

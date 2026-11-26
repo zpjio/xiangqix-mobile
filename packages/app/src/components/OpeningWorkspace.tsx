@@ -833,7 +833,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = React.memo(({
         subtitle: `${redName} vs ${blackName} · 共 ${moves.length} 手`,
         frames,
         flipped,
-        boardMaterial: prefs.boardMaterial,
+        themeId: prefs.themeId,
         qrUrl,
         rankName,
       });
@@ -849,7 +849,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = React.memo(({
     blackName,
     progress.rankProfile.elo,
     flipped,
-    prefs.boardMaterial,
+    prefs.themeId,
   ]);
 
   const topCamp: Camp = flipped ? 'red' : 'black';
@@ -1069,8 +1069,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = React.memo(({
             <XiangqiBoard
               board={currentPosition.board}
               flipped={flipped}
-              craftStyle={prefs.pieceCraft}
-              boardMaterial={prefs.boardMaterial}
+              themeId={prefs.themeId}
+                fontScheme={prefs.fontScheme}
               showCoordinates={prefs.showCoordinates}
               selectedSquare={selectedSquare}
               legalTargets={legalTargets}
@@ -1891,7 +1891,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = React.memo(({
             blackName={blackName}
             board={currentPosition.board}
             flipped={flipped}
-            boardMaterial={prefs.boardMaterial}
+            themeId={prefs.themeId}
             rankLabel={getRankForElo(progress.rankProfile.elo).current.name}
             onClose={() => setShareOpen(false)}
           />

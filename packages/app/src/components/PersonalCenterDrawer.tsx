@@ -35,12 +35,7 @@ import {
   buildLocalArchiveDigest,
   formatSyncRelativeTime,
 } from '@xiangqix/core';
-import {
-  CRAFT_BOARD_OPTIONS,
-  CRAFT_PIECE_OPTIONS,
-  isBoardMaterialUnlocked,
-  isPieceCraftUnlocked,
-} from '@xiangqix/core';
+import { CRAFT_THEME_OPTIONS, isThemeUnlocked } from '@xiangqix/core';
 import { fetchServerMeta } from '@/adapters/backendApi';
 import {
   getEffectiveConsecutiveDays,
@@ -976,48 +971,32 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   </div>
 
                   <div>
-                    <div className="text-[11px] xq-text-muted mb-1.5">棋盘案头材质</div>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {CRAFT_BOARD_OPTIONS.map((item) => {
-                        const unlocked = isBoardMaterialUnlocked(item.id, wallet);
-                        const active = unlocked && prefs.boardMaterial === item.id;
+                    <div className="text-[11px] xq-text-muted mb-1.5">雅集套系（盘+子）</div>
+                    <div className="grid grid-cols-1 gap-1.5">
+                      {CRAFT_THEME_OPTIONS.map((item) => {
+                        const unlocked = isThemeUnlocked(item.id, wallet);
+                        const active = unlocked && prefs.themeId === item.id;
                         return (
                           <button
                             key={item.id}
                             type="button"
                             disabled={!unlocked}
-                            onClick={() => onUpdatePrefs({ boardMaterial: item.id })}
-                            className={`min-h-[48px] px-2 py-1.5 rounded-xl text-center flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                            onClick={() => onUpdatePrefs({ themeId: item.id })}
+                            className={`min-h-[52px] px-2.5 py-2 rounded-xl text-left flex flex-col items-stretch justify-center gap-0.5 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                               active ? 'xq-btn-primary' : 'xq-elevated'
                             }`}
                           >
-                            <span className="text-xs font-serif-sc font-bold whitespace-nowrap">{item.label}</span>
-                            <span className="text-[10px] font-mono-tabular opacity-85 whitespace-nowrap">
-                              {active ? '已装备' : unlocked ? '可装备' : `需 ${item.requiredPoints} 分`}
+                            <span className="text-xs font-serif-sc font-bold whitespace-nowrap flex items-center gap-1.5">
+                              <span
+                                className="w-2.5 h-2.5 rounded-sm border shrink-0"
+                                style={{
+                                  backgroundColor: item.preview.boardSwatch,
+                                  borderColor: item.preview.frameSwatch,
+                                }}
+                              />
+                              {item.label}
                             </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-[11px] xq-text-muted mb-1.5">棋子篆刻工艺</div>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {CRAFT_PIECE_OPTIONS.map((item) => {
-                        const unlocked = isPieceCraftUnlocked(item.id, wallet);
-                        const active = unlocked && prefs.pieceCraft === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            disabled={!unlocked}
-                            onClick={() => onUpdatePrefs({ pieceCraft: item.id })}
-                            className={`min-h-[48px] px-2 py-1.5 rounded-xl text-center flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
-                              active ? 'xq-btn-primary' : 'xq-elevated'
-                            }`}
-                          >
-                            <span className="text-xs font-serif-sc font-bold whitespace-nowrap">{item.label}</span>
+                            <span className="text-[10px] opacity-85">{item.boardLabel}</span>
                             <span className="text-[10px] font-mono-tabular opacity-85 whitespace-nowrap">
                               {active ? '已装备' : unlocked ? '可装备' : `需 ${item.requiredPoints} 分`}
                             </span>

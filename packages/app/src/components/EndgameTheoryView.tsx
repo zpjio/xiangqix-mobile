@@ -429,8 +429,8 @@ export const EndgameTheoryView: React.FC<EndgameTheoryViewProps> = ({
         <XiangqiBoard
           board={board}
           flipped={false}
-          craftStyle={prefs.pieceCraft}
-          boardMaterial={prefs.boardMaterial}
+          themeId={prefs.themeId}
+                fontScheme={prefs.fontScheme}
           showCoordinates={prefs.showCoordinates}
           selectedSquare={selectedSquare}
           legalTargets={legalTargets}

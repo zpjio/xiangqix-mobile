@@ -16,6 +16,6 @@
     "test:core": "pnpm --filter @xiangqix/core test",
     "test:wasm-parity": "pnpm --filter @xiangqix/core test:wasm-parity",
     "typecheck": "pnpm -r typecheck",
-    "check": "pnpm test:core && pnpm typecheck && pnpm build:h5 && pnpm build:weapp"
+    "check": "pnpm --filter @xiangqix/core build && pnpm test:core && pnpm typecheck && pnpm build:h5 && pnpm build:weapp"
   }
 }

@@ -1,6 +1,7 @@
 import { getCoreStorage, PlatformStorage } from '../adapter/PlatformAdapter';
 import { parseBranchedPgn } from '../pgn/branchPgn';
 import { STANDARD_FEN } from '../rules/xiangqiRules';
+import { migrateFontScheme, migrateThemeId } from '../state/craftWorkshop';
 import {
   Camp,
   MistakePuzzleItem,
@@ -287,8 +288,8 @@ export function buildAppearancePrefPayload(prefs: UserPreferences): PrefPayloadV
     key: 'appearance',
     value: {
       theme: prefs.theme,
-      pieceCraft: prefs.pieceCraft,
-      boardMaterial: prefs.boardMaterial,
+      themeId: prefs.themeId,
+      fontScheme: prefs.fontScheme,
       soundEnabled: prefs.soundEnabled,
       showCoordinates: prefs.showCoordinates,
       inkEffectsEnabled: prefs.inkEffectsEnabled,
@@ -682,8 +683,17 @@ export function mergePulledRecords(args: {
         nextPrefs = {
           ...nextPrefs,
           theme: val.theme ?? nextPrefs.theme,
-          pieceCraft: val.pieceCraft ?? nextPrefs.pieceCraft,
-          boardMaterial: val.boardMaterial ?? nextPrefs.boardMaterial,
+          themeId: migrateThemeId(
+            (val as { themeId?: unknown }).themeId,
+            {
+              themeId: (val as { themeId?: unknown }).themeId,
+              boardSkin: (val as { boardSkin?: unknown; boardMaterial?: unknown }).boardSkin,
+              boardMaterial: (val as { boardMaterial?: unknown }).boardMaterial,
+              pieceSkin: (val as { pieceSkin?: unknown; pieceCraft?: unknown }).pieceSkin,
+              pieceCraft: (val as { pieceCraft?: unknown }).pieceCraft,
+            },
+          ),
+          fontScheme: migrateFontScheme((val as { fontScheme?: unknown }).fontScheme ?? nextPrefs.fontScheme),
           soundEnabled: typeof val.soundEnabled === 'boolean' ? val.soundEnabled : nextPrefs.soundEnabled,
           showCoordinates:
             typeof val.showCoordinates === 'boolean' ? val.showCoordinates : nextPrefs.showCoordinates,

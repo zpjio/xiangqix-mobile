@@ -15,6 +15,7 @@ import {
   isBoardMaterialUnlocked,
   isCampInCheck,
   isPieceCraftUnlocked,
+  isThemeUnlocked,
   mergeProgressBackup,
   parseBranchedPgn,
   parseFen,
@@ -157,13 +158,14 @@ describe('@xiangqix/core handoff suites (0 DOM dependencies)', () => {
     expect(radar.captureTargets.size).toBeGreaterThan(0);
 
     const starterWallet = createDefaultPointsWallet(true);
-    expect(isBoardMaterialUnlocked('nanmu', starterWallet)).toBe(true);
-    expect(isPieceCraftUnlocked('jade-white', starterWallet)).toBe(false);
+    expect(isBoardMaterialUnlocked('boxwood', starterWallet)).toBe(true);
+    expect(isThemeUnlocked('imperial-lacquer', starterWallet)).toBe(false);
+    expect(isThemeUnlocked('xuan-rosewood', starterWallet)).toBe(true);
     const sanitized = sanitizeUnlockedPreferences(
-      { ...DEFAULT_PREFS, pieceCraft: 'jade-white' },
+      { ...DEFAULT_PREFS, themeId: 'song-celadon' },
       starterWallet
     );
-    expect(sanitized.pieceCraft).toBe('boxwood-ebony');
+    expect(sanitized.themeId).toBe('xuan-rosewood');
 
     // 中文 title UTF-8 Base64URL 往返 (不依赖浏览器 btoa/atob)
     const desktopToken = encodeDesktopShareToken({

@@ -2,13 +2,14 @@ import Taro from '@tarojs/taro';
 import { applyPalette, GIFEncoder, quantize } from 'gifenc';
 import {
   applyMoveOnBoard,
-  BoardMaterial,
+  XiangqiThemeId,
   BoardMatrix,
   GameEndState,
   MoveRecord,
   parseFen,
-  resolvePieceGlyph,
 } from '@xiangqix/core';
+import type { RuntimeAtlasSource } from '@/xiangqi-kit/raster';
+import { drawAtlasBoardInRect, loadShareAtlasBundle } from './atlasBoardRender';
 
 export interface GifReplayPayload {
   redName: string;
@@ -17,26 +18,20 @@ export interface GifReplayPayload {
   baseFen: string;
   moves: MoveRecord[];
   flipped: boolean;
-  boardMaterial: BoardMaterial;
+  themeId: XiangqiThemeId;
   endState: GameEndState | null;
   useTraditionalChar?: boolean;
   onProgress?: (pct: number) => void;
 }
 
-const BOARD_PALETTES: Record<BoardMaterial, { paper1: string; paper2: string; line: string }> = {
-  xuanpaper: { paper1: '#E6D2AB', paper2: '#D5B988', line: '#3C2D20' },
-  nanmu: { paper1: '#DFB06E', paper2: '#C28A48', line: '#2F1D0E' },
-  qinghua: { paper1: '#E3EBE8', paper2: '#CBD9D6', line: '#1E3442' },
-};
-
 function drawBoardFrame(
   ctx: CanvasRenderingContext2D,
+  atlas: RuntimeAtlasSource,
   opts: {
     W: number;
     H: number;
     board: BoardMatrix;
     flipped: boolean;
-    boardMaterial: BoardMaterial;
     redName: string;
     blackName: string;
     ply: number;
@@ -45,15 +40,14 @@ function drawBoardFrame(
     winRateRed: number;
     lastMove: { fromRow: number; fromCol: number; toRow: number; toCol: number } | null;
     endBanner?: string | null;
-    useTraditionalChar?: boolean;
-  }
+  },
 ) {
-  const { W, H, board, flipped, boardMaterial, redName, blackName, ply, totalPlies, notation, winRateRed, lastMove, endBanner, useTraditionalChar = false } = opts;
+  const { W, H, board, flipped, redName, blackName, ply, totalPlies, notation, winRateRed, lastMove, endBanner } =
+    opts;
 
   ctx.fillStyle = '#EFE8D5';
   ctx.fillRect(0, 0, W, H);
 
-  // 顶部标题栏
   ctx.fillStyle = '#9E2623';
   ctx.fillRect(18, 16, 26, 26);
   ctx.fillStyle = '#FAF6EE';
@@ -73,7 +67,6 @@ function drawBoardFrame(
   ctx.font = 'bold 13px "JetBrains Mono", monospace';
   ctx.fillText(`第 ${ply}/${totalPlies} 手`, W - 18, 34);
 
-  // 实时胜率条
   const barX = 18;
   const barY = 50;
   const barW = W - 36;
@@ -84,8 +77,6 @@ function drawBoardFrame(
   ctx.fillStyle = '#A3332C';
   ctx.fillRect(barX, barY, redW, barH);
 
-  // 紫檀边框与棋盘
-  const palette = BOARD_PALETTES[boardMaterial] || BOARD_PALETTES.xuanpaper;
   const frameX = 18;
   const frameY = 70;
   const frameW = W - 36;
@@ -97,105 +88,8 @@ function drawBoardFrame(
   const innerY = frameY + 12;
   const innerW = frameW - 24;
   const innerH = frameH - 24;
-  ctx.fillStyle = palette.paper1;
-  ctx.fillRect(innerX, innerY, innerW, innerH);
+  drawAtlasBoardInRect(ctx, atlas, board, flipped, { x: innerX, y: innerY, w: innerW, h: innerH }, lastMove);
 
-  const cellW = innerW / 9;
-  const cellH = innerH / 10;
-  const ox = innerX + cellW / 2;
-  const oy = innerY + cellH / 2;
-
-  ctx.strokeStyle = palette.line;
-  ctx.lineWidth = 1.2;
-  for (let r = 0; r < 10; r++) {
-    ctx.beginPath();
-    ctx.moveTo(ox, oy + r * cellH);
-    ctx.lineTo(ox + 8 * cellW, oy + r * cellH);
-    ctx.stroke();
-  }
-  for (let c = 0; c < 9; c++) {
-    const x = ox + c * cellW;
-    ctx.beginPath();
-    if (c === 0 || c === 8) {
-      ctx.moveTo(x, oy);
-      ctx.lineTo(x, oy + 9 * cellH);
-    } else {
-      ctx.moveTo(x, oy);
-      ctx.lineTo(x, oy + 4 * cellH);
-      ctx.moveTo(x, oy + 5 * cellH);
-      ctx.lineTo(x, oy + 9 * cellH);
-    }
-    ctx.stroke();
-  }
-
-  // 九宫
-  ctx.beginPath();
-  ctx.moveTo(ox + 3 * cellW, oy);
-  ctx.lineTo(ox + 5 * cellW, oy + 2 * cellH);
-  ctx.moveTo(ox + 5 * cellW, oy);
-  ctx.lineTo(ox + 3 * cellW, oy + 2 * cellH);
-  ctx.moveTo(ox + 3 * cellW, oy + 7 * cellH);
-  ctx.lineTo(ox + 5 * cellW, oy + 9 * cellH);
-  ctx.moveTo(ox + 5 * cellW, oy + 7 * cellH);
-  ctx.lineTo(ox + 3 * cellW, oy + 9 * cellH);
-  ctx.stroke();
-
-  // 楚河汉界
-  ctx.fillStyle = palette.line;
-  ctx.font = 'bold 16px "Noto Serif SC", serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(flipped ? '漢 界' : '楚 河', ox + 2 * cellW, oy + 4.5 * cellH);
-  ctx.fillText(flipped ? '楚 河' : '漢 界', ox + 6 * cellW, oy + 4.5 * cellH);
-
-  // 上手起点/终点标识
-  if (lastMove) {
-    const pts = [
-      { r: lastMove.fromRow, c: lastMove.fromCol, alpha: 0.45 },
-      { r: lastMove.toRow, c: lastMove.toCol, alpha: 0.9 },
-    ];
-    for (const pt of pts) {
-      const dc = flipped ? 8 - pt.c : pt.c;
-      const dr = flipped ? 9 - pt.r : pt.r;
-      const x = ox + dc * cellW;
-      const y = oy + dr * cellH;
-      ctx.strokeStyle = `rgba(194, 134, 42, ${pt.alpha})`;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x - cellW * 0.44, y - cellH * 0.44, cellW * 0.88, cellH * 0.88);
-    }
-  }
-
-  // 棋子
-  const pieceR = Math.min(cellW, cellH) * 0.42;
-  for (let r = 0; r < 10; r++) {
-    for (let c = 0; c < 9; c++) {
-      const p = board[r][c];
-      if (!p) continue;
-      const dc = flipped ? 8 - c : c;
-      const dr = flipped ? 9 - r : r;
-      const px = ox + dc * cellW;
-      const py = oy + dr * cellH;
-
-      ctx.beginPath();
-      ctx.arc(px, py, pieceR, 0, Math.PI * 2);
-      ctx.fillStyle = p.camp === 'red' ? '#EFE0C3' : '#2C2622';
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(px, py, pieceR * 0.84, 0, Math.PI * 2);
-      ctx.strokeStyle = p.camp === 'red' ? '#9E2623' : '#CFA952';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-
-      ctx.fillStyle = p.camp === 'red' ? '#9E2623' : '#D4AE54';
-      ctx.font = `bold ${Math.round(pieceR * 1.05)}px "Noto Serif SC", serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(resolvePieceGlyph(p.camp, p.type, useTraditionalChar), px, py + 1);
-    }
-  }
-
-  // 终局印章浮印
   if (endBanner) {
     ctx.save();
     ctx.translate(W / 2, frameY + frameH / 2);
@@ -213,7 +107,6 @@ function drawBoardFrame(
     ctx.restore();
   }
 
-  // 底部字幕条
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 17px "Noto Serif SC", serif';
   ctx.textAlign = 'left';
@@ -241,6 +134,7 @@ export async function exportAnimatedGifReplay(payload: GifReplayPayload): Promis
   const ctx = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | null;
   if (!ctx) throw new Error('不支持 Canvas GIF 导出');
 
+  const atlas = await loadShareAtlasBundle(payload.themeId, payload.useTraditionalChar !== false);
   const gif = GIFEncoder();
   const parsed = parseFen(payload.baseFen);
   let board = parsed.board;
@@ -253,14 +147,13 @@ export async function exportAnimatedGifReplay(payload: GifReplayPayload): Promis
     winRateRed: number,
     lastMove: { fromRow: number; fromCol: number; toRow: number; toCol: number } | null,
     delay: number,
-    endBanner?: string | null
+    endBanner?: string | null,
   ) => {
-    drawBoardFrame(ctx, {
+    drawBoardFrame(ctx, atlas, {
       W,
       H,
       board: curBoard,
       flipped: payload.flipped,
-      boardMaterial: payload.boardMaterial,
       redName: payload.redName,
       blackName: payload.blackName,
       ply,
@@ -269,7 +162,6 @@ export async function exportAnimatedGifReplay(payload: GifReplayPayload): Promis
       winRateRed,
       lastMove,
       endBanner,
-      useTraditionalChar: payload.useTraditionalChar,
     });
     const imgData = ctx.getImageData(0, 0, W, H);
     const palette = quantize(imgData.data, 64);
@@ -277,7 +169,6 @@ export async function exportAnimatedGifReplay(payload: GifReplayPayload): Promis
     gif.writeFrame(index, W, H, { palette, delay, repeat: 0 });
   };
 
-  // 起手帧
   pushFrame(board, 0, payload.openingName ? `布局 · ${payload.openingName}` : '开局列阵', 50, null, 700, null);
   payload.onProgress?.(5);
 
@@ -297,7 +188,7 @@ export async function exportAnimatedGifReplay(payload: GifReplayPayload): Promis
         m.winRateRed ?? 50,
         { fromRow: m.fromRow, fromCol: m.fromCol, toRow: m.toRow, toCol: m.toCol },
         delay,
-        endSeal
+        endSeal,
       );
     }
     if (i % 4 === 0) {

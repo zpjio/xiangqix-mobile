@@ -157,42 +157,14 @@ html[data-theme="eyecare"],
   --xq-badge-mistake: #B85A24;
   --xq-badge-blunder: #A62E28;
 
-  --xq-board-paper-1: #E6D2AB;
-  --xq-board-paper-2: #D8BE8F;
-  --xq-board-line: #3C2D20;
   --xq-frame-zitan-bg: linear-gradient(145deg, #4B3224 0%, #332016 55%, #24160F 100%);
   --xq-frame-shadow: 0 12px 26px -8px rgba(45, 36, 24, 0.34), 0 4px 10px -4px rgba(45, 36, 24, 0.20);
   --xq-frame-inset-gold: rgba(207, 169, 82, 0.28);
 
-  --xq-piece-boxwood-1: #F0DEC0;
-  --xq-piece-boxwood-2: #DFC397;
-  --xq-piece-boxwood-3: #C5A370;
-  --xq-piece-boxwood-4: #9E7C4F;
-  --xq-piece-ebony-1: #413A34;
-  --xq-piece-ebony-2: #2C2622;
-  --xq-piece-ebony-3: #1F1B18;
-  --xq-piece-ebony-4: #151210;
-  --xq-piece-ebony-red-1: #522521;
-  --xq-piece-ebony-red-2: #3B1815;
-  --xq-piece-ebony-red-3: #290F0D;
-  --xq-piece-ebony-red-4: #1A0908;
-  --xq-piece-jade-1: #F5F1E8;
-  --xq-piece-jade-2: #E8E1D2;
-  --xq-piece-jade-3: #D4C9B5;
-  --xq-piece-jade-4: #B8AB94;
-  --xq-piece-shadow-main: 0 5px 10px -3px rgba(28, 18, 10, 0.48), 0 2px 4px -1px rgba(28, 18, 10, 0.34);
-  --xq-piece-rim-light: rgba(255, 250, 236, 0.72);
-  --xq-piece-rim-dark: rgba(72, 44, 18, 0.58);
-  --xq-piece-dark-rim-light: rgba(250, 244, 230, 0.22);
-  --xq-piece-jade-rim-light: rgba(255, 253, 248, 0.82);
   --xq-engraved-red: #9E2623;
   --xq-engraved-gold: #D4AE54;
   --xq-engraved-crimson-gold: #DF6652;
   --xq-engraved-ink: #24201C;
-  --xq-piece-ring-red: #9E2623;
-  --xq-piece-ring-gold: #CFA952;
-  --xq-piece-ring-crimson: #D45F4C;
-  --xq-piece-ring-ink: #2E2924;
 }
 
 html[data-theme="light"],
@@ -247,9 +219,6 @@ html[data-theme="light"],
   --xq-badge-mistake: #BF5C24;
   --xq-badge-blunder: #A33029;
 
-  --xq-board-paper-1: #ECDAC0;
-  --xq-board-paper-2: #DFC59C;
-  --xq-board-line: #34281E;
   --xq-frame-zitan-bg: linear-gradient(145deg, #422B20 0%, #2F1E16 52%, #231610 100%);
   --xq-frame-shadow: 0 12px 26px -8px rgba(37, 34, 28, 0.30), 0 4px 10px -4px rgba(37, 34, 28, 0.18);
   --xq-frame-inset-gold: rgba(207, 169, 82, 0.24);
@@ -307,28 +276,14 @@ html[data-theme="dark"],
   --xq-badge-mistake: #E08242;
   --xq-badge-blunder: #D65E54;
 
-  --xq-board-paper-1: #DEC79F;
-  --xq-board-paper-2: #CCA978;
-  --xq-board-line: #2B2017;
   --xq-frame-zitan-bg: linear-gradient(145deg, #342219 0%, #241711 52%, #1B110D 100%);
   --xq-frame-shadow: 0 14px 30px -8px rgba(0, 0, 0, 0.56), 0 4px 12px -4px rgba(0, 0, 0, 0.38);
   --xq-frame-inset-gold: rgba(207, 169, 82, 0.22);
 
-  --xq-piece-boxwood-1: #EAD4B2;
-  --xq-piece-boxwood-2: #D8BA8E;
-  --xq-piece-boxwood-3: #BE9A68;
-  --xq-piece-boxwood-4: #967248;
-  --xq-piece-shadow-main: 0 6px 12px -3px rgba(6, 3, 1, 0.66), 0 2px 5px -1px rgba(6, 3, 1, 0.48);
-  --xq-piece-rim-light: rgba(250, 242, 222, 0.55);
-  --xq-piece-rim-dark: rgba(62, 36, 14, 0.62);
   --xq-engraved-red: #9E2D29;
   --xq-engraved-gold: #CFA952;
   --xq-engraved-crimson-gold: #D96552;
   --xq-engraved-ink: #231F1B;
-  --xq-piece-ring-red: #9E2D29;
-  --xq-piece-ring-gold: #CFA952;
-  --xq-piece-ring-crimson: #D45F4C;
-  --xq-piece-ring-ink: #2E2924;
 }
 
 page,
@@ -452,65 +407,7 @@ page,
   }
 }
 
-.xq-piece-shell {
-  container-type: inline-size;
-}
 
-/* 选中提子呼吸（GPU transform；尊重 reduced-motion） */
-@keyframes xqPieceFloat {
-  0%,
-  100% {
-    transform: translateY(-14%) scale(1.1);
-  }
-  50% {
-    transform: translateY(calc(-14% - 1.5px)) scale(1.1);
-  }
-}
-
-.xq-piece-lift {
-  animation: xqPieceFloat 1.6s ease-in-out infinite;
-}
-
-.xq-piece-drag {
-  /* 拖拽态由 inline transform 控制，关闭呼吸 */
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .xq-piece-lift {
-    animation: none;
-    transform: translateY(-14%) scale(1.1);
-  }
-}
-
-/* 盘面四角 L 锚框 */
-.xq-lift-anchors::before,
-.xq-lift-anchors::after {
-  content: '';
-  position: absolute;
-  width: 28%;
-  height: 28%;
-  border-color: var(--xq-accent-gold);
-  border-style: solid;
-  opacity: 0.9;
-}
-.xq-lift-anchors::before {
-  left: 0;
-  top: 0;
-  border-width: 2px 0 0 2px;
-}
-.xq-lift-anchors::after {
-  right: 0;
-  bottom: 0;
-  border-width: 0 2px 2px 0;
-}
-.xq-lift-anchors {
-  background:
-    linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) top right / 28% 2px no-repeat,
-    linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) top right / 2px 28% no-repeat,
-    linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) bottom left / 28% 2px no-repeat,
-    linear-gradient(var(--xq-accent-gold), var(--xq-accent-gold)) bottom left / 2px 28% no-repeat;
-}
 
 .xq-btn-primary {
   background-color: var(--xq-btn-primary-bg);
@@ -580,96 +477,24 @@ button[disabled]:not([type]).xq-btn-accent {
 }
 
 [data-board-material="nanmu"],
-.xq-board-nanmu {
-  --xq-board-paper-1: #DFB06E;
-  --xq-board-paper-2: #C28A48;
-  --xq-board-line: #2F1D0E;
-}
+
 
 .xq-theme-dark [data-board-material="nanmu"],
-.xq-theme-dark .xq-board-nanmu {
-  --xq-board-paper-1: #C89656;
-  --xq-board-paper-2: #A67338;
-  --xq-board-line: #24160A;
-}
+.xq-theme-dark 
 
 [data-board-material="qinghua"],
-.xq-board-qinghua {
-  --xq-board-paper-1: #E3EBE8;
-  --xq-board-paper-2: #CBD9D6;
-  --xq-board-line: #1E3442;
-}
+
 
 .xq-theme-dark [data-board-material="qinghua"],
-.xq-theme-dark .xq-board-qinghua {
-  --xq-board-paper-1: #C5D2D0;
-  --xq-board-paper-2: #A8B8B8;
-  --xq-board-line: #182B38;
-}
+.xq-theme-dark 
 
-.piece-boxwood-red {
-  background: radial-gradient(
-    circle at 30% 26%,
-    #f6e8d0 0%,
-    var(--xq-piece-boxwood-1) 18%,
-    var(--xq-piece-boxwood-2) 48%,
-    var(--xq-piece-boxwood-3) 78%,
-    var(--xq-piece-boxwood-4) 100%
-  );
-  box-shadow:
-    var(--xq-piece-shadow-main),
-    inset 0 3px 4px var(--xq-piece-rim-light),
-    inset 0 -4.5px 8px var(--xq-piece-rim-dark),
-    inset 0 0 0 1.2px rgba(255, 246, 224, 0.32);
-}
 
-.piece-ebony-black {
-  background: radial-gradient(
-    circle at 30% 26%,
-    #4a433c 0%,
-    var(--xq-piece-ebony-1) 22%,
-    var(--xq-piece-ebony-2) 50%,
-    var(--xq-piece-ebony-3) 80%,
-    var(--xq-piece-ebony-4) 100%
-  );
-  box-shadow:
-    var(--xq-piece-shadow-main),
-    inset 0 3px 4px var(--xq-piece-dark-rim-light),
-    inset 0 -4.5px 8px rgba(0, 0, 0, 0.9),
-    inset 0 0 0 1.2px rgba(207, 169, 82, 0.18);
-}
 
-.piece-ebony-red {
-  background: radial-gradient(
-    circle at 30% 26%,
-    #5c2c28 0%,
-    var(--xq-piece-ebony-red-1) 22%,
-    var(--xq-piece-ebony-red-2) 52%,
-    var(--xq-piece-ebony-red-3) 82%,
-    var(--xq-piece-ebony-red-4) 100%
-  );
-  box-shadow:
-    var(--xq-piece-shadow-main),
-    inset 0 3px 4px var(--xq-piece-dark-rim-light),
-    inset 0 -4.5px 8px rgba(0, 0, 0, 0.9),
-    inset 0 0 0 1.2px rgba(223, 102, 82, 0.2);
-}
 
-.piece-jade-token {
-  background: radial-gradient(
-    circle at 30% 26%,
-    #fbf8f1 0%,
-    var(--xq-piece-jade-1) 20%,
-    var(--xq-piece-jade-2) 50%,
-    var(--xq-piece-jade-3) 80%,
-    var(--xq-piece-jade-4) 100%
-  );
-  box-shadow:
-    var(--xq-piece-shadow-main),
-    inset 0 3px 4px var(--xq-piece-jade-rim-light),
-    inset 0 -4.5px 7px rgba(90, 80, 65, 0.45),
-    inset 0 0 0 1.2px rgba(255, 255, 255, 0.5);
-}
+
+
+
+
 
 .pb-safe {
   padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--xq-safe-bottom, 0px));

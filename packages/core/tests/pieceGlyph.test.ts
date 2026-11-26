@@ -7,8 +7,8 @@ const CAMPS: Camp[] = ['red', 'black'];
 const TYPES: PieceType[] = ['general', 'advisor', 'elephant', 'horse', 'rook', 'cannon', 'pawn'];
 
 describe('棋子铭文简繁', () => {
-  it('默认偏好为简体', () => {
-    expect(DEFAULT_PREFS.useTraditionalChar).toBe(false);
+  it('默认偏好为繁体（对齐 xiangqix-craft）', () => {
+    expect(DEFAULT_PREFS.useTraditionalChar).toBe(true);
   });
 
   it('简体覆盖关键差异字：帅/将、马、车、炮', () => {

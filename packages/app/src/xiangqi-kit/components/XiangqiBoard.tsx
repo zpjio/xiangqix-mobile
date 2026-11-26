@@ -1,0 +1,940 @@
+import React, { useEffect, useId, useState } from 'react';
+import { DEFAULT_XIANGQI_THEME_ID, getXiangqiTheme } from '../themes';
+import {
+  Camp,
+  CombatEffect,
+  FontScheme,
+  ImpactEffect,
+  MoveRecord,
+  Piece,
+  Position,
+  XiangqiThemeId,
+} from '../types';
+import { BLACK_ROAD_NUMERALS, RED_ROAD_NUMERALS, getPieceAt } from '../engine/rules';
+import { XiangqiPiece } from './XiangqiPiece';
+
+export interface XiangqiBoardProps {
+  pieces: Piece[];
+  selectedPieceId?: string | null;
+  legalMoves?: Position[];
+  lastMove?: MoveRecord | null;
+  impactEffect?: ImpactEffect | null;
+  /** 战局水墨朱印特效（吃子 / 将军 / 绝杀），支持内置自动识别或外部引擎直接驱动 */
+  combatEffect?: CombatEffect | null;
+  /** 当前处于被将军态势的阵营（高亮对应帅/将警示环） */
+  checkedCamp?: Camp | null;
+  /** 捆绑后的棋盘与棋子雅集套系 */
+  themeId?: XiangqiThemeId;
+  /** 独立可选的离线书法字体方案 */
+  fontScheme?: FontScheme;
+  useTraditionalChar?: boolean;
+  showCoordinates?: boolean;
+  /** 强制紧凑外框留白（移动端默认自动紧凑） */
+  compact?: boolean;
+  /** 隐藏外围木框与四角包角，直接输出纯棋盘画布（适用于自定义外框或双引擎像素卷帘对比） */
+  frameless?: boolean;
+  /** 只读观战/复盘模式（禁用点击交互） */
+  disabled?: boolean;
+  className?: string;
+  onSelectIntersection?: (row: number, col: number) => void;
+}
+
+// 紧凑化棋盘几何常量：在不裁切边路棋子的前提下最大化盘面有效占比
+const STEP = 98;
+const OFFSET_X = 54;
+const VIEW_W = OFFSET_X * 2 + STEP * 8; // 892
+const PIECE_DIAMETER = 88;
+
+const FIDUCIAL_POSITIONS: [number, number][] = [
+  [2, 1],
+  [2, 7],
+  [7, 1],
+  [7, 7],
+  [3, 0],
+  [3, 2],
+  [3, 4],
+  [3, 6],
+  [3, 8],
+  [6, 0],
+  [6, 2],
+  [6, 4],
+  [6, 6],
+  [6, 8],
+];
+
+/** 构建围绕某交叉点的四隅折角定位框 SVG 路径 */
+function buildCornerBracketsPath(cx: number, cy: number, halfSize: number, arm: number): string {
+  const x1 = cx - halfSize;
+  const x2 = cx + halfSize;
+  const y1 = cy - halfSize;
+  const y2 = cy + halfSize;
+  return [
+    `M ${x1} ${y1 + arm} L ${x1} ${y1} L ${x1 + arm} ${y1}`,
+    `M ${x2 - arm} ${y1} L ${x2} ${y1} L ${x2} ${y1 + arm}`,
+    `M ${x1} ${y2 - arm} L ${x1} ${y2} L ${x1 + arm} ${y2}`,
+    `M ${x2 - arm} ${y2} L ${x2} ${y2} L ${x2} ${y2 - arm}`,
+  ].join(' ');
+}
+
+const ImpactDustBurst: React.FC<{ camp: Camp; isCapture: boolean; effectId: number }> = ({
+  camp,
+  isCapture,
+  effectId,
+}) => {
+  const count = isCapture ? 18 : 10;
+  const particles = Array.from({ length: count }).map((_, idx) => {
+    const seed = ((effectId * 31 + idx * 17) % 97) / 97;
+    const baseAngle = (idx / count) * Math.PI * 2 + (seed - 0.5) * 0.42;
+    const minRadius = isCapture ? 24 : 18;
+    const maxRadius = isCapture ? 50 : 34;
+    const dist = minRadius + seed * (maxRadius - minRadius);
+
+    const tx = `${Math.round(Math.cos(baseAngle) * dist)}px`;
+    const ty = `${Math.round(Math.sin(baseAngle) * dist)}px`;
+    const rot = `${Math.round((seed - 0.5) * 260)}deg`;
+    const dur = `${Math.round((isCapture ? 520 : 420) + seed * 160)}ms`;
+    const scale = (0.75 + seed * 0.6).toFixed(2);
+
+    const isWoodSplinter = idx % 3 === 0;
+    let colorClass = 'bg-[#C8372D]';
+    if (isWoodSplinter) {
+      colorClass = idx % 2 === 0 ? 'bg-[#DFC196]' : 'bg-[#8C5A36]';
+    } else if (camp === 'black' && idx % 2 === 1) {
+      colorClass = 'bg-[#D4AF37]';
+    } else if (isCapture && idx % 4 === 1) {
+      colorClass = 'bg-[#E85D4A]';
+    }
+
+    return {
+      key: `dust-${effectId}-${idx}`,
+      isWoodSplinter,
+      colorClass,
+      style: {
+        '--tx': tx,
+        '--ty': ty,
+        '--rot': rot,
+        '--dur': dur,
+        '--scale': scale,
+        animationDelay: `${(idx % 4) * 12}ms`,
+      } as React.CSSProperties,
+    };
+  });
+
+  return (
+    <div
+      key={`burst-${effectId}`}
+      className="absolute inset-0 pointer-events-none flex items-center justify-center z-20"
+      aria-hidden="true"
+    >
+      <span
+        className={`absolute w-10 h-10 rounded-full border xq-animate-ring ${
+          isCapture
+            ? 'border-[#C8372D]/85 shadow-[0_0_10px_rgba(200,55,45,0.45)]'
+            : camp === 'red'
+            ? 'border-[#A62626]/65'
+            : 'border-[#D4AF37]/65'
+        }`}
+      />
+
+      {particles.map((p) => (
+        <span
+          key={p.key}
+          style={p.style}
+          className={`absolute xq-animate-dust ${p.colorClass} ${
+            p.isWoodSplinter
+              ? 'w-1.5 h-0.5 rounded-[1px] shadow-[0_0_2px_rgba(0,0,0,0.6)]'
+              : 'w-1 h-1 rounded-full shadow-[0_0_3px_rgba(200,55,45,0.4)]'
+          }`}
+        />
+      ))}
+    </div>
+  );
+};
+
+/** 吃子 / 将军 / 绝杀 水墨朱印弹字覆层（pointer-events-none，克制雅致不锁死交互） */
+const CombatSealOverlay: React.FC<{
+  effect: CombatEffect;
+  useTraditionalChar: boolean;
+  offsetY: number;
+  viewH: number;
+}> = ({ effect, useTraditionalChar, offsetY, viewH }) => {
+  if (effect.type === 'capture') {
+    const row = effect.target?.row ?? 4;
+    const col = effect.target?.col ?? 4;
+    const leftPct = Math.min(88, Math.max(12, ((OFFSET_X + col * STEP) / VIEW_W) * 100));
+    const topPct = Math.min(88, Math.max(14, ((offsetY + row * STEP) / viewH) * 100));
+
+    return (
+      <div
+        key={`combat-capture-${effect.id}`}
+        style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+        className="absolute z-40 pointer-events-none xq-animate-capture-seal"
+        aria-live="polite"
+      >
+        <div className="relative flex items-center justify-center">
+          {/* 水墨淡晕外圈 */}
+          <span
+            aria-hidden="true"
+            className="absolute w-12 h-12 sm:w-14 sm:h-14 rounded-full border border-[#A62626]/55 bg-[#1B120E]/20 xq-animate-ink-ripple"
+          />
+          {/* 辰州朱文方印「吃」 */}
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-[5px] bg-[#9E2424]/95 border border-[#F4EFE6]/85 shadow-[0_8px_18px_rgba(12,5,3,0.72)] flex items-center justify-center p-0.5">
+            <div className="w-full h-full rounded-[3px] border border-[#F4EFE6]/60 flex items-center justify-center">
+              <span className="xq-font-calligraphy text-xl sm:text-2xl text-[#F7F1E4] leading-none">
+                吃
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const isMate = effect.type === 'checkmate';
+  const mainText = isMate
+    ? useTraditionalChar
+      ? '絕殺'
+      : '绝杀'
+    : useTraditionalChar
+    ? '將軍'
+    : '将军';
+  const subText =
+    effect.subtitle ||
+    (isMate
+      ? effect.camp === 'red'
+        ? useTraditionalChar
+          ? '紅方勝'
+          : '红方胜'
+        : useTraditionalChar
+        ? '黑方勝'
+        : '黑方胜'
+      : effect.camp === 'red'
+      ? '红方叫将'
+      : '黑方叫将');
+
+  return (
+    <div
+      key={`combat-${effect.type}-${effect.id}`}
+      className="absolute inset-0 z-40 pointer-events-none flex items-center justify-center px-4"
+      aria-live="assertive"
+    >
+      {/* 极淡径向水墨晕圈 */}
+      <span
+        aria-hidden="true"
+        className={`absolute rounded-full border xq-animate-ink-ripple ${
+          isMate
+            ? 'w-32 h-32 sm:w-44 sm:h-44 border-[#D4AF37]/65 bg-[#120A08]/35'
+            : 'w-24 h-24 sm:w-32 sm:h-32 border-[#B83227]/60 bg-[#120A08]/20'
+        }`}
+      />
+
+      {/* 水墨横带 + 朱印主牌匾 */}
+      <div
+        className={`relative w-full max-w-[320px] sm:max-w-[380px] py-3 sm:py-4 flex flex-col items-center justify-center ${
+          isMate ? 'xq-animate-banner-mate' : 'xq-animate-banner-check'
+        }`}
+      >
+        {/* 水墨笔刷横幅底衬 */}
+        <div
+          aria-hidden="true"
+          className={`absolute inset-x-0 top-1/2 -translate-y-1/2 ${
+            isMate
+              ? 'h-24 sm:h-28 bg-gradient-to-r from-transparent via-[#140B09]/92 to-transparent border-y border-[#D4AF37]/40'
+              : 'h-16 sm:h-20 bg-gradient-to-r from-transparent via-[#160D0A]/86 to-transparent border-y border-[#B83227]/40'
+          }`}
+        />
+
+        {/* 朱文印章主字 */}
+        <div
+          className={`relative flex items-center gap-2.5 sm:gap-3.5 px-5 sm:px-7 py-2 sm:py-2.5 rounded-md border shadow-[0_12px_28px_rgba(0,0,0,0.78)] ${
+            isMate
+              ? 'bg-[#8E1E1E]/95 border-[#E2BF59] ring-1 ring-[#F4EFE6]/35'
+              : 'bg-[#9E2424]/92 border-[#F4EFE6]/70'
+          }`}
+        >
+          {/* 左侧竖线装饰 */}
+          <span
+            aria-hidden="true"
+            className={`w-0.5 h-7 sm:h-9 rounded-full ${
+              isMate ? 'bg-[#E2BF59]/80' : 'bg-[#F4EFE6]/55'
+            }`}
+          />
+
+          <span
+            className={`xq-font-calligraphy tracking-[0.26em] pl-[0.26em] leading-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)] ${
+              isMate
+                ? 'text-4xl sm:text-5xl text-[#FDF6E4]'
+                : 'text-3xl sm:text-4xl text-[#F8F1E3]'
+            }`}
+          >
+            {mainText}
+          </span>
+
+          {/* 右侧竖线装饰 */}
+          <span
+            aria-hidden="true"
+            className={`w-0.5 h-7 sm:h-9 rounded-full ${
+              isMate ? 'bg-[#E2BF59]/80' : 'bg-[#F4EFE6]/55'
+            }`}
+          />
+        </div>
+
+        {/* 简洁副铭 */}
+        <span
+          className={`relative mt-1.5 text-xs sm:text-sm font-semibold tracking-[0.24em] pl-[0.24em] ${
+            isMate ? 'text-[#E8C55A]' : 'text-[#F2DEC0]'
+          }`}
+        >
+          {subText}
+        </span>
+      </div>
+    </div>
+  );
+};
+
+export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
+  pieces,
+  selectedPieceId = null,
+  legalMoves = [],
+  lastMove = null,
+  impactEffect = null,
+  combatEffect = null,
+  checkedCamp = null,
+  themeId = DEFAULT_XIANGQI_THEME_ID,
+  fontScheme = 'kaiti-serif',
+  useTraditionalChar = true,
+  showCoordinates = true,
+  compact = false,
+  frameless = false,
+  disabled = false,
+  className = '',
+  onSelectIntersection,
+}) => {
+  const uid = useId().replace(/:/g, '');
+  const surfaceGradId = `xq-surface-${uid}`;
+  const paperFilterId = `xq-paper-${uid}`;
+  const riverWaveId = `xq-river-${uid}`;
+
+  // 触发非重挂载微震动效（每次新 combatEffect.id 触发后自动复位）
+  const [shakeClass, setShakeClass] = useState<string>('');
+  useEffect(() => {
+    if (!combatEffect || (combatEffect.type !== 'check' && combatEffect.type !== 'checkmate')) {
+      return;
+    }
+    setShakeClass('');
+    const rafId = window.requestAnimationFrame(() => {
+      setShakeClass(combatEffect.type === 'checkmate' ? 'xq-shake-checkmate' : 'xq-shake-check');
+    });
+    const clearTimer = window.setTimeout(
+      () => setShakeClass(''),
+      combatEffect.type === 'checkmate' ? 360 : 280
+    );
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(clearTimer);
+    };
+  }, [combatEffect?.id, combatEffect?.type]);
+
+  const theme = getXiangqiTheme(themeId);
+  const { board } = theme;
+
+  const offsetY = showCoordinates ? 70 : 54;
+  const viewH = offsetY * 2 + STEP * 9;
+  const pieceWidthPct = (PIECE_DIAMETER / VIEW_W) * 100;
+  const pieceHeightPct = (PIECE_DIAMETER / viewH) * 100;
+
+  const renderFiducialMark = (row: number, col: number) => {
+    const cx = OFFSET_X + col * STEP;
+    const cy = offsetY + row * STEP;
+    const gap = 7;
+    const len = 16;
+    const paths: string[] = [];
+
+    if (col > 0) {
+      paths.push(
+        `M ${cx - gap - len} ${cy - gap} L ${cx - gap} ${cy - gap} L ${cx - gap} ${cy - gap - len}`
+      );
+      paths.push(
+        `M ${cx - gap - len} ${cy + gap} L ${cx - gap} ${cy + gap} L ${cx - gap} ${cy + gap + len}`
+      );
+    }
+    if (col < 8) {
+      paths.push(
+        `M ${cx + gap + len} ${cy - gap} L ${cx + gap} ${cy - gap} L ${cx + gap} ${cy - gap - len}`
+      );
+      paths.push(
+        `M ${cx + gap + len} ${cy + gap} L ${cx + gap} ${cy + gap} L ${cx + gap} ${cy + gap + len}`
+      );
+    }
+
+    return (
+      <path
+        key={`mark-${row}-${col}`}
+        d={paths.join(' ')}
+        fill="none"
+        stroke={board.inkLine}
+        strokeWidth="2"
+        strokeLinecap="square"
+        strokeOpacity="0.82"
+      />
+    );
+  };
+
+  // 计算上一手走棋的起止四隅折角框与方向轨迹线几何
+  const lastMoveGeometry = (() => {
+    if (!lastMove) return null;
+    const x1 = OFFSET_X + lastMove.from.col * STEP;
+    const y1 = offsetY + lastMove.from.row * STEP;
+    const x2 = OFFSET_X + lastMove.to.col * STEP;
+    const y2 = offsetY + lastMove.to.row * STEP;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+
+    let trail: {
+      sx: number;
+      sy: number;
+      ex: number;
+      ey: number;
+      arrowPoints: string;
+    } | null = null;
+
+    if (dist > 44) {
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const startTrim = 26;
+      const endTrim = 49;
+      if (dist > startTrim + endTrim + 8) {
+        const sx = x1 + ux * startTrim;
+        const sy = y1 + uy * startTrim;
+        const tipX = x2 - ux * endTrim;
+        const tipY = y2 - uy * endTrim;
+        const headLen = 13;
+        const headHalfW = 7;
+        const baseX = tipX - ux * headLen;
+        const baseY = tipY - uy * headLen;
+        const px = -uy * headHalfW;
+        const py = ux * headHalfW;
+
+        trail = {
+          sx,
+          sy,
+          ex: baseX,
+          ey: baseY,
+          arrowPoints: `${tipX},${tipY} ${baseX + px},${baseY + py} ${baseX - px},${baseY - py}`,
+        };
+      }
+    }
+
+    return {
+      x1,
+      y1,
+      x2,
+      y2,
+      fromBrackets: buildCornerBracketsPath(x1, y1, 29, 11),
+      toBrackets: buildCornerBracketsPath(x2, y2, 47, 15),
+      trail,
+    };
+  })();
+
+  const boardViewport = (
+    <div
+      style={{ aspectRatio: `${VIEW_W} / ${viewH}` }}
+      className={`relative w-full overflow-hidden ${
+        frameless ? shakeClass : 'rounded-[4px] sm:rounded-md shadow-inner'
+      }`}
+    >
+          {/* 第一层：SVG 盘面肌理、九路十线、九宫斜线、楚河汉界与上一手起止折角框及轨迹线 */}
+          <svg
+            viewBox={`0 0 ${VIEW_W} ${viewH}`}
+            className="w-full h-full block"
+            aria-label="中国象棋九路十线棋盘"
+          >
+            <defs>
+              <radialGradient id={surfaceGradId} cx="50%" cy="48%" r="65%">
+                <stop offset="0%" stopColor={board.surfaceStart} />
+                <stop offset="65%" stopColor={board.surfaceMid} />
+                <stop offset="100%" stopColor={board.surfaceEnd} />
+              </radialGradient>
+
+              <filter id={paperFilterId} x="0%" y="0%" width="100%" height="100%">
+                <feTurbulence
+                  type="fractalNoise"
+                  baseFrequency="0.04"
+                  numOctaves="4"
+                  seed="12"
+                  result="noise"
+                />
+                <feColorMatrix
+                  type="matrix"
+                  values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.045 0"
+                  in="noise"
+                  result="tintedNoise"
+                />
+                <feComposite operator="in" in2="SourceGraphic" />
+              </filter>
+
+              <pattern
+                id={riverWaveId}
+                x="0"
+                y="0"
+                width="60"
+                height="30"
+                patternUnits="userSpaceOnUse"
+              >
+                <path
+                  d="M 0 15 Q 15 5, 30 15 T 60 15"
+                  fill="none"
+                  stroke={board.inkLine}
+                  strokeWidth="1"
+                  strokeOpacity="0.1"
+                />
+              </pattern>
+            </defs>
+
+            <rect width={VIEW_W} height={viewH} fill={`url(#${surfaceGradId})`} />
+            <rect
+              width={VIEW_W}
+              height={viewH}
+              fill="#5C4028"
+              filter={`url(#${paperFilterId})`}
+              opacity="0.38"
+            />
+
+            {/* 顶部黑方九路数字坐标与底部红方汉字路标 */}
+            {showCoordinates &&
+              Array.from({ length: 9 }).map((_, col) => {
+                const x = OFFSET_X + col * STEP;
+                return (
+                  <g key={`coord-${col}`}>
+                    <text
+                      x={x}
+                      y={21}
+                      textAnchor="middle"
+                      fill={board.coordText}
+                      fillOpacity="0.7"
+                      className="xq-font-serif text-[18px] font-bold"
+                    >
+                      {BLACK_ROAD_NUMERALS[col]}
+                    </text>
+                    <text
+                      x={x}
+                      y={viewH - 7}
+                      textAnchor="middle"
+                      fill={board.coordText}
+                      fillOpacity="0.76"
+                      className="xq-font-serif text-[18px] font-bold"
+                    >
+                      {RED_ROAD_NUMERALS[col]}
+                    </text>
+                  </g>
+                );
+              })}
+
+            {/* 外围双层重框 */}
+            <rect
+              x={OFFSET_X - 10}
+              y={offsetY - 10}
+              width={STEP * 8 + 20}
+              height={STEP * 9 + 20}
+              fill="none"
+              stroke={board.inkLine}
+              strokeWidth="4.2"
+              strokeOpacity="0.9"
+            />
+            <rect
+              x={OFFSET_X}
+              y={offsetY}
+              width={STEP * 8}
+              height={STEP * 9}
+              fill="none"
+              stroke={board.inkLine}
+              strokeWidth="2.2"
+            />
+
+            {/* 楚河汉界水波暗纹 */}
+            <rect
+              x={OFFSET_X}
+              y={offsetY + 4 * STEP}
+              width={STEP * 8}
+              height={STEP}
+              fill={`url(#${riverWaveId})`}
+            />
+
+            {/* 十条横线 */}
+            {Array.from({ length: 10 }).map((_, row) => {
+              const y = offsetY + row * STEP;
+              return (
+                <line
+                  key={`rank-${row}`}
+                  x1={OFFSET_X}
+                  y1={y}
+                  x2={OFFSET_X + 8 * STEP}
+                  y2={y}
+                  stroke={board.inkLine}
+                  strokeWidth={row === 0 || row === 9 || row === 4 || row === 5 ? '2.5' : '1.8'}
+                  strokeOpacity="0.88"
+                />
+              );
+            })}
+
+            {/* 九条纵线（中七路在河界断开） */}
+            {Array.from({ length: 9 }).map((_, col) => {
+              const x = OFFSET_X + col * STEP;
+              if (col === 0 || col === 8) {
+                return (
+                  <line
+                    key={`file-edge-${col}`}
+                    x1={x}
+                    y1={offsetY}
+                    x2={x}
+                    y2={offsetY + 9 * STEP}
+                    stroke={board.inkLine}
+                    strokeWidth="2.5"
+                    strokeOpacity="0.9"
+                  />
+                );
+              }
+              return (
+                <g key={`file-inner-${col}`}>
+                  <line
+                    x1={x}
+                    y1={offsetY}
+                    x2={x}
+                    y2={offsetY + 4 * STEP}
+                    stroke={board.inkLine}
+                    strokeWidth="1.8"
+                    strokeOpacity="0.85"
+                  />
+                  <line
+                    x1={x}
+                    y1={offsetY + 5 * STEP}
+                    x2={x}
+                    y2={offsetY + 9 * STEP}
+                    stroke={board.inkLine}
+                    strokeWidth="1.8"
+                    strokeOpacity="0.85"
+                  />
+                </g>
+              );
+            })}
+
+            {/* 北方黑营九宫米字斜线 */}
+            <g stroke={board.inkLine} strokeWidth="1.8" strokeDasharray="6 3" strokeOpacity="0.8">
+              <line
+                x1={OFFSET_X + 3 * STEP}
+                y1={offsetY + 0 * STEP}
+                x2={OFFSET_X + 5 * STEP}
+                y2={offsetY + 2 * STEP}
+              />
+              <line
+                x1={OFFSET_X + 5 * STEP}
+                y1={offsetY + 0 * STEP}
+                x2={OFFSET_X + 3 * STEP}
+                y2={offsetY + 2 * STEP}
+              />
+            </g>
+
+            {/* 南方红营九宫米字斜线 */}
+            <g stroke={board.inkLine} strokeWidth="1.8" strokeDasharray="6 3" strokeOpacity="0.8">
+              <line
+                x1={OFFSET_X + 3 * STEP}
+                y1={offsetY + 7 * STEP}
+                x2={OFFSET_X + 5 * STEP}
+                y2={offsetY + 9 * STEP}
+              />
+              <line
+                x1={OFFSET_X + 5 * STEP}
+                y1={offsetY + 7 * STEP}
+                x2={OFFSET_X + 3 * STEP}
+                y2={offsetY + 9 * STEP}
+              />
+            </g>
+
+            {/* 九宫中军宝座菱形花饰 */}
+            {[1, 8].map((centerRow) => {
+              const cx = OFFSET_X + 4 * STEP;
+              const cy = offsetY + centerRow * STEP;
+              return (
+                <polygon
+                  key={`palace-gem-${centerRow}`}
+                  points={`${cx},${cy - 8} ${cx + 8},${cy} ${cx},${cy + 8} ${cx - 8},${cy}`}
+                  fill={board.inkLine}
+                  fillOpacity="0.32"
+                />
+              );
+            })}
+
+            {/* 十四星位直角折角标 */}
+            {FIDUCIAL_POSITIONS.map(([r, c]) => renderFiducialMark(r, c))}
+
+            {/* 楚河汉界离线书法榜书与朱文印 */}
+            <g className="select-none pointer-events-none">
+              <text
+                x={OFFSET_X + 1.85 * STEP}
+                y={offsetY + 4.66 * STEP}
+                textAnchor="middle"
+                fill={board.riverText}
+                fillOpacity="0.88"
+                className="xq-font-calligraphy text-[54px] tracking-[0.26em]"
+              >
+                楚河
+              </text>
+
+              <g transform={`translate(${OFFSET_X + 4 * STEP - 18}, ${offsetY + 4.5 * STEP - 18})`}>
+                <rect width="36" height="36" rx="3" fill={board.sealRed} fillOpacity="0.84" />
+                <rect
+                  x="2.5"
+                  y="2.5"
+                  width="31"
+                  height="31"
+                  fill="none"
+                  stroke="#F4EFE6"
+                  strokeWidth="1"
+                  strokeOpacity="0.72"
+                />
+                <text
+                  x="18"
+                  y="15"
+                  textAnchor="middle"
+                  fill="#F4EFE6"
+                  className="xq-font-serif text-[10px] font-bold"
+                >
+                  {useTraditionalChar ? '觀棋' : '观棋'}
+                </text>
+                <text
+                  x="18"
+                  y="28"
+                  textAnchor="middle"
+                  fill="#F4EFE6"
+                  className="xq-font-serif text-[10px] font-bold"
+                >
+                  {useTraditionalChar ? '不語' : '不语'}
+                </text>
+              </g>
+
+              <text
+                x={OFFSET_X + 6.25 * STEP}
+                y={offsetY + 4.66 * STEP}
+                textAnchor="middle"
+                fill={board.riverText}
+                fillOpacity="0.88"
+                className="xq-font-calligraphy text-[54px] tracking-[0.26em]"
+              >
+                {useTraditionalChar ? '漢界' : '汉界'}
+              </text>
+            </g>
+
+            {/* 上一手走棋高辨识度提示：起止四隅折角框 + 带箭头方向轨迹线 */}
+            {lastMoveGeometry && (
+              <g className="pointer-events-none">
+                {/* 出发位淡色底晕与中心足迹圆点 */}
+                <circle
+                  cx={lastMoveGeometry.x1}
+                  cy={lastMoveGeometry.y1}
+                  r="20"
+                  fill={board.lastMoveFromStroke}
+                  fillOpacity="0.09"
+                />
+                <circle
+                  cx={lastMoveGeometry.x1}
+                  cy={lastMoveGeometry.y1}
+                  r="7"
+                  fill={board.lastMoveFromStroke}
+                  fillOpacity="0.78"
+                />
+                <circle
+                  cx={lastMoveGeometry.x1}
+                  cy={lastMoveGeometry.y1}
+                  r="12"
+                  fill="none"
+                  stroke={board.lastMoveFromStroke}
+                  strokeWidth="1.6"
+                  strokeOpacity="0.45"
+                />
+
+                {/* 出发位四隅内收折角框 */}
+                <path
+                  d={lastMoveGeometry.fromBrackets}
+                  fill="none"
+                  stroke={board.lastMoveFromStroke}
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeOpacity="0.86"
+                />
+
+                {/* 起终点方向轨迹虚线与箭头 */}
+                {lastMoveGeometry.trail && (
+                  <>
+                    <line
+                      x1={lastMoveGeometry.trail.sx}
+                      y1={lastMoveGeometry.trail.sy}
+                      x2={lastMoveGeometry.trail.ex}
+                      y2={lastMoveGeometry.trail.ey}
+                      stroke={board.lastMoveTrailStroke}
+                      strokeWidth="3"
+                      strokeDasharray="8 5"
+                      strokeLinecap="round"
+                      strokeOpacity="0.76"
+                    />
+                    <polygon
+                      points={lastMoveGeometry.trail.arrowPoints}
+                      fill={board.lastMoveTrailStroke}
+                      fillOpacity="0.88"
+                    />
+                  </>
+                )}
+
+                {/* 落子位外扩四隅折角框 */}
+                <path
+                  d={lastMoveGeometry.toBrackets}
+                  fill="none"
+                  stroke={board.lastMoveToStroke}
+                  strokeWidth="4.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeOpacity="0.94"
+                />
+              </g>
+            )}
+          </svg>
+
+          {/* 第二层：DOM + CSS 90 个交叉点与棋子层 */}
+          <div className="absolute inset-0">
+            {Array.from({ length: 10 }).map((_, row) =>
+              Array.from({ length: 9 }).map((__, col) => {
+                const leftPct = ((OFFSET_X + col * STEP) / VIEW_W) * 100;
+                const topPct = ((offsetY + row * STEP) / viewH) * 100;
+
+                const piece = getPieceAt(pieces, row, col);
+                const isSelected = piece ? piece.id === selectedPieceId : false;
+                const isLegalTarget = legalMoves.some((m) => m.row === row && m.col === col);
+                const isLastMoveDest = lastMove?.to.row === row && lastMove?.to.col === col;
+                const isImpactHere =
+                  impactEffect && impactEffect.row === row && impactEffect.col === col;
+                const isCheckedGeneral =
+                  Boolean(checkedCamp) &&
+                  piece?.type === 'general' &&
+                  piece.camp === checkedCamp;
+
+                return (
+                  <div
+                    key={`intersection-${row}-${col}`}
+                    style={{
+                      left: `${leftPct}%`,
+                      top: `${topPct}%`,
+                      width: `${pieceWidthPct}%`,
+                      height: `${pieceHeightPct}%`,
+                    }}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center ${
+                      isSelected ? 'z-30' : 'z-10'
+                    }`}
+                  >
+                    {isImpactHere && (
+                      <ImpactDustBurst
+                        camp={impactEffect.camp}
+                        isCapture={impactEffect.isCapture}
+                        effectId={impactEffect.id}
+                      />
+                    )}
+
+                    {!piece && (
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => !disabled && onSelectIntersection?.(row, col)}
+                        aria-label={`交叉点 第${row + 1}横 第${col + 1}路`}
+                        className={`w-full h-full rounded-full flex items-center justify-center group focus:outline-none touch-manipulation ${
+                          disabled ? 'cursor-default' : 'cursor-pointer'
+                        }`}
+                      >
+                        {isLegalTarget ? (
+                          <span className="relative flex items-center justify-center w-5 h-5">
+                            <span className="w-3.5 h-3.5 rounded-full bg-[#3E6B52] border border-[#D4AF37] shadow-[0_0_8px_rgba(62,107,82,0.8)] transition-transform group-hover:scale-125" />
+                          </span>
+                        ) : (
+                          <span className="w-2 h-2 rounded-full bg-transparent group-hover:bg-[#9E2A2B]/25 transition-colors" />
+                        )}
+                      </button>
+                    )}
+
+                    {piece && (
+                      <div
+                        key={isImpactHere ? `piece-land-${impactEffect.id}` : piece.id}
+                        className={`relative w-full h-full flex items-center justify-center ${
+                          isImpactHere ? 'xq-animate-land' : ''
+                        }`}
+                      >
+                        <XiangqiPiece
+                          piece={piece}
+                          isSelected={isSelected}
+                          isLastMove={isLastMoveDest}
+                          isChecked={isCheckedGeneral}
+                          themeId={themeId}
+                          fontScheme={fontScheme}
+                          useTraditionalChar={useTraditionalChar}
+                          onClick={disabled ? undefined : () => onSelectIntersection?.(row, col)}
+                        />
+
+                        {isLegalTarget && !disabled && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectIntersection?.(row, col)}
+                            aria-label={`吃掉${piece.camp === 'red' ? '红' : '黑'}子`}
+                            className="absolute -inset-0.5 sm:-inset-1 z-40 cursor-pointer pointer-events-auto flex items-center justify-center touch-manipulation"
+                          >
+                            <span className="w-full h-full rounded-full border-2 border-[#C8372D] shadow-[0_0_12px_rgba(200,55,45,0.85)]" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* 第三层：吃子 / 将军 / 绝杀 水墨朱印弹字特效覆层 */}
+          {combatEffect && (
+            <CombatSealOverlay
+              effect={combatEffect}
+              useTraditionalChar={useTraditionalChar}
+              offsetY={offsetY}
+              viewH={viewH}
+            />
+          )}
+    </div>
+  );
+
+  if (frameless) {
+    return <div className={`relative w-full select-none ${className}`}>{boardViewport}</div>;
+  }
+
+  return (
+    <div className={`relative w-full max-w-[640px] mx-auto select-none ${className}`}>
+      {/* 紧凑自适应外框（承载将军/绝杀时的克制微震动效） */}
+      <div
+        className={`relative rounded-lg sm:rounded-xl border sm:border-2 transition-colors duration-200 ${
+          compact ? 'p-1 sm:p-2' : 'p-1.5 sm:p-3.5'
+        } ${board.frameClass} ${shakeClass}`}
+      >
+        {/* 四角传统回纹包角 */}
+        <span
+          className={`absolute top-1 left-1 sm:top-1.5 sm:left-1.5 w-3.5 h-3.5 sm:w-5 sm:h-5 border-t-2 border-l-2 pointer-events-none ${board.cornerClass}`}
+        />
+        <span
+          className={`absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-3.5 h-3.5 sm:w-5 sm:h-5 border-t-2 border-r-2 pointer-events-none ${board.cornerClass}`}
+        />
+        <span
+          className={`absolute bottom-1 left-1 sm:bottom-1.5 sm:left-1.5 w-3.5 h-3.5 sm:w-5 sm:h-5 border-b-2 border-l-2 pointer-events-none ${board.cornerClass}`}
+        />
+        <span
+          className={`absolute bottom-1 right-1 sm:bottom-1.5 sm:right-1.5 w-3.5 h-3.5 sm:w-5 sm:h-5 border-b-2 border-r-2 pointer-events-none ${board.cornerClass}`}
+        />
+
+        {boardViewport}
+      </div>
+    </div>
+  );
+};

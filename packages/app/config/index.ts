@@ -41,10 +41,30 @@ export default defineConfig<'webpack5'>(async (merge) => {
               { from: 'src/workers/xiangqiEngine.js', to: 'dist/weapp/workers/xiangqiEngine.js' },
               { from: 'src/assets/audio/', to: 'dist/weapp/assets/audio/' },
               { from: 'src/assets/logo.png', to: 'dist/weapp/assets/logo.png' },
+              {
+                from: 'src/xiangqi-kit/assets/fonts/',
+                to: 'dist/weapp/assets/fonts/',
+              },
+              // Craft Chromium-baked sRGB atlases (pixel lock) — per board subpackage.
+              {
+                from: 'src/board-skins/atlases/',
+                to: 'dist/weapp/packagePlay/assets/atlases/',
+              },
+              {
+                from: 'src/board-skins/atlases/',
+                to: 'dist/weapp/packageOpening/assets/atlases/',
+              },
+              {
+                from: 'src/board-skins/atlases/',
+                to: 'dist/weapp/packageStudio/assets/atlases/',
+              },
             ]
           : []),
         ...(process.env.TARO_ENV === 'h5'
-          ? [{ from: 'public/', to: 'dist/h5/' }]
+          ? [
+              { from: 'public/', to: 'dist/h5/' },
+              { from: 'src/board-skins/atlases/', to: 'dist/h5/atlases/' },
+            ]
           : []),
       ],
       options: {},
@@ -58,6 +78,8 @@ export default defineConfig<'webpack5'>(async (merge) => {
       '@': path.resolve(__dirname, '../src'),
     },
     mini: {
+      // WeChat main package ≤1.5MB — never ship source maps in weapp dist.
+      enableSourceMap: false,
       postcss: {
         pxtransform: {
           enable: true,
@@ -78,6 +100,7 @@ export default defineConfig<'webpack5'>(async (merge) => {
         },
       },
       webpackChain(chain) {
+        chain.devtool(false);
         chain.resolve.alias.set(
           'lucide-react',
           path.resolve(__dirname, '../src/components/icons/lucideWeappShim.tsx')
@@ -110,6 +133,14 @@ export default defineConfig<'webpack5'>(async (merge) => {
             generateScopedName: '[name]__[local]___[hash:base64:5]',
           },
         },
+      },
+      // lucide-react barrel 导出名为 Infinity 的图标，webpack5 解析会报
+      // "Export 'Infinity' is not defined"；与 weapp 共用按需 shim。
+      webpackChain(chain) {
+        chain.resolve.alias.set(
+          'lucide-react',
+          path.resolve(__dirname, '../src/components/icons/lucideWeappShim.tsx')
+        );
       },
     },
   };

@@ -18,8 +18,18 @@ export interface Piece {
 }
 
 export type AppTheme = 'eyecare' | 'light' | 'dark';
-export type PieceCraftStyle = 'boxwood-ebony' | 'ebony-gilt' | 'jade-white';
-export type BoardMaterial = 'xuanpaper' | 'nanmu' | 'qinghua';
+/** xiangqix-craft 三套雅集（棋盘+棋子捆绑）。 */
+export type XiangqiThemeId = 'xuan-rosewood' | 'imperial-lacquer' | 'song-celadon';
+/** xiangqix-craft 离线书法字体方案。 */
+export type FontScheme = 'kaiti-serif' | 'calligraphy-brush' | 'seal-script';
+/** @deprecated Prefer XiangqiThemeId; kept for migration reads of craft-pro skins. */
+export type PieceSkin = 'classic' | 'jade' | 'bronze' | 'amber';
+/** @deprecated Prefer XiangqiThemeId; kept for migration reads of craft-pro skins. */
+export type BoardSkin = 'classic' | 'walnut' | 'jade' | 'bronze' | 'boxwood' | 'amber' | 'pine';
+/** @deprecated Prefer XiangqiThemeId */
+export type PieceCraftStyle = PieceSkin | 'boxwood-ebony' | 'ebony-gilt' | 'mutton-jade' | 'jade-white';
+/** @deprecated Prefer XiangqiThemeId */
+export type BoardMaterial = BoardSkin;
 export type MobileTab = 'play' | 'opening' | 'challenge' | 'studio';
 
 export type DifficultyLevel = 'novice' | 'club' | 'provincial' | 'master';
@@ -504,8 +514,18 @@ export interface UserProgress {
 
 export interface UserPreferences {
   theme: AppTheme;
-  pieceCraft: PieceCraftStyle;
-  boardMaterial: BoardMaterial;
+  /** xiangqix-craft 雅集套系（盘+子捆绑） */
+  themeId: XiangqiThemeId;
+  /** xiangqix-craft 书法字体方案 */
+  fontScheme: FontScheme;
+  /** @deprecated Prefer themeId; kept during migration reads */
+  pieceSkin?: PieceSkin;
+  /** @deprecated Prefer themeId; kept during migration reads */
+  boardSkin?: BoardSkin;
+  /** @deprecated Prefer themeId; kept during migration reads */
+  pieceCraft?: PieceCraftStyle;
+  /** @deprecated Prefer themeId; kept during migration reads */
+  boardMaterial?: BoardSkin;
   soundEnabled: boolean;
   voiceEnabled: boolean;
   inkEffectsEnabled: boolean;

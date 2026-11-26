@@ -388,17 +388,38 @@ export function pushPointsToast(payload: Omit<PointsToastPayload, 'id'>, earnAmo
   }, 2600);
 }
 
+/** Prevent overlapping redirect/reLaunch while a tab page is still mounting (routeDone webviewId races). */
+let weappTabNavLock = false;
+
 function navigateWeappIfNeeded(tab: MobileTab): void {
   if (process.env.TARO_ENV !== 'weapp' && Taro.getEnv() !== Taro.ENV_TYPE.WEAPP) return;
   const targetUrl = TAB_ROUTES[tab];
   const pages = Taro.getCurrentPages();
   const curRoute = pages[pages.length - 1]?.route || '';
   const normalizedCur = curRoute.startsWith('/') ? curRoute : `/${curRoute}`;
-  if (normalizedCur !== targetUrl) {
-    Taro.redirectTo({ url: targetUrl }).catch(() => {
-      Taro.reLaunch({ url: targetUrl }).catch(() => {});
+  if (normalizedCur === targetUrl) return;
+  if (weappTabNavLock) return;
+  weappTabNavLock = true;
+  // reLaunch avoids stale webview routeDone errors common with redirectTo across subpackages.
+  Taro.reLaunch({
+    url: targetUrl,
+    complete: () => {
+      setTimeout(() => {
+        weappTabNavLock = false;
+      }, 400);
+    },
+  }).catch(() => {
+    Taro.redirectTo({
+      url: targetUrl,
+      complete: () => {
+        setTimeout(() => {
+          weappTabNavLock = false;
+        }, 400);
+      },
+    }).catch(() => {
+      weappTabNavLock = false;
     });
-  }
+  });
 }
 
 export function setActiveTab(tab: MobileTab): void {

@@ -460,8 +460,8 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
         <XiangqiBoard
           board={displayBoard}
           flipped={false}
-          craftStyle={prefs.pieceCraft}
-          boardMaterial={prefs.boardMaterial}
+          themeId={prefs.themeId}
+                fontScheme={prefs.fontScheme}
           showCoordinates
           blindfoldMode={selectedDrill.mode === 'full-blind' && !isPeeking && !solvedNow && !failedNow ? 'hide-pieces' : 'none'}
           selectedSquare={selectedSquare}

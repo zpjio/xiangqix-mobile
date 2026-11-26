@@ -2,6 +2,12 @@ import { getCoreStorage } from '../adapter/PlatformAdapter';
 import { ChessStyleProfile, DifficultyLevel, MistakePuzzleItem, NodeMasteryProgress, UserPreferences, UserProgress } from '../types/xiangqi';
 import { DEFAULT_RANK_PROFILE, getRankForElo } from '../data/rankSystem';
 import { createDefaultHabitState, normalizeHabitState } from '../data/skillPath';
+import {
+  DEFAULT_FONT_SCHEME,
+  DEFAULT_XIANGQI_THEME_ID,
+  migrateFontScheme,
+  migrateThemeId,
+} from './craftWorkshop';
 import { createDefaultPointsWallet, mergePointsWallets, normalizePointsWallet } from './pointsLedger';
 
 const PREFS_KEY = 'xiangqix_mobile_prefs_v1';
@@ -21,8 +27,8 @@ export const DEFAULT_STYLE_PROFILE: ChessStyleProfile = {
 
 export const DEFAULT_PREFS: UserPreferences = {
   theme: 'dark',
-  pieceCraft: 'boxwood-ebony',
-  boardMaterial: 'xuanpaper',
+  themeId: DEFAULT_XIANGQI_THEME_ID,
+  fontScheme: DEFAULT_FONT_SCHEME,
   soundEnabled: true,
   voiceEnabled: true,
   inkEffectsEnabled: true,
@@ -35,7 +41,7 @@ export const DEFAULT_PREFS: UserPreferences = {
   blunderGuardEnabled: false,
   zenModeEnabled: false,
   aiBanterEnabled: true,
-  useTraditionalChar: false,
+  useTraditionalChar: true,
   coachPersona: 'off',
   difficulty: 'novice',
   clockPreset: 'rapid-10-5',
@@ -104,9 +110,19 @@ export function loadPreferences(): UserPreferences {
     const raw = getCoreStorage().getItem(PREFS_KEY);
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw);
+    const themeId = migrateThemeId(parsed.themeId, {
+      themeId: parsed.themeId,
+      boardSkin: parsed.boardSkin,
+      pieceSkin: parsed.pieceSkin,
+      boardMaterial: parsed.boardMaterial,
+      pieceCraft: parsed.pieceCraft,
+    });
+    const fontScheme = migrateFontScheme(parsed.fontScheme);
     return {
       ...DEFAULT_PREFS,
       ...parsed,
+      themeId,
+      fontScheme,
       difficulty: migrateDifficulty(parsed.difficulty),
     };
   } catch {

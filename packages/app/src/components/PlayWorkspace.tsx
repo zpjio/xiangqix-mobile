@@ -2206,7 +2206,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         openingName: openingMatch?.name,
         board: currentPosition.board,
         flipped,
-        boardMaterial: prefs.boardMaterial,
+        themeId: prefs.themeId,
         moves,
         endState,
         useTraditionalChar: prefs.useTraditionalChar,
@@ -2217,7 +2217,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     } finally {
       setIsExportingReport(false);
     }
-  }, [moves, isExportingReport, redName, blackName, openingMatch, currentPosition.board, flipped, prefs.boardMaterial, prefs.useTraditionalChar, endState, showToast]);
+  }, [moves, isExportingReport, redName, blackName, openingMatch, currentPosition.board, flipped, prefs.themeId, prefs.useTraditionalChar, endState, showToast]);
 
   // 多帧动态 GIF 复盘导出（按需动态加载 gifenc 编码模块）
   const handleExportGif = useCallback(async () => {
@@ -2233,7 +2233,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         baseFen,
         moves,
         flipped,
-        boardMaterial: prefs.boardMaterial,
+        themeId: prefs.themeId,
         endState,
         useTraditionalChar: prefs.useTraditionalChar,
         onProgress: setGifProgress,
@@ -2244,7 +2244,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     } finally {
       setIsExportingGif(false);
     }
-  }, [moves, isExportingGif, redName, blackName, openingMatch, baseFen, flipped, prefs.boardMaterial, prefs.useTraditionalChar, endState, showToast]);
+  }, [moves, isExportingGif, redName, blackName, openingMatch, baseFen, flipped, prefs.themeId, prefs.useTraditionalChar, endState, showToast]);
 
   // 三步杀招分解长图海报导出
   const [isExportingKillPoster, setIsExportingKillPoster] = useState(false);
@@ -2290,7 +2290,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         title: `${openingMatch?.name ? `${openingMatch.name} · ` : ''}三步连环绝杀图谱`,
         subtitle: `${redName}（红） vs ${blackName}（黑） · 第 ${sliceStart + 1}–${moves.length} 手关键杀招分解`,
         frames,
-        boardMaterial: prefs.boardMaterial,
+        themeId: prefs.themeId,
         flipped,
         rankName: `${currentRankInfo.current.name}（${rankProfile.elo}）`,
         sealChar: endState?.winner === 'black' ? '勝' : '殺',
@@ -2310,7 +2310,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     redName,
     blackName,
     openingMatch?.name,
-    prefs.boardMaterial,
+    prefs.themeId,
     prefs.useTraditionalChar,
     flipped,
     currentRankInfo.current.name,
@@ -2781,8 +2781,8 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
               <XiangqiBoard
                 board={displayBoard}
                 flipped={flipped}
-                craftStyle={prefs.pieceCraft}
-                boardMaterial={prefs.boardMaterial}
+                themeId={prefs.themeId}
+                fontScheme={prefs.fontScheme}
                 showCoordinates={prefs.showCoordinates}
                 selectedSquare={selectedSquare}
                 legalTargets={legalTargets}
@@ -4150,7 +4150,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
           blackName={blackName}
           board={currentPosition.board}
           flipped={flipped}
-          boardMaterial={prefs.boardMaterial}
+          themeId={prefs.themeId}
           rankLabel={`${currentRankInfo.current.name} · ${rankProfile.elo} ELO`}
           onClose={() => setShareModalOpen(false)}
         />

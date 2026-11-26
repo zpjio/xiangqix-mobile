@@ -1,0 +1,909 @@
+{
+  "specVersion": "1.0.0",
+  "generator": "XiangqiX Deterministic Raster Baker",
+  "colorSpace": "sRGB",
+  "srgbChunkInjected": true,
+  "themeId": "imperial-lacquer",
+  "fontScheme": "kaiti-serif",
+  "useTraditionalChar": false,
+  "showCoordinates": true,
+  "scale": 1,
+  "noiseAlgorithm": "mulberry32-fbm-v1",
+  "noiseSeed": 12,
+  "geometry": {
+    "logicalWidth": 892,
+    "logicalHeight": 1022,
+    "physicalWidth": 892,
+    "physicalHeight": 1022,
+    "stepPx": 98,
+    "offsetXPx": 54,
+    "offsetYPx": 70,
+    "pieceDiameterPx": 88,
+    "intersections": [
+      {
+        "row": 0,
+        "col": 0,
+        "x": 54,
+        "y": 70
+      },
+      {
+        "row": 0,
+        "col": 1,
+        "x": 152,
+        "y": 70
+      },
+      {
+        "row": 0,
+        "col": 2,
+        "x": 250,
+        "y": 70
+      },
+      {
+        "row": 0,
+        "col": 3,
+        "x": 348,
+        "y": 70
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "x": 446,
+        "y": 70
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "x": 544,
+        "y": 70
+      },
+      {
+        "row": 0,
+        "col": 6,
+        "x": 642,
+        "y": 70
+      },
+      {
+        "row": 0,
+        "col": 7,
+        "x": 740,
+        "y": 70
+      },
+      {
+        "row": 0,
+        "col": 8,
+        "x": 838,
+        "y": 70
+      },
+      {
+        "row": 1,
+        "col": 0,
+        "x": 54,
+        "y": 168
+      },
+      {
+        "row": 1,
+        "col": 1,
+        "x": 152,
+        "y": 168
+      },
+      {
+        "row": 1,
+        "col": 2,
+        "x": 250,
+        "y": 168
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "x": 348,
+        "y": 168
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "x": 446,
+        "y": 168
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "x": 544,
+        "y": 168
+      },
+      {
+        "row": 1,
+        "col": 6,
+        "x": 642,
+        "y": 168
+      },
+      {
+        "row": 1,
+        "col": 7,
+        "x": 740,
+        "y": 168
+      },
+      {
+        "row": 1,
+        "col": 8,
+        "x": 838,
+        "y": 168
+      },
+      {
+        "row": 2,
+        "col": 0,
+        "x": 54,
+        "y": 266
+      },
+      {
+        "row": 2,
+        "col": 1,
+        "x": 152,
+        "y": 266
+      },
+      {
+        "row": 2,
+        "col": 2,
+        "x": 250,
+        "y": 266
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "x": 348,
+        "y": 266
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "x": 446,
+        "y": 266
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "x": 544,
+        "y": 266
+      },
+      {
+        "row": 2,
+        "col": 6,
+        "x": 642,
+        "y": 266
+      },
+      {
+        "row": 2,
+        "col": 7,
+        "x": 740,
+        "y": 266
+      },
+      {
+        "row": 2,
+        "col": 8,
+        "x": 838,
+        "y": 266
+      },
+      {
+        "row": 3,
+        "col": 0,
+        "x": 54,
+        "y": 364
+      },
+      {
+        "row": 3,
+        "col": 1,
+        "x": 152,
+        "y": 364
+      },
+      {
+        "row": 3,
+        "col": 2,
+        "x": 250,
+        "y": 364
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "x": 348,
+        "y": 364
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "x": 446,
+        "y": 364
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "x": 544,
+        "y": 364
+      },
+      {
+        "row": 3,
+        "col": 6,
+        "x": 642,
+        "y": 364
+      },
+      {
+        "row": 3,
+        "col": 7,
+        "x": 740,
+        "y": 364
+      },
+      {
+        "row": 3,
+        "col": 8,
+        "x": 838,
+        "y": 364
+      },
+      {
+        "row": 4,
+        "col": 0,
+        "x": 54,
+        "y": 462
+      },
+      {
+        "row": 4,
+        "col": 1,
+        "x": 152,
+        "y": 462
+      },
+      {
+        "row": 4,
+        "col": 2,
+        "x": 250,
+        "y": 462
+      },
+      {
+        "row": 4,
+        "col": 3,
+        "x": 348,
+        "y": 462
+      },
+      {
+        "row": 4,
+        "col": 4,
+        "x": 446,
+        "y": 462
+      },
+      {
+        "row": 4,
+        "col": 5,
+        "x": 544,
+        "y": 462
+      },
+      {
+        "row": 4,
+        "col": 6,
+        "x": 642,
+        "y": 462
+      },
+      {
+        "row": 4,
+        "col": 7,
+        "x": 740,
+        "y": 462
+      },
+      {
+        "row": 4,
+        "col": 8,
+        "x": 838,
+        "y": 462
+      },
+      {
+        "row": 5,
+        "col": 0,
+        "x": 54,
+        "y": 560
+      },
+      {
+        "row": 5,
+        "col": 1,
+        "x": 152,
+        "y": 560
+      },
+      {
+        "row": 5,
+        "col": 2,
+        "x": 250,
+        "y": 560
+      },
+      {
+        "row": 5,
+        "col": 3,
+        "x": 348,
+        "y": 560
+      },
+      {
+        "row": 5,
+        "col": 4,
+        "x": 446,
+        "y": 560
+      },
+      {
+        "row": 5,
+        "col": 5,
+        "x": 544,
+        "y": 560
+      },
+      {
+        "row": 5,
+        "col": 6,
+        "x": 642,
+        "y": 560
+      },
+      {
+        "row": 5,
+        "col": 7,
+        "x": 740,
+        "y": 560
+      },
+      {
+        "row": 5,
+        "col": 8,
+        "x": 838,
+        "y": 560
+      },
+      {
+        "row": 6,
+        "col": 0,
+        "x": 54,
+        "y": 658
+      },
+      {
+        "row": 6,
+        "col": 1,
+        "x": 152,
+        "y": 658
+      },
+      {
+        "row": 6,
+        "col": 2,
+        "x": 250,
+        "y": 658
+      },
+      {
+        "row": 6,
+        "col": 3,
+        "x": 348,
+        "y": 658
+      },
+      {
+        "row": 6,
+        "col": 4,
+        "x": 446,
+        "y": 658
+      },
+      {
+        "row": 6,
+        "col": 5,
+        "x": 544,
+        "y": 658
+      },
+      {
+        "row": 6,
+        "col": 6,
+        "x": 642,
+        "y": 658
+      },
+      {
+        "row": 6,
+        "col": 7,
+        "x": 740,
+        "y": 658
+      },
+      {
+        "row": 6,
+        "col": 8,
+        "x": 838,
+        "y": 658
+      },
+      {
+        "row": 7,
+        "col": 0,
+        "x": 54,
+        "y": 756
+      },
+      {
+        "row": 7,
+        "col": 1,
+        "x": 152,
+        "y": 756
+      },
+      {
+        "row": 7,
+        "col": 2,
+        "x": 250,
+        "y": 756
+      },
+      {
+        "row": 7,
+        "col": 3,
+        "x": 348,
+        "y": 756
+      },
+      {
+        "row": 7,
+        "col": 4,
+        "x": 446,
+        "y": 756
+      },
+      {
+        "row": 7,
+        "col": 5,
+        "x": 544,
+        "y": 756
+      },
+      {
+        "row": 7,
+        "col": 6,
+        "x": 642,
+        "y": 756
+      },
+      {
+        "row": 7,
+        "col": 7,
+        "x": 740,
+        "y": 756
+      },
+      {
+        "row": 7,
+        "col": 8,
+        "x": 838,
+        "y": 756
+      },
+      {
+        "row": 8,
+        "col": 0,
+        "x": 54,
+        "y": 854
+      },
+      {
+        "row": 8,
+        "col": 1,
+        "x": 152,
+        "y": 854
+      },
+      {
+        "row": 8,
+        "col": 2,
+        "x": 250,
+        "y": 854
+      },
+      {
+        "row": 8,
+        "col": 3,
+        "x": 348,
+        "y": 854
+      },
+      {
+        "row": 8,
+        "col": 4,
+        "x": 446,
+        "y": 854
+      },
+      {
+        "row": 8,
+        "col": 5,
+        "x": 544,
+        "y": 854
+      },
+      {
+        "row": 8,
+        "col": 6,
+        "x": 642,
+        "y": 854
+      },
+      {
+        "row": 8,
+        "col": 7,
+        "x": 740,
+        "y": 854
+      },
+      {
+        "row": 8,
+        "col": 8,
+        "x": 838,
+        "y": 854
+      },
+      {
+        "row": 9,
+        "col": 0,
+        "x": 54,
+        "y": 952
+      },
+      {
+        "row": 9,
+        "col": 1,
+        "x": 152,
+        "y": 952
+      },
+      {
+        "row": 9,
+        "col": 2,
+        "x": 250,
+        "y": 952
+      },
+      {
+        "row": 9,
+        "col": 3,
+        "x": 348,
+        "y": 952
+      },
+      {
+        "row": 9,
+        "col": 4,
+        "x": 446,
+        "y": 952
+      },
+      {
+        "row": 9,
+        "col": 5,
+        "x": 544,
+        "y": 952
+      },
+      {
+        "row": 9,
+        "col": 6,
+        "x": 642,
+        "y": 952
+      },
+      {
+        "row": 9,
+        "col": 7,
+        "x": 740,
+        "y": 952
+      },
+      {
+        "row": 9,
+        "col": 8,
+        "x": 838,
+        "y": 952
+      }
+    ]
+  },
+  "sheets": {
+    "board": {
+      "filename": "board-imperial-lacquer-simp-1x.png",
+      "width": 892,
+      "height": 1022,
+      "bytes": 96176,
+      "sha256": "125487b8dd13b6e84794f3e9eb3800885d11f96d7aa4c14c8c3edc151b580d24"
+    },
+    "pieces": {
+      "filename": "pieces-imperial-lacquer-kaiti-serif-simp-1x.png",
+      "width": 896,
+      "height": 384,
+      "bytes": 38504,
+      "sha256": "9d3cb1f64e0e0c39f1c3e65b580f56caecea0333cca6c12eb961080c0df5af9e"
+    },
+    "fx": {
+      "filename": "fx-simp-1x.png",
+      "width": 640,
+      "height": 520,
+      "bytes": 21388,
+      "sha256": "a78e3fe426b04f1428f343287ff55025cac6708c44edce246cc7e14f6bc5d086"
+    }
+  },
+  "pieceSprites": {
+    "red_general": {
+      "id": "red_general",
+      "label": "红·帅",
+      "x": 0,
+      "y": 0,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "red_advisor": {
+      "id": "red_advisor",
+      "label": "红·仕",
+      "x": 128,
+      "y": 0,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "red_elephant": {
+      "id": "red_elephant",
+      "label": "红·相",
+      "x": 256,
+      "y": 0,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "red_horse": {
+      "id": "red_horse",
+      "label": "红·马",
+      "x": 384,
+      "y": 0,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "red_chariot": {
+      "id": "red_chariot",
+      "label": "红·车",
+      "x": 512,
+      "y": 0,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "red_cannon": {
+      "id": "red_cannon",
+      "label": "红·炮",
+      "x": 640,
+      "y": 0,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "red_soldier": {
+      "id": "red_soldier",
+      "label": "红·兵",
+      "x": 768,
+      "y": 0,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "black_general": {
+      "id": "black_general",
+      "label": "黑·将",
+      "x": 0,
+      "y": 128,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "black_advisor": {
+      "id": "black_advisor",
+      "label": "黑·士",
+      "x": 128,
+      "y": 128,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "black_elephant": {
+      "id": "black_elephant",
+      "label": "黑·象",
+      "x": 256,
+      "y": 128,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "black_horse": {
+      "id": "black_horse",
+      "label": "黑·马",
+      "x": 384,
+      "y": 128,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "black_chariot": {
+      "id": "black_chariot",
+      "label": "黑·车",
+      "x": 512,
+      "y": 128,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "black_cannon": {
+      "id": "black_cannon",
+      "label": "黑·炮",
+      "x": 640,
+      "y": 128,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "black_soldier": {
+      "id": "black_soldier",
+      "label": "黑·卒",
+      "x": 768,
+      "y": 128,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    }
+  },
+  "markerSprites": {
+    "selected_shadow": {
+      "id": "selected_shadow",
+      "label": "选子分离投影",
+      "x": 0,
+      "y": 256,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "selected_halo": {
+      "id": "selected_halo",
+      "label": "选子鎏金光晕",
+      "x": 128,
+      "y": 256,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "check_ring": {
+      "id": "check_ring",
+      "label": "将军朱砂警示环",
+      "x": 256,
+      "y": 256,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "legal_dot": {
+      "id": "legal_dot",
+      "label": "合法落点标示",
+      "x": 384,
+      "y": 256,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "legal_capture_ring": {
+      "id": "legal_capture_ring",
+      "label": "吃子瞄准朱环",
+      "x": 512,
+      "y": 256,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "impact_ring_red": {
+      "id": "impact_ring_red",
+      "label": "落子震波环",
+      "x": 640,
+      "y": 256,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    },
+    "impact_ring_gold": {
+      "id": "impact_ring_gold",
+      "label": "鎏金震波环",
+      "x": 768,
+      "y": 256,
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 64
+    }
+  },
+  "fxSprites": {
+    "capture_seal": {
+      "id": "capture_seal",
+      "label": "朱文「吃」方印",
+      "x": 16,
+      "y": 16,
+      "w": 120,
+      "h": 120,
+      "anchorX": 60,
+      "anchorY": 60
+    },
+    "ink_ripple_red": {
+      "id": "ink_ripple_red",
+      "label": "水墨朱晕环",
+      "x": 156,
+      "y": 16,
+      "w": 140,
+      "h": 140,
+      "anchorX": 70,
+      "anchorY": 70
+    },
+    "ink_ripple_gold": {
+      "id": "ink_ripple_gold",
+      "label": "水墨金晕环",
+      "x": 316,
+      "y": 16,
+      "w": 140,
+      "h": 140,
+      "anchorX": 70,
+      "anchorY": 70
+    },
+    "dust_cinnabar": {
+      "id": "dust_cinnabar",
+      "label": "朱砂飞屑",
+      "x": 480,
+      "y": 52,
+      "w": 28,
+      "h": 28,
+      "anchorX": 14,
+      "anchorY": 14
+    },
+    "dust_gold": {
+      "id": "dust_gold",
+      "label": "鎏金星屑",
+      "x": 516,
+      "y": 52,
+      "w": 28,
+      "h": 28,
+      "anchorX": 14,
+      "anchorY": 14
+    },
+    "dust_wood_light": {
+      "id": "dust_wood_light",
+      "label": "黄杨木屑",
+      "x": 552,
+      "y": 52,
+      "w": 28,
+      "h": 28,
+      "anchorX": 14,
+      "anchorY": 14
+    },
+    "dust_wood_dark": {
+      "id": "dust_wood_dark",
+      "label": "紫檀木屑",
+      "x": 588,
+      "y": 52,
+      "w": 28,
+      "h": 28,
+      "anchorX": 14,
+      "anchorY": 14
+    },
+    "check_banner": {
+      "id": "check_banner",
+      "label": "将军水墨横幅",
+      "x": 20,
+      "y": 176,
+      "w": 600,
+      "h": 156,
+      "anchorX": 300,
+      "anchorY": 78
+    },
+    "checkmate_banner": {
+      "id": "checkmate_banner",
+      "label": "绝杀定鼎牌匾",
+      "x": 20,
+      "y": 348,
+      "w": 600,
+      "h": 156,
+      "anchorX": 300,
+      "anchorY": 78
+    }
+  },
+  "desktopDpiPolicy": {
+    "windowsFractionalScaling": "device-pixel-integer-snapping",
+    "macosColorProfile": "CGColorSpace.sRGB-strict",
+    "harmonyOsDensityPolicy": "vp2px-integer-physical-blit",
+    "linuxWaylandPolicy": "srgb-nearest-neighbor-no-fontconfig",
+    "interpolationOnIntegerScale": "nearest-neighbor"
+  },
+  "animationSpec": {
+    "fps": 60,
+    "captureFrames": 56,
+    "checkFrames": 84,
+    "checkmateFrames": 126,
+    "landBounceFrames": 12,
+    "dustParticleSeedRule": "(effectId * 31 + idx * 17) % 97 / 97"
+  }
+}

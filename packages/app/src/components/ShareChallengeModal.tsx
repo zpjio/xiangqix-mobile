@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, ImageDown, Link2, QrCode } from 'lucide-react';
 import QRCode from 'qrcode';
-import { BoardMaterial } from '@xiangqix/core';
+import { XiangqiThemeId } from '@xiangqix/core';
 import { shareOrDownloadDuelPoster } from '@/adapters/shareCardCanvas';
 import { buildDuelCommandText } from '@xiangqix/core';
 import { BoardMatrix } from '@xiangqix/core';
@@ -19,7 +19,7 @@ interface ShareChallengeModalProps {
   blackName?: string;
   board: BoardMatrix;
   flipped?: boolean;
-  boardMaterial: BoardMaterial;
+  themeId: XiangqiThemeId;
   rankLabel?: string;
   allowMysteryToggle?: boolean;
   defaultMode?: 'duel' | 'mystery';
@@ -37,7 +37,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   blackName,
   board,
   flipped = false,
-  boardMaterial,
+  themeId,
   rankLabel,
   allowMysteryToggle = false,
   defaultMode = 'duel',
@@ -134,7 +134,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
         subtitle,
         board,
         flipped,
-        boardMaterial,
+        themeId,
         qrUrl: isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url,
         rankLabel,
         mystery: isMystery,
