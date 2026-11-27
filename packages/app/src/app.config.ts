@@ -17,7 +17,14 @@ export default defineAppConfig({
       pages: ['pages/index/index'],
     },
   ],
-  // 不开 requiredComponents：分包页 usingComponents.comp 会在首次 create 时变成 wx://not-found。
+  // Avoid preloading all three atlas-heavy subpackages at once (DevTools routeDone races).
+  preloadRule: {
+    'pages/index/index': {
+      network: 'wifi',
+      packages: ['play'],
+    },
+  },
+  lazyCodeLoading: 'requiredComponents',
   workers: 'workers',
   window: {
     navigationStyle: 'custom',
