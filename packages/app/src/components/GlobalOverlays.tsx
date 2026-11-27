@@ -29,6 +29,13 @@ import { PersonalCenterDrawer } from './PersonalCenterDrawer';
 import { SettingsModal } from './SettingsModal';
 import { PosterPreviewModal } from './ui/PosterPreviewModal';
 
+const closeSettingsModal = () => setSettingsOpen(false);
+const closeAccountDrawer = () => setAccountDrawerOpen(false);
+const openLoginModal = () => setLoginModalOpen(true);
+const closeLoginModal = () => setLoginModalOpen(false);
+const openSettingsModal = () => setSettingsOpen(true);
+const closeHandoffModal = () => setHandoffPayload(null);
+
 export const GlobalOverlays: React.FC = React.memo(() => {
   const overlay = useAppStoreSelector((s) => ({
     theme: s.prefs.theme,
@@ -62,7 +69,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           open
           prefs={overlay.prefs}
           onUpdatePrefs={handleUpdatePrefs}
-          onClose={() => setSettingsOpen(false)}
+          onClose={closeSettingsModal}
         />
       )}
 
@@ -75,8 +82,8 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           prefs={overlay.prefs}
           initialSection={overlay.accountInitialSection}
           suppressEscape={overlay.loginModalOpen || overlay.settingsOpen}
-          onClose={() => setAccountDrawerOpen(false)}
-          onOpenLogin={() => setLoginModalOpen(true)}
+          onClose={closeAccountDrawer}
+          onOpenLogin={openLoginModal}
           onUpdateProfile={handleUpdateAccountProfile}
           onBindEmail={handleBindEmail}
           onSendBindCode={handleSendBindCode}
@@ -90,7 +97,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           onLogout={handleLogout}
           entitlements={overlay.cloudEntitlements}
           cloudSyncError={overlay.cloudSyncError}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={openSettingsModal}
           onNavigateTab={(tab) => {
             setAccountDrawerOpen(false);
             setActiveTab(tab);
@@ -111,7 +118,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
         <LoginModal
           open
           progress={overlay.progress}
-          onClose={() => setLoginModalOpen(false)}
+          onClose={closeLoginModal}
           onLoginSuccess={handleLoginSuccess}
         />
       )}
@@ -119,7 +126,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
       <DesktopHandoffModal
         open={overlay.handoffPayload != null}
         payload={overlay.handoffPayload}
-        onClose={() => setHandoffPayload(null)}
+        onClose={closeHandoffModal}
       />
 
       <PosterPreviewModal />

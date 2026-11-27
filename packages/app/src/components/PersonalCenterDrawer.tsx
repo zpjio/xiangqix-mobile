@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -240,13 +240,16 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     }
   }, [open, initialSection, session.isLoggedIn, onRefreshCloud]);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (suppressEscape) return;
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     incrementOpenModalCount();
@@ -262,7 +265,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         window.removeEventListener('keydown', handleKeyDown);
       }
     };
-  }, [open, suppressEscape, onClose]);
+  }, [open, suppressEscape]);
 
   if (!open) return null;
 

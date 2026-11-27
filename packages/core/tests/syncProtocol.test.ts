@@ -282,4 +282,81 @@ describe('@xiangqix/core sync protocol & entity mapping', () => {
     expect(merged.nextProgress.pointsWallet?.balance).toBe(remoteWallet.balance);
     expect(merged.nextProgress.pointsWallet?.checkIn.lastCheckInDate).toBe('2026-11-27');
   });
+
+  it('does not trigger a kv echo loop after check-in push and immediate pull-back', () => {
+    const checkedWallet = performDailyCheckIn(
+      normalizePointsWallet(undefined, false, '2026-11-27'),
+      '2026-11-27'
+    ).nextWallet;
+    const checkedProgress = { ...DEFAULT_PROGRESS, pointsWallet: checkedWallet };
+    const ledger0 = createEmptySyncLedger('user_1');
+
+    const pushBatch = buildPendingMutations({
+      ledger: ledger0,
+      progress: checkedProgress,
+      prefs: DEFAULT_PREFS,
+      nowMs: 1000,
+    });
+    const kvMut = pushBatch.mutations.find((m) => m.entityId === MOBILE_PROGRESS_KV_ENTITY_ID);
+    expect(kvMut).toBeDefined();
+    expect((kvMut!.payload as { value: { pointsWallet: Record<string, unknown> } }).value.pointsWallet.syncMeta).toBeUndefined();
+
+    const pushOut = applyPushResults({
+      ledger: ledger0,
+      mutations: pushBatch.mutations,
+      candidateHashes: pushBatch.candidateHashes,
+      results: pushBatch.mutations.map((m, i) => ({
+        mutationId: m.mutationId,
+        entityType: m.entityType,
+        entityId: m.entityId,
+        status: 'applied',
+        serverVersion: i + 1,
+      })),
+      nowMs: 2000,
+    });
+
+    const pullBack = mergePulledRecords({
+      ledger: pushOut.nextLedger,
+      nextCursor: 10,
+      progress: checkedProgress,
+      prefs: DEFAULT_PREFS,
+      records: [
+        {
+          entityType: 'kv',
+          entityId: MOBILE_PROGRESS_KV_ENTITY_ID,
+          serverVersion: 1,
+          schemaVersion: 1,
+          deleted: false,
+          clientUpdatedAt: 1000,
+          deviceId: 'wx_dev_1',
+          payload: kvMut!.payload,
+        },
+      ],
+    });
+    expect(pullBack.changedProgress).toBe(false);
+    expect(pullBack.nextProgress).toBe(checkedProgress);
+
+    const nextBatch = buildPendingMutations({
+      ledger: pullBack.nextLedger,
+      progress: pullBack.nextProgress,
+      prefs: pullBack.nextPrefs,
+      nowMs: 3000,
+    });
+    expect(nextBatch.mutations).toHaveLength(0);
+  });
+
+  it('preserves object identity on empty pull merge', () => {
+    const ledger0 = createEmptySyncLedger('user_1');
+    const out = mergePulledRecords({
+      ledger: ledger0,
+      nextCursor: 5,
+      progress: DEFAULT_PROGRESS,
+      prefs: DEFAULT_PREFS,
+      records: [],
+    });
+    expect(out.changedProgress).toBe(false);
+    expect(out.changedPrefs).toBe(false);
+    expect(out.nextProgress).toBe(DEFAULT_PROGRESS);
+    expect(out.nextPrefs).toBe(DEFAULT_PREFS);
+  });
 });

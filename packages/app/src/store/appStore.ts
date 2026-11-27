@@ -266,9 +266,13 @@ function scheduleSavePrefs(nextPrefs: UserPreferences): void {
   prefsSaveTimer = setTimeout(() => savePreferences(nextPrefs), 80);
 }
 
-function scheduleSaveProgress(nextProgress: UserProgress): void {
+function scheduleSaveProgressLocalOnly(nextProgress: UserProgress): void {
   if (progressSaveTimer) clearTimeout(progressSaveTimer);
   progressSaveTimer = setTimeout(() => saveProgress(nextProgress), 120);
+}
+
+function scheduleSaveProgress(nextProgress: UserProgress): void {
+  scheduleSaveProgressLocalOnly(nextProgress);
 
   const prevSession = state.accountSession;
   if (prevSession.isLoggedIn && prevSession.sync.status !== 'conflict') {
@@ -1107,12 +1111,15 @@ async function runRealCloudSync(): Promise<void> {
     }
     let curProgress = state.progress;
     let curPrefs = state.prefs;
+    let pulledProgressChanged = false;
+    let pulledPrefsChanged = false;
     let totalConflicts = 0;
     let totalQuotaRejected = 0;
     const syncPrefs = state.accountSession.sync.syncPrefsToCloud;
 
-    // 1. Push dirty mutations in batches
-    for (let round = 0; round < 16; round++) {
+    // 1. Push dirty mutations in batches (capped and cycle-guarded)
+    let lastBatchSig = '';
+    for (let round = 0; round < 4; round++) {
       const batch = buildPendingMutations({
         ledger,
         progress: curProgress,
@@ -1122,6 +1129,12 @@ async function runRealCloudSync(): Promise<void> {
         ? batch.mutations
         : batch.mutations.filter((m) => m.entityType !== 'pref');
       if (filteredMutations.length === 0) break;
+
+      const batchSig = filteredMutations
+        .map((m) => `${m.entityType}:${m.entityId}:${batch.candidateHashes[`${m.entityType}:${m.entityId}`] ?? ''}`)
+        .join('|');
+      if (batchSig === lastBatchSig) break;
+      lastBatchSig = batchSig;
 
       const pushResp = await pushSyncMutations(filteredMutations);
       const pushOut = applyPushResults({
@@ -1144,9 +1157,13 @@ async function runRealCloudSync(): Promise<void> {
           isSummary: false,
         });
         ledger = mergedExtra.nextLedger;
-        curProgress = mergedExtra.nextProgress;
+        if (mergedExtra.changedProgress) {
+          curProgress = mergedExtra.nextProgress;
+          pulledProgressChanged = true;
+        }
         if (syncPrefs && mergedExtra.changedPrefs) {
           curPrefs = mergedExtra.nextPrefs;
+          pulledPrefsChanged = true;
         }
       }
 
@@ -1156,8 +1173,9 @@ async function runRealCloudSync(): Promise<void> {
     }
 
     // 2. Pull incremental deltas until hasMore == false (always full payload so pulled games work offline)
-    for (let page = 0; page < 64; page++) {
-      const pullResp = await pullSyncRecords(ledger.cursor, 50, 'full');
+    for (let page = 0; page < 32; page++) {
+      const prevCursor = ledger.cursor;
+      const pullResp = await pullSyncRecords(prevCursor, 50, 'full');
       const pulled = mergePulledRecords({
         ledger,
         records: pullResp.records,
@@ -1167,18 +1185,22 @@ async function runRealCloudSync(): Promise<void> {
         isSummary: false,
       });
       ledger = pulled.nextLedger;
-      curProgress = pulled.nextProgress;
+      if (pulled.changedProgress) {
+        curProgress = pulled.nextProgress;
+        pulledProgressChanged = true;
+      }
       if (syncPrefs && pulled.changedPrefs) {
         curPrefs = pulled.nextPrefs;
+        pulledPrefsChanged = true;
       }
-      if (!pullResp.hasMore) break;
+      if (!pullResp.hasMore || pullResp.nextCursor <= prevCursor) break;
     }
 
     saveSyncLedger(ledger);
-    if (curProgress !== state.progress) {
-      scheduleSaveProgress(curProgress);
+    if (pulledProgressChanged) {
+      scheduleSaveProgressLocalOnly(curProgress);
     }
-    if (curPrefs !== state.prefs) {
+    if (pulledPrefsChanged) {
       scheduleSavePrefs(curPrefs);
       syncThemeToDom(curPrefs.theme);
     }
@@ -1188,10 +1210,12 @@ async function runRealCloudSync(): Promise<void> {
       fetchRemoteDevices().catch(() => []),
     ]);
 
+    const finalProgress = pulledProgressChanged ? curProgress : state.progress;
+    const finalPrefs = pulledPrefsChanged ? curPrefs : state.prefs;
     const remainingDirty = buildPendingMutations({
       ledger,
-      progress: curProgress,
-      prefs: curPrefs,
+      progress: finalProgress,
+      prefs: finalPrefs,
     }).mutations.length;
 
     const nextSession: AccountSessionState = {
@@ -1214,8 +1238,8 @@ async function runRealCloudSync(): Promise<void> {
     }
 
     setState({
-      progress: curProgress,
-      prefs: curPrefs,
+      ...(pulledProgressChanged ? { progress: curProgress } : {}),
+      ...(pulledPrefsChanged ? { prefs: curPrefs } : {}),
       accountSession: nextSession,
       cloudEntitlements: ent,
       cloudSyncError: noticeErr,

@@ -309,7 +309,13 @@ export function buildMobileProgressKvPayload(progress: UserProgress): KvPayloadV
     value: {
       rankProfile: progress.rankProfile,
       pointsWallet: {
-        ...wallet,
+        balance: wallet.balance,
+        totalEarned: wallet.totalEarned,
+        totalSpent: wallet.totalSpent,
+        welcomeClaimed: wallet.welcomeClaimed,
+        checkIn: wallet.checkIn,
+        claimedMilestones: wallet.claimedMilestones,
+        reviewedGameKeys: wallet.reviewedGameKeys,
         ledger: wallet.ledger.slice(0, 30),
       },
       reviewCompletedCount: progress.reviewCompletedCount ?? 0,
@@ -731,32 +737,40 @@ export function mergePulledRecords(args: {
           reviewCompletedCount?: number;
           onboardingTriageCompleted?: boolean;
         };
+        const beforeKvHash = stableHashPayload(buildMobileProgressKvPayload(nextProgress));
+        const candidateProgress: UserProgress = { ...nextProgress };
+
         if (val.rankProfile && typeof val.rankProfile === 'object') {
           const remote = val.rankProfile;
-          const local = nextProgress.rankProfile;
+          const local = candidateProgress.rankProfile;
           const remoteNewerCalibration =
             remote.rankedGames === local.rankedGames &&
             (remote.quickAssessmentCompletedAt || 0) > (local.quickAssessmentCompletedAt || 0);
           if (remote.rankedGames > local.rankedGames || remoteNewerCalibration) {
-            nextProgress.rankProfile = { ...local, ...remote };
+            candidateProgress.rankProfile = { ...local, ...remote };
           }
         }
         if (val.pointsWallet && typeof val.pointsWallet === 'object') {
-          nextProgress.pointsWallet = mergePointsWallets(
-            nextProgress.pointsWallet,
+          candidateProgress.pointsWallet = mergePointsWallets(
+            candidateProgress.pointsWallet,
             val.pointsWallet
           );
         }
         if (typeof val.reviewCompletedCount === 'number') {
-          nextProgress.reviewCompletedCount = Math.max(
-            nextProgress.reviewCompletedCount ?? 0,
+          candidateProgress.reviewCompletedCount = Math.max(
+            candidateProgress.reviewCompletedCount ?? 0,
             val.reviewCompletedCount
           );
         }
         if (val.onboardingTriageCompleted) {
-          nextProgress.onboardingTriageCompleted = true;
+          candidateProgress.onboardingTriageCompleted = true;
         }
-        changedProgress = true;
+
+        const afterKvHash = stableHashPayload(buildMobileProgressKvPayload(candidateProgress));
+        if (afterKvHash !== beforeKvHash) {
+          nextProgress = candidateProgress;
+          changedProgress = true;
+        }
         appliedCount += 1;
         nextEntries[key] = {
           entityType: 'kv',
@@ -770,11 +784,15 @@ export function mergePulledRecords(args: {
     }
   }
 
-  nextProgress = {
-    ...nextProgress,
-    savedGames,
-    mistakeBook,
-  };
+  if (changedProgress) {
+    nextProgress = {
+      ...nextProgress,
+      savedGames,
+      mistakeBook,
+    };
+  } else {
+    nextProgress = progress;
+  }
 
   return {
     nextLedger: {
@@ -784,7 +802,7 @@ export function mergePulledRecords(args: {
       entries: nextEntries,
     },
     nextProgress,
-    nextPrefs,
+    nextPrefs: changedPrefs ? nextPrefs : prefs,
     appliedCount,
     skippedDirtyCount,
     changedProgress,
