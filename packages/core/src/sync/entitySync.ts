@@ -24,6 +24,7 @@ import {
 } from './protocol';
 
 export const SYNC_LEDGER_STORAGE_KEY = 'xiangqix_sync_ledger_v1';
+const MAX_STORED_PGN_LEN = 8000;
 
 export interface SyncLedgerEntry {
   entityType: EntityType;
@@ -32,6 +33,7 @@ export interface SyncLedgerEntry {
   contentHash: string;
   updatedAt: number;
   deleted?: boolean;
+  archivedOnMobile?: boolean;
   syncError?: string;
 }
 
@@ -172,7 +174,8 @@ export function payloadToSavedGame(
   let blackName = typeof ext.blackName === 'string' ? ext.blackName : extHeaders.Black || '黑方';
   let title = payload.title?.trim() || extHeaders.Event || '';
 
-  if (pgnText.trim()) {
+  const hasExtMoves = Boolean(extMoves && extMoves.length > 0);
+  if (!hasExtMoves && pgnText.trim()) {
     const parsed = parseBranchedPgn(pgnText);
     if (!parsed.error) {
       if (!ext.baseFen && parsed.baseFen) baseFen = parsed.baseFen;
@@ -192,6 +195,8 @@ export function payloadToSavedGame(
   }
 
   const isSummaryMissingMoves = Boolean(options?.isSummary && !pgnText.trim() && !extMoves);
+  const trimmedPgn = pgnText.trim();
+  const keepPgnText = trimmedPgn.length > 0 && (trimmedPgn.length <= MAX_STORED_PGN_LEN || movesIccs.length === 0);
 
   return {
     id: entityId,
@@ -206,7 +211,7 @@ export function payloadToSavedGame(
     redName,
     blackName,
     starred: payload.pinned ? true : undefined,
-    pgnText: pgnText.trim() ? pgnText : undefined,
+    pgnText: keepPgnText ? trimmedPgn : undefined,
     needsHydration: isSummaryMissingMoves ? true : undefined,
   };
 }
@@ -415,7 +420,7 @@ export function buildPendingMutations(args: {
   // Detect local deletes on previously synced savedGames / mistakeBook items
   for (const entry of Object.values(ledger.entries)) {
     if (mutations.length >= maxCount) break;
-    if (entry.deleted) continue;
+    if (entry.deleted || entry.archivedOnMobile) continue;
     if (entry.entityType !== 'game' && entry.entityType !== 'mistake_card') continue;
     const key = ledgerKey(entry.entityType, entry.entityId);
     if (seenKeys.has(key)) continue;
@@ -544,6 +549,130 @@ function isLocalEntityDirty(
   return stableHashPayload(currentPayload) !== entry.contentHash;
 }
 
+function sortAndLimitSavedGames(
+  games: SavedGameItem[],
+  maxGames?: number
+): { kept: SavedGameItem[]; evictedIds: string[]; strippedIds: string[]; changed: boolean } {
+  let changed = false;
+  const strippedIds: string[] = [];
+  const normalized = games.map((g) => {
+    if (g.pgnText && g.pgnText.length > MAX_STORED_PGN_LEN && (g.movesIccs?.length ?? 0) > 0) {
+      changed = true;
+      strippedIds.push(sanitizeSyncEntityId(g.id));
+      return { ...g, pgnText: undefined };
+    }
+    return g;
+  });
+  if (!maxGames || maxGames <= 0 || normalized.length <= maxGames) {
+    return { kept: changed ? normalized : games, evictedIds: [], strippedIds, changed };
+  }
+  const ranked = [...normalized].sort((a, b) => {
+    const starDiff = (b.starred ? 1 : 0) - (a.starred ? 1 : 0);
+    if (starDiff !== 0) return starDiff;
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
+  const kept = ranked.slice(0, maxGames);
+  const evictedIds = ranked.slice(maxGames).map((g) => sanitizeSyncEntityId(g.id));
+  return { kept, evictedIds, strippedIds, changed: true };
+}
+
+function sortAndLimitMistakes(
+  mistakes: MistakePuzzleItem[],
+  maxMistakes?: number
+): { kept: MistakePuzzleItem[]; evictedIds: string[]; changed: boolean } {
+  if (!maxMistakes || maxMistakes <= 0 || mistakes.length <= maxMistakes) {
+    return { kept: mistakes, evictedIds: [], changed: false };
+  }
+  const ranked = [...mistakes].sort((a, b) => {
+    const solvedDiff = (a.solved ? 1 : 0) - (b.solved ? 1 : 0);
+    if (solvedDiff !== 0) return solvedDiff;
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
+  const kept = ranked.slice(0, maxMistakes);
+  const evictedIds = ranked.slice(maxMistakes).map((m) => sanitizeSyncEntityId(m.id));
+  return { kept, evictedIds, changed: true };
+}
+
+function markEntriesArchivedOnMobile(
+  entries: Record<string, SyncLedgerEntry>,
+  entityType: 'game' | 'mistake_card',
+  entityIds: string[],
+  nowMs: number
+): void {
+  for (const entityId of entityIds) {
+    const key = ledgerKey(entityType, entityId);
+    const prev = entries[key];
+    entries[key] = {
+      entityType,
+      entityId,
+      serverVersion: prev?.serverVersion ?? 1,
+      contentHash: prev?.contentHash ?? 'archived_on_mobile',
+      updatedAt: prev?.updatedAt ?? nowMs,
+      deleted: false,
+      archivedOnMobile: true,
+    };
+  }
+}
+
+export function trimSyncedCollectionsForMobile(args: {
+  progress: UserProgress;
+  ledger: SyncLedgerV1;
+  maxGames?: number;
+  maxMistakes?: number;
+  nowMs?: number;
+}): {
+  nextProgress: UserProgress;
+  nextLedger: SyncLedgerV1;
+  trimmedGames: number;
+  trimmedMistakes: number;
+  changed: boolean;
+} {
+  const { progress, ledger, maxGames = 60, maxMistakes = 100, nowMs = Date.now() } = args;
+  const gameRes = sortAndLimitSavedGames(progress.savedGames || [], maxGames);
+  const mistakeRes = sortAndLimitMistakes(progress.mistakeBook || [], maxMistakes);
+  if (!gameRes.changed && !mistakeRes.changed) {
+    return {
+      nextProgress: progress,
+      nextLedger: ledger,
+      trimmedGames: 0,
+      trimmedMistakes: 0,
+      changed: false,
+    };
+  }
+  const nextEntries: Record<string, SyncLedgerEntry> = { ...ledger.entries };
+  if (gameRes.strippedIds.length > 0) {
+    const keptMap = new Map(gameRes.kept.map((g) => [sanitizeSyncEntityId(g.id), g]));
+    for (const eid of gameRes.strippedIds) {
+      const key = ledgerKey('game', eid);
+      const prev = nextEntries[key];
+      const keptGame = keptMap.get(eid);
+      if (prev && keptGame && !keptGame.needsHydration) {
+        nextEntries[key] = { ...prev, contentHash: stableHashPayload(savedGameToPayload(keptGame)) };
+      }
+    }
+  }
+  if (gameRes.evictedIds.length > 0) {
+    markEntriesArchivedOnMobile(nextEntries, 'game', gameRes.evictedIds, nowMs);
+  }
+  if (mistakeRes.evictedIds.length > 0) {
+    markEntriesArchivedOnMobile(nextEntries, 'mistake_card', mistakeRes.evictedIds, nowMs);
+  }
+  return {
+    nextProgress: {
+      ...progress,
+      savedGames: gameRes.kept,
+      mistakeBook: mistakeRes.kept,
+    },
+    nextLedger: {
+      ...ledger,
+      entries: nextEntries,
+    },
+    trimmedGames: gameRes.evictedIds.length,
+    trimmedMistakes: mistakeRes.evictedIds.length,
+    changed: true,
+  };
+}
+
 export function mergePulledRecords(args: {
   ledger: SyncLedgerV1;
   records: SyncRecord[];
@@ -551,6 +680,8 @@ export function mergePulledRecords(args: {
   progress: UserProgress;
   prefs: UserPreferences;
   isSummary?: boolean;
+  maxGames?: number;
+  maxMistakes?: number;
   nowMs?: number;
 }): PullMergeOutcome {
   const {
@@ -560,6 +691,8 @@ export function mergePulledRecords(args: {
     progress,
     prefs,
     isSummary = false,
+    maxGames,
+    maxMistakes,
     nowMs = Date.now(),
   } = args;
 
@@ -604,6 +737,33 @@ export function mergePulledRecords(args: {
 
       if (!rec.payload || typeof rec.payload !== 'object') continue;
       const gp = rec.payload as GamePayloadV1;
+
+      if (maxGames && maxGames > 0 && idx < 0 && savedGames.length >= maxGames && !gp.pinned) {
+        let oldestNonStarredAt = Infinity;
+        for (const g of savedGames) {
+          if (!g.starred && (g.createdAt || 0) < oldestNonStarredAt) {
+            oldestNonStarredAt = g.createdAt || 0;
+          }
+        }
+        const incomingCreatedAt =
+          Number.isFinite(gp.createdAt) && gp.createdAt > 0
+            ? gp.createdAt
+            : rec.clientUpdatedAt || 0;
+        if (oldestNonStarredAt === Infinity || incomingCreatedAt <= oldestNonStarredAt) {
+          nextEntries[key] = {
+            entityType: 'game',
+            entityId: rec.entityId,
+            serverVersion: rec.serverVersion,
+            contentHash: stableHashPayload(gp),
+            updatedAt: rec.clientUpdatedAt || nowMs,
+            deleted: false,
+            archivedOnMobile: true,
+          };
+          appliedCount += 1;
+          continue;
+        }
+      }
+
       const mapped = payloadToSavedGame(rec.entityId, gp, {
         isSummary,
         fallbackTimestamp: rec.clientUpdatedAt || nowMs,
@@ -781,6 +941,27 @@ export function mergePulledRecords(args: {
           updatedAt: rec.clientUpdatedAt || nowMs,
         };
       }
+    }
+  }
+
+  if (maxGames && savedGames.length > maxGames) {
+    const gameTrim = sortAndLimitSavedGames(savedGames, maxGames);
+    if (gameTrim.changed) {
+      savedGames = gameTrim.kept;
+      if (gameTrim.evictedIds.length > 0) {
+        markEntriesArchivedOnMobile(nextEntries, 'game', gameTrim.evictedIds, nowMs);
+      }
+      changedProgress = true;
+    }
+  }
+  if (maxMistakes && mistakeBook.length > maxMistakes) {
+    const mistakeTrim = sortAndLimitMistakes(mistakeBook, maxMistakes);
+    if (mistakeTrim.changed) {
+      mistakeBook = mistakeTrim.kept;
+      if (mistakeTrim.evictedIds.length > 0) {
+        markEntriesArchivedOnMobile(nextEntries, 'mistake_card', mistakeTrim.evictedIds, nowMs);
+      }
+      changedProgress = true;
     }
   }
 

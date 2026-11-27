@@ -32,6 +32,7 @@ import {
   SavedGameItem,
   STANDARD_FEN,
   SyncRecord,
+  trimSyncedCollectionsForMobile,
   UserPreferences,
   UserProgress,
 } from '@xiangqix/core';
@@ -106,8 +107,28 @@ export interface AppStoreState {
   handoffPayload: DesktopHandoffPayload | null;
 }
 
+const MOBILE_MAX_SYNCED_GAMES = 60;
+const MOBILE_MAX_SYNCED_MISTAKES = 100;
+
 const initialPrefs = loadPreferences();
-const initialProgress = loadProgress();
+const rawInitialProgress = loadProgress();
+let initialProgress = rawInitialProgress;
+if (
+  rawInitialProgress.savedGames.length > MOBILE_MAX_SYNCED_GAMES ||
+  rawInitialProgress.mistakeBook.length > MOBILE_MAX_SYNCED_MISTAKES
+) {
+  const trimmed = trimSyncedCollectionsForMobile({
+    progress: rawInitialProgress,
+    ledger: loadSyncLedger(),
+    maxGames: MOBILE_MAX_SYNCED_GAMES,
+    maxMistakes: MOBILE_MAX_SYNCED_MISTAKES,
+  });
+  if (trimmed.changed) {
+    initialProgress = trimmed.nextProgress;
+    saveProgress(trimmed.nextProgress);
+    saveSyncLedger(trimmed.nextLedger);
+  }
+}
 const initialSession = loadAccountSession();
 
 let state: AppStoreState = {
@@ -1155,6 +1176,8 @@ async function runRealCloudSync(): Promise<void> {
           progress: curProgress,
           prefs: curPrefs,
           isSummary: false,
+          maxGames: MOBILE_MAX_SYNCED_GAMES,
+          maxMistakes: MOBILE_MAX_SYNCED_MISTAKES,
         });
         ledger = mergedExtra.nextLedger;
         if (mergedExtra.changedProgress) {
@@ -1172,10 +1195,10 @@ async function runRealCloudSync(): Promise<void> {
       }
     }
 
-    // 2. Pull incremental deltas until hasMore == false (always full payload so pulled games work offline)
-    for (let page = 0; page < 32; page++) {
+    // 2. Pull incremental deltas capped for mobile storage and yielding between pages
+    for (let page = 0; page < 6; page++) {
       const prevCursor = ledger.cursor;
-      const pullResp = await pullSyncRecords(prevCursor, 50, 'full');
+      const pullResp = await pullSyncRecords(prevCursor, 25, 'full');
       const pulled = mergePulledRecords({
         ledger,
         records: pullResp.records,
@@ -1183,6 +1206,8 @@ async function runRealCloudSync(): Promise<void> {
         progress: curProgress,
         prefs: curPrefs,
         isSummary: false,
+        maxGames: MOBILE_MAX_SYNCED_GAMES,
+        maxMistakes: MOBILE_MAX_SYNCED_MISTAKES,
       });
       ledger = pulled.nextLedger;
       if (pulled.changedProgress) {
@@ -1194,6 +1219,7 @@ async function runRealCloudSync(): Promise<void> {
         pulledPrefsChanged = true;
       }
       if (!pullResp.hasMore || pullResp.nextCursor <= prevCursor) break;
+      await new Promise<void>((resolve) => setTimeout(resolve, 30));
     }
 
     saveSyncLedger(ledger);
@@ -1212,11 +1238,15 @@ async function runRealCloudSync(): Promise<void> {
 
     const finalProgress = pulledProgressChanged ? curProgress : state.progress;
     const finalPrefs = pulledPrefsChanged ? curPrefs : state.prefs;
-    const remainingDirty = buildPendingMutations({
-      ledger,
-      progress: finalProgress,
-      prefs: finalPrefs,
-    }).mutations.length;
+    const needsDirtyRecheck =
+      pulledProgressChanged || pulledPrefsChanged || totalQuotaRejected > 0 || totalConflicts > 0;
+    const remainingDirty = needsDirtyRecheck
+      ? buildPendingMutations({
+          ledger,
+          progress: finalProgress,
+          prefs: finalPrefs,
+        }).mutations.length
+      : 0;
 
     const nextSession: AccountSessionState = {
       ...state.accountSession,

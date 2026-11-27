@@ -19,6 +19,7 @@ import {
   savedGameToPayload,
   setCachedContentPackVersion,
   sha256Hex,
+  trimSyncedCollectionsForMobile,
   validateEntityId,
 } from '../src/sync';
 import type { MistakePuzzleItem, SavedGameItem } from '../src/types/xiangqi';
@@ -358,5 +359,108 @@ describe('@xiangqix/core sync protocol & entity mapping', () => {
     expect(out.changedPrefs).toBe(false);
     expect(out.nextProgress).toBe(DEFAULT_PROGRESS);
     expect(out.nextPrefs).toBe(DEFAULT_PREFS);
+  });
+
+  it('caps pulled games on mobile without ever emitting cloud delete tombstones', () => {
+    const makeGameRecord = (id: string, createdAt: number, pinned = false) => ({
+      entityType: 'game' as const,
+      entityId: id,
+      serverVersion: 1,
+      schemaVersion: 1,
+      deleted: false,
+      clientUpdatedAt: createdAt,
+      deviceId: 'desktop_1',
+      payload: {
+        pgn: '',
+        fingerprint: `fp_${id}`,
+        title: `对局 ${id}`,
+        source: 'library',
+        pinned,
+        createdAt,
+        ext: {
+          baseFen: STANDARD_FEN,
+          movesIccs: ['h2e2', 'h9g7'],
+        },
+      },
+    });
+
+    const ledger0 = createEmptySyncLedger('user_1');
+    const pulled = mergePulledRecords({
+      ledger: ledger0,
+      nextCursor: 10,
+      progress: DEFAULT_PROGRESS,
+      prefs: DEFAULT_PREFS,
+      maxGames: 2,
+      records: [
+        makeGameRecord('g_old_pinned', 100, true),
+        makeGameRecord('g_mid', 200, false),
+        makeGameRecord('g_newest', 300, false),
+      ],
+    });
+    expect(pulled.nextProgress.savedGames.map((g) => g.id)).toEqual(['g_old_pinned', 'g_newest']);
+    expect(pulled.nextLedger.entries['game:g_mid']?.archivedOnMobile).toBe(true);
+
+    // Syncing settled local state must NOT emit op:'delete' for archived g_mid
+    const settled = applyPushResults({
+      ledger: pulled.nextLedger,
+      mutations: buildPendingMutations({
+        ledger: pulled.nextLedger,
+        progress: pulled.nextProgress,
+        prefs: pulled.nextPrefs,
+      }).mutations,
+      candidateHashes: buildPendingMutations({
+        ledger: pulled.nextLedger,
+        progress: pulled.nextProgress,
+        prefs: pulled.nextPrefs,
+      }).candidateHashes,
+      results: buildPendingMutations({
+        ledger: pulled.nextLedger,
+        progress: pulled.nextProgress,
+        prefs: pulled.nextPrefs,
+      }).mutations.map((m, i) => ({
+        mutationId: m.mutationId,
+        entityType: m.entityType,
+        entityId: m.entityId,
+        status: 'applied' as const,
+        serverVersion: i + 2,
+      })),
+    }).nextLedger;
+
+    const nextBatch = buildPendingMutations({
+      ledger: settled,
+      progress: pulled.nextProgress,
+      prefs: pulled.nextPrefs,
+    });
+    expect(nextBatch.mutations.some((m) => m.op === 'delete')).toBe(false);
+  });
+
+  it('trims bloated local collections cleanly while preserving cloud records', () => {
+    const games: SavedGameItem[] = [1, 2, 3].map((n) => ({
+      id: `g_${n}`,
+      title: `局 ${n}`,
+      source: 'study',
+      createdAt: n * 1000,
+      baseFen: STANDARD_FEN,
+      movesIccs: ['h2e2'],
+      redName: '红',
+      blackName: '黑',
+      starred: n === 1,
+    }));
+    const bloatedProgress = { ...DEFAULT_PROGRESS, savedGames: games };
+    const trimmed = trimSyncedCollectionsForMobile({
+      progress: bloatedProgress,
+      ledger: createEmptySyncLedger('user_1'),
+      maxGames: 2,
+    });
+    expect(trimmed.changed).toBe(true);
+    expect(trimmed.trimmedGames).toBe(1);
+    expect(trimmed.nextProgress.savedGames.map((g) => g.id)).toEqual(['g_1', 'g_3']);
+    expect(trimmed.nextLedger.entries['game:g_2']?.archivedOnMobile).toBe(true);
+    const pending = buildPendingMutations({
+      ledger: trimmed.nextLedger,
+      progress: trimmed.nextProgress,
+      prefs: DEFAULT_PREFS,
+    });
+    expect(pending.mutations.some((m) => m.op === 'delete')).toBe(false);
   });
 });
