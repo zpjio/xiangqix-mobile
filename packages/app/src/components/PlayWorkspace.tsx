@@ -1848,9 +1848,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const lastWarnSecRef = useRef<{ red: number; black: number }>({ red: -1, black: -1 });
   useEffect(() => {
     if (prefs.clockPreset === 'none' || !clockRunning || clockPaused || endState || setupSheetOpen || sandboxBranch) return;
-    let lastTick = performance.now();
+    let lastTick = Date.now();
     const interval = setInterval(() => {
-      const now = performance.now();
+      const now = Date.now();
       const dt = Math.max(0, Math.round(now - lastTick));
       lastTick = now;
       if (currentPosition.turn === 'red') {

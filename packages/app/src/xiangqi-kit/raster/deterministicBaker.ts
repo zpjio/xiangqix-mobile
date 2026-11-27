@@ -1551,7 +1551,11 @@ export async function bakeXiangqiAtlasBundle(
     }
   }
 
-  const startMs = performance.now();
+  const nowPerf = (): number =>
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  const startMs = nowPerf();
 
   const { canvas: boardCanvas, intersections } = bakeBoardSheet(options);
   const { canvas: piecesCanvas, pieceSprites, markerSprites } = bakePiecesSheet(options);
@@ -1638,7 +1642,7 @@ export async function bakeXiangqiAtlasBundle(
   const bundle: BakedAtlasBundle = {
     key,
     options,
-    bakeDurationMs: Math.max(1, Math.round(performance.now() - startMs)),
+    bakeDurationMs: Math.max(1, Math.round(nowPerf() - startMs)),
     boardCanvas,
     piecesCanvas,
     fxCanvas,
