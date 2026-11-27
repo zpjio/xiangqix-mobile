@@ -2256,6 +2256,39 @@ const ICON_NODES: Record<string, IconNodeEntry[]> = {
         "d": "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"
       }
     ]
+  ],
+  "ChevronUp": [
+    ["path", { "d": "m18 15-6-6-6 6" }]
+  ],
+  "ClipboardPaste": [
+    ["path", { "d": "M15 2H9a1 1 0 0 0-1 1v2c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V3c0-.6-.4-1-1-1Z" }],
+    ["path", { "d": "M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2M16 4h2a2 2 0 0 1 2 2v2" }],
+    ["path", { "d": "M11 14h10" }],
+    ["path", { "d": "m17 10 4 4-4 4" }]
+  ],
+  "FileText": [
+    ["path", { "d": "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" }],
+    ["path", { "d": "M14 2v4a2 2 0 0 0 2 2h4" }],
+    ["path", { "d": "M10 9H8" }],
+    ["path", { "d": "M16 13H8" }],
+    ["path", { "d": "M16 17H8" }]
+  ],
+  "Folder": [
+    ["path", { "d": "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }]
+  ],
+  "Plus": [
+    ["path", { "d": "M5 12h14" }],
+    ["path", { "d": "M12 5v14" }]
+  ],
+  "ShieldAlert": [
+    ["path", { "d": "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" }],
+    ["path", { "d": "M12 8v4" }],
+    ["path", { "d": "M12 16h.01" }]
+  ],
+  "XCircle": [
+    ["circle", { "cx": "12", "cy": "12", "r": "10" }],
+    ["path", { "d": "m15 9-6 6" }],
+    ["path", { "d": "m9 9 6 6" }]
   ]
 };
 
@@ -2347,9 +2380,11 @@ export const Brain = makeWeappIcon("Brain");
 export const CalendarCheck2 = makeWeappIcon("CalendarCheck2");
 export const CalendarDays = makeWeappIcon("CalendarDays");
 export const Camera = makeWeappIcon("Camera");
+export const ClipboardPaste = makeWeappIcon("ClipboardPaste");
 export const Check = makeWeappIcon("Check");
 export const CheckCircle2 = makeWeappIcon("CheckCircle2");
 export const ChevronDown = makeWeappIcon("ChevronDown");
+export const ChevronUp = makeWeappIcon("ChevronUp");
 export const ChevronLeft = makeWeappIcon("ChevronLeft");
 export const ChevronRight = makeWeappIcon("ChevronRight");
 export const ChevronsLeft = makeWeappIcon("ChevronsLeft");
@@ -2364,11 +2399,13 @@ export const Download = makeWeappIcon("Download");
 export const Eraser = makeWeappIcon("Eraser");
 export const Eye = makeWeappIcon("Eye");
 export const EyeOff = makeWeappIcon("EyeOff");
+export const FileText = makeWeappIcon("FileText");
 export const FileUp = makeWeappIcon("FileUp");
 export const Film = makeWeappIcon("Film");
 export const Flag = makeWeappIcon("Flag");
 export const Flame = makeWeappIcon("Flame");
 export const FlipHorizontal = makeWeappIcon("FlipHorizontal");
+export const Folder = makeWeappIcon("Folder");
 export const FolderOpen = makeWeappIcon("FolderOpen");
 export const FolderPlus = makeWeappIcon("FolderPlus");
 export const GitBranch = makeWeappIcon("GitBranch");
@@ -2398,6 +2435,7 @@ export const Pause = makeWeappIcon("Pause");
 export const PenTool = makeWeappIcon("PenTool");
 export const Pencil = makeWeappIcon("Pencil");
 export const Play = makeWeappIcon("Play");
+export const Plus = makeWeappIcon("Plus");
 export const QrCode = makeWeappIcon("QrCode");
 export const Radar = makeWeappIcon("Radar");
 export const RefreshCw = makeWeappIcon("RefreshCw");
@@ -2406,6 +2444,7 @@ export const Search = makeWeappIcon("Search");
 export const Settings = makeWeappIcon("Settings");
 export const Share2 = makeWeappIcon("Share2");
 export const Shield = makeWeappIcon("Shield");
+export const ShieldAlert = makeWeappIcon("ShieldAlert");
 export const ShieldCheck = makeWeappIcon("ShieldCheck");
 export const Shuffle = makeWeappIcon("Shuffle");
 export const Sliders = makeWeappIcon("Sliders");
@@ -2423,4 +2462,5 @@ export const User = makeWeappIcon("User");
 export const UserCheck = makeWeappIcon("UserCheck");
 export const Volume2 = makeWeappIcon("Volume2");
 export const X = makeWeappIcon("X");
+export const XCircle = makeWeappIcon("XCircle");
 export const Zap = makeWeappIcon("Zap");

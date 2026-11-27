@@ -1,10 +1,4 @@
-import {
-  FontScheme,
-  PointsWalletState,
-  UserPreferences,
-  XiangqiThemeId,
-} from '../types/xiangqi';
-import { normalizePointsWallet } from './pointsLedger';
+import { FontScheme, UserPreferences, XiangqiThemeId } from '../types/xiangqi';
 
 export interface CraftThemeOption {
   id: XiangqiThemeId;
@@ -142,56 +136,41 @@ export function migratePieceSkin(value: unknown): XiangqiThemeId {
   return migrateThemeId(value);
 }
 
-function getEffectiveHonorPoints(wallet?: PointsWalletState | null): number {
-  if (!wallet) return 0;
-  if (typeof wallet.totalEarned === 'number' && typeof wallet.balance === 'number') {
-    return Math.max(wallet.totalEarned, wallet.balance);
-  }
-  const normalized = normalizePointsWallet(wallet);
-  return Math.max(normalized.totalEarned, normalized.balance);
-}
-
-export function isThemeUnlocked(themeId: XiangqiThemeId, wallet?: PointsWalletState | null): boolean {
-  const opt = CRAFT_THEME_OPTIONS.find((item) => item.id === themeId);
-  if (!opt || opt.requiredPoints <= 0) return true;
-  return getEffectiveHonorPoints(wallet) >= opt.requiredPoints;
+export function isThemeUnlocked(_themeId: XiangqiThemeId): boolean {
+  return true;
 }
 
 /** @deprecated Prefer isThemeUnlocked */
-export function isBoardSkinUnlocked(skin: string, wallet?: PointsWalletState | null): boolean {
-  return isThemeUnlocked(migrateThemeId(skin), wallet);
+export function isBoardSkinUnlocked(skin: string): boolean {
+  return isThemeUnlocked(migrateThemeId(skin));
 }
 
 /** @deprecated Prefer isThemeUnlocked */
 export const isBoardMaterialUnlocked = isBoardSkinUnlocked;
 
 /** @deprecated Prefer isThemeUnlocked */
-export function isPieceSkinUnlocked(skin: string, wallet?: PointsWalletState | null): boolean {
-  return isThemeUnlocked(migrateThemeId(skin), wallet);
+export function isPieceSkinUnlocked(skin: string): boolean {
+  return isThemeUnlocked(migrateThemeId(skin));
 }
 
 /** @deprecated Prefer isThemeUnlocked */
 export const isPieceCraftUnlocked = isPieceSkinUnlocked;
 
-export function sanitizeUnlockedPreferences(
-  prefs: UserPreferences,
-  wallet?: PointsWalletState | null
-): UserPreferences {
-  const themeId = migrateThemeId(prefs.themeId, {
-    themeId: prefs.themeId,
-    boardSkin: prefs.boardSkin,
-    pieceSkin: prefs.pieceSkin,
+export function sanitizeUnlockedPreferences(prefs: UserPreferences): UserPreferences {
+  const themeId = migrateThemeId(prefs.themeId ?? prefs.boardThemeId, {
+    themeId: prefs.themeId ?? prefs.boardThemeId,
     boardMaterial: prefs.boardMaterial,
     pieceCraft: prefs.pieceCraft,
   });
   const fontScheme = migrateFontScheme(prefs.fontScheme);
-  const nextTheme: XiangqiThemeId = isThemeUnlocked(themeId, wallet) ? themeId : DEFAULT_XIANGQI_THEME_ID;
-  if (nextTheme === prefs.themeId && fontScheme === prefs.fontScheme) {
+  const nextTheme: XiangqiThemeId = isThemeUnlocked(themeId) ? themeId : DEFAULT_XIANGQI_THEME_ID;
+  if (nextTheme === prefs.boardThemeId && nextTheme === prefs.themeId && fontScheme === prefs.fontScheme) {
     return prefs;
   }
   return {
     ...prefs,
     themeId: nextTheme,
+    boardThemeId: nextTheme,
     fontScheme,
   };
 }

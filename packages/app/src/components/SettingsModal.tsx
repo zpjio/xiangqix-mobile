@@ -1,579 +1,391 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Download, FileUp, HardDriveDownload, CheckCircle2, AlertTriangle, Lock, Volume2 } from 'lucide-react';
-import { usePWAInstall } from '@/hooks/usePWAInstall';
+import React, { useEffect, useState } from 'react';
+import {
+  Download,
+  RotateCcw,
+  Settings,
+  Volume2,
+} from 'lucide-react';
+import {
+  getXiangqiTheme,
+  resolveXiangqiThemeId,
+  themeIdToLegacyCraft,
+  XIANGQI_THEME_LIST,
+} from '@xiangqix/core/data/xiangqiThemes';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   AppTheme,
-  CoachPersona,
+  Piece,
   UserPreferences,
-  UserProgress,
-} from '@xiangqix/core';
-import {
-  CRAFT_THEME_OPTIONS,
-  FONT_SCHEME_OPTIONS,
-  isThemeUnlocked,
+  XiangqiThemeId,
 } from '@xiangqix/core';
 import { stopSpeech, testVoiceAnnouncement, unlockAudioContext } from '@/adapters/soundEffects';
-import { copyTextCrossPlatform, pickTextFileCrossPlatform } from '@/adapters/taroAdapter';
-import { exportBackupPayload, parseBackupPayload, ParsedBackupPackage } from '@xiangqix/core';
-import { BottomSheetModal } from './ui/BottomSheetModal';
+import { DEFAULT_PREFS } from '@xiangqix/core';
+import { BottomSheetModal, SwitchRow } from './ui';
+import { PIECE_LABELS } from '@xiangqix/core';
 
 interface SettingsModalProps {
   open: boolean;
   prefs: UserPreferences;
-  progress: UserProgress;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
-  onImportBackup: (mode: 'merge' | 'overwrite', pkg: ParsedBackupPackage) => void;
-  onOpenWorkshop?: () => void;
   onClose: () => void;
 }
+
+const PREVIEW_PIECES: { id: string; piece: Piece }[] = [
+  { id: 'r-gen', piece: { id: 'p-r-g', camp: 'red', type: 'general', row: 9, col: 4 } },
+  { id: 'r-can', piece: { id: 'p-r-c', camp: 'red', type: 'cannon', row: 7, col: 1 } },
+  { id: 'b-roo', piece: { id: 'p-b-r', camp: 'black', type: 'rook', row: 0, col: 0 } },
+];
+
+const THEMES: { id: AppTheme; label: string; desc: string; bgChip: string; accentChip: string }[] = [
+  { id: 'dark', label: '深墨夜案', desc: '深色护眼', bgChip: '#1C1A18', accentChip: '#D4A148' },
+  { id: 'eyecare', label: '温润熟宣', desc: '暖纸柔和', bgChip: '#E7E0CD', accentChip: '#9A6316' },
+  { id: 'light', label: '清朗素瓷', desc: '明亮清晰', bgChip: '#F8F9F6', accentChip: '#1D7858' },
+];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   prefs,
-  progress,
   onUpdatePrefs,
-  onImportBackup,
-  onOpenWorkshop,
   onClose,
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [pendingBackup, setPendingBackup] = useState<ParsedBackupPackage | null>(null);
-  const [backupFeedback, setBackupFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [voiceFeedback, setVoiceFeedback] = useState<{ type: 'ok' | 'warn'; text: string } | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
     if (!open) {
-      setPendingBackup(null);
-      setBackupFeedback(null);
       setVoiceFeedback(null);
       setShowIOSGuide(false);
+      setConfirmReset(false);
     }
   }, [open]);
+
+  const activeThemeId: XiangqiThemeId = resolveXiangqiThemeId(
+    prefs.boardThemeId,
+    prefs.boardMaterial,
+    prefs.pieceCraft
+  );
+  const activeTheme = getXiangqiTheme(activeThemeId);
+
+  const handleSelectThemeSuite = (nextThemeId: XiangqiThemeId) => {
+    const legacy = themeIdToLegacyCraft(nextThemeId);
+    onUpdatePrefs({
+      themeId: nextThemeId,
+      boardThemeId: nextThemeId,
+      boardMaterial: legacy.boardMaterial,
+      pieceCraft: legacy.pieceCraft,
+    });
+  };
 
   const handleTestVoice = () => {
     const res = testVoiceAnnouncement();
     if (!res.status.supported) {
       setVoiceFeedback({
-        type: process.env.TARO_ENV === 'weapp' ? 'ok' : 'warn',
-        text:
-          process.env.TARO_ENV === 'weapp'
-            ? '当前小程序未内置将军/绝杀语音，已试听本地木质将军音效'
-            : '当前浏览器不支持系统语音合成，建议使用 Chrome / Edge / Safari',
+        type: 'warn',
+        text: '当前浏览器不支持系统语音播报',
       });
       return;
     }
     if (!res.status.hasChineseVoice && res.status.voiceCount > 0) {
       setVoiceFeedback({
         type: 'warn',
-        text: '已尝试播报，但未检测到中文语音包，如无声请在系统设置安装中文朗读语音',
+        text: '未检测到中文语音包，如无声请在系统设置安装中文语音',
       });
       return;
     }
     setVoiceFeedback({
       type: 'ok',
-      text: res.status.voiceName
-        ? `已试听「将军！绝杀！」（${res.status.voiceName}）`
-        : '已试听「将军！绝杀！」',
+      text: '已试听「炮二平五，将军！」',
     });
   };
 
-  const themes: { id: AppTheme; label: string; desc: string }[] = [
-    { id: 'eyecare', label: '温润护眼', desc: '熟宣低蓝光' },
-    { id: 'light', label: '清朗浅色', desc: '日光高对比' },
-    { id: 'dark', label: '深色模式', desc: '柔和低光' },
-  ];
-
-  const hasAnyLockedCraft = CRAFT_THEME_OPTIONS.some(
-    (m) => !isThemeUnlocked(m.id, progress.pointsWallet)
-  );
-
-  const handleExportBackup = () => {
-    try {
-      const json = exportBackupPayload(prefs, progress);
-      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `xiangqix-backup-${new Date().toISOString().slice(0, 10)}.xqxbackup`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setBackupFeedback({
-        type: 'ok',
-        text: `已导出全量档案（收藏 ${progress.savedGames.length} 局 · 破关 ${Object.keys(progress.solvedPuzzles).length} 题）`,
-      });
-    } catch {
-      setBackupFeedback({ type: 'err', text: '当前环境暂不支持文件导出' });
-    }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      setPendingBackup(null);
-      setBackupFeedback({ type: 'err', text: '文件体积超出 5MB，请确认选择的是 .xqxbackup 存档' });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const pkg = parseBackupPayload(String(reader.result || ''));
-        setPendingBackup(pkg);
-        setBackupFeedback(null);
-      } catch (err) {
-        setPendingBackup(null);
-        setBackupFeedback({
-          type: 'err',
-          text: err instanceof Error ? err.message : '备份文件解析失败，请确认文件完整',
-        });
-      }
-    };
-    reader.onerror = () => {
-      setBackupFeedback({ type: 'err', text: '读取文件失败，请重试' });
-    };
-    reader.readAsText(file);
-  };
-
-  const handleApplyBackup = (mode: 'merge' | 'overwrite') => {
-    if (!pendingBackup) return;
-    onImportBackup(mode, pendingBackup);
-    setPendingBackup(null);
-    setBackupFeedback({
-      type: 'ok',
-      text: mode === 'merge' ? '已合并保留本地档案与备份进度' : '已按备份档案完整恢复全部记录',
+  const handleResetDefaults = () => {
+    onUpdatePrefs({
+      theme: DEFAULT_PREFS.theme,
+      themeId: DEFAULT_PREFS.themeId,
+      boardThemeId: DEFAULT_PREFS.boardThemeId,
+      fontScheme: DEFAULT_PREFS.fontScheme,
+      boardMaterial: DEFAULT_PREFS.boardMaterial,
+      pieceCraft: DEFAULT_PREFS.pieceCraft,
+      confirmMove: DEFAULT_PREFS.confirmMove,
+      soundEnabled: DEFAULT_PREFS.soundEnabled,
+      voiceEnabled: DEFAULT_PREFS.voiceEnabled,
+      hapticsEnabled: DEFAULT_PREFS.hapticsEnabled,
+      inkEffectsEnabled: DEFAULT_PREFS.inkEffectsEnabled,
+      showCoordinates: DEFAULT_PREFS.showCoordinates,
+      showThreatArrow: DEFAULT_PREFS.showThreatArrow,
+      blunderGuardEnabled: DEFAULT_PREFS.blunderGuardEnabled,
+      autoMatchAiDifficulty: DEFAULT_PREFS.autoMatchAiDifficulty,
     });
+    setConfirmReset(false);
+    setVoiceFeedback(null);
   };
 
   return (
-    <BottomSheetModal open={open} onClose={onClose} title="棋具外观与系统设置" closeLabel="关闭设置">
+    <BottomSheetModal
+      open={open}
+      onClose={onClose}
+      title="设置"
+      titleIcon={<Settings className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />}
+      closeLabel="关闭设置"
+      maxWidthClass="sm:max-w-lg"
+    >
       <div className="flex flex-col gap-5">
-        <div>
-          <div className="text-xs font-semibold xq-text-secondary mb-2">三态护眼主题</div>
-          <div className="grid grid-cols-3 gap-2">
-            {themes.map((t) => {
-              const active = prefs.theme === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => onUpdatePrefs({ theme: t.id })}
-                  className={`py-2.5 px-2 rounded-xl text-center cursor-pointer ${
-                    active ? 'xq-btn-primary' : 'xq-btn-secondary'
-                  }`}
-                >
-                  <div className="text-xs font-semibold whitespace-nowrap">{t.label}</div>
-                  <div className={`text-[10px] mt-0.5 whitespace-nowrap ${active ? 'opacity-90' : 'xq-text-muted'}`}>
-                    {t.desc}
-                  </div>
-                </button>
-              );
-            })}
+        {/* 一、外观与雅集棋具 */}
+        <section className="flex flex-col gap-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold xq-text-secondary">外观与雅集棋具</h3>
+            <span className="text-[11px] xq-text-muted">{activeTheme.name}</span>
           </div>
-        </div>
 
-        <div>
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <span className="text-xs font-semibold xq-text-secondary">雅集套系</span>
-            {hasAnyLockedCraft && onOpenWorkshop && (
-              <button
-                type="button"
-                onClick={onOpenWorkshop}
-                className="text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap"
-                style={{ color: 'var(--xq-accent-gold)' }}
-              >
-                前往名木工坊赚取积分 →
-              </button>
-            )}
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {CRAFT_THEME_OPTIONS.map((m) => {
-              const unlocked = isThemeUnlocked(m.id, progress.pointsWallet);
-              const active = unlocked && prefs.themeId === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => {
-                    if (unlocked) {
-                      onUpdatePrefs({ themeId: m.id });
-                    } else if (onOpenWorkshop) {
-                      onOpenWorkshop();
-                    }
-                  }}
-                  className={`min-h-[64px] px-2.5 py-2 rounded-xl text-xs font-medium flex flex-col items-stretch justify-center gap-1 cursor-pointer text-left ${
-                    active ? 'xq-btn-primary' : unlocked ? 'xq-btn-secondary' : 'xq-btn-secondary opacity-70'
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5">
-                    <span
-                      className="w-3 h-3 rounded-sm border shrink-0"
-                      style={{ backgroundColor: m.preview.boardSwatch, borderColor: m.preview.frameSwatch }}
-                      aria-hidden="true"
-                    />
-                    <span
-                      className="w-2.5 h-2.5 rounded-full border shrink-0"
-                      style={{ backgroundColor: m.preview.redPieceSwatch, borderColor: 'rgba(45,40,33,0.25)' }}
-                      aria-hidden="true"
-                    />
-                    <span
-                      className="w-2.5 h-2.5 rounded-full border shrink-0"
-                      style={{ backgroundColor: m.preview.blackPieceSwatch, borderColor: 'rgba(45,40,33,0.25)' }}
-                      aria-hidden="true"
-                    />
-                    <span className="font-semibold">{m.label}</span>
-                    {!unlocked && <Lock className="w-3 h-3 opacity-75 shrink-0 ml-auto" />}
+          {/* 实时雅集棋具微缩预览（使用与主棋盘完全一致的外框、渐层、线条与字体） */}
+          <div
+            className={`relative rounded-xl p-2 overflow-hidden border transition-colors duration-200 ${activeTheme.board.frameClass}`}
+            aria-label="当前棋具套装预览"
+          >
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-1 left-1 w-2.5 h-2.5 border-t-2 border-l-2 ${activeTheme.board.cornerClass}`}
+            />
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-1 right-1 w-2.5 h-2.5 border-t-2 border-r-2 ${activeTheme.board.cornerClass}`}
+            />
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute bottom-1 left-1 w-2.5 h-2.5 border-b-2 border-l-2 ${activeTheme.board.cornerClass}`}
+            />
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute bottom-1 right-1 w-2.5 h-2.5 border-b-2 border-r-2 ${activeTheme.board.cornerClass}`}
+            />
+            <div
+              className="relative rounded-md h-[76px] overflow-hidden flex items-center justify-around px-5 shadow-inner"
+              style={{
+                background: `radial-gradient(circle at 50% 48%, ${activeTheme.board.surfaceStart} 0%, ${activeTheme.board.surfaceMid} 65%, ${activeTheme.board.surfaceEnd} 100%)`,
+              }}
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-1/2 h-[1.2px] -translate-y-1/2"
+                style={{ backgroundColor: activeTheme.board.inkLine, opacity: 0.6 }}
+              />
+              {(['20%', '50%', '80%'] as const).map((left) => (
+                <span
+                  key={left}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 w-[1.2px] -translate-x-1/2"
+                  style={{ left, backgroundColor: activeTheme.board.inkLine, opacity: 0.6 }}
+                />
+              ))}
+              {PREVIEW_PIECES.map((entry) => (
+                <div key={entry.id} className="relative z-10 w-12 h-12 shrink-0">
+                  <span
+                    className={`w-full h-full rounded-full inline-flex items-center justify-center text-2xl border xq-font-serif font-black ${
+                      entry.piece.camp === 'red'
+                        ? `${activeTheme.piece.redSurfaceClass} ${activeTheme.piece.redCharClass}`
+                        : `${activeTheme.piece.blackSurfaceClass} ${activeTheme.piece.blackCharClass}`
+                    }`}
+                    style={{
+                      borderColor: entry.piece.camp === 'red' ? activeTheme.piece.redRingColor : activeTheme.piece.blackRingColor,
+                    }}
+                  >
+                    {PIECE_LABELS[entry.piece.camp][entry.piece.type]}
                   </span>
-                  <span className="text-[10px] opacity-80 leading-snug">{m.boardLabel}</span>
-                  <span className="text-[10px] font-mono-tabular opacity-80">
-                    {active ? '已装备' : unlocked ? '已解锁' : `需 ${m.requiredPoints} 分`}
-                  </span>
-                </button>
-              );
-            })}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
 
-        {process.env.TARO_ENV !== 'weapp' && (
+          {/* 3 套雅集套系（熟宣紫檀 / 宫廷大漆 / 宋韵汝窑） */}
           <div>
-            <div className="text-xs font-semibold xq-text-secondary mb-2">书法字体</div>
+            <div className="text-xs font-medium xq-text-muted mb-2">棋具雅集</div>
             <div className="grid grid-cols-3 gap-2">
-              {FONT_SCHEME_OPTIONS.map((f) => {
-                const active = prefs.fontScheme === f.id;
+              {XIANGQI_THEME_LIST.map((suite) => {
+                const active = activeThemeId === suite.id;
                 return (
                   <button
-                    key={f.id}
+                    key={suite.id}
                     type="button"
-                    onClick={() => onUpdatePrefs({ fontScheme: f.id })}
-                    className={`min-h-[48px] px-2 py-1.5 rounded-xl text-xs font-medium flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
-                      active ? 'xq-btn-primary' : 'xq-btn-secondary'
+                    aria-pressed={active}
+                    onClick={() => handleSelectThemeSuite(suite.id)}
+                    className={`min-h-[60px] px-2.5 py-2 rounded-xl text-left flex flex-col justify-between cursor-pointer transition-colors ${
+                      active ? 'xq-option-selected' : 'xq-btn-secondary'
                     }`}
                   >
-                    <span>{f.name}</span>
-                    <span className="text-[10px] opacity-80">{f.desc}</span>
+                    <div className="flex items-center justify-between gap-1 w-full">
+                      <span className="text-[13px] font-semibold whitespace-nowrap">{suite.name}</span>
+                      <span
+                        className="w-4 h-4 rounded-full border shrink-0 flex items-center justify-center"
+                        style={{
+                          backgroundColor: suite.preview.boardSwatch,
+                          borderColor: active ? 'var(--xq-selection-border)' : suite.preview.frameSwatch,
+                        }}
+                        aria-hidden="true"
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full border border-black/15"
+                          style={{ backgroundColor: suite.preview.redPieceSwatch }}
+                        />
+                      </span>
+                    </div>
+                    <span className={`text-[10.5px] leading-tight truncate ${active ? 'opacity-85' : 'xq-text-muted'}`}>
+                      {suite.pieceLabel.split(' · ')[0]}
+                    </span>
                   </button>
                 );
               })}
             </div>
           </div>
-        )}
 
-        <div>
-          <div className="text-xs font-semibold xq-text-secondary mb-2">棋子铭文简繁</div>
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { traditional: false, label: '简体', sample: '帅 马 车 炮' },
-              { traditional: true, label: '繁体', sample: '帥 馬 車 砲' },
-            ].map((opt) => {
-              const active = !!prefs.useTraditionalChar === opt.traditional;
-              return (
-                <button
-                  key={opt.label}
-                  type="button"
-                  onClick={() => onUpdatePrefs({ useTraditionalChar: opt.traditional })}
-                  className={`min-h-[48px] px-2 py-1.5 rounded-xl text-xs font-medium flex flex-col items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer ${
-                    active ? 'xq-btn-primary' : 'xq-btn-secondary'
-                  }`}
-                >
-                  <span>{opt.label}</span>
-                  <span className="text-[10px] font-serif-sc opacity-80">{opt.sample}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="text-[11px] xq-text-muted mt-1.5">仅改变棋子铭文字形，不影响记谱与文案</div>
-        </div>
-
-        {/* 采用去边框极细分割线列表，避免卡片套卡片 */}
-        <div className="flex flex-col divide-y rounded-xl xq-surface" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm xq-text-primary">落子二次确认（防误触）</div>
-              <div className="text-[11px] xq-text-muted">点选目标格先亮起金环预览，再点一次确认落子</div>
+          {/* 界面主题 */}
+          <div>
+            <div className="text-xs font-medium xq-text-muted mb-2">界面主题</div>
+            <div className="grid grid-cols-3 gap-2">
+              {THEMES.map((t) => {
+                const active = prefs.theme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onUpdatePrefs({ theme: t.id })}
+                    className={`min-h-[56px] px-2.5 py-2 rounded-xl text-left flex flex-col justify-between cursor-pointer transition-colors ${
+                      active ? 'xq-option-selected' : 'xq-btn-secondary'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5 w-full">
+                      <span className="text-[13px] font-semibold whitespace-nowrap">{t.label}</span>
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border shrink-0 flex items-center justify-center"
+                        style={{
+                          backgroundColor: t.bgChip,
+                          borderColor: active ? 'var(--xq-selection-border)' : 'var(--xq-border-strong)',
+                        }}
+                        aria-hidden="true"
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full"
+                          style={{ backgroundColor: t.accentChip }}
+                        />
+                      </span>
+                    </div>
+                    <span className={`text-[11px] whitespace-nowrap ${active ? 'opacity-85' : 'xq-text-muted'}`}>
+                      {t.desc}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-            <input
-              type="checkbox"
+          </div>
+        </section>
+
+        {/* 二、对弈与盘面交互 */}
+        <section className="flex flex-col gap-2">
+          <h3 className="text-xs font-semibold xq-text-secondary">对弈与盘面</h3>
+          <div
+            className="flex flex-col divide-y rounded-2xl xq-surface border"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            <SwitchRow
+              label="落子二次确认"
+              description="先预览目标格，再确认落子防误触"
               checked={!!prefs.confirmMove}
-              onChange={(e) => onUpdatePrefs({ confirmMove: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
+              onChange={(next) => onUpdatePrefs({ confirmMove: next })}
             />
-          </label>
-          <div className="px-3.5 py-3 min-h-[48px]">
-            <div className="flex items-center justify-between gap-3">
-              <label htmlFor="xq-voice-toggle" className="min-w-0 flex-1 cursor-pointer">
-                <div className="text-sm xq-text-primary">将军 / 绝杀语音提示</div>
-                <div className="text-[11px] xq-text-muted">仅在将军或绝杀时播报，不再唱完整着法</div>
-              </label>
-              <div className="flex items-center gap-2.5 shrink-0">
+            <SwitchRow
+              label="显示棋盘坐标"
+              description="盘边标注红方九~一、黑方 1~9"
+              checked={prefs.showCoordinates}
+              onChange={(next) => onUpdatePrefs({ showCoordinates: next })}
+            />
+            <SwitchRow
+              label="自由切磋防白送提醒"
+              description="误送大子前提醒，评测局自动关闭"
+              checked={!!prefs.blunderGuardEnabled}
+              onChange={(next) => onUpdatePrefs({ blunderGuardEnabled: next })}
+            />
+            <SwitchRow
+              label="分析时标注威胁箭头"
+              description="拆棋时虚线标出对手直接威胁"
+              checked={prefs.showThreatArrow}
+              onChange={(next) => onUpdatePrefs({ showThreatArrow: next })}
+            />
+            <SwitchRow
+              label="对弈与特训战局特效"
+              description="吃子朱印、将军微震与落子尘粒（复盘摆局保持轻动效）"
+              checked={prefs.inkEffectsEnabled !== false}
+              onChange={(next) => onUpdatePrefs({ inkEffectsEnabled: next })}
+            />
+          </div>
+        </section>
+
+        {/* 三、声音与触感 */}
+        <section className="flex flex-col gap-2">
+          <h3 className="text-xs font-semibold xq-text-secondary">声音与触感</h3>
+          <div
+            className="flex flex-col divide-y rounded-2xl xq-surface border"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            <SwitchRow
+              label="立体声落子与战局音效"
+              description="空间木纹声像、提子微响及金石战局和鸣"
+              checked={prefs.soundEnabled}
+              onChange={(next) => onUpdatePrefs({ soundEnabled: next })}
+            />
+            <SwitchRow
+              label="语音唱谱"
+              description="落子自动播报中文着法"
+              checked={prefs.voiceEnabled !== false}
+              onChange={(next) => {
+                onUpdatePrefs({ voiceEnabled: next });
+                if (next) {
+                  unlockAudioContext();
+                } else {
+                  stopSpeech();
+                  setVoiceFeedback(null);
+                }
+              }}
+              trailing={
                 <button
                   type="button"
                   onClick={handleTestVoice}
-                  className="inline-flex items-center gap-1 px-2.5 min-h-[34px] rounded-lg text-xs font-medium whitespace-nowrap xq-btn-ghost border cursor-pointer"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                  title="试听将军/绝杀语音"
+                  className="inline-flex items-center gap-1 px-2.5 min-h-[34px] rounded-lg text-xs font-medium whitespace-nowrap xq-btn-secondary cursor-pointer"
+                  title="试听中文着法语音"
                 >
                   <Volume2 className="w-3.5 h-3.5 shrink-0" />
                   <span>试听</span>
                 </button>
-                <input
-                  id="xq-voice-toggle"
-                  type="checkbox"
-                  checked={prefs.voiceEnabled !== false}
-                  onChange={(e) => {
-                    const next = e.target.checked;
-                    onUpdatePrefs({ voiceEnabled: next });
-                    if (next) {
-                      unlockAudioContext();
-                    } else {
-                      stopSpeech();
-                      setVoiceFeedback(null);
-                    }
-                  }}
-                  className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
-                />
-              </div>
-            </div>
-            {voiceFeedback && (
-              <div
-                className={`mt-2 text-[11px] leading-snug ${
-                  voiceFeedback.type === 'warn' ? 'text-amber-500' : 'text-emerald-500'
-                }`}
-              >
-                {voiceFeedback.text}
-              </div>
-            )}
-          </div>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm xq-text-primary">水墨飞白与将军震颤特效</div>
-              <div className="text-[11px] xq-text-muted">开启吃子水墨扩散、红框震颤与书法呼号演出</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={prefs.inkEffectsEnabled !== false}
-              onChange={(e) => onUpdatePrefs({ inkEffectsEnabled: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
-            />
-          </label>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <span className="text-sm xq-text-primary min-w-0 flex-1">空间木石声效与连击鸣响</span>
-            <input
-              type="checkbox"
-              checked={prefs.soundEnabled}
-              onChange={(e) => onUpdatePrefs({ soundEnabled: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
-            />
-          </label>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <span className="text-sm xq-text-primary min-w-0 flex-1">落子触感震动反馈（移动端）</span>
-            <input
-              type="checkbox"
-              checked={prefs.hapticsEnabled}
-              onChange={(e) => onUpdatePrefs({ hapticsEnabled: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
-            />
-          </label>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <span className="text-sm xq-text-primary min-w-0 flex-1">显示棋盘纵线坐标（九~一 / 1~9）</span>
-            <input
-              type="checkbox"
-              checked={prefs.showCoordinates}
-              onChange={(e) => onUpdatePrefs({ showCoordinates: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
-            />
-          </label>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm xq-text-primary">大子防白送弹窗拦截</div>
-              <div className="text-[11px] xq-text-muted">车/马/炮即将净亏白送时弹窗拉住提醒并推荐安全走法</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={!!prefs.blunderGuardEnabled}
-              onChange={(e) => onUpdatePrefs({ blunderGuardEnabled: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
-            />
-          </label>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm xq-text-primary">AI 棋风拟人短语互动</div>
-              <div className="text-[11px] xq-text-muted">对手入谱落子、吃大子或将击时呈现自然拟人短评</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={prefs.aiBanterEnabled !== false}
-              onChange={(e) => onUpdatePrefs({ aiBanterEnabled: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
-            />
-          </label>
-          <div className="px-3.5 py-3 flex flex-col gap-2">
-            <div className="text-sm xq-text-primary">白话教练点评语态</div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  ['sharp', '毒舌锐评'],
-                  ['classic', '国风温雅'],
-                  ['off', '关闭点评'],
-                ] as [CoachPersona, string][]
-              ).map(([pid, plabel]) => {
-                const active = (prefs.coachPersona || 'sharp') === pid;
-                return (
-                  <button
-                    key={pid}
-                    type="button"
-                    onClick={() => onUpdatePrefs({ coachPersona: pid })}
-                    className={`min-h-[44px] px-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
-                      active ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
-                    }`}
+              }
+              footer={
+                voiceFeedback ? (
+                  <div
+                    className="mt-2 text-[11.5px] leading-snug"
+                    style={{
+                      color:
+                        voiceFeedback.type === 'warn'
+                          ? 'var(--xq-accent-amber)'
+                          : 'var(--xq-accent-jade)',
+                    }}
                   >
-                    {plabel}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <label className="flex items-center justify-between px-3.5 py-3 cursor-pointer min-h-[48px] gap-3">
-            <span className="text-sm xq-text-primary min-w-0 flex-1">盘面绘制威胁着法虚线箭头</span>
-            <input
-              type="checkbox"
-              checked={prefs.showThreatArrow}
-              onChange={(e) => onUpdatePrefs({ showThreatArrow: e.target.checked })}
-              className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
+                    {voiceFeedback.text}
+                  </div>
+                ) : null
+              }
             />
-          </label>
-        </div>
-
-        {/* P1-C 全量进度备份与恢复 (.xqxbackup) */}
-        <div className="p-3.5 rounded-xl xq-surface flex flex-col gap-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-semibold xq-text-primary">进度备份与跨设备迁移（.xqxbackup）</div>
-              <div className="text-[11px] xq-text-muted">
-                离线存档包含段位、积分钱包、错题复习盒、棋风画像、收藏棋谱与连击记录
-              </div>
-            </div>
+            <SwitchRow
+              label="震动反馈"
+              description="走子、吃子与将军轻震提示"
+              checked={prefs.hapticsEnabled}
+              onChange={(next) => onUpdatePrefs({ hapticsEnabled: next })}
+            />
           </div>
+        </section>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xqxbackup,.json,application/json"
-            className="hidden"
-            onChange={handleFileChange}
-          />
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (process.env.TARO_ENV === 'weapp') {
-                  const payloadText = exportBackupPayload(prefs, progress);
-                  void copyTextCrossPlatform(payloadText).then((ok) => {
-                    setBackupFeedback(
-                      ok
-                        ? { type: 'ok', text: '已将完整 .xqxbackup JSON 复制到剪贴板，可粘贴存至微信收藏或文件助手' }
-                        : { type: 'err', text: '复制备份内容失败，请重试' }
-                    );
-                  });
-                  return;
-                }
-                handleExportBackup();
-              }}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <HardDriveDownload className="w-4 h-4 shrink-0" />
-              <span>导出 .xqxbackup</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (process.env.TARO_ENV === 'weapp') {
-                  void pickTextFileCrossPlatform(['json', 'txt', 'xqxbackup']).then((picked) => {
-                    if (!picked) return;
-                    try {
-                      const parsed = parseBackupPayload(picked.content);
-                      setBackupFeedback(null);
-                      setPendingBackup(parsed);
-                    } catch (err: unknown) {
-                      setBackupFeedback({
-                        type: 'err',
-                        text: err instanceof Error ? err.message : '备份文件解析失败',
-                      });
-                    }
-                  });
-                  return;
-                }
-                fileInputRef.current?.click();
-              }}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <FileUp className="w-4 h-4 shrink-0" />
-              <span>导入档案恢复</span>
-            </button>
-          </div>
-
-          {pendingBackup && (
-            <div
-              className="p-3 rounded-xl xq-elevated flex flex-col gap-2 border"
-              style={{ borderColor: 'var(--xq-accent-gold)' }}
-            >
-              <div className="text-xs font-semibold xq-text-primary">
-                备份预览 · {new Date(pendingBackup.summary.exportedAt).toLocaleDateString()}
-              </div>
-              <div className="text-[11px] xq-text-secondary font-mono-tabular">
-                {pendingBackup.summary.rankName} · {pendingBackup.summary.elo} ELO · 积分{' '}
-                {pendingBackup.summary.pointsBalance} · 收藏 {pendingBackup.summary.savedGamesCount} 局 · 破关{' '}
-                {pendingBackup.summary.solvedPuzzlesCount} 题
-              </div>
-              <div className="flex flex-wrap gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => handleApplyBackup('merge')}
-                  className="flex-1 min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
-                >
-                  合并保留现有记录
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyBackup('overwrite')}
-                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
-                >
-                  完整覆盖恢复
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPendingBackup(null)}
-                  className="min-h-[44px] px-2.5 rounded-xl xq-text-muted text-xs cursor-pointer"
-                >
-                  取消
-                </button>
-              </div>
-            </div>
-          )}
-
-          {backupFeedback && (
-            <div
-              className="text-xs flex items-center gap-1.5 pt-0.5"
-              style={{
-                color: backupFeedback.type === 'ok' ? 'var(--xq-accent-jade)' : 'var(--xq-accent-crimson)',
-              }}
-            >
-              {backupFeedback.type === 'ok' ? (
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              ) : (
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span>{backupFeedback.text}</span>
-            </div>
-          )}
-        </div>
-
+        {/* PWA 安装引导 */}
         {!isInstalled && (isInstallable || isIOS) && (
-          <div className="pt-1">
+          <div>
             {isInstallable ? (
               <button
                 type="button"
@@ -596,13 +408,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {showIOSGuide && (
                   <div className="p-3 rounded-xl text-xs xq-text-secondary xq-surface leading-relaxed">
                     1. 点击 Safari 底部工具栏的「分享」按钮。<br />
-                    2. 向上滑动并选择「添加到主屏幕」，即可离线全屏畅玩。
+                    2. 选择「添加到主屏幕」，即可全屏使用。
                   </div>
                 )}
               </div>
             )}
           </div>
         )}
+
+        {/* 底部恢复默认设置 */}
+        <div
+          className="pt-3 border-t flex items-center justify-between gap-2"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          {confirmReset ? (
+            <>
+              <span className="text-xs xq-text-secondary">仅重置界面与交互偏好</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs cursor-pointer"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetDefaults}
+                  className="min-h-[38px] px-3 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer"
+                >
+                  确认恢复
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <span className="text-[11.5px] xq-text-muted">更改即时生效</span>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="min-h-[38px] px-2.5 rounded-lg text-xs font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>恢复默认设置</span>
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </BottomSheetModal>
   );

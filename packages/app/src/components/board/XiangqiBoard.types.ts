@@ -29,7 +29,7 @@ export interface SealStampInfo {
 export interface XiangqiBoardProps {
   board: BoardMatrix;
   flipped: boolean;
-  themeId: XiangqiThemeId;
+  themeId?: XiangqiThemeId;
   fontScheme?: FontScheme;
   showCoordinates: boolean;
   selectedSquare: { row: number; col: number } | null;
@@ -40,6 +40,10 @@ export interface XiangqiBoardProps {
   dustBurst?: { id: number; row: number; col: number; isCapture: boolean } | null;
   moveEffect?: BoardMoveEffect | null;
   inkEffectsEnabled?: boolean;
+  /** Prototype effect density. Atlas/Craft keep the verified renderer and ignore this hint. */
+  effectsLevel?: 'off' | 'light' | 'reduced' | 'full';
+  soundEnabled?: boolean;
+  useTraditionalChar?: boolean;
   inCheckCamp?: 'red' | 'black' | null;
   sandboxActive?: boolean;
   foulWarningTargets?: Map<string, FoulWarningInfo>;
@@ -53,6 +57,9 @@ export interface XiangqiBoardProps {
   onDropMove?: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
   onIllegalDrop?: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
   onSquareClick: (row: number, col: number) => void;
+  /** Prototype craft props. Weapp atlas keys off themeId. */
+  craftStyle?: string;
+  boardMaterial?: string;
   radarThreatSquares?: { row: number; col: number; reason: string; severity: 'high' | 'medium' }[];
   radarUnsafeTargets?: Map<string, { reason: string }>;
   radarCaptureTargets?: Map<string, 'free' | 'good' | 'trade' | 'risky'>;

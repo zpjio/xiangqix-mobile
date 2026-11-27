@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PREFS, DEFAULT_PROGRESS } from '../src/state/storage';
+import { normalizePointsWallet, performDailyCheckIn } from '../src/state/pointsLedger';
 import {
   applyPushResults,
+  buildMobileProgressKvPayload,
   buildPendingMutations,
   cloudDailyPuzzleToChallenge,
   createEmptySyncLedger,
@@ -10,6 +12,7 @@ import {
   getCachedContentPackVersions,
   mergePulledRecords,
   mistakePuzzleToPayload,
+  MOBILE_PROGRESS_KV_ENTITY_ID,
   payloadToMistakePuzzle,
   payloadToSavedGame,
   saveCachedCloudDailyPuzzle,
@@ -58,13 +61,16 @@ describe('@xiangqix/core sync protocol & entity mapping', () => {
       movesIccs: ['h2e2', 'h9g7', 'b0c2'],
       redName: '甲',
       blackName: '乙',
+      starred: true,
     };
     const payload = savedGameToPayload(game);
     expect(payload.fingerprint).toBe('ffbc892eb36f6d602b7d09fdd30cf371');
+    expect(payload.pinned).toBe(true);
     const restored = payloadToSavedGame('game_mobile_1', payload);
     expect(restored.movesIccs).toEqual(['h2e2', 'h9g7', 'b0c2']);
     expect(restored.title).toBe('当头炮对屏风马');
     expect(restored.redName).toBe('甲');
+    expect(restored.starred).toBe(true);
 
     // Summary-only payload from desktop/cloud flags needsHydration
     const summaryRestored = payloadToSavedGame(
@@ -233,5 +239,47 @@ describe('@xiangqix/core sync protocol & entity mapping', () => {
 
     setCachedContentPackVersion('ancient-classics-vol1', 3);
     expect(getCachedContentPackVersions()['ancient-classics-vol1']).toBe(3);
+  });
+
+  it('syncs rankProfile (including quick assessment) and pointsWallet via progress_v1 kv', () => {
+    const remoteWallet = performDailyCheckIn(
+      normalizePointsWallet(undefined, false, '2026-11-27'),
+      '2026-11-27'
+    ).nextWallet;
+    const remoteProgress = {
+      ...DEFAULT_PROGRESS,
+      rankProfile: {
+        ...DEFAULT_PROGRESS.rankProfile,
+        elo: 1450,
+        rankedGames: 0,
+        quickAssessmentCompletedAt: 1760000050000,
+      },
+      pointsWallet: remoteWallet,
+    };
+    const kvPayload = buildMobileProgressKvPayload(remoteProgress);
+    expect((kvPayload.value as { rankProfile: { elo: number } }).rankProfile.elo).toBe(1450);
+
+    const localProgress = { ...DEFAULT_PROGRESS };
+    const merged = mergePulledRecords({
+      ledger: createEmptySyncLedger('user_1'),
+      nextCursor: 20,
+      progress: localProgress,
+      prefs: DEFAULT_PREFS,
+      records: [
+        {
+          entityType: 'kv',
+          entityId: MOBILE_PROGRESS_KV_ENTITY_ID,
+          serverVersion: 2,
+          schemaVersion: 1,
+          deleted: false,
+          clientUpdatedAt: 1760000050000,
+          deviceId: 'other_mobile',
+          payload: kvPayload,
+        },
+      ],
+    });
+    expect(merged.nextProgress.rankProfile.elo).toBe(1450);
+    expect(merged.nextProgress.pointsWallet?.balance).toBe(remoteWallet.balance);
+    expect(merged.nextProgress.pointsWallet?.checkIn.lastCheckInDate).toBe('2026-11-27');
   });
 });

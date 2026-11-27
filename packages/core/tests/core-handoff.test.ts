@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   applyMoveOnBoard,
-  createDefaultPointsWallet,
   DEFAULT_PREFS,
   DEFAULT_PROGRESS,
   diagnoseBlockedMove,
@@ -12,13 +11,14 @@ import {
   formatChineseMove,
   getLegalMovesForSquare,
   grantIdempotentReward,
-  isBoardMaterialUnlocked,
   isCampInCheck,
-  isPieceCraftUnlocked,
   isThemeUnlocked,
   mergeProgressBackup,
+  normalizePointsWallet,
   parseBranchedPgn,
   parseFen,
+  performDailyCheckIn,
+  POINTS_CONFIG,
   restoreStudyBranchesFromPgn,
   sanitizeUnlockedPreferences,
   serializeFen,
@@ -109,63 +109,83 @@ describe('@xiangqix/core handoff suites (0 DOM dependencies)', () => {
     expect(firstNode.comment).toBe('精妙中炮');
   });
 
-  it('4. 多端存档深度合并与积分幂等性', () => {
-    let walletA = createDefaultPointsWallet(false);
-    walletA = grantIdempotentReward(walletA, {
-      action: 'daily_puzzle',
-      title: '每日一局破关',
-      amount: 20,
-      idempotencyKey: 'daily_puzzle:2026-11-19',
-      dailyTaskId: 'daily_puzzle',
-    }).nextWallet;
-
-    let walletB = createDefaultPointsWallet(false);
-    walletB = grantIdempotentReward(walletB, {
-      action: 'daily_puzzle',
-      title: '每日一局破关',
-      amount: 20,
-      idempotencyKey: 'daily_puzzle:2026-11-19',
-      dailyTaskId: 'daily_puzzle',
-    }).nextWallet;
-    walletB = grantIdempotentReward(walletB, {
-      action: 'daily_play',
-      title: '每日对弈完赛',
-      amount: 15,
-      idempotencyKey: 'daily_play:2026-11-19',
-      dailyTaskId: 'daily_play',
-    }).nextWallet;
-
-    const progressA = {
+  it('4. 多端存档深度合并（段位与错题本）', () => {
+    const progressA: typeof DEFAULT_PROGRESS = {
       ...DEFAULT_PROGRESS,
-      solvedPuzzles: { p1: { bestMoves: 5, solvedAt: 100 } },
-      pointsWallet: walletA,
+      mistakeBook: [
+        {
+          id: 'm1',
+          title: '开局漏算',
+          fen: STANDARD_FEN,
+          camp: 'red',
+          ply: 18,
+          badMoveIccs: 'h0g2',
+          badMoveNotation: '马八进七',
+          bestMoveIccs: 'h2e2',
+          bestMoveNotation: '炮二平五',
+          lossCp: 280,
+          createdAt: 100,
+          solved: false,
+          reviewBox: 0,
+          nextReviewAt: 0,
+        },
+      ],
+      rankProfile: { ...DEFAULT_PROGRESS.rankProfile, rankedGames: 2, elo: 1100 },
     };
-    const progressB = {
+    const progressB: typeof DEFAULT_PROGRESS = {
       ...DEFAULT_PROGRESS,
-      solvedPuzzles: { p1: { bestMoves: 3, solvedAt: 200 }, p2: { bestMoves: 4, solvedAt: 300 } },
-      pointsWallet: walletB,
+      mistakeBook: [
+        {
+          id: 'm1',
+          title: '开局漏算',
+          fen: STANDARD_FEN,
+          camp: 'red',
+          ply: 18,
+          badMoveIccs: 'h0g2',
+          badMoveNotation: '马八进七',
+          bestMoveIccs: 'h2e2',
+          bestMoveNotation: '炮二平五',
+          lossCp: 280,
+          createdAt: 100,
+          solved: true,
+          reviewBox: 2,
+          nextReviewAt: 9999,
+        },
+        {
+          id: 'm2',
+          title: '中局疏防',
+          fen: STANDARD_FEN,
+          camp: 'red',
+          ply: 31,
+          badMoveIccs: 'e9e8',
+          badMoveNotation: '帅五平四',
+          bestMoveIccs: 'h2e2',
+          bestMoveNotation: '炮二平五',
+          lossCp: 180,
+          createdAt: 200,
+          solved: false,
+          reviewBox: 0,
+          nextReviewAt: 0,
+        },
+      ],
+      rankProfile: { ...DEFAULT_PROGRESS.rankProfile, rankedGames: 5, elo: 1200 },
     };
     const merged = mergeProgressBackup(progressA, progressB);
-    expect(merged.solvedPuzzles.p1.bestMoves).toBe(3);
-    expect(merged.solvedPuzzles.p2).toBeDefined();
-    expect(merged.pointsWallet?.balance).toBe(walletB.balance);
+    expect(merged.rankProfile.rankedGames).toBe(5);
+    expect(merged.mistakeBook.find((m) => m.id === 'm1')?.reviewBox).toBe(2);
+    expect(merged.mistakeBook.find((m) => m.id === 'm2')).toBeDefined();
   });
 
-  it('5. 战术雷达、器物荣誉解锁与纯 JS Base64URL 跨端分享互通', () => {
+  it('5. 战术雷达、考工套系全解锁与纯 JS Base64URL 跨端分享互通', () => {
     const start = parseFen(STANDARD_FEN);
     const redRightCannonMoves = getLegalMovesForSquare(start.board, 7, 7);
     const radar = analyzeBoardTactics(start.board, 'red', { row: 7, col: 7 }, redRightCannonMoves);
     expect(radar.captureTargets.size).toBeGreaterThan(0);
 
-    const starterWallet = createDefaultPointsWallet(true);
-    expect(isBoardMaterialUnlocked('boxwood', starterWallet)).toBe(true);
-    expect(isThemeUnlocked('imperial-lacquer', starterWallet)).toBe(false);
-    expect(isThemeUnlocked('xuan-rosewood', starterWallet)).toBe(true);
-    const sanitized = sanitizeUnlockedPreferences(
-      { ...DEFAULT_PREFS, themeId: 'song-celadon' },
-      starterWallet
-    );
-    expect(sanitized.themeId).toBe('xuan-rosewood');
+    expect(isThemeUnlocked('imperial-lacquer')).toBe(true);
+    expect(isThemeUnlocked('song-celadon')).toBe(true);
+    const sanitized = sanitizeUnlockedPreferences({ ...DEFAULT_PREFS, themeId: 'song-celadon' });
+    expect(sanitized.themeId).toBe('song-celadon');
 
     // 中文 title UTF-8 Base64URL 往返 (不依赖浏览器 btoa/atob)
     const desktopToken = encodeDesktopShareToken({
@@ -218,5 +238,46 @@ describe('@xiangqix/core handoff suites (0 DOM dependencies)', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('9. 每日签到幂等性、连签累计与积分奖励入账', () => {
+    const initial = normalizePointsWallet(undefined, false, '2026-11-26');
+    const first = performDailyCheckIn(initial, '2026-11-26');
+    expect(first.alreadyCheckedIn).toBe(false);
+    expect(first.awarded).toBe(POINTS_CONFIG.DAILY_CHECKIN_REWARD);
+    expect(first.consecutiveDays).toBe(1);
+    expect(first.nextWallet.balance).toBe(initial.balance + POINTS_CONFIG.DAILY_CHECKIN_REWARD);
+
+    // 同一天重复签到幂等拦截
+    const duplicate = performDailyCheckIn(first.nextWallet, '2026-11-26');
+    expect(duplicate.alreadyCheckedIn).toBe(true);
+    expect(duplicate.awarded).toBe(0);
+    expect(duplicate.nextWallet.balance).toBe(first.nextWallet.balance);
+
+    // 次日连续签到累计天数
+    const nextDay = performDailyCheckIn(first.nextWallet, '2026-11-27');
+    expect(nextDay.alreadyCheckedIn).toBe(false);
+    expect(nextDay.consecutiveDays).toBe(2);
+    expect(nextDay.nextWallet.balance).toBe(first.nextWallet.balance + POINTS_CONFIG.DAILY_CHECKIN_REWARD);
+
+    // 里程碑/任务幂等积分入账
+    const reward = grantIdempotentReward(nextDay.nextWallet, {
+      action: 'daily_play',
+      title: '每日对弈完赛任务',
+      amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_play,
+      idempotencyKey: 'daily_play:2026-11-27',
+    });
+    expect(reward.granted).toBe(true);
+    expect(reward.nextWallet.balance).toBe(nextDay.nextWallet.balance + POINTS_CONFIG.DAILY_TASK_REWARDS.daily_play);
+    expect(reward.nextWallet.ledger[0]?.action).toBe('daily_play');
+
+    const rewardDup = grantIdempotentReward(reward.nextWallet, {
+      action: 'daily_play',
+      title: '每日对弈完赛任务',
+      amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_play,
+      idempotencyKey: 'daily_play:2026-11-27',
+    });
+    expect(rewardDup.granted).toBe(false);
+    expect(rewardDup.nextWallet.balance).toBe(reward.nextWallet.balance);
   });
 });

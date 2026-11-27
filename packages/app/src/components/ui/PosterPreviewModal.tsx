@@ -26,7 +26,11 @@ export const PosterPreviewModal: React.FC = () => {
       if (e.key === 'Escape') setPoster(null);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      if (typeof window.removeEventListener === 'function') {
+        window.removeEventListener('keydown', onKeyDown);
+      }
+    };
   }, [poster]);
 
   useEffect(() => {

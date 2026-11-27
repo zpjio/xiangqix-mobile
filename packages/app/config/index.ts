@@ -41,10 +41,6 @@ export default defineConfig<'webpack5'>(async (merge) => {
               { from: 'src/workers/xiangqiEngine.js', to: 'dist/weapp/workers/xiangqiEngine.js' },
               { from: 'src/assets/audio/', to: 'dist/weapp/assets/audio/' },
               { from: 'src/assets/logo.png', to: 'dist/weapp/assets/logo.png' },
-              {
-                from: 'src/xiangqi-kit/assets/fonts/',
-                to: 'dist/weapp/assets/fonts/',
-              },
               // Craft Chromium-baked sRGB atlases (pixel lock) — per board subpackage.
               {
                 from: 'src/board-skins/atlases/',

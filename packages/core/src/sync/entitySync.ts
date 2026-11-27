@@ -2,9 +2,11 @@ import { getCoreStorage, PlatformStorage } from '../adapter/PlatformAdapter';
 import { parseBranchedPgn } from '../pgn/branchPgn';
 import { STANDARD_FEN } from '../rules/xiangqiRules';
 import { migrateFontScheme, migrateThemeId } from '../state/craftWorkshop';
+import { mergePointsWallets, normalizePointsWallet } from '../state/pointsLedger';
 import {
   Camp,
   MistakePuzzleItem,
+  PointsWalletState,
   SavedGameItem,
   UserPreferences,
   UserProgress,
@@ -128,7 +130,7 @@ export function savedGameToPayload(game: SavedGameItem): GamePayloadV1 {
     fingerprint: gameFingerprint(baseFen, normalizedMoves),
     title: game.title || undefined,
     source: game.source || 'study',
-    pinned: false,
+    pinned: Boolean(game.starred),
     folderIds: [],
     tags: [],
     createdAt: Number.isFinite(game.createdAt) ? Math.trunc(game.createdAt) : Date.now(),
@@ -203,6 +205,7 @@ export function payloadToSavedGame(
     movesIccs,
     redName,
     blackName,
+    starred: payload.pinned ? true : undefined,
     pgnText: pgnText.trim() ? pgnText : undefined,
     needsHydration: isSummaryMissingMoves ? true : undefined,
   };
@@ -299,14 +302,16 @@ export function buildAppearancePrefPayload(prefs: UserPreferences): PrefPayloadV
 }
 
 export function buildMobileProgressKvPayload(progress: UserProgress): KvPayloadV1 {
+  const wallet = normalizePointsWallet(progress.pointsWallet);
   return {
     namespace: 'mobile',
     key: 'progress_v1',
     value: {
       rankProfile: progress.rankProfile,
-      dailyChallenge: progress.dailyChallenge,
-      solvedPuzzleIds: Object.keys(progress.solvedPuzzles || {}),
-      puzzleStreakBest: progress.puzzleStreakBest ?? 0,
+      pointsWallet: {
+        ...wallet,
+        ledger: wallet.ledger.slice(0, 30),
+      },
       reviewCompletedCount: progress.reviewCompletedCount ?? 0,
       onboardingTriageCompleted: Boolean(progress.onboardingTriageCompleted),
     },
@@ -718,30 +723,29 @@ export function mergePulledRecords(args: {
     }
 
     if (rec.entityType === 'kv' && rec.entityId === MOBILE_PROGRESS_KV_ENTITY_ID && !rec.deleted) {
-      const currentPayload = buildMobileProgressKvPayload(nextProgress);
-      if (isLocalEntityDirty(ledger, 'kv', rec.entityId, currentPayload)) {
-        skippedDirtyCount += 1;
-        continue;
-      }
       const kv = rec.payload as KvPayloadV1 | undefined;
       if (kv?.value && typeof kv.value === 'object') {
         const val = kv.value as {
-          solvedPuzzleIds?: string[];
-          puzzleStreakBest?: number;
+          rankProfile?: typeof nextProgress.rankProfile;
+          pointsWallet?: PointsWalletState;
           reviewCompletedCount?: number;
           onboardingTriageCompleted?: boolean;
         };
-        if (Array.isArray(val.solvedPuzzleIds)) {
-          const mergedSolved = { ...(nextProgress.solvedPuzzles || {}) };
-          for (const pid of val.solvedPuzzleIds) {
-            if (!mergedSolved[pid]) {
-              mergedSolved[pid] = { bestMoves: 1, solvedAt: rec.clientUpdatedAt || nowMs };
-            }
+        if (val.rankProfile && typeof val.rankProfile === 'object') {
+          const remote = val.rankProfile;
+          const local = nextProgress.rankProfile;
+          const remoteNewerCalibration =
+            remote.rankedGames === local.rankedGames &&
+            (remote.quickAssessmentCompletedAt || 0) > (local.quickAssessmentCompletedAt || 0);
+          if (remote.rankedGames > local.rankedGames || remoteNewerCalibration) {
+            nextProgress.rankProfile = { ...local, ...remote };
           }
-          nextProgress.solvedPuzzles = mergedSolved;
         }
-        if (typeof val.puzzleStreakBest === 'number') {
-          nextProgress.puzzleStreakBest = Math.max(nextProgress.puzzleStreakBest ?? 0, val.puzzleStreakBest);
+        if (val.pointsWallet && typeof val.pointsWallet === 'object') {
+          nextProgress.pointsWallet = mergePointsWallets(
+            nextProgress.pointsWallet,
+            val.pointsWallet
+          );
         }
         if (typeof val.reviewCompletedCount === 'number') {
           nextProgress.reviewCompletedCount = Math.max(
@@ -758,7 +762,8 @@ export function mergePulledRecords(args: {
           entityType: 'kv',
           entityId: rec.entityId,
           serverVersion: rec.serverVersion,
-          contentHash: stableHashPayload(buildMobileProgressKvPayload(nextProgress)),
+          // Record the server's hash so any merged local delta still pushes cleanly without echo loops.
+          contentHash: stableHashPayload(rec.payload),
           updatedAt: rec.clientUpdatedAt || nowMs,
         };
       }

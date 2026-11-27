@@ -1,9 +1,11 @@
-import React, { useCallback, useMemo } from 'react';
-import { MobileTab, isCheckedInToday, normalizePointsWallet } from '@xiangqix/core';
+import React, { useMemo } from 'react';
+import { Monitor } from 'lucide-react';
+import { isCheckedInToday, MobileTab, normalizePointsWallet } from '@xiangqix/core';
 import { getLocalDateKey } from '@xiangqix/core/data/dailyPuzzles';
+import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import {
-  handleCycleTheme,
   handleOpenAccount,
+  handleTriggerTopDesktopHandoff,
   setActiveTab,
   setSettingsOpen,
   useAppStoreSelector,
@@ -17,6 +19,13 @@ interface TabPageShellProps {
   children: React.ReactNode;
 }
 
+const TAB_LABEL: Record<MobileTab, string> = {
+  challenge: '棋力评测',
+  play: '实战对弈',
+  opening: '拆棋复盘',
+  studio: '局面编辑',
+};
+
 export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchTab, children }) => {
   const shell = useAppStoreSelector((s) => ({
     activeTab: s.activeTab,
@@ -25,6 +34,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
     isLoggedIn: s.accountSession.isLoggedIn,
     nickname: s.accountSession.profile?.nickname,
     sealChar: s.accountSession.profile?.sealChar,
+    elo: s.progress.rankProfile.elo,
     syncStatus: s.accountSession.sync.status,
     pointsWallet: s.progress.pointsWallet,
     dayKey: s.dayKey,
@@ -36,25 +46,40 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
     return !isCheckedInToday(wallet, todayKey);
   }, [shell.pointsWallet, shell.dayKey]);
 
-  const handleOpenSettings = useCallback(() => setSettingsOpen(true), []);
-  const handleOpenAccountDrawer = useCallback(() => handleOpenAccount('card'), []);
+  const tab = pageTab ?? shell.activeTab;
+  const topActionSlot = useMemo(() => {
+    if (tab !== 'opening' && tab !== 'studio') return null;
+    return (
+      <button
+        type="button"
+        onClick={handleTriggerTopDesktopHandoff}
+        title="扫码或复制链接，在电脑端无缝继续拆解"
+        className="min-h-[36px] px-2.5 rounded-xl xq-btn-secondary text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+      >
+        <Monitor className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+        <span>电脑续拆</span>
+      </button>
+    );
+  }, [tab]);
 
   return (
     <>
       <NavigationShell
-        activeTab={pageTab ?? shell.activeTab}
+        activeTab={tab}
         theme={shell.theme}
         isOnline={shell.isOnline}
         isLoggedIn={shell.isLoggedIn}
         nickname={shell.nickname}
         sealChar={shell.sealChar}
+        rankShortName={getRankForElo(shell.elo).current.shortName}
         syncStatus={shell.syncStatus}
         showCheckInDot={showCheckInDot}
+        topContextLabel={TAB_LABEL[tab]}
+        topActionSlot={topActionSlot}
         onChangeTab={setActiveTab}
         onPrefetchTab={onPrefetchTab}
-        onCycleTheme={handleCycleTheme}
-        onOpenSettings={handleOpenSettings}
-        onOpenAccount={handleOpenAccountDrawer}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenAccount={() => handleOpenAccount('card')}
       >
         {children}
       </NavigationShell>

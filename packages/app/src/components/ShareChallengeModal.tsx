@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, ImageDown, Link2, QrCode } from 'lucide-react';
 import QRCode from 'qrcode';
-import { XiangqiThemeId } from '@xiangqix/core';
+import { BoardMaterial } from '@xiangqix/core';
+import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import { shareOrDownloadDuelPoster } from '@/adapters/shareCardCanvas';
+import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { buildDuelCommandText } from '@xiangqix/core';
 import { BoardMatrix } from '@xiangqix/core';
-import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { useAppStoreSelector } from '@/store/appStore';
-import { BottomSheetModal } from './ui/BottomSheetModal';
+import { BottomSheetModal } from './ui';
 
 interface ShareChallengeModalProps {
   open: boolean;
@@ -19,7 +20,7 @@ interface ShareChallengeModalProps {
   blackName?: string;
   board: BoardMatrix;
   flipped?: boolean;
-  themeId: XiangqiThemeId;
+  boardMaterial: BoardMaterial;
   rankLabel?: string;
   allowMysteryToggle?: boolean;
   defaultMode?: 'duel' | 'mystery';
@@ -37,14 +38,14 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   blackName,
   board,
   flipped = false,
-  themeId,
+  boardMaterial,
   rankLabel,
   allowMysteryToggle = false,
   defaultMode = 'duel',
   hintIdea,
   onClose,
 }) => {
-  const useTraditionalChar = useAppStoreSelector((s) => !!s.prefs.useTraditionalChar);
+  const useTraditionalChar = useAppStoreSelector((s) => s.prefs.useTraditionalChar !== false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedMode, setCopiedMode] = useState<'cmd' | 'url' | 'desktop' | 'err' | null>(null);
   const [exportingPoster, setExportingPoster] = useState(false);
@@ -134,7 +135,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
         subtitle,
         board,
         flipped,
-        themeId,
+        themeId: resolveXiangqiThemeId(undefined, boardMaterial),
         qrUrl: isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url,
         rankLabel,
         mystery: isMystery,

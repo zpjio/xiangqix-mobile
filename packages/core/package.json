@@ -47,10 +47,6 @@
       "types": "./dist/data/dailyPuzzles.d.ts",
       "import": "./dist/data/dailyPuzzles.js"
     },
-    "./data/puzzles": {
-      "types": "./dist/data/puzzles.d.ts",
-      "import": "./dist/data/puzzles.js"
-    },
     "./data/tacticEncyclopedia": {
       "types": "./dist/data/tacticEncyclopedia.d.ts",
       "import": "./dist/data/tacticEncyclopedia.js"
@@ -58,10 +54,6 @@
     "./data/endgameTheory": {
       "types": "./dist/data/endgameTheory.d.ts",
       "import": "./dist/data/endgameTheory.js"
-    },
-    "./data/blindfoldDrills": {
-      "types": "./dist/data/blindfoldDrills.d.ts",
-      "import": "./dist/data/blindfoldDrills.js"
     },
     "./data/proRepertoires": {
       "types": "./dist/data/proRepertoires.d.ts",
@@ -75,21 +67,33 @@
       "types": "./dist/data/openingBook.d.ts",
       "import": "./dist/data/openingBook.js"
     },
-    "./data/onboardingLessons": {
-      "types": "./dist/data/onboardingLessons.d.ts",
-      "import": "./dist/data/onboardingLessons.js"
-    },
-    "./data/skillPath": {
-      "types": "./dist/data/skillPath.d.ts",
-      "import": "./dist/data/skillPath.js"
-    },
     "./data/rankSystem": {
       "types": "./dist/data/rankSystem.d.ts",
       "import": "./dist/data/rankSystem.js"
     },
+    "./data/assessmentPack": {
+      "types": "./dist/data/assessmentPack.d.ts",
+      "import": "./dist/data/assessmentPack.js"
+    },
+    "./data/blindfoldDrills": {
+      "types": "./dist/data/blindfoldDrills.d.ts",
+      "import": "./dist/data/blindfoldDrills.js"
+    },
+    "./data/onboardingLessons": {
+      "types": "./dist/data/onboardingLessons.d.ts",
+      "import": "./dist/data/onboardingLessons.js"
+    },
     "./data/chessMbti": {
       "types": "./dist/data/chessMbti.d.ts",
       "import": "./dist/data/chessMbti.js"
+    },
+    "./data/classicArchiveGames": {
+      "types": "./dist/data/classicArchiveGames.d.ts",
+      "import": "./dist/data/classicArchiveGames.js"
+    },
+    "./data/xiangqiThemes": {
+      "types": "./dist/data/xiangqiThemes.d.ts",
+      "import": "./dist/data/xiangqiThemes.js"
     }
   },
   "scripts": {

@@ -1,13 +1,7 @@
+import { ChessStyleProfile, DifficultyLevel, MistakePuzzleItem, UserPreferences, UserProgress } from '../types/xiangqi';
+import { DEFAULT_RANK_PROFILE, normalizeDifficulty } from '../data/rankSystem';
+import { resolveFontScheme, resolveXiangqiThemeId, themeIdToLegacyCraft } from '../data/xiangqiThemes';
 import { getCoreStorage } from '../adapter/PlatformAdapter';
-import { ChessStyleProfile, DifficultyLevel, MistakePuzzleItem, NodeMasteryProgress, UserPreferences, UserProgress } from '../types/xiangqi';
-import { DEFAULT_RANK_PROFILE, getRankForElo } from '../data/rankSystem';
-import { createDefaultHabitState, normalizeHabitState } from '../data/skillPath';
-import {
-  DEFAULT_FONT_SCHEME,
-  DEFAULT_XIANGQI_THEME_ID,
-  migrateFontScheme,
-  migrateThemeId,
-} from './craftWorkshop';
 import { createDefaultPointsWallet, mergePointsWallets, normalizePointsWallet } from './pointsLedger';
 
 const PREFS_KEY = 'xiangqix_mobile_prefs_v1';
@@ -27,8 +21,12 @@ export const DEFAULT_STYLE_PROFILE: ChessStyleProfile = {
 
 export const DEFAULT_PREFS: UserPreferences = {
   theme: 'dark',
-  themeId: DEFAULT_XIANGQI_THEME_ID,
-  fontScheme: DEFAULT_FONT_SCHEME,
+  themeId: 'xuan-rosewood',
+  boardThemeId: 'xuan-rosewood',
+  useTraditionalChar: true,
+  fontScheme: 'kaiti-serif',
+  pieceCraft: 'boxwood-ebony',
+  boardMaterial: 'xuanpaper',
   soundEnabled: true,
   voiceEnabled: true,
   inkEffectsEnabled: true,
@@ -40,10 +38,10 @@ export const DEFAULT_PREFS: UserPreferences = {
   radarEnabled: false,
   blunderGuardEnabled: false,
   zenModeEnabled: false,
-  aiBanterEnabled: true,
-  useTraditionalChar: true,
+  aiBanterEnabled: false,
   coachPersona: 'off',
-  difficulty: 'novice',
+  difficulty: 'am-3',
+  autoMatchAiDifficulty: true,
   clockPreset: 'rapid-10-5',
 };
 
@@ -53,9 +51,11 @@ export const DEFAULT_PROGRESS: UserProgress = {
   onboardingCompleted: {},
   masteredTactics: {},
   endgameClears: {},
+  antiTrapClears: {},
   blindfoldCleared: {},
   repertoireMastery: {},
   customRepertoires: [],
+  customArchiveFolders: [],
   savedGames: [],
   mistakeBook: [],
   rankProfile: DEFAULT_RANK_PROFILE,
@@ -66,7 +66,6 @@ export const DEFAULT_PROGRESS: UserProgress = {
   },
   styleProfile: DEFAULT_STYLE_PROFILE,
   pointsWallet: createDefaultPointsWallet(true),
-  habitState: createDefaultHabitState(DEFAULT_RANK_PROFILE.elo),
   firstRunBannerDismissed: false,
   onboardingTriageCompleted: false,
   puzzleStreakBest: 0,
@@ -75,19 +74,7 @@ export const DEFAULT_PROGRESS: UserProgress = {
 };
 
 function migrateDifficulty(raw: unknown): DifficultyLevel {
-  // 旧 6 档存档平滑映射到新 4 档：初级 / 中级 / 高级 / 大师
-  if (
-    raw === 'novice' ||
-    raw === 'beginner' ||
-    raw === 'casual' ||
-    raw === 'amateur'
-  ) {
-    return 'novice';
-  }
-  if (raw === 'club') return 'club';
-  if (raw === 'provincial') return 'provincial';
-  if (raw === 'master' || raw === 'grandmaster') return 'master';
-  return 'novice';
+  return normalizeDifficulty(raw);
 }
 
 function normalizeMistakeItem(m: MistakePuzzleItem): MistakePuzzleItem {
@@ -110,19 +97,22 @@ export function loadPreferences(): UserPreferences {
     const raw = getCoreStorage().getItem(PREFS_KEY);
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw);
-    const themeId = migrateThemeId(parsed.themeId, {
-      themeId: parsed.themeId,
-      boardSkin: parsed.boardSkin,
-      pieceSkin: parsed.pieceSkin,
-      boardMaterial: parsed.boardMaterial,
-      pieceCraft: parsed.pieceCraft,
-    });
-    const fontScheme = migrateFontScheme(parsed.fontScheme);
+    const boardThemeId = resolveXiangqiThemeId(
+      parsed.themeId || parsed.boardThemeId,
+      parsed.boardMaterial,
+      parsed.pieceCraft
+    );
+    const legacyCraft = themeIdToLegacyCraft(boardThemeId);
+    const fontScheme = resolveFontScheme(parsed.fontScheme);
     return {
       ...DEFAULT_PREFS,
       ...parsed,
-      themeId,
+      boardThemeId,
+      themeId: boardThemeId,
       fontScheme,
+      boardMaterial: legacyCraft.boardMaterial,
+      pieceCraft: legacyCraft.pieceCraft,
+      zenModeEnabled: false,
       difficulty: migrateDifficulty(parsed.difficulty),
     };
   } catch {
@@ -146,7 +136,22 @@ export function normalizeProgressObject(parsed: Record<string, any>): UserProgre
   const rawMistakes: MistakePuzzleItem[] = Array.isArray(parsed.mistakeBook) ? parsed.mistakeBook : [];
   const mistakeBook = rawMistakes.map(normalizeMistakeItem);
   const rankProfile = parsed.rankProfile
-    ? { ...DEFAULT_RANK_PROFILE, ...parsed.rankProfile }
+    ? {
+        ...DEFAULT_RANK_PROFILE,
+        ...parsed.rankProfile,
+        quickAssessmentCompletedAt:
+          typeof parsed.rankProfile.quickAssessmentCompletedAt === 'number'
+            ? parsed.rankProfile.quickAssessmentCompletedAt
+            : null,
+        quickAssessmentBestScore:
+          typeof parsed.rankProfile.quickAssessmentBestScore === 'number'
+            ? parsed.rankProfile.quickAssessmentBestScore
+            : 0,
+        quickAssessmentLastElo:
+          typeof parsed.rankProfile.quickAssessmentLastElo === 'number'
+            ? parsed.rankProfile.quickAssessmentLastElo
+            : undefined,
+      }
     : DEFAULT_RANK_PROFILE;
   const hasLegacyActivity =
     rankProfile.rankedGames > 0 ||
@@ -156,25 +161,23 @@ export function normalizeProgressObject(parsed: Record<string, any>): UserProgre
     savedGames.length > 0 ||
     !!parsed.firstRunBannerDismissed;
 
-  const partialForHabit: Partial<UserProgress> = {
-    solvedPuzzles,
-    onboardingCompleted,
-    masteredTactics: parsed.masteredTactics || {},
-    endgameClears: parsed.endgameClears || {},
-    blindfoldCleared: parsed.blindfoldCleared || {},
-    rankProfile,
-    dailyChallenge: parsed.dailyChallenge || DEFAULT_PROGRESS.dailyChallenge,
-  };
-
   return {
     solvedPuzzles,
     openingDrills,
     onboardingCompleted,
     masteredTactics: parsed.masteredTactics || {},
     endgameClears: parsed.endgameClears || {},
+    antiTrapClears: parsed.antiTrapClears || {},
     blindfoldCleared: parsed.blindfoldCleared || {},
     repertoireMastery: parsed.repertoireMastery || {},
     customRepertoires: Array.isArray(parsed.customRepertoires) ? parsed.customRepertoires : [],
+    customArchiveFolders: Array.isArray(parsed.customArchiveFolders)
+      ? parsed.customArchiveFolders
+          .filter((f): f is { id: string; name: string; createdAt: number } =>
+            Boolean(f && typeof f.id === 'string' && typeof f.name === 'string')
+          )
+          .slice(0, 30)
+      : [],
     savedGames,
     mistakeBook,
     rankProfile,
@@ -196,7 +199,6 @@ export function normalizeProgressObject(parsed: Record<string, any>): UserProgre
         }
       : DEFAULT_STYLE_PROFILE,
     pointsWallet: normalizePointsWallet(parsed.pointsWallet, hasLegacyActivity),
-    habitState: normalizeHabitState(parsed.habitState, partialForHabit),
     firstRunBannerDismissed: !!parsed.firstRunBannerDismissed,
     onboardingTriageCompleted:
       typeof parsed.onboardingTriageCompleted === 'boolean'
@@ -227,72 +229,6 @@ export function saveProgress(progress: UserProgress) {
   }
 }
 
-export interface BackupSummary {
-  exportedAt: number;
-  elo: number;
-  rankName: string;
-  rankedGames: number;
-  savedGamesCount: number;
-  solvedPuzzlesCount: number;
-  onboardingCount: number;
-  mistakeCount: number;
-  puzzleStreakBest: number;
-  pointsBalance: number;
-}
-
-export interface ParsedBackupPackage {
-  prefs: UserPreferences;
-  progress: UserProgress;
-  summary: BackupSummary;
-}
-
-export function exportBackupPayload(prefs: UserPreferences, progress: UserProgress): string {
-  return JSON.stringify(
-    {
-      app: 'xiangqix',
-      version: 1,
-      exportedAt: Date.now(),
-      prefs,
-      progress,
-    },
-    null,
-    2
-  );
-}
-
-export function parseBackupPayload(rawText: string): ParsedBackupPackage {
-  const obj = JSON.parse(rawText);
-  if (!obj || obj.app !== 'xiangqix' || !obj.progress || typeof obj.progress !== 'object') {
-    throw new Error('无效的象棋X 备份文件（格式不匹配或已损坏）');
-  }
-
-  const nextPrefs: UserPreferences = {
-    ...DEFAULT_PREFS,
-    ...(obj.prefs && typeof obj.prefs === 'object' ? obj.prefs : {}),
-    difficulty: migrateDifficulty(obj.prefs?.difficulty),
-  };
-
-  const nextProgress = normalizeProgressObject(obj.progress);
-  const rankName = getRankForElo(nextProgress.rankProfile.elo).current.name;
-
-  return {
-    prefs: nextPrefs,
-    progress: nextProgress,
-    summary: {
-      exportedAt: typeof obj.exportedAt === 'number' ? obj.exportedAt : Date.now(),
-      elo: nextProgress.rankProfile.elo,
-      rankName,
-      rankedGames: nextProgress.rankProfile.rankedGames,
-      savedGamesCount: nextProgress.savedGames.length,
-      solvedPuzzlesCount: Object.keys(nextProgress.solvedPuzzles).length,
-      onboardingCount: Object.keys(nextProgress.onboardingCompleted).length,
-      mistakeCount: nextProgress.mistakeBook.length,
-      puzzleStreakBest: nextProgress.puzzleStreakBest || 0,
-      pointsBalance: nextProgress.pointsWallet?.balance ?? 0,
-    },
-  };
-}
-
 export function mergeProgressBackup(current: UserProgress, incoming: UserProgress): UserProgress {
   const solvedPuzzles = { ...current.solvedPuzzles };
   for (const [k, v] of Object.entries(incoming.solvedPuzzles)) {
@@ -316,16 +252,44 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
   }
 
   const gameMap = new Map(current.savedGames.map((g) => [g.id, g]));
+  const cloudIdToGameId = new Map<string, string>();
+  for (const g of current.savedGames) {
+    if (g.cloudCatalogId) cloudIdToGameId.set(g.cloudCatalogId, g.id);
+  }
   for (const g of incoming.savedGames) {
-    const prev = gameMap.get(g.id);
+    const matchedId =
+      gameMap.has(g.id) ? g.id : g.cloudCatalogId ? cloudIdToGameId.get(g.cloudCatalogId) : undefined;
+    const prev = matchedId ? gameMap.get(matchedId) : undefined;
     if (!prev) {
       gameMap.set(g.id, g);
-    } else if ((g.pgnText?.length || 0) > (prev.pgnText?.length || 0)) {
-      gameMap.set(g.id, { ...prev, ...g, pgnText: g.pgnText });
+      if (g.cloudCatalogId) cloudIdToGameId.set(g.cloudCatalogId, g.id);
+    } else {
+      const keepIncomingPgn = (g.pgnText?.length || 0) > (prev.pgnText?.length || 0);
+      gameMap.set(prev.id, {
+        ...prev,
+        ...(keepIncomingPgn ? g : {}),
+        id: prev.id,
+        starred: Boolean(prev.starred || g.starred),
+        cloudCatalogId: prev.cloudCatalogId || g.cloudCatalogId,
+        folderId: g.folderId ?? prev.folderId,
+        category: g.category ?? prev.category,
+        event: g.event ?? prev.event,
+        result: g.result ?? prev.result,
+        syncedAt: Math.max(prev.syncedAt || 0, g.syncedAt || 0) || undefined,
+        pgnText: keepIncomingPgn ? g.pgnText : prev.pgnText,
+      });
     }
   }
   const mergedGames = Array.from(gameMap.values());
-  mergedGames.sort((a, b) => b.createdAt - a.createdAt);
+  mergedGames.sort((a, b) => {
+    if (Boolean(a.starred) !== Boolean(b.starred)) return a.starred ? -1 : 1;
+    return b.createdAt - a.createdAt;
+  });
+
+  const folderMap = new Map((current.customArchiveFolders || []).map((f) => [f.id, f]));
+  for (const f of incoming.customArchiveFolders || []) {
+    if (!folderMap.has(f.id)) folderMap.set(f.id, f);
+  }
 
   const mistakeMap = new Map<string, MistakePuzzleItem>();
   for (const m of current.mistakeBook) mistakeMap.set(m.id, m);
@@ -342,6 +306,23 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
   };
 
   const useIncomingRank = incoming.rankProfile.rankedGames > current.rankProfile.rankedGames;
+  const baseRankProfile = useIncomingRank ? incoming.rankProfile : current.rankProfile;
+  const curQaAt = current.rankProfile.quickAssessmentCompletedAt ?? null;
+  const incQaAt = incoming.rankProfile.quickAssessmentCompletedAt ?? null;
+  const mergedQaAt =
+    curQaAt && incQaAt ? Math.max(curQaAt, incQaAt) : curQaAt ?? incQaAt;
+  const mergedRankProfile = {
+    ...baseRankProfile,
+    quickAssessmentCompletedAt: mergedQaAt,
+    quickAssessmentBestScore: Math.max(
+      current.rankProfile.quickAssessmentBestScore || 0,
+      incoming.rankProfile.quickAssessmentBestScore || 0
+    ),
+    quickAssessmentLastElo:
+      mergedQaAt === incQaAt && incQaAt !== null
+        ? incoming.rankProfile.quickAssessmentLastElo ?? current.rankProfile.quickAssessmentLastElo
+        : current.rankProfile.quickAssessmentLastElo ?? incoming.rankProfile.quickAssessmentLastElo,
+  };
 
   const repertoireMastery = { ...(current.repertoireMastery || {}) };
   for (const [k, v] of Object.entries(incoming.repertoireMastery || {})) {
@@ -367,27 +348,6 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
     if (!customRepMap.has(r.id)) customRepMap.set(r.id, r);
   }
 
-  const curHabit = normalizeHabitState(current.habitState, current);
-  const incHabit = normalizeHabitState(incoming.habitState, incoming);
-  const mergedClearedNodes: Record<string, NodeMasteryProgress> = { ...curHabit.clearedNodes };
-  for (const [nodeId, rec] of Object.entries(incHabit.clearedNodes)) {
-    const prev = mergedClearedNodes[nodeId];
-    if (!prev) {
-      mergedClearedNodes[nodeId] = rec;
-    } else {
-      mergedClearedNodes[nodeId] = {
-        stars: Math.max(prev.stars, rec.stars) as 1 | 2 | 3,
-        bestAccuracy: Math.max(prev.bestAccuracy, rec.bestAccuracy),
-        clearedCount: Math.max(prev.clearedCount, rec.clearedCount),
-        clearedAt: Math.max(prev.clearedAt, rec.clearedAt),
-      };
-    }
-  }
-  const mergedDailyXp: Record<string, number> = { ...curHabit.dailyXpMap };
-  for (const [k, v] of Object.entries(incHabit.dailyXpMap)) {
-    mergedDailyXp[k] = Math.max(mergedDailyXp[k] || 0, v);
-  }
-
   return {
     ...current,
     solvedPuzzles,
@@ -395,12 +355,14 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
     onboardingCompleted,
     masteredTactics: { ...(current.masteredTactics || {}), ...(incoming.masteredTactics || {}) },
     endgameClears: { ...(current.endgameClears || {}), ...(incoming.endgameClears || {}) },
+    antiTrapClears: { ...(current.antiTrapClears || {}), ...(incoming.antiTrapClears || {}) },
     blindfoldCleared: { ...(current.blindfoldCleared || {}), ...(incoming.blindfoldCleared || {}) },
     repertoireMastery,
     customRepertoires: Array.from(customRepMap.values()).slice(0, 40),
+    customArchiveFolders: Array.from(folderMap.values()).slice(0, 30),
     savedGames: mergedGames.slice(0, 80),
     mistakeBook: Array.from(mistakeMap.values()).slice(0, 80),
-    rankProfile: useIncomingRank ? incoming.rankProfile : current.rankProfile,
+    rankProfile: mergedRankProfile,
     dailyChallenge: {
       solvedDates: mergedDailyDates,
       currentStreak: Math.max(current.dailyChallenge.currentStreak, incoming.dailyChallenge.currentStreak),
@@ -411,26 +373,6 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
         ? incoming.styleProfile
         : current.styleProfile,
     pointsWallet: mergePointsWallets(current.pointsWallet, incoming.pointsWallet),
-    habitState: normalizeHabitState(
-      {
-        ...curHabit,
-        dailyGoalXp: incHabit.dailyGoalXp || curHabit.dailyGoalXp,
-        dailyXpMap: mergedDailyXp,
-        streakDays: Math.max(curHabit.streakDays, incHabit.streakDays),
-        bestStreakDays: Math.max(curHabit.bestStreakDays, incHabit.bestStreakDays),
-        lastActiveDate:
-          incHabit.lastActiveDate && (!curHabit.lastActiveDate || incHabit.lastActiveDate > curHabit.lastActiveDate)
-            ? incHabit.lastActiveDate
-            : curHabit.lastActiveDate,
-        streakFreezeCount: Math.max(curHabit.streakFreezeCount, incHabit.streakFreezeCount),
-        hearts: Math.max(curHabit.hearts, incHabit.hearts),
-        clearedNodes: mergedClearedNodes,
-        collectedSeals: Array.from(new Set([...curHabit.collectedSeals, ...incHabit.collectedSeals])),
-        weeklyXp: Math.max(curHabit.weeklyXp, incHabit.weeklyXp),
-        challengedPeerIds: Array.from(new Set([...curHabit.challengedPeerIds, ...incHabit.challengedPeerIds])),
-      },
-      current
-    ),
     firstRunBannerDismissed: current.firstRunBannerDismissed || incoming.firstRunBannerDismissed,
     onboardingTriageCompleted: current.onboardingTriageCompleted || incoming.onboardingTriageCompleted,
     puzzleStreakBest: Math.max(current.puzzleStreakBest || 0, incoming.puzzleStreakBest || 0),

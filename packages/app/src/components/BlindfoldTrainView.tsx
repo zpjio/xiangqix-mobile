@@ -29,8 +29,7 @@ import {
   parseFen,
   serializeFen,
 } from '@xiangqix/core';
-import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
-import { SegmentedTabs } from './ui/SegmentedTabs';
+import { BoardActionDock, BoardStageHeader, SegmentedTabs } from './ui';
 import { BoardMoveEffect, SealStampInfo, XiangqiBoard } from '@/components/board/XiangqiBoard';
 
 interface BlindfoldTrainViewProps {
@@ -163,7 +162,6 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
         isCapture: !!captured,
         isCheck: inChk,
         capturedPiece: captured,
-        calloutText: isMate ? '绝杀' : inChk ? '將軍' : captured ? '吃' : undefined,
       });
 
       playWoodClackSound(toRow, toCol, { isCapture: !!captured, isCheck: inChk, enabled: prefs.soundEnabled });
@@ -216,7 +214,7 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
           replyIccs = sol[stepIdx];
         } else {
           const fen = serializeFen(board, 'black', 0, Math.floor(stepIdx / 2) + 1);
-          const res = await engineClient.pickBotMove(fen, 'master');
+          const res = await engineClient.pickBotMove(fen, 'am-8');
           replyIccs = res.iccs;
         }
         if (cancelled) return;
@@ -460,8 +458,12 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
         <XiangqiBoard
           board={displayBoard}
           flipped={false}
-          themeId={prefs.themeId}
-                fontScheme={prefs.fontScheme}
+          themeId={prefs.boardThemeId}
+          fontScheme={prefs.fontScheme}
+          effectsLevel="full"
+          soundEnabled={prefs.soundEnabled}
+          craftStyle={prefs.pieceCraft}
+          boardMaterial={prefs.boardMaterial}
           showCoordinates
           blindfoldMode={selectedDrill.mode === 'full-blind' && !isPeeking && !solvedNow && !failedNow ? 'hide-pieces' : 'none'}
           selectedSquare={selectedSquare}

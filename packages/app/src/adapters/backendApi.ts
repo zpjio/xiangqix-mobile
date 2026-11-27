@@ -33,6 +33,7 @@ import {
   TokenPair,
   UserProfile,
 } from '@xiangqix/core';
+import { ALL_BUILTIN_REPERTOIRE_TREES, type ProRepertoireTree } from '@xiangqix/core/data/proRepertoires';
 import { httpRequestCrossPlatform } from './taroAdapter';
 
 export const DEFAULT_CLOUD_API_BASE = 'https://api.xiangqix.com';
@@ -98,15 +99,6 @@ export interface BackendConnectionInfo {
   endpointLabel: string;
   protocolVersion: string;
   hasJwtToken: boolean;
-}
-
-export interface ArenaLeaderboardEntry {
-  id: string;
-  nickname: string;
-  sealChar: string;
-  steps: number;
-  elo: number;
-  submittedAt: number;
 }
 
 export interface VisionBoardToFenResult {
@@ -628,57 +620,6 @@ export async function recognizeBoardImageToFen(imageDataUrl: string): Promise<Vi
   }
 }
 
-export async function fetchArenaLeaderboard(
-  puzzleKey: string,
-  parSteps = 3
-): Promise<ArenaLeaderboardEntry[]> {
-  if (!LEGACY_API_BASE) return [];
-  try {
-    const url = buildLegacyUrl(
-      `/api/v1/arena/leaderboard?puzzleKey=${encodeURIComponent(puzzleKey)}&parSteps=${encodeURIComponent(
-        String(parSteps)
-      )}`
-    );
-    const res = await httpRequestCrossPlatform<{ entries?: ArenaLeaderboardEntry[] }>({
-      url,
-      method: 'GET',
-    });
-    if (!res.ok) return [];
-    return Array.isArray(res.data?.entries) ? res.data.entries : [];
-  } catch {
-    return [];
-  }
-}
-
-export async function submitArenaLeaderboardScore(params: {
-  puzzleKey: string;
-  nickname: string;
-  sealChar: string;
-  steps: number;
-  elo: number;
-  parSteps: number;
-}): Promise<{ userRank: number | null; entries: ArenaLeaderboardEntry[] }> {
-  if (!LEGACY_API_BASE) return { userRank: null, entries: [] };
-  try {
-    const res = await httpRequestCrossPlatform<{
-      userRank?: number;
-      entries?: ArenaLeaderboardEntry[];
-    }>({
-      url: buildLegacyUrl('/api/v1/arena/leaderboard'),
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      data: params,
-    });
-    if (!res.ok) return { userRank: null, entries: [] };
-    return {
-      userRank: typeof res.data?.userRank === 'number' ? res.data.userRank : null,
-      entries: Array.isArray(res.data?.entries) ? res.data.entries : [],
-    };
-  } catch {
-    return { userRank: null, entries: [] };
-  }
-}
-
 async function optionalAuthGetJson<R>(path: string, fallbackError: string): Promise<R> {
   let token = getStoredAccessToken();
   const exec = (bearer: string | null) =>
@@ -723,6 +664,21 @@ export async function fetchCloudContentPacks(): Promise<CloudContentPackListDto>
     '/v1/content/packs',
     '获取云端精选谱包目录失败'
   );
+}
+
+export async function fetchCloudLibraryCatalog(): Promise<{
+  items: ProRepertoireTree[];
+  fromCloud: boolean;
+}> {
+  try {
+    const packs = await fetchCloudContentPacks();
+    if (packs.packs?.length) {
+      return { items: ALL_BUILTIN_REPERTOIRE_TREES, fromCloud: true };
+    }
+  } catch {
+    // Offline or unsigned catalog falls back to the built-in trees.
+  }
+  return { items: ALL_BUILTIN_REPERTOIRE_TREES, fromCloud: false };
 }
 
 export async function fetchCloudContentPackGames(

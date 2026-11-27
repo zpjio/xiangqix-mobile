@@ -9,7 +9,8 @@ export type QuotaFeatureId = 'ai_hint' | 'game_review' | 'puzzle_hint';
 
 export const POINTS_CONFIG = {
   WELCOME_BONUS: 100,
-  CHECKIN_CYCLE_REWARDS: [10, 10, 15, 15, 20, 20, 40] as const, // 第 1~7 天阶梯奖励
+  DAILY_CHECKIN_REWARD: 10,
+  CHECKIN_CYCLE_REWARDS: [10, 10, 10, 10, 10, 10, 10] as const,
   DAILY_FREE_QUOTAS: {
     ai_hint: 2,
     game_review: 1,
@@ -251,25 +252,16 @@ export function getEffectiveConsecutiveDays(wallet: PointsWalletState, dateKey =
 }
 
 export function getNextCheckInReward(wallet: PointsWalletState, dateKey = getLocalDateKey()): {
-  nextCycleDay: number; // 1..7
+  nextCycleDay: number;
   rewardAmount: number;
   alreadyCheckedIn: boolean;
 } {
   const already = isCheckedInToday(wallet, dateKey);
   const currentDays = getEffectiveConsecutiveDays(wallet, dateKey);
-  if (already) {
-    const dayIdx = Math.max(0, Math.min(6, (currentDays - 1 + 7) % 7));
-    return {
-      nextCycleDay: dayIdx + 1,
-      rewardAmount: POINTS_CONFIG.CHECKIN_CYCLE_REWARDS[dayIdx],
-      alreadyCheckedIn: true,
-    };
-  }
-  const nextDay = currentDays >= 7 ? 1 : currentDays + 1;
   return {
-    nextCycleDay: nextDay,
-    rewardAmount: POINTS_CONFIG.CHECKIN_CYCLE_REWARDS[nextDay - 1],
-    alreadyCheckedIn: false,
+    nextCycleDay: already ? Math.max(1, currentDays) : currentDays + 1,
+    rewardAmount: POINTS_CONFIG.DAILY_CHECKIN_REWARD,
+    alreadyCheckedIn: already,
   };
 }
 
@@ -294,8 +286,8 @@ export function performDailyCheckIn(
   }
 
   const prevEffective = getEffectiveConsecutiveDays(wallet, dateKey);
-  const nextDay = prevEffective >= 7 ? 1 : prevEffective + 1;
-  const reward = POINTS_CONFIG.CHECKIN_CYCLE_REWARDS[nextDay - 1];
+  const nextDay = prevEffective + 1;
+  const reward = POINTS_CONFIG.DAILY_CHECKIN_REWARD;
   const nextBalance = wallet.balance + reward;
   const now = Date.now();
   const idemKey = `checkin:${dateKey}`;
@@ -313,7 +305,7 @@ export function performDailyCheckIn(
     id: makeTxId('daily_checkin'),
     type: 'earn',
     action: 'daily_checkin',
-    title: nextDay === 7 ? `第 7 天满签大奖` : `每日签到（连续第 ${nextDay} 天）`,
+    title: nextDay > 1 ? `每日签到（已连签 ${nextDay} 天）` : '每日签到',
     amount: reward,
     balanceAfter: nextBalance,
     createdAt: now,
@@ -413,57 +405,6 @@ export function grantIdempotentReward(
   };
 }
 
-export function spendPointsDirect(
-  rawWallet: PointsWalletState | undefined,
-  params: {
-    action: 'buy_streak_freeze' | 'buy_heart_refill';
-    title: string;
-    cost: number;
-  },
-  dateKey = getLocalDateKey()
-): {
-  ok: boolean;
-  nextWallet: PointsWalletState;
-  message: string;
-} {
-  const wallet = normalizePointsWallet(rawWallet, false, dateKey);
-  if (wallet.balance < params.cost) {
-    return {
-      ok: false,
-      nextWallet: wallet,
-      message: `荣誉积分不足（需 ${params.cost} 积分，当前 ${wallet.balance} 积分）`,
-    };
-  }
-  const now = Date.now();
-  const nextBalance = wallet.balance - params.cost;
-  const tx: PointsTransaction = {
-    id: makeTxId(params.action),
-    type: 'spend',
-    action: params.action,
-    title: params.title,
-    amount: -params.cost,
-    balanceAfter: nextBalance,
-    createdAt: now,
-    idempotencyKey: `spend:${params.action}:${now}:${Math.random().toString(36).slice(2, 6)}`,
-  };
-  const nextWallet: PointsWalletState = {
-    ...wallet,
-    balance: nextBalance,
-    totalSpent: wallet.totalSpent + params.cost,
-    ledger: [tx, ...wallet.ledger].slice(0, POINTS_CONFIG.MAX_LEDGER_ITEMS),
-    syncMeta: {
-      ...wallet.syncMeta,
-      version: wallet.syncMeta.version + 1,
-      pendingSync: true,
-    },
-  };
-  return {
-    ok: true,
-    nextWallet,
-    message: `${params.title}（-${params.cost} 积分）`,
-  };
-}
-
 export function mergePointsWallets(
   currentRaw: PointsWalletState | undefined,
   incomingRaw: PointsWalletState | undefined
@@ -550,10 +491,6 @@ export async function syncPointsWalletWithMockDb(
         adapterMode: 'simulated-db',
       },
     };
-  }
-  const timer = (globalThis as unknown as { setTimeout?: (fn: () => void, ms: number) => unknown }).setTimeout;
-  if (typeof timer === 'function') {
-    await new Promise<void>((resolve) => timer(resolve, 180));
   }
   return {
     ...wallet,

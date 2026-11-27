@@ -13,7 +13,7 @@
 | :--- | :--- | :--- | :--- |
 | `./xiangqi-kit/core` | **零依赖**（纯 TypeScript，无 React/DOM/CSS 副作用） | Node.js、Next.js SSR、Vue/Svelte、小程序逻辑层、Web Worker | `createInitialPieces`、`getLegalMovesForPiece`、`formatChineseNotation`、`isCampInCheck`、`detectCombatEvent`、`evaluateBoardPosition`、`XIANGQI_THEMES`、`playWoodClackSound` |
 | `./xiangqi-kit/raster` | **仅 Canvas 2D API**（零 React、零 CSS） | Vue/Svelte/原生 H5、Electron/Tauri、自定义 Canvas 渲染器、离线图集编译工具 | `bakeXiangqiAtlasBundle`、`loadPrebakedAtlas`、`compositeXiangqiFrame`、`hitTestBoardIntersection`、`snapCanvasToDevicePixels`、`buildCrossPlatformZipBlob`、`generatePlatformAdapters`、`clearAtlasCache` |
-| `./xiangqi-kit`（默认入口） | React 18/19 + Tailwind CSS | React + Vite / Next.js 客户端项目开箱即用 | 以上全部 + `XiangqiBoard`、`XiangqiCanvasBoard`、`XiangqiPiece`、`useXiangqiGame` + 内嵌 34KB 离线 WOFF2 书法字体样式 |
+| `./xiangqi-kit`（默认入口） | React 18/19 + Tailwind CSS | React + Vite / Next.js 客户端项目开箱即用 | 以上全部 + `XiangqiBoard`、`XiangqiCanvasBoard`、`XiangqiPiece` + 内嵌 34KB 离线 WOFF2 书法字体样式 |
 
 ---
 
@@ -34,7 +34,7 @@
 
 ---
 
-## 三、6 行代码极速接入（React · `useXiangqiGame`）
+## 三、棋盘组件快速接入（React）
 
 内置 `useXiangqiGame` Hook 自动托管选子、合法走法校验、四字纵线记谱、吃子/将军/绝杀水墨朱印特效、空间木音与悔棋/重置：
 
@@ -138,7 +138,7 @@ async function mountVanillaBoard(canvas: HTMLCanvasElement) {
 
 - `core.ts`：无头纯 TS 入口（规则、记谱、主题、声学、类型）
 - `raster.ts`：无 React 光栅与图集 SDK 入口（确定性烘焙、预烘焙加载、合成、命中、DPI 锁步、ZIP 打包与全八端适配器）
-- `index.ts`：完整 React 入口（含离线字体 CSS、`useXiangqiGame` 与双引擎棋盘组件）
+- `index.ts`：完整 React 入口（含离线字体 CSS 与双引擎棋盘组件）
 - `components/XiangqiBoard.tsx`：SVG + DOM 矢量棋盘组件（支持 `compact` / `frameless` / `disabled`）
 - `components/XiangqiCanvasBoard.tsx`：确定性 sRGB 图集 Canvas 棋盘组件（支持实时烘焙与 `prebakedAtlas` 直载）
 - `components/XiangqiPiece.tsx`：十四子微差阴刻棋子组件

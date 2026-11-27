@@ -1,16 +1,24 @@
-import { useCallback } from 'react';
 import { useDidShow, useShareAppMessage } from '@tarojs/taro';
 import { OpeningWorkspace } from '@/components/OpeningWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
-  getAppStoreSnapshot,
   handleAddMistakes,
+  handleAssignGameFolder,
   handleConsumeStudyLoad,
+  handleCreateArchiveFolder,
+  handleDeleteArchiveFolder,
+  handleDeleteSavedGame,
   handleJumpToRepertoire,
   handleOpenChallengeShortcut,
+  handleRenameSavedGame,
   handleRouteToPlay,
   handleSaveGame,
-  setActiveTab,
+  handleSyncStudyHandoff,
+  handleToggleStarSavedGame,
+  handleTriggerSync,
+  setHandoffPayload,
+  setLoginModalOpen,
+  syncActiveTabFromRoute,
   useAppStoreSelector,
 } from '@/store/appStore';
 
@@ -18,13 +26,13 @@ export default function PackageOpeningPage() {
   const slice = useAppStoreSelector((s) => ({
     prefs: s.prefs,
     progress: s.progress,
+    accountSession: s.accountSession,
+    isOnline: s.isOnline,
     studyLoad: s.studyLoad,
   }));
 
   useDidShow(() => {
-    if (getAppStoreSnapshot().activeTab !== 'opening') {
-      setActiveTab('opening');
-    }
+    syncActiveTabFromRoute('opening');
   });
 
   useShareAppMessage(() => ({
@@ -32,20 +40,31 @@ export default function PackageOpeningPage() {
     path: '/pages/index/index',
   }));
 
-  const handleOpenLibrary = useCallback(() => handleOpenChallengeShortcut('repertoire'), []);
-
   return (
     <TabPageShell pageTab="opening">
       <OpeningWorkspace
+        isActive
         prefs={slice.prefs}
         progress={slice.progress}
+        accountSession={slice.accountSession}
+        isOnline={slice.isOnline}
         studyLoad={slice.studyLoad}
         onConsumeStudyLoad={handleConsumeStudyLoad}
         onJumpToRepertoire={handleJumpToRepertoire}
-        onOpenRepertoireLibrary={handleOpenLibrary}
+        onOpenRepertoireLibrary={() => handleOpenChallengeShortcut('repertoire')}
         onAddMistakes={handleAddMistakes}
         onSaveGame={handleSaveGame}
+        onToggleStarSavedGame={handleToggleStarSavedGame}
+        onRenameSavedGame={handleRenameSavedGame}
+        onDeleteSavedGame={handleDeleteSavedGame}
+        onCreateFolder={handleCreateArchiveFolder}
+        onDeleteFolder={handleDeleteArchiveFolder}
+        onAssignGameFolder={handleAssignGameFolder}
+        onTriggerSync={handleTriggerSync}
+        onOpenLogin={() => setLoginModalOpen(true)}
         onSendToPlay={handleRouteToPlay}
+        onOpenDesktopHandoff={setHandoffPayload}
+        onSyncHandoffProvider={handleSyncStudyHandoff}
       />
     </TabPageShell>
   );

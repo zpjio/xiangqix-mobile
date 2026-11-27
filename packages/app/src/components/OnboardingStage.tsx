@@ -20,7 +20,7 @@ import {
   isCampInCheck,
   parseFen,
 } from '@xiangqix/core';
-import { BoardStageHeader } from './ui/BoardStagePrimitives';
+import { BoardStageHeader } from './ui';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from '@/components/board/XiangqiBoard';
 
 interface OnboardingStageProps {
@@ -188,12 +188,6 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           isCapture: !!captured,
           isCheck: chk,
           capturedPiece: captured,
-          calloutText:
-            lesson.objective.type === 'checkmate'
-              ? '绝杀'
-              : lesson.objective.type === 'save-piece'
-              ? '脱险'
-              : '漂亮',
         });
         playWoodClackSound(toRow, toCol, {
           isCapture: !!captured,
@@ -349,8 +343,12 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
         <XiangqiBoard
           board={board}
           flipped={false}
-          themeId={prefs.themeId}
-                fontScheme={prefs.fontScheme}
+          themeId={prefs.boardThemeId}
+          fontScheme={prefs.fontScheme}
+          effectsLevel="full"
+          soundEnabled={prefs.soundEnabled}
+          craftStyle={prefs.pieceCraft}
+          boardMaterial={prefs.boardMaterial}
           showCoordinates={prefs.showCoordinates}
           selectedSquare={selectedSq}
           legalTargets={legalTargets}

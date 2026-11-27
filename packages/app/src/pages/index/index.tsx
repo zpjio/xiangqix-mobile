@@ -1,33 +1,22 @@
-import React, { useCallback } from 'react';
+import React from 'react';
 import { useDidShow, useLoad, useShareAppMessage } from '@tarojs/taro';
 import { ChallengeWorkspace } from '@/components/ChallengeWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
-  getAppStoreSnapshot,
-  handleAwardHabitMilestonePoints,
+  handleApplyQuickAssessment,
+  handleChallengeSendToAnalysis,
+  handleClearAntiTrap,
   handleClearBlindfold,
   handleClearEndgame,
-  handleClearMysteryChallenge,
   handleCompleteOnboarding,
   handleConsumeChallengeShortcut,
-  handleConsumeOpeningQuickJump,
-  handleConsumePointsFeature,
-  handleDeleteCustomRepertoire,
   handleDeleteMistake,
+  handleGoToPlayTab,
   handleIncomingDuelUrl,
-  handleMarkPuzzleSolved,
   handleMasterTactic,
-  handleRecordDailySolve,
-  handleRecordStreakResult,
   handleReviewMistakeOutcome,
-  handleRouteToPlay,
-  handleSaveCustomRepertoire,
-  handleSpendPointsForHabit,
-  handleStartEscortMatch,
-  handleTransferToStudy,
-  handleUpdateHabitState,
-  handleUpdateRepertoireMastery,
-  setActiveTab,
+  handleStartRatedExam,
+  syncActiveTabFromRoute,
   useAppStoreSelector,
 } from '@/store/appStore';
 
@@ -35,11 +24,7 @@ const WeappChallengePage: React.FC = () => {
   const slice = useAppStoreSelector((s) => ({
     prefs: s.prefs,
     progress: s.progress,
-    userNickname: s.accountSession.profile?.nickname,
-    userSealChar: s.accountSession.profile?.sealChar,
-    mysteryChallenge: s.mysteryChallenge,
     challengeShortcut: s.challengeShortcut,
-    openingQuickJump: s.openingQuickJump,
   }));
 
   useLoad((query) => {
@@ -50,51 +35,32 @@ const WeappChallengePage: React.FC = () => {
   });
 
   useDidShow(() => {
-    if (getAppStoreSnapshot().activeTab !== 'challenge') {
-      setActiveTab('challenge');
-    }
+    syncActiveTabFromRoute('challenge');
   });
 
   useShareAppMessage(() => ({
-    title: '象棋X — 十横九纵随身棋院 · 残局特训与实战分析',
+    title: '象棋X — 棋力评测与口袋拆棋',
     path: '/pages/index/index',
   }));
-
-  const handleGoToPlay = useCallback(() => setActiveTab('play'), []);
 
   return (
     <TabPageShell pageTab="challenge">
       <ChallengeWorkspace
         prefs={slice.prefs}
         progress={slice.progress}
-        userNickname={slice.userNickname}
-        userSealChar={slice.userSealChar}
-        mysteryChallenge={slice.mysteryChallenge}
-        onClearMysteryChallenge={handleClearMysteryChallenge}
         quickShortcut={slice.challengeShortcut}
         onConsumeQuickShortcut={handleConsumeChallengeShortcut}
-        repertoireQuickJump={slice.openingQuickJump}
-        onConsumeRepertoireQuickJump={handleConsumeOpeningQuickJump}
-        onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
-        onSaveCustomRepertoire={handleSaveCustomRepertoire}
-        onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
-        onUpdateHabitState={handleUpdateHabitState}
-        onSpendPointsForHabit={handleSpendPointsForHabit}
-        onAwardHabitMilestonePoints={handleAwardHabitMilestonePoints}
-        onSendToPlay={handleRouteToPlay}
-        onMarkSolved={handleMarkPuzzleSolved}
-        onRecordDailySolve={handleRecordDailySolve}
         onReviewMistakeOutcome={handleReviewMistakeOutcome}
-        onRecordStreakResult={handleRecordStreakResult}
         onDeleteMistake={handleDeleteMistake}
         onMasterTactic={handleMasterTactic}
         onClearEndgame={handleClearEndgame}
+        onClearAntiTrap={handleClearAntiTrap}
         onClearBlindfold={handleClearBlindfold}
         onCompleteOnboarding={handleCompleteOnboarding}
-        onConsumeFeature={handleConsumePointsFeature}
-        onSendToAnalysis={handleTransferToStudy}
-        onGoToPlay={handleGoToPlay}
-        onStartGraduationMatch={handleStartEscortMatch}
+        onSendToAnalysis={handleChallengeSendToAnalysis}
+        onGoToPlay={handleGoToPlayTab}
+        onStartRatedExam={handleStartRatedExam}
+        onApplyQuickAssessment={handleApplyQuickAssessment}
       />
     </TabPageShell>
   );

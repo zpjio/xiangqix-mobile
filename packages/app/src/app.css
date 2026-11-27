@@ -92,22 +92,15 @@ image {
 
 /* ============================================================================
    象棋X (XiangqiX) 三态护眼与 60-30-10 语义令牌体系 (--xq-*)
-   - dark    (默认 · 深色模式)
-   - eyecare (温润熟宣纸)
+   - dark    (默认 · 玄檀暗夜)
    - light   (清朗素瓷白)
+   - eyecare (温润熟宣纸)
    同时支持 H5 (`html[data-theme="..."]`) 与 微信小程序 (`.xq-theme-*`)
    ============================================================================ */
 
-:root,
-page,
-.xq-root,
 html[data-theme="eyecare"],
 .xq-theme-eyecare {
   color-scheme: light;
-  --xq-capsule-right-inset: 0px;
-  --xq-status-bar-top: 0px;
-  --xq-safe-bottom: 0px;
-
   --xq-bg-canvas: #E7E0CD;
   --xq-bg-surface: #F1EBDC;
   --xq-bg-elevated: #F8F4EA;
@@ -115,16 +108,15 @@ html[data-theme="eyecare"],
   --xq-bg-hover: #DFD7C1;
   --xq-bg-active: #D5CBB0;
   --xq-bg-backdrop: rgba(38, 32, 24, 0.45);
-  --xq-text-primary: #2D2821;
-  --xq-text-secondary: #584F42;
-  --xq-text-muted: #746959;
+  --xq-text-primary: #2B2620;
+  --xq-text-secondary: #544B3F;
+  --xq-text-muted: #695F50;
   --xq-text-inverse: #F8F4EA;
   --xq-text-on-accent: #FAF6EE;
   --xq-border-subtle: rgba(45, 40, 33, 0.08);
   --xq-border-strong: rgba(45, 40, 33, 0.17);
 
   --xq-accent-primary: #9A6316;
-  --xq-accent-primary-hover: #835210;
   --xq-accent-gold: #9A6316;
   --xq-accent-jade: #226E50;
   --xq-accent-crimson: #A62E28;
@@ -148,6 +140,13 @@ html[data-theme="eyecare"],
   --xq-btn-engine-hover: #1B5A41;
   --xq-btn-engine-text: #FAF6EE;
 
+  --xq-selection-bg: rgba(154, 99, 22, 0.11);
+  --xq-selection-border: rgba(154, 99, 22, 0.48);
+  --xq-selection-text: #7A4B0C;
+  --xq-ribbon-active-bg: #FAF6EC;
+  --xq-ribbon-active-border: rgba(154, 99, 22, 0.42);
+  --xq-ribbon-active-text: #2B2620;
+
   --xq-eval-red: #A62E28;
   --xq-eval-black: #302B26;
 
@@ -156,15 +155,6 @@ html[data-theme="eyecare"],
   --xq-badge-inaccuracy: #A6651A;
   --xq-badge-mistake: #B85A24;
   --xq-badge-blunder: #A62E28;
-
-  --xq-frame-zitan-bg: linear-gradient(145deg, #4B3224 0%, #332016 55%, #24160F 100%);
-  --xq-frame-shadow: 0 12px 26px -8px rgba(45, 36, 24, 0.34), 0 4px 10px -4px rgba(45, 36, 24, 0.20);
-  --xq-frame-inset-gold: rgba(207, 169, 82, 0.28);
-
-  --xq-engraved-red: #9E2623;
-  --xq-engraved-gold: #D4AE54;
-  --xq-engraved-crimson-gold: #DF6652;
-  --xq-engraved-ink: #24201C;
 }
 
 html[data-theme="light"],
@@ -177,16 +167,15 @@ html[data-theme="light"],
   --xq-bg-hover: #E4E7E1;
   --xq-bg-active: #D9DDD5;
   --xq-bg-backdrop: rgba(28, 30, 27, 0.42);
-  --xq-text-primary: #222622;
-  --xq-text-secondary: #50554E;
-  --xq-text-muted: #6C7269;
+  --xq-text-primary: #202420;
+  --xq-text-secondary: #4D534B;
+  --xq-text-muted: #61675F;
   --xq-text-inverse: #FFFFFF;
   --xq-text-on-accent: #FFFFFF;
   --xq-border-subtle: rgba(34, 38, 34, 0.08);
   --xq-border-strong: rgba(34, 38, 34, 0.16);
 
   --xq-accent-primary: #9C6615;
-  --xq-accent-primary-hover: #835410;
   --xq-accent-gold: #9C6615;
   --xq-accent-jade: #1D7858;
   --xq-accent-crimson: #A33029;
@@ -210,6 +199,13 @@ html[data-theme="light"],
   --xq-btn-engine-hover: #166247;
   --xq-btn-engine-text: #FAF8F3;
 
+  --xq-selection-bg: rgba(156, 102, 21, 0.09);
+  --xq-selection-border: rgba(156, 102, 21, 0.46);
+  --xq-selection-text: #7A4D0D;
+  --xq-ribbon-active-bg: #FFFFFF;
+  --xq-ribbon-active-border: rgba(156, 102, 21, 0.40);
+  --xq-ribbon-active-text: #202420;
+
   --xq-eval-red: #A33029;
   --xq-eval-black: #302E2B;
 
@@ -218,15 +214,17 @@ html[data-theme="light"],
   --xq-badge-inaccuracy: #B26A16;
   --xq-badge-mistake: #BF5C24;
   --xq-badge-blunder: #A33029;
-
-  --xq-frame-zitan-bg: linear-gradient(145deg, #422B20 0%, #2F1E16 52%, #231610 100%);
-  --xq-frame-shadow: 0 12px 26px -8px rgba(37, 34, 28, 0.30), 0 4px 10px -4px rgba(37, 34, 28, 0.18);
-  --xq-frame-inset-gold: rgba(207, 169, 82, 0.24);
 }
 
+:root,
+page,
+.xq-root,
 html[data-theme="dark"],
 .xq-theme-dark {
   color-scheme: dark;
+  --xq-capsule-right-inset: 0px;
+  --xq-status-bar-top: 0px;
+  --xq-safe-bottom: 0px;
   --xq-bg-canvas: #141312;
   --xq-bg-surface: #1C1A18;
   --xq-bg-elevated: #252220;
@@ -234,16 +232,15 @@ html[data-theme="dark"],
   --xq-bg-hover: #2F2B28;
   --xq-bg-active: #393430;
   --xq-bg-backdrop: rgba(10, 9, 8, 0.76);
-  --xq-text-primary: #EBE5DA;
-  --xq-text-secondary: #B4ACA0;
-  --xq-text-muted: #8E877C;
+  --xq-text-primary: #EFEAE0;
+  --xq-text-secondary: #BEB6A9;
+  --xq-text-muted: #989084;
   --xq-text-inverse: #141312;
   --xq-text-on-accent: #FAF6EE;
   --xq-border-subtle: rgba(235, 229, 218, 0.09);
   --xq-border-strong: rgba(235, 229, 218, 0.18);
 
   --xq-accent-primary: #D4A148;
-  --xq-accent-primary-hover: #DFB05C;
   --xq-accent-gold: #D4A148;
   --xq-accent-jade: #33A67C;
   --xq-accent-crimson: #D65E54;
@@ -267,6 +264,13 @@ html[data-theme="dark"],
   --xq-btn-engine-hover: #1E7254;
   --xq-btn-engine-text: #FAF6EE;
 
+  --xq-selection-bg: rgba(212, 161, 72, 0.16);
+  --xq-selection-border: rgba(212, 161, 72, 0.56);
+  --xq-selection-text: #E5BC72;
+  --xq-ribbon-active-bg: #2B2724;
+  --xq-ribbon-active-border: rgba(212, 161, 72, 0.48);
+  --xq-ribbon-active-text: #EFEAE0;
+
   --xq-eval-red: #D65E54;
   --xq-eval-black: #2A2623;
 
@@ -275,44 +279,69 @@ html[data-theme="dark"],
   --xq-badge-inaccuracy: #E09840;
   --xq-badge-mistake: #E08242;
   --xq-badge-blunder: #D65E54;
-
-  --xq-frame-zitan-bg: linear-gradient(145deg, #342219 0%, #241711 52%, #1B110D 100%);
-  --xq-frame-shadow: 0 14px 30px -8px rgba(0, 0, 0, 0.56), 0 4px 12px -4px rgba(0, 0, 0, 0.38);
-  --xq-frame-inset-gold: rgba(207, 169, 82, 0.22);
-
-  --xq-engraved-red: #9E2D29;
-  --xq-engraved-gold: #CFA952;
-  --xq-engraved-crimson-gold: #D96552;
-  --xq-engraved-ink: #231F1B;
 }
 
-page,
-.xq-root {
-  background-color: var(--xq-bg-canvas);
-  color: var(--xq-text-primary);
-  font-family: "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  min-height: 100vh;
-}
+@layer base {
+  :root {
+    --xq-capsule-right-inset: 0px;
+    --xq-status-bar-top: 0px;
+    --xq-safe-bottom: 0px;
+  }
 
-/* 全局弹层容器只作为主题变量挂载点；内部弹层全部 fixed 脱离文档流。
-   必须抵消 .xq-root 的 min-height:100vh，否则每个页面底部会多出一整屏空白，
-   且因为四个标签共用此壳层，短页面也被撑到与最长页面相同的高度。 */
-.xq-overlay-root {
-  min-height: 0;
-  height: 0;
-}
+  html,
+  body,
+  page,
+  .xq-root {
+    background-color: var(--xq-bg-canvas);
+    color: var(--xq-text-primary);
+    font-family: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior-y: contain;
+    overflow-x: clip;
+    touch-action: manipulation;
+  }
 
-.min-h-dvh {
-  min-height: 100vh;
-  min-height: 100dvh;
+  page,
+  .xq-root {
+    min-height: 100vh;
+  }
+
+  /* 全局弹层容器只作为主题变量挂载点；内部弹层全部 fixed 脱离文档流，避免把短页面撑高。 */
+  .xq-overlay-root {
+    min-height: 0;
+    height: 0;
+  }
+
+  .min-h-dvh {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .xq-weapp-glass {
+    background-color: var(--xq-bg-surface);
+  }
+
+  button,
+  a,
+  [role="button"],
+  [role="tab"] {
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--xq-accent-gold);
+    outline-offset: 2px;
+  }
 }
 
 .font-serif-sc {
   font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
-}
-
-.font-calligraphy {
-  font-family: "Ma Shan Zheng", "Kaiti SC", "STKaiti", serif;
 }
 
 .font-mono-tabular,
@@ -328,6 +357,9 @@ page,
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .xq-canvas {
@@ -357,57 +389,41 @@ page,
   color: var(--xq-text-muted);
 }
 
+/* 响应式棋盘动态视口尺度（兼容微信小程序紧凑 WebView、全面屏 App 与 1440px 宽屏一屏完整呈现） */
 .xq-board-stage {
   width: 100%;
-  /* 紧凑壳层：dvh 优先，vh 兜底；垂直预留约 172–204 */
-  max-width: clamp(
-    288px,
-    min(100%, calc((100dvh - 180px - var(--xq-status-bar-top, 0px)) * 0.96)),
-    560px
-  );
-  max-width: clamp(
-    288px,
-    min(100%, calc((100vh - 180px - var(--xq-status-bar-top, 0px)) * 0.96)),
-    560px
-  );
-  margin-left: auto;
-  margin-right: auto;
+  max-width: clamp(272px, min(100%, calc((100vh - 236px - var(--xq-status-bar-top, 0px)) * 0.9)), 540px);
+  max-width: clamp(272px, min(100%, calc((100dvh - 236px - var(--xq-status-bar-top, 0px)) * 0.9)), 540px);
+  margin-inline: auto;
 }
 
 .xq-stage-compact .xq-board-stage {
-  max-width: clamp(
-    272px,
-    min(100%, calc((100dvh - 200px - var(--xq-status-bar-top, 0px)) * 0.96)),
-    540px
-  );
-  max-width: clamp(
-    272px,
-    min(100%, calc((100vh - 200px - var(--xq-status-bar-top, 0px)) * 0.96)),
-    540px
-  );
+  max-width: clamp(256px, min(100%, calc((100vh - 284px - var(--xq-status-bar-top, 0px)) * 0.9)), 520px);
+  max-width: clamp(256px, min(100%, calc((100dvh - 284px - var(--xq-status-bar-top, 0px)) * 0.9)), 520px);
 }
 
-/* 棋盘本体在窄屏抵消 NavigationShell main 的 px-2.5，左右各留 4px 呼吸 */
-@media (max-width: 639px) {
-  .xq-board-fill,
-  .xq-stage-compact .xq-board-fill {
-    width: calc(100% + 12px);
-    margin-left: -6px;
-    margin-right: -6px;
-    max-width: clamp(
-      280px,
-      min(calc(100% + 12px), calc((100dvh - 160px - var(--xq-status-bar-top, 0px)) * 0.96)),
-      600px
-    );
-    max-width: clamp(
-      280px,
-      min(calc(100% + 12px), calc((100vh - 160px - var(--xq-status-bar-top, 0px)) * 0.96)),
-      600px
-    );
+@media (max-height: 700px) and (max-width: 639px) {
+  /* 针对微信小程序顶栏+底栏压缩后的紧凑视口或小屏手机（如 iPhone SE / 紧凑安卓屏）自动收敛棋盘高度 */
+  .xq-board-stage {
+    max-width: clamp(256px, min(100%, calc((100vh - 216px) * 0.89)), 420px);
+    max-width: clamp(256px, min(100%, calc((100dvh - 216px) * 0.89)), 420px);
+  }
+  .xq-stage-compact .xq-board-stage {
+    max-width: clamp(244px, min(100%, calc((100vh - 262px) * 0.89)), 390px);
+    max-width: clamp(244px, min(100%, calc((100dvh - 262px) * 0.89)), 390px);
   }
 }
 
-
+@media (min-width: 1024px) {
+  .xq-board-stage {
+    max-width: clamp(380px, min(540px, calc((100vh - 210px) * 0.9)), 540px);
+    max-width: clamp(380px, min(540px, calc((100dvh - 210px) * 0.9)), 540px);
+  }
+  .xq-stage-compact .xq-board-stage {
+    max-width: clamp(360px, min(520px, calc((100vh - 246px) * 0.9)), 520px);
+    max-width: clamp(360px, min(520px, calc((100dvh - 246px) * 0.9)), 520px);
+  }
+}
 
 .xq-btn-primary {
   background-color: var(--xq-btn-primary-bg);
@@ -415,7 +431,10 @@ page,
   border: 1px solid var(--xq-btn-primary-border);
   transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.xq-btn-primary:active {
+.xq-btn-primary:hover:not(:disabled) {
+  background-color: var(--xq-btn-primary-hover);
+}
+.xq-btn-primary:active:not(:disabled) {
   transform: scale(0.97);
 }
 
@@ -425,7 +444,10 @@ page,
   border: 1px solid var(--xq-btn-secondary-border);
   transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.xq-btn-secondary:active {
+.xq-btn-secondary:hover:not(:disabled) {
+  background-color: var(--xq-btn-secondary-hover);
+}
+.xq-btn-secondary:active:not(:disabled) {
   transform: scale(0.97);
 }
 
@@ -435,7 +457,10 @@ page,
   border: 1px solid transparent;
   transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.xq-btn-engine-on:active {
+.xq-btn-engine-on:hover:not(:disabled) {
+  background-color: var(--xq-btn-engine-hover);
+}
+.xq-btn-engine-on:active:not(:disabled) {
   transform: scale(0.97);
 }
 
@@ -445,56 +470,78 @@ page,
   border: 1px solid var(--xq-accent-crimson-strong);
   transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.xq-btn-accent:active {
+.xq-btn-accent:hover:not(:disabled) {
+  background-color: var(--xq-accent-crimson-strong);
+}
+.xq-btn-accent:active:not(:disabled) {
   transform: scale(0.97);
 }
 
-button[disabled].xq-btn-primary,
-button[disabled]:not([type]).xq-btn-primary {
-  background-color: var(--xq-btn-primary-bg);
-  color: var(--xq-btn-primary-text);
-  border-color: var(--xq-btn-primary-border);
+/* 克制轻选中态：用于选项组/棋具/主题/分支切换，与核心实心主按钮区分主次 */
+.xq-option-selected {
+  background-color: var(--xq-selection-bg);
+  color: var(--xq-selection-text);
+  border: 1px solid var(--xq-selection-border);
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.xq-option-selected:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
-button[disabled].xq-btn-secondary,
-button[disabled]:not([type]).xq-btn-secondary {
-  background-color: var(--xq-btn-secondary-bg);
-  color: var(--xq-btn-secondary-text);
-  border-color: var(--xq-btn-secondary-border);
+/* 棋谱与着法时间轴当前手高亮态：非主按钮外观，避免误导用户点击 */
+.xq-ribbon-active {
+  background-color: var(--xq-ribbon-active-bg);
+  color: var(--xq-ribbon-active-text);
+  border: 1px solid var(--xq-ribbon-active-border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-button[disabled].xq-btn-engine-on,
-button[disabled]:not([type]).xq-btn-engine-on {
-  background-color: var(--xq-btn-engine-bg);
-  color: var(--xq-btn-engine-text);
+/* Bottom Sheet 与弹层合成动画 (仅 transform / opacity) */
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
-button[disabled].xq-btn-accent,
-button[disabled]:not([type]).xq-btn-accent {
-  background-color: var(--xq-accent-crimson);
-  color: var(--xq-text-on-accent);
-  border-color: var(--xq-accent-crimson-strong);
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
-[data-board-material="nanmu"],
+@keyframes dialogPopIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
 
+.animate-backdrop-fade {
+  animation: backdropFadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 
-.xq-theme-dark [data-board-material="nanmu"],
-.xq-theme-dark 
+.animate-sheet-up {
+  animation: sheetSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 
-[data-board-material="qinghua"],
-
-
-.xq-theme-dark [data-board-material="qinghua"],
-.xq-theme-dark 
-
-
-
-
-
-
-
-
+@media (min-width: 640px) {
+  .animate-sheet-up {
+    animation: dialogPopIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
 
 .pb-safe {
   padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--xq-safe-bottom, 0px));
@@ -504,129 +551,456 @@ button[disabled]:not([type]).xq-btn-accent {
   padding-top: max(env(safe-area-inset-top, 0px), var(--xq-status-bar-top, 0px));
 }
 
-.min-h-dvh {
-  min-height: 100vh;
-  min-height: 100dvh;
+/* 中低端安卓/微信 WebView 合成层减负：关闭高开销毛玻璃模糊，改用高不透明度实色表面 */
+html[data-perf-tier="low"] .backdrop-blur-md,
+html[data-perf-tier="low"] .backdrop-blur-sm {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
-.xq-weapp-glass {
-  background-color: var(--xq-bg-surface);
-}
-
-@keyframes backdropFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes sheetSlideUp {
-  from { opacity: 0; transform: translate3d(0, 24px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes dialogPopIn {
-  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.97); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-@keyframes dustScatter {
-  0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.7); }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(1.2); }
-}
-@keyframes inkRippleExpand {
-  0% { opacity: 0.72; transform: translate(-50%, -50%) scale(0.45); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.15); }
-}
-@keyframes inkBrushSplash {
-  0% { opacity: 0.92; transform: translate(-50%, -50%) scale(0.6) rotate(0deg); }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(1.35) rotate(var(--rot, 25deg)); }
-}
 @keyframes capturedGhostFade {
-  0% { opacity: 0.78; transform: translate(-50%, -50%) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -62%) scale(0.66); }
-}
-@keyframes checkBoardShake {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  20% { transform: translate3d(-3px, 1px, 0); }
-  40% { transform: translate3d(3px, -1.5px, 0); }
-  60% { transform: translate3d(-2px, 1px, 0); }
-  80% { transform: translate3d(2px, -0.5px, 0); }
-}
-@keyframes calligraphyCallout {
-  0% { opacity: 0; transform: translate(-50%, -40%) scale(0.65); }
-  25% { opacity: 1; transform: translate(-50%, -72%) scale(1.12); }
-  75% { opacity: 0.95; transform: translate(-50%, -88%) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -110%) scale(0.92); }
-}
-@keyframes sealStampPop {
-  0% { opacity: 0; transform: scale(1.35) rotate(-8deg); }
-  100% { opacity: 0.94; transform: scale(1) rotate(-4deg); }
-}
-@keyframes mateBoardImpact {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  12% { transform: translate3d(-6px, 4px, 0) scale(1.012); }
-  26% { transform: translate3d(6px, -4px, 0) scale(1.008); }
-  42% { transform: translate3d(-4px, -3px, 0) scale(1.004); }
-  58% { transform: translate3d(4px, 3px, 0); }
-  76% { transform: translate3d(-2px, 1px, 0); }
-}
-@keyframes mateVignetteReveal {
-  0% { opacity: 0; }
-  24% { opacity: 1; }
-  100% { opacity: 0.92; }
-}
-@keyframes mateSlashSweep {
-  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--slash-angle, -28deg)) scaleX(0.08) scaleY(1.8); }
-  25% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--slash-angle, -28deg)) scaleX(1.18) scaleY(1); }
-  65% { opacity: 0.85; transform: translate(-50%, -50%) rotate(var(--slash-angle, -28deg)) scaleX(1.32) scaleY(0.6); }
-  100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--slash-angle, -28deg)) scaleX(1.48) scaleY(0.15); }
-}
-@keyframes mateShockwave {
-  0% { opacity: 0.96; transform: translate(-50%, -50%) scale(0.2); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(3.5); }
-}
-@keyframes mateEmberBurst {
-  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.45) rotate(0deg); }
-  35% { opacity: 0.95; }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(1.25) rotate(var(--rot, 45deg)); }
-}
-@keyframes mateSealSlam {
-  0% { opacity: 0; transform: scale(2.45) rotate(-16deg); }
-  58% { opacity: 1; transform: scale(0.92) rotate(-2deg); }
-  78% { opacity: 1; transform: scale(1.04) rotate(-4deg); }
-  100% { opacity: 0.98; transform: scale(1) rotate(-3deg); }
-}
-@keyframes mateSealHalo {
-  0% { opacity: 0; transform: scale(0.55); }
-  35% { opacity: 0.85; transform: scale(1.06); }
-  100% { opacity: 0; transform: scale(1.65); }
-}
-@keyframes mateSubtitleFade {
-  0% { opacity: 0; transform: translate3d(0, 8px, 0); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes drawerSlideRight {
-  0% { opacity: 0; transform: translate3d(28px, 0, 0); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes toastIn {
-  0% { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.97); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  0% {
+    opacity: 0.78;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -62%) scale(0.66);
+  }
 }
 
-.animate-backdrop-fade { animation: backdropFadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-sheet-up { animation: sheetSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-dust-particle { animation: dustScatter 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.animate-ink-ripple { animation: inkRippleExpand 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.animate-ink-splash { animation: inkBrushSplash 440ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.animate-captured-ghost { animation: capturedGhostFade 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.animate-board-check-shake { animation: checkBoardShake 240ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
-.animate-calligraphy-callout { animation: calligraphyCallout 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.animate-seal-stamp { animation: sealStampPop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.animate-mate-board-impact { animation: mateBoardImpact 480ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
-.animate-mate-vignette { animation: mateVignetteReveal 640ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-mate-slash { animation: mateSlashSweep 620ms cubic-bezier(0.16, 1, 0.3, 1) var(--slash-delay, 0ms) both; }
-.animate-mate-shockwave-outer { animation: mateShockwave 820ms cubic-bezier(0.12, 0.85, 0.2, 1) forwards; }
-.animate-mate-shockwave-inner { animation: mateShockwave 660ms cubic-bezier(0.16, 1, 0.3, 1) 110ms both; }
-.animate-mate-ember { animation: mateEmberBurst 860ms cubic-bezier(0.12, 0.85, 0.2, 1) var(--ember-delay, 40ms) both; }
-.animate-mate-seal-slam { animation: mateSealSlam 560ms cubic-bezier(0.22, 1.28, 0.36, 1) 150ms both; }
-.animate-mate-seal-halo { animation: mateSealHalo 920ms cubic-bezier(0.16, 1, 0.3, 1) 360ms both; }
-.animate-mate-subtitle { animation: mateSubtitleFade 380ms cubic-bezier(0.16, 1, 0.3, 1) 460ms both; }
-.animate-drawer-right { animation: drawerSlideRight 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-toast-in { animation: toastIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-captured-ghost {
+  animation: capturedGhostFade 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes sealStampPop {
+  0% {
+    opacity: 0;
+    transform: scale(1.24);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-seal-stamp {
+  animation: sealStampPop 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes drawerSlideRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-drawer-right {
+  animation: drawerSlideRight 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ==================== 象棋字体回退栈（不重复内联 woff2，保证小程序主包体积） ==================== */
+.xq-font-serif {
+  font-family: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+}
+
+.xq-font-calligraphy {
+  font-family: "Ma Shan Zheng", "Kaiti SC", "STKaiti", "KaiTi", serif;
+}
+
+.xq-font-cursive {
+  font-family: "Kaiti SC", "STKaiti", cursive, serif;
+}
+
+/* ==================== 棋子立体胎骨材质（黄杨 / 乌木 / 羊脂白玉） ==================== */
+.xq-piece-boxwood-red {
+  background: radial-gradient(
+    circle at 32% 28%,
+    #F3DFC1 0%,
+    #DFC196 42%,
+    #C5A06E 78%,
+    #9C784C 100%
+  );
+  box-shadow:
+    0 5px 10px -2px rgba(15, 8, 4, 0.72),
+    0 2px 4px rgba(15, 8, 4, 0.52),
+    inset 0 2px 3px rgba(255, 248, 231, 0.75),
+    inset 0 -3px 5px rgba(92, 60, 28, 0.65);
+}
+
+.xq-piece-ebony-black {
+  background: radial-gradient(
+    circle at 32% 28%,
+    #3D3530 0%,
+    #26201D 45%,
+    #181412 80%,
+    #0E0B0A 100%
+  );
+  box-shadow:
+    0 5px 10px -2px rgba(10, 6, 3, 0.8),
+    0 2px 4px rgba(10, 6, 3, 0.58),
+    inset 0 2px 3px rgba(255, 255, 255, 0.18),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.85);
+}
+
+.xq-piece-ebony-red {
+  background: radial-gradient(
+    circle at 32% 28%,
+    #52201C 0%,
+    #381311 48%,
+    #240A09 82%,
+    #160504 100%
+  );
+  box-shadow:
+    0 5px 10px -2px rgba(10, 6, 3, 0.8),
+    0 2px 4px rgba(10, 6, 3, 0.58),
+    inset 0 2px 3px rgba(255, 200, 180, 0.22),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.85);
+}
+
+.xq-piece-jade-red,
+.xq-piece-jade-black {
+  background: radial-gradient(
+    circle at 32% 28%,
+    #FAF6EE 0%,
+    #ECE4D4 48%,
+    #D6CBB8 84%,
+    #B8AA93 100%
+  );
+  box-shadow:
+    0 5px 10px -2px rgba(20, 14, 8, 0.62),
+    0 2px 4px rgba(20, 14, 8, 0.42),
+    inset 0 2px 4px rgba(255, 255, 255, 0.9),
+    inset 0 -3px 5px rgba(130, 115, 95, 0.5);
+}
+
+/* ==================== 阴刻汉字凹槽光效 ==================== */
+.xq-char-red {
+  color: #A62222;
+  text-shadow:
+    0 1px 0 rgba(255, 245, 225, 0.7),
+    0 -1px 1px rgba(70, 10, 10, 0.65);
+}
+
+.xq-char-gold {
+  color: #DFB654;
+  text-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.85),
+    0 0 6px rgba(212, 175, 55, 0.25);
+}
+
+.xq-char-crimson {
+  color: #E85D4A;
+  text-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.9),
+    0 0 6px rgba(232, 93, 74, 0.3);
+}
+
+.xq-char-ink {
+  color: #1C1917;
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.75),
+    0 -1px 1px rgba(0, 0, 0, 0.5);
+}
+
+/* ==================== 棋盘外框立体浮雕（三套雅集） ==================== */
+.xq-frame-rosewood {
+  background: linear-gradient(145deg, #362219 0%, #241610 50%, #1B100C 100%);
+  box-shadow:
+    0 20px 42px -12px rgba(0, 0, 0, 0.72),
+    0 6px 16px -4px rgba(0, 0, 0, 0.5),
+    inset 0 1px 2px rgba(212, 175, 55, 0.28),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.8);
+}
+
+.xq-frame-lacquer {
+  background: linear-gradient(145deg, #1E110E 0%, #140B09 55%, #0B0605 100%);
+  box-shadow:
+    0 20px 42px -12px rgba(0, 0, 0, 0.8),
+    0 6px 16px -4px rgba(0, 0, 0, 0.6),
+    inset 0 1px 2px rgba(212, 175, 55, 0.35),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.88);
+}
+
+.xq-frame-celadon {
+  background: linear-gradient(145deg, #27332B 0%, #1E2621 55%, #161C18 100%);
+  box-shadow:
+    0 20px 42px -12px rgba(0, 0, 0, 0.68),
+    0 6px 16px -4px rgba(0, 0, 0, 0.48),
+    inset 0 1px 2px rgba(212, 226, 216, 0.24),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.78);
+}
+
+/* ==================== 落子物理碰撞特效（合成层动画） ==================== */
+@keyframes xiangqi-dust-scatter {
+  0% {
+    opacity: 0.95;
+    transform: translate3d(0, 0, 0) scale(0.45) rotate(0deg);
+  }
+  28% {
+    opacity: 0.92;
+    transform: translate3d(calc(var(--tx) * 0.68), calc(var(--ty) * 0.68), 0)
+      scale(var(--scale, 1)) rotate(calc(var(--rot) * 0.6));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx), var(--ty), 0) scale(0.15) rotate(var(--rot));
+  }
+}
+
+@keyframes xiangqi-impact-ring {
+  0% {
+    opacity: 0.82;
+    transform: scale(0.65);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes xiangqi-piece-land {
+  0% {
+    transform: translate3d(0, -6px, 0) scale(1.12);
+  }
+  55% {
+    transform: translate3d(0, 1px, 0) scale(0.97);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.xq-animate-dust {
+  animation: xiangqi-dust-scatter var(--dur, 520ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.xq-animate-ring {
+  animation: xiangqi-impact-ring 440ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.xq-animate-land {
+  animation: xiangqi-piece-land 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+/* ==================== 选中棋子强化悬浮特效（提子离案纵深感） ==================== */
+@keyframes xq-piece-lift-float {
+  0% {
+    transform: translate3d(0, -10px, 0) scale(1.13);
+  }
+  50% {
+    transform: translate3d(0, -13px, 0) scale(1.15);
+  }
+  100% {
+    transform: translate3d(0, -10px, 0) scale(1.13);
+  }
+}
+
+@keyframes xq-selected-shadow-breathe {
+  0%,
+  100% {
+    opacity: 0.64;
+    transform: translate3d(0, 6px, 0) scale(0.94, 0.82);
+  }
+  50% {
+    opacity: 0.48;
+    transform: translate3d(0, 8px, 0) scale(1.04, 0.88);
+  }
+}
+
+@keyframes xq-selected-halo-pulse {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.96);
+  }
+  70% {
+    opacity: 0.16;
+    transform: scale(1.24);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+.xq-piece-selected-float {
+  transform: translate3d(0, -10px, 0) scale(1.13);
+  animation: xq-piece-lift-float 2.1s ease-in-out infinite;
+  box-shadow:
+    0 18px 28px -4px rgba(8, 4, 2, 0.86),
+    0 6px 12px rgba(212, 175, 55, 0.3),
+    inset 0 2px 4px rgba(255, 250, 235, 0.72);
+  will-change: transform;
+}
+
+.xq-piece-selected-shadow {
+  background: radial-gradient(
+    circle,
+    rgba(8, 4, 2, 0.74) 0%,
+    rgba(8, 4, 2, 0.34) 56%,
+    rgba(8, 4, 2, 0) 78%
+  );
+  animation: xq-selected-shadow-breathe 2.1s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.xq-piece-selected-halo {
+  animation: xq-selected-halo-pulse 1.65s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+/* ==================== 被将军统帅朱砂呼吸警示环 ==================== */
+@keyframes xq-check-warning-pulse {
+  0%,
+  100% {
+    opacity: 0.92;
+    transform: scale(1.02);
+  }
+  50% {
+    opacity: 0.44;
+    transform: scale(1.16);
+  }
+}
+
+.xq-general-check-ring {
+  animation: xq-check-warning-pulse 1.15s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* ==================== 战局微震动效（克制雅致，仅合成层 transform） ==================== */
+@keyframes xq-board-shake-check {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-2.5px, 1.5px, 0);
+  }
+  42% {
+    transform: translate3d(2.5px, -1.5px, 0);
+  }
+  66% {
+    transform: translate3d(-1.5px, -1px, 0);
+  }
+  84% {
+    transform: translate3d(1px, 1px, 0);
+  }
+}
+
+@keyframes xq-board-shake-mate {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  16% {
+    transform: translate3d(-4px, 2.5px, 0);
+  }
+  32% {
+    transform: translate3d(4px, -2px, 0);
+  }
+  50% {
+    transform: translate3d(-3px, -1.5px, 0);
+  }
+  68% {
+    transform: translate3d(2.5px, 1.5px, 0);
+  }
+  84% {
+    transform: translate3d(-1px, 0.5px, 0);
+  }
+}
+
+.xq-shake-check {
+  animation: xq-board-shake-check 230ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  will-change: transform;
+}
+
+.xq-shake-checkmate {
+  animation: xq-board-shake-mate 310ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  will-change: transform;
+}
+
+/* ==================== 水墨朱印弹字（吃子 / 将军 / 绝杀） ==================== */
+@keyframes xq-capture-seal-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -25%, 0) scale(1.45) rotate(-8deg);
+  }
+  18% {
+    opacity: 0.98;
+    transform: translate3d(-50%, -68%, 0) scale(1) rotate(-3deg);
+  }
+  72% {
+    opacity: 0.94;
+    transform: translate3d(-50%, -78%, 0) scale(1.02) rotate(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -105%, 0) scale(0.92) rotate(0deg);
+  }
+}
+
+@keyframes xq-combat-banner-check {
+  0% {
+    opacity: 0;
+    transform: scale(1.26);
+  }
+  15% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1.01);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes xq-ink-ripple {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+.xq-animate-capture-seal {
+  animation: xq-capture-seal-pop 920ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.xq-animate-banner-check {
+  animation: xq-combat-banner-check 1350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.xq-animate-ink-ripple {
+  animation: xq-ink-ripple 720ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .xq-piece-selected-float {
+    transform: translate3d(0, -6px, 0) scale(1.08);
+  }
+}
+

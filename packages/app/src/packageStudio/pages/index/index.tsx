@@ -2,16 +2,23 @@ import { useDidShow, useShareAppMessage } from '@tarojs/taro';
 import { StudioWorkspace } from '@/components/StudioWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
-  getAppStoreSnapshot,
   handleAddMistakes,
+  handleAssignGameFolder,
   handleConsumeStudioShortcut,
+  handleCreateArchiveFolder,
+  handleDeleteArchiveFolder,
   handleDeleteSavedGame,
   handleRenameSavedGame,
   handleRouteToPlay,
   handleSaveCustomRepertoire,
   handleSaveGame,
+  handleSyncStudioHandoff,
+  handleToggleStarSavedGame,
   handleTransferToStudy,
-  setActiveTab,
+  handleTriggerSync,
+  setHandoffPayload,
+  setLoginModalOpen,
+  syncActiveTabFromRoute,
   useAppStoreSelector,
 } from '@/store/appStore';
 
@@ -19,13 +26,13 @@ export default function PackageStudioPage() {
   const slice = useAppStoreSelector((s) => ({
     prefs: s.prefs,
     progress: s.progress,
+    accountSession: s.accountSession,
+    isOnline: s.isOnline,
     studioShortcut: s.studioShortcut,
   }));
 
   useDidShow(() => {
-    if (getAppStoreSnapshot().activeTab !== 'studio') {
-      setActiveTab('studio');
-    }
+    syncActiveTabFromRoute('studio');
   });
 
   useShareAppMessage(() => ({
@@ -38,6 +45,8 @@ export default function PackageStudioPage() {
       <StudioWorkspace
         prefs={slice.prefs}
         progress={slice.progress}
+        accountSession={slice.accountSession}
+        isOnline={slice.isOnline}
         quickShortcut={slice.studioShortcut}
         onConsumeQuickShortcut={handleConsumeStudioShortcut}
         onAddMistakes={handleAddMistakes}
@@ -45,8 +54,16 @@ export default function PackageStudioPage() {
         onTransferToStudy={handleTransferToStudy}
         onSaveToArchive={handleSaveGame}
         onSaveToRepertoire={handleSaveCustomRepertoire}
+        onToggleStarSavedGame={handleToggleStarSavedGame}
         onRenameSavedGame={handleRenameSavedGame}
         onDeleteSavedGame={handleDeleteSavedGame}
+        onCreateFolder={handleCreateArchiveFolder}
+        onDeleteFolder={handleDeleteArchiveFolder}
+        onAssignGameFolder={handleAssignGameFolder}
+        onTriggerSync={handleTriggerSync}
+        onOpenLogin={() => setLoginModalOpen(true)}
+        onOpenDesktopHandoff={setHandoffPayload}
+        onSyncHandoffProvider={handleSyncStudioHandoff}
       />
     </TabPageShell>
   );

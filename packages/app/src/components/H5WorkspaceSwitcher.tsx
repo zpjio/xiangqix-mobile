@@ -2,43 +2,46 @@ import React, { lazy, Suspense, useCallback, useEffect } from 'react';
 import { MobileTab } from '@xiangqix/core';
 import {
   handleAddMistakes,
-  handleAwardHabitMilestonePoints,
+  handleApplyQuickAssessment,
+  handleAssignGameFolder,
+  handleChallengeSendToAnalysis,
+  handleClearAntiTrap,
   handleClearBlindfold,
   handleClearEndgame,
-  handleClearMysteryChallenge,
   handleCompleteOnboarding,
   handleCompletePlayMatch,
   handleConsumeChallengeShortcut,
-  handleConsumeOpeningQuickJump,
-  handleConsumePointsFeature,
+  handleConsumeFeature,
   handleConsumeStudioShortcut,
   handleConsumeStudyLoad,
-  handleDeleteCustomRepertoire,
+  handleCreateArchiveFolder,
+  handleDeleteArchiveFolder,
   handleDeleteMistake,
   handleDeleteSavedGame,
   handleDismissFirstRunBanner,
+  handleGoToPlayTab,
   handleIncomingDuelUrl,
   handleJumpToRepertoire,
-  handleMarkPuzzleSolved,
   handleMasterTactic,
   handleOpenChallengeShortcut,
   handleOpenOnboarding,
-  handleRecordDailySolve,
   handleRecordRankedResult,
-  handleRecordStreakResult,
   handleRenameSavedGame,
   handleReviewMistakeOutcome,
   handleRouteToPlay,
   handleSaveCustomRepertoire,
   handleSaveGame,
-  handleSpendPointsForHabit,
   handleStartEscortMatch,
+  handleStartRatedExam,
+  handleSyncStudioHandoff,
+  handleSyncStudyHandoff,
+  handleToggleStarSavedGame,
   handleTransferToStudy,
-  handleUpdateHabitState,
+  handleTriggerSync,
   handleUpdatePrefs,
-  handleUpdateRepertoireMastery,
   handleUpdateStyleProfile,
-  setActiveTab,
+  setHandoffPayload,
+  setLoginModalOpen,
   useAppStore,
 } from '@/store/appStore';
 import { ChallengeWorkspace } from './ChallengeWorkspace';
@@ -105,34 +108,19 @@ export const H5WorkspaceSwitcher: React.FC = () => {
         <ChallengeWorkspace
           prefs={store.prefs}
           progress={store.progress}
-          userNickname={store.accountSession.profile?.nickname}
-          userSealChar={store.accountSession.profile?.sealChar}
-          mysteryChallenge={store.mysteryChallenge}
-          onClearMysteryChallenge={handleClearMysteryChallenge}
           quickShortcut={store.challengeShortcut}
           onConsumeQuickShortcut={handleConsumeChallengeShortcut}
-          repertoireQuickJump={store.openingQuickJump}
-          onConsumeRepertoireQuickJump={handleConsumeOpeningQuickJump}
-          onUpdateRepertoireMastery={handleUpdateRepertoireMastery}
-          onSaveCustomRepertoire={handleSaveCustomRepertoire}
-          onDeleteCustomRepertoire={handleDeleteCustomRepertoire}
-          onUpdateHabitState={handleUpdateHabitState}
-          onSpendPointsForHabit={handleSpendPointsForHabit}
-          onAwardHabitMilestonePoints={handleAwardHabitMilestonePoints}
-          onSendToPlay={handleRouteToPlay}
-          onMarkSolved={handleMarkPuzzleSolved}
-          onRecordDailySolve={handleRecordDailySolve}
           onReviewMistakeOutcome={handleReviewMistakeOutcome}
-          onRecordStreakResult={handleRecordStreakResult}
           onDeleteMistake={handleDeleteMistake}
           onMasterTactic={handleMasterTactic}
           onClearEndgame={handleClearEndgame}
+          onClearAntiTrap={handleClearAntiTrap}
           onClearBlindfold={handleClearBlindfold}
           onCompleteOnboarding={handleCompleteOnboarding}
-          onConsumeFeature={handleConsumePointsFeature}
-          onSendToAnalysis={handleTransferToStudy}
-          onGoToPlay={() => setActiveTab('play')}
-          onStartGraduationMatch={handleStartEscortMatch}
+          onSendToAnalysis={handleChallengeSendToAnalysis}
+          onGoToPlay={handleGoToPlayTab}
+          onStartRatedExam={handleStartRatedExam}
+          onApplyQuickAssessment={handleApplyQuickAssessment}
         />
       </TabActivityBoundary>
 
@@ -144,13 +132,13 @@ export const H5WorkspaceSwitcher: React.FC = () => {
               prefs={store.prefs}
               rankProfile={store.progress.rankProfile}
               styleProfile={store.progress.styleProfile}
-              onboardingCompletedCount={Object.keys(store.progress.onboardingCompleted).length}
+              onboardingCompletedCount={Object.keys(store.progress.onboardingCompleted || {}).length}
               firstRunBannerDismissed={store.progress.firstRunBannerDismissed}
               externalLoad={store.externalLoad}
               savedMistakeBook={store.progress.mistakeBook}
               customRepertoires={store.progress.customRepertoires}
               pointsWallet={store.progress.pointsWallet}
-              onConsumeFeature={handleConsumePointsFeature}
+              onConsumeFeature={handleConsumeFeature}
               onCompletePlayMatch={handleCompletePlayMatch}
               onAddMistakes={handleAddMistakes}
               onJumpToRepertoire={handleJumpToRepertoire}
@@ -172,15 +160,28 @@ export const H5WorkspaceSwitcher: React.FC = () => {
         <TabActivityBoundary active={store.activeTab === 'opening'}>
           <Suspense fallback={<TabChunkFallback label="拆棋复盘" />}>
             <LazyOpeningWorkspace
+              isActive={store.activeTab === 'opening'}
               prefs={store.prefs}
               progress={store.progress}
+              accountSession={store.accountSession}
+              isOnline={store.isOnline}
               studyLoad={store.studyLoad}
               onConsumeStudyLoad={handleConsumeStudyLoad}
               onJumpToRepertoire={handleJumpToRepertoire}
               onOpenRepertoireLibrary={() => handleOpenChallengeShortcut('repertoire')}
               onAddMistakes={handleAddMistakes}
               onSaveGame={handleSaveGame}
+              onToggleStarSavedGame={handleToggleStarSavedGame}
+              onRenameSavedGame={handleRenameSavedGame}
+              onDeleteSavedGame={handleDeleteSavedGame}
+              onCreateFolder={handleCreateArchiveFolder}
+              onDeleteFolder={handleDeleteArchiveFolder}
+              onAssignGameFolder={handleAssignGameFolder}
+              onTriggerSync={handleTriggerSync}
+              onOpenLogin={() => setLoginModalOpen(true)}
               onSendToPlay={handleRouteToPlay}
+              onOpenDesktopHandoff={setHandoffPayload}
+              onSyncHandoffProvider={handleSyncStudyHandoff}
             />
           </Suspense>
         </TabActivityBoundary>
@@ -192,6 +193,8 @@ export const H5WorkspaceSwitcher: React.FC = () => {
             <LazyStudioWorkspace
               prefs={store.prefs}
               progress={store.progress}
+              accountSession={store.accountSession}
+              isOnline={store.isOnline}
               quickShortcut={store.studioShortcut}
               onConsumeQuickShortcut={handleConsumeStudioShortcut}
               onAddMistakes={handleAddMistakes}
@@ -199,8 +202,16 @@ export const H5WorkspaceSwitcher: React.FC = () => {
               onTransferToStudy={handleTransferToStudy}
               onSaveToArchive={handleSaveGame}
               onSaveToRepertoire={handleSaveCustomRepertoire}
+              onToggleStarSavedGame={handleToggleStarSavedGame}
               onRenameSavedGame={handleRenameSavedGame}
               onDeleteSavedGame={handleDeleteSavedGame}
+              onCreateFolder={handleCreateArchiveFolder}
+              onDeleteFolder={handleDeleteArchiveFolder}
+              onAssignGameFolder={handleAssignGameFolder}
+              onTriggerSync={handleTriggerSync}
+              onOpenLogin={() => setLoginModalOpen(true)}
+              onOpenDesktopHandoff={setHandoffPayload}
+              onSyncHandoffProvider={handleSyncStudioHandoff}
             />
           </Suspense>
         </TabActivityBoundary>

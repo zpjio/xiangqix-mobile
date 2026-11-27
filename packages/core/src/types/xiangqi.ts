@@ -18,21 +18,27 @@ export interface Piece {
 }
 
 export type AppTheme = 'eyecare' | 'light' | 'dark';
-/** xiangqix-craft 三套雅集（棋盘+棋子捆绑）。 */
+export type PieceCraftStyle = 'boxwood-ebony' | 'ebony-gilt' | 'jade-white';
+export type BoardMaterial = 'xuanpaper' | 'nanmu' | 'qinghua';
 export type XiangqiThemeId = 'xuan-rosewood' | 'imperial-lacquer' | 'song-celadon';
-/** xiangqix-craft 离线书法字体方案。 */
-export type FontScheme = 'kaiti-serif' | 'calligraphy-brush' | 'seal-script';
-/** @deprecated Prefer XiangqiThemeId; kept for migration reads of craft-pro skins. */
-export type PieceSkin = 'classic' | 'jade' | 'bronze' | 'amber';
-/** @deprecated Prefer XiangqiThemeId; kept for migration reads of craft-pro skins. */
-export type BoardSkin = 'classic' | 'walnut' | 'jade' | 'bronze' | 'boxwood' | 'amber' | 'pine';
-/** @deprecated Prefer XiangqiThemeId */
-export type PieceCraftStyle = PieceSkin | 'boxwood-ebony' | 'ebony-gilt' | 'mutton-jade' | 'jade-white';
-/** @deprecated Prefer XiangqiThemeId */
-export type BoardMaterial = BoardSkin;
+export type XiangqiFontScheme = 'kaiti-serif' | 'calligraphy-brush' | 'seal-script';
+export type FontScheme = XiangqiFontScheme;
+export type BoardEffectsLevel = 'full' | 'light';
 export type MobileTab = 'play' | 'opening' | 'challenge' | 'studio';
 
-export type DifficultyLevel = 'novice' | 'club' | 'provincial' | 'master';
+export type DifficultyLevel =
+  | 'am-1'
+  | 'am-2'
+  | 'am-3'
+  | 'am-4'
+  | 'am-5'
+  | 'am-6'
+  | 'am-7'
+  | 'am-8'
+  | 'am-9'
+  | 'pro-1'
+  | 'pro-2'
+  | 'pro-3';
 export type PlayOpponentMode = 'ai' | 'local-pvp';
 export type HandicapMode = 'none' | 'yield-first' | 'left-horse' | 'double-horse';
 export type ClockPresetId = 'none' | 'blitz-5-3' | 'rapid-10-5' | 'classical-20-10';
@@ -95,16 +101,6 @@ export interface EngineEvaluation {
   mateIn?: number | null;
 }
 
-export interface GameReviewSummary {
-  redAccuracy: number;
-  blackAccuracy: number;
-  brilliantCount: { red: number; black: number };
-  goodCount: { red: number; black: number };
-  mistakeCount: { red: number; black: number };
-  blunderCount: { red: number; black: number };
-  keyTurningPly: number | null;
-}
-
 export interface GameEndState {
   winner: Camp | 'draw';
   reason:
@@ -133,7 +129,7 @@ export interface SandboxBranch {
 export interface PuzzleChallenge {
   id: string;
   title: string;
-  source: string; // e.g., 《适情雅趣》, 《百局象棋谱》, 基础杀法
+  source: string;
   category: 'ancient' | 'tactics';
   difficulty: '进阶' | '高难' | '绝杀';
   stars: 1 | 2 | 3;
@@ -178,10 +174,18 @@ export interface OpeningRepertoire {
   moves: OpeningNode[];
 }
 
+export type SavedGameCategory = 'modern' | 'ancient' | 'endgame' | 'opening' | 'saved' | 'cloud';
+
+export interface CustomArchiveFolder {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
 export interface SavedGameItem {
   id: string;
   title: string;
-  source: 'study' | 'play' | 'studio' | 'import';
+  source: 'study' | 'play' | 'studio' | 'import' | 'desktop' | 'cloud';
   createdAt: number;
   baseFen: string;
   movesIccs: string[];
@@ -189,6 +193,13 @@ export interface SavedGameItem {
   blackName: string;
   pgnText?: string;
   needsHydration?: boolean;
+  starred?: boolean;
+  cloudCatalogId?: string;
+  syncedAt?: number;
+  category?: SavedGameCategory;
+  event?: string;
+  result?: 'red' | 'black' | 'draw' | 'ongoing';
+  folderId?: string;
 }
 
 export interface RankTier {
@@ -211,6 +222,9 @@ export interface RankProfile {
   promotionReadyTierId: string | null;
   lastDelta: number | null;
   promotedHistory: { rankName: string; achievedAt: number }[];
+  quickAssessmentCompletedAt?: number | null;
+  quickAssessmentBestScore?: number;
+  quickAssessmentLastElo?: number;
 }
 
 export interface DailyChallengeRecord {
@@ -328,47 +342,6 @@ export interface ParsedBranchPgnResult {
   error?: string;
 }
 
-export interface ClubAssignmentQuestion {
-  id: string;
-  title: string;
-  kind: 'tactic' | 'endgame' | 'puzzle';
-  fen: string;
-  hintIdea: string;
-  expectedSteps: number;
-  solutionIccs: string[];
-}
-
-export interface ClubAssignmentPack {
-  packId: string;
-  title: string;
-  coachName: string;
-  classLabel?: string;
-  createdAt?: number;
-  items: ClubAssignmentQuestion[];
-}
-
-export interface ClubAssignmentItemResult {
-  questionId: string;
-  title: string;
-  passed: boolean;
-  attempts: number;
-  timeSec: number;
-  wrongMoveNotation?: string;
-}
-
-export interface ClubAssignmentReceipt {
-  packId: string;
-  packTitle: string;
-  coachName: string;
-  studentName: string;
-  completedAt: number;
-  totalTimeSec: number;
-  passedCount: number;
-  totalCount: number;
-  results: ClubAssignmentItemResult[];
-  receiptToken?: string;
-}
-
 export type PointsTransactionType = 'earn' | 'spend' | 'quota';
 
 export type PointsActionId =
@@ -461,50 +434,23 @@ export interface RepertoireMasteryRecord {
   lastDrilledAt: number;
 }
 
-export type WeeklyLeagueTierId = 'bronze' | 'silver' | 'gold' | 'zitan' | 'grandmaster';
-
-export interface NodeMasteryProgress {
-  stars: 1 | 2 | 3;
-  bestAccuracy: number;
-  clearedCount: number;
-  clearedAt: number;
-}
-
-export interface TrainingHabitState {
-  dailyGoalXp: 15 | 30 | 50;
-  dailyXpMap: Record<string, number>;
-  streakDays: number;
-  bestStreakDays: number;
-  lastActiveDate: string | null;
-  streakFreezeCount: number; // 0..2 断签护身符库存
-  lastFreezeSavedDate: string | null;
-  hearts: number; // 0..5 红心体力
-  maxHearts: number;
-  lastHeartUpdatedAt: number;
-  clearedNodes: Record<string, NodeMasteryProgress>;
-  collectedSeals: string[]; // 已解锁章节朱砂方印 ID
-  leagueWeekKey: string;
-  leagueTier: WeeklyLeagueTierId;
-  weeklyXp: number;
-  challengedPeerIds: string[];
-}
-
 export interface UserProgress {
   solvedPuzzles: Record<string, { bestMoves: number; solvedAt: number }>;
   openingDrills: Record<string, { bestAccuracy: number; completedAt: number }>;
   onboardingCompleted: Record<string, { attempts: number; completedAt: number }>;
   masteredTactics?: Record<string, { solvedAt: number; attempts: number }>;
   endgameClears?: Record<string, { bestSteps: number; clearedAt: number }>;
+  antiTrapClears?: Record<string, { clearedAt: number; rounds: number }>;
   blindfoldCleared?: Record<string, { clearedAt: number; attempts: number }>;
   repertoireMastery?: Record<string, RepertoireMasteryRecord>;
   customRepertoires?: ProRepertoireTree[];
+  customArchiveFolders?: CustomArchiveFolder[];
   savedGames: SavedGameItem[];
   mistakeBook: MistakePuzzleItem[];
   rankProfile: RankProfile;
   dailyChallenge: DailyChallengeState;
   styleProfile: ChessStyleProfile;
   pointsWallet?: PointsWalletState;
-  habitState?: TrainingHabitState;
   firstRunBannerDismissed?: boolean;
   onboardingTriageCompleted?: boolean;
   puzzleStreakBest?: number;
@@ -514,18 +460,13 @@ export interface UserProgress {
 
 export interface UserPreferences {
   theme: AppTheme;
-  /** xiangqix-craft 雅集套系（盘+子捆绑） */
-  themeId: XiangqiThemeId;
-  /** xiangqix-craft 书法字体方案 */
-  fontScheme: FontScheme;
-  /** @deprecated Prefer themeId; kept during migration reads */
-  pieceSkin?: PieceSkin;
-  /** @deprecated Prefer themeId; kept during migration reads */
-  boardSkin?: BoardSkin;
-  /** @deprecated Prefer themeId; kept during migration reads */
-  pieceCraft?: PieceCraftStyle;
-  /** @deprecated Prefer themeId; kept during migration reads */
-  boardMaterial?: BoardSkin;
+  /** Atlas/craft seam, kept aligned with boardThemeId. */
+  themeId?: XiangqiThemeId;
+  useTraditionalChar?: boolean;
+  boardThemeId?: XiangqiThemeId;
+  fontScheme?: XiangqiFontScheme;
+  pieceCraft: PieceCraftStyle;
+  boardMaterial: BoardMaterial;
   soundEnabled: boolean;
   voiceEnabled: boolean;
   inkEffectsEnabled: boolean;
@@ -538,14 +479,13 @@ export interface UserPreferences {
   blunderGuardEnabled?: boolean;
   zenModeEnabled?: boolean;
   aiBanterEnabled?: boolean;
-  /** 棋子铭文使用繁体字（默认 false = 简体），对齐桌面版 useTraditionalChar */
-  useTraditionalChar?: boolean;
   coachPersona: CoachPersona;
   difficulty: DifficultyLevel;
+  autoMatchAiDifficulty?: boolean;
   clockPreset: ClockPresetId;
 }
 
-export type AccountAuthMethod = 'phone' | 'email' | 'desktop-qr' | 'weapp';
+export type AccountAuthMethod = 'wechat' | 'phone' | 'email' | 'desktop-qr' | 'weapp';
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'conflict' | 'offline';
 export type DevicePlatform = 'web' | 'desktop-mac' | 'desktop-win' | 'mobile';
 
@@ -565,7 +505,6 @@ export interface AccountProfile {
   sealChar: string;
   authMethod: AccountAuthMethod;
   identifierMask: string;
-  /** Identity providers linked to this account (e.g. wechat_weapp, email). */
   providers?: string[];
   createdAt: number;
 }

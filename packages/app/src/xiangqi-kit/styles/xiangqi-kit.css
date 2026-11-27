@@ -23,6 +23,26 @@
   font-display: swap;
 }
 
+/* H5 交叉点热区：避免原生 button 白底/描边在格点上呈现为一圈白点 */
+.xq-board-intersection-hit {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.xq-board-piece-hit {
+  border: none;
+  appearance: none;
+  -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* 棋子与盘面专用书法字体族（离线子集优先，系统宋体/楷体兜底） */
 .xq-font-serif,
 .font-serif-sc {

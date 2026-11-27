@@ -2,10 +2,9 @@ import { useDidShow, useShareAppMessage } from '@tarojs/taro';
 import { PlayWorkspace } from '@/components/PlayWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
-  getAppStoreSnapshot,
   handleAddMistakes,
   handleCompletePlayMatch,
-  handleConsumePointsFeature,
+  handleConsumeFeature,
   handleDismissFirstRunBanner,
   handleJumpToRepertoire,
   handleOpenOnboarding,
@@ -16,7 +15,7 @@ import {
   handleTransferToStudy,
   handleUpdatePrefs,
   handleUpdateStyleProfile,
-  setActiveTab,
+  syncActiveTabFromRoute,
   useAppStoreSelector,
 } from '@/store/appStore';
 
@@ -25,7 +24,7 @@ export default function PackagePlayPage() {
     prefs: s.prefs,
     rankProfile: s.progress.rankProfile,
     styleProfile: s.progress.styleProfile,
-    onboardingCompleted: s.progress.onboardingCompleted,
+    onboardingCompletedCount: Object.keys(s.progress.onboardingCompleted || {}).length,
     firstRunBannerDismissed: s.progress.firstRunBannerDismissed,
     externalLoad: s.externalLoad,
     mistakeBook: s.progress.mistakeBook,
@@ -34,9 +33,7 @@ export default function PackagePlayPage() {
   }));
 
   useDidShow(() => {
-    if (getAppStoreSnapshot().activeTab !== 'play') {
-      setActiveTab('play');
-    }
+    syncActiveTabFromRoute('play');
   });
 
   useShareAppMessage(() => ({
@@ -51,13 +48,13 @@ export default function PackagePlayPage() {
         prefs={slice.prefs}
         rankProfile={slice.rankProfile}
         styleProfile={slice.styleProfile}
-        onboardingCompletedCount={Object.keys(slice.onboardingCompleted).length}
+        onboardingCompletedCount={slice.onboardingCompletedCount}
         firstRunBannerDismissed={slice.firstRunBannerDismissed}
         externalLoad={slice.externalLoad}
         savedMistakeBook={slice.mistakeBook}
         customRepertoires={slice.customRepertoires}
         pointsWallet={slice.pointsWallet}
-        onConsumeFeature={handleConsumePointsFeature}
+        onConsumeFeature={handleConsumeFeature}
         onCompletePlayMatch={handleCompletePlayMatch}
         onAddMistakes={handleAddMistakes}
         onJumpToRepertoire={handleJumpToRepertoire}

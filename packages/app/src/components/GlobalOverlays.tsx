@@ -1,39 +1,31 @@
 import React from 'react';
 import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
 import {
+  handleBindEmail,
   handleCheckIn,
-  handleDismissTriage,
-  handleImportBackup,
   handleLoginSuccess,
   handleLogout,
-  handleBindEmail,
-  handleSendBindCode,
-  handleOpenAccount,
   handleOpenChallengeShortcut,
   handleOpenStudioShortcut,
   handleRedeemCode,
   handleRefreshCloudState,
   handleRemoveDevice,
   handleResolveConflict,
-  handleStartPromotionTrial,
+  handleSendBindCode,
   handleToggleSyncPrefs,
-  handleTriageChoice,
   handleTriggerSync,
   handleUpdateAccountProfile,
   handleUpdatePrefs,
-  handleUpdateStyleProfile,
   setAccountDrawerOpen,
   setActiveTab,
+  setHandoffPayload,
   setLoginModalOpen,
   setSettingsOpen,
-  setStyleModalOpen,
   useAppStoreSelector,
 } from '@/store/appStore';
-import { ChessStyleModal } from './ChessStyleModal';
+import { DesktopHandoffModal } from './DesktopHandoffModal';
 import { LoginModal } from './LoginModal';
-import { NewcomerTriageModal } from './NewcomerTriageModal';
 import { PersonalCenterDrawer } from './PersonalCenterDrawer';
-import { PointsFeedbackToast } from './PointsFeedbackToast';
 import { SettingsModal } from './SettingsModal';
 import { PosterPreviewModal } from './ui/PosterPreviewModal';
 
@@ -45,15 +37,12 @@ export const GlobalOverlays: React.FC = React.memo(() => {
     accountDrawerOpen: s.accountDrawerOpen,
     accountInitialSection: s.accountInitialSection,
     loginModalOpen: s.loginModalOpen,
-    styleModalOpen: s.styleModalOpen,
-    pointsToast: s.pointsToast,
-    triageOpen: !s.progress.onboardingTriageCompleted && !s.triageSuppressedForDuel,
-    prefs: s.settingsOpen || s.accountDrawerOpen || s.styleModalOpen ? s.prefs : null,
-    progress:
-      s.settingsOpen || s.accountDrawerOpen || s.loginModalOpen || s.styleModalOpen ? s.progress : null,
-    accountSession: s.accountDrawerOpen ? s.accountSession : null,
-    cloudEntitlements: s.accountDrawerOpen ? s.cloudEntitlements : null,
-    cloudSyncError: s.accountDrawerOpen ? s.cloudSyncError : null,
+    handoffPayload: s.handoffPayload,
+    prefs: s.prefs,
+    progress: s.progress,
+    accountSession: s.accountSession,
+    cloudEntitlements: s.cloudEntitlements,
+    cloudSyncError: s.cloudSyncError,
   }));
 
   const insets = getTaroSystemSafeInsets();
@@ -68,22 +57,16 @@ export const GlobalOverlays: React.FC = React.memo(() => {
       className={`xq-root xq-overlay-root xq-theme-${overlay.theme} ${overlay.theme === 'dark' ? 'dark' : ''}`}
       style={safeStyle}
     >
-      {overlay.settingsOpen && overlay.prefs && overlay.progress && (
+      {overlay.settingsOpen && (
         <SettingsModal
           open
           prefs={overlay.prefs}
-          progress={overlay.progress}
           onUpdatePrefs={handleUpdatePrefs}
-          onImportBackup={handleImportBackup}
-          onOpenWorkshop={() => {
-            setSettingsOpen(false);
-            handleOpenAccount('wallet');
-          }}
           onClose={() => setSettingsOpen(false)}
         />
       )}
 
-      {overlay.accountDrawerOpen && overlay.accountSession && overlay.progress && overlay.prefs && (
+      {overlay.accountDrawerOpen && (
         <PersonalCenterDrawer
           open
           isOnline={overlay.isOnline}
@@ -99,14 +82,14 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           onSendBindCode={handleSendBindCode}
           onUpdatePrefs={handleUpdatePrefs}
           onTriggerSync={handleTriggerSync}
+          onRefreshCloud={handleRefreshCloudState}
+          onRedeemCode={handleRedeemCode}
           onToggleSyncPrefs={handleToggleSyncPrefs}
           onResolveConflict={handleResolveConflict}
           onRemoveDevice={handleRemoveDevice}
           onLogout={handleLogout}
           entitlements={overlay.cloudEntitlements}
           cloudSyncError={overlay.cloudSyncError}
-          onRefreshCloud={handleRefreshCloudState}
-          onRedeemCode={handleRedeemCode}
           onOpenSettings={() => setSettingsOpen(true)}
           onNavigateTab={(tab) => {
             setAccountDrawerOpen(false);
@@ -120,29 +103,11 @@ export const GlobalOverlays: React.FC = React.memo(() => {
             setAccountDrawerOpen(false);
             handleOpenStudioShortcut(target);
           }}
-          onOpenChessStyle={() => {
-            setAccountDrawerOpen(false);
-            setStyleModalOpen(true);
-          }}
-          onStartPromotionTrial={() => {
-            setAccountDrawerOpen(false);
-            handleStartPromotionTrial();
-          }}
           onCheckIn={handleCheckIn}
         />
       )}
 
-      {overlay.styleModalOpen && overlay.progress && (
-        <ChessStyleModal
-          open
-          styleProfile={overlay.progress.styleProfile}
-          rankProfile={overlay.progress.rankProfile}
-          onUpdateStyleProfile={handleUpdateStyleProfile}
-          onClose={() => setStyleModalOpen(false)}
-        />
-      )}
-
-      {overlay.loginModalOpen && overlay.progress && (
+      {overlay.loginModalOpen && (
         <LoginModal
           open
           progress={overlay.progress}
@@ -151,17 +116,13 @@ export const GlobalOverlays: React.FC = React.memo(() => {
         />
       )}
 
-      {overlay.triageOpen && (
-        <NewcomerTriageModal
-          open
-          onSelect={handleTriageChoice}
-          onClose={handleDismissTriage}
-        />
-      )}
+      <DesktopHandoffModal
+        open={overlay.handoffPayload != null}
+        payload={overlay.handoffPayload}
+        onClose={() => setHandoffPayload(null)}
+      />
 
       <PosterPreviewModal />
-
-      {overlay.pointsToast && <PointsFeedbackToast toast={overlay.pointsToast} />}
     </div>
   );
 });

@@ -225,6 +225,17 @@ export async function copyTextCrossPlatform(text: string): Promise<boolean> {
   return false;
 }
 
+export async function readClipboardTextCrossPlatform(): Promise<string> {
+  if (isWeappEnv()) {
+    const res = await Taro.getClipboardData();
+    return typeof res?.data === 'string' ? res.data : '';
+  }
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+    return await navigator.clipboard.readText();
+  }
+  throw new Error('Clipboard read unavailable');
+}
+
 export async function saveImageToAlbumCrossPlatform(
   tempFilePathOrDataUrl: string,
   filename = 'xiangqix-poster.png'

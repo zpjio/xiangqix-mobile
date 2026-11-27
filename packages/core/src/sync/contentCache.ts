@@ -25,7 +25,7 @@ function normalizeStars(raw: number): PuzzleChallenge['stars'] {
 
 /**
  * Converts a server `CloudDailyPuzzleDto` into a client `PuzzleChallenge`
- * ready for `ChallengeWorkspace` without touching DOM or browser APIs.
+ * ready for client puzzle views without touching DOM or browser APIs.
  */
 export function cloudDailyPuzzleToChallenge(dto: CloudDailyPuzzleDto): PuzzleChallenge {
   const cleanMoves = Array.isArray(dto.solutionIccs)

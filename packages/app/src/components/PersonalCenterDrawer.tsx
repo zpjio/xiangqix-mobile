@@ -3,9 +3,13 @@ import {
   AlertTriangle,
   ArrowRight,
   Award,
+  BookMarked,
   CalendarCheck2,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
   Cloud,
   CloudOff,
   Coins,
@@ -14,15 +18,13 @@ import {
   Monitor,
   Pencil,
   RefreshCw,
+  ShieldAlert,
   Smartphone,
-  Sparkles,
   Trash2,
+  UserCheck,
   X,
 } from 'lucide-react';
-import { getChessMbtiArchetype } from '@xiangqix/core/data/chessMbti';
-import { getLocalDateKey } from '@xiangqix/core/data/dailyPuzzles';
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
-import { normalizeHabitState, SKILL_PATH_CHAPTERS } from '@xiangqix/core/data/skillPath';
 import {
   AccountSessionState,
   EntitlementsResponse,
@@ -31,21 +33,20 @@ import {
   UserPreferences,
   UserProgress,
 } from '@xiangqix/core';
+import { fetchServerMeta } from '@/adapters/backendApi';
 import {
   buildLocalArchiveDigest,
   formatSyncRelativeTime,
 } from '@xiangqix/core';
-import { CRAFT_THEME_OPTIONS, isThemeUnlocked } from '@xiangqix/core';
-import { fetchServerMeta } from '@/adapters/backendApi';
+import { detectPlatformEnvironment } from '@/adapters/platformBridge';
 import {
   getEffectiveConsecutiveDays,
   getNextCheckInReward,
-  isCheckedInToday,
   normalizePointsWallet,
-  POINTS_CONFIG,
 } from '@xiangqix/core';
-import { detectPlatformEnvironment } from '@/adapters/platformBridge';
+import { analyzeMistakeWeaknessProfile } from '@xiangqix/core';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
+import { ToggleSwitch } from './ui';
 
 export type PersonalCenterSection = 'card' | 'wallet' | 'sync';
 
@@ -55,8 +56,6 @@ interface PersonalCenterDrawerProps {
   session: AccountSessionState;
   progress: UserProgress;
   prefs?: UserPreferences;
-  entitlements?: EntitlementsResponse | null;
-  cloudSyncError?: string | null;
   initialSection?: PersonalCenterSection;
   suppressEscape?: boolean;
   onClose: () => void;
@@ -72,13 +71,24 @@ interface PersonalCenterDrawerProps {
   onResolveConflict: (strategy: 'merge' | 'cloud-override') => void;
   onRemoveDevice: (deviceId: string) => void;
   onLogout: () => void;
+  entitlements?: EntitlementsResponse | null;
+  cloudSyncError?: string | null;
   onOpenSettings: () => void;
   onNavigateTab: (tab: MobileTab) => void;
   onOpenChallengeShortcut?: (target: 'daily' | 'mistakes' | 'repertoire') => void;
   onOpenStudioShortcut?: (target: 'archive') => void;
-  onOpenChessStyle?: () => void;
-  onStartPromotionTrial?: () => void;
-  onCheckIn: () => { awarded: number; consecutiveDays: number; alreadyCheckedIn: boolean };
+  onCheckIn?: () => { awarded: number; consecutiveDays: number; alreadyCheckedIn: boolean };
+}
+
+type ActivePane = 'card' | 'sync';
+
+function formatLedgerDate(ts: number): string {
+  const dt = new Date(ts);
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  return `${m}-${d} ${hh}:${mm}`;
 }
 
 export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
@@ -86,9 +96,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   isOnline,
   session,
   progress,
-  prefs,
-  entitlements,
-  cloudSyncError,
   initialSection = 'card',
   suppressEscape = false,
   onClose,
@@ -96,7 +103,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onUpdateProfile,
   onBindEmail,
   onSendBindCode,
-  onUpdatePrefs,
   onTriggerSync,
   onRefreshCloud,
   onRedeemCode,
@@ -104,23 +110,24 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onResolveConflict,
   onRemoveDevice,
   onLogout,
-  onOpenSettings,
+  entitlements,
+  cloudSyncError,
   onNavigateTab,
   onOpenChallengeShortcut,
   onOpenStudioShortcut,
-  onOpenChessStyle,
-  onStartPromotionTrial,
   onCheckIn,
 }) => {
-  const [activeSection, setActiveSection] = useState<PersonalCenterSection>(initialSection);
+  const [activePane, setActivePane] = useState<ActivePane>(
+    initialSection === 'sync' ? 'sync' : 'card'
+  );
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [draftNickname, setDraftNickname] = useState('');
   const [draftSeal, setDraftSeal] = useState('');
   const [profileErr, setProfileErr] = useState<string | null>(null);
-
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
-  const [showAllLedger, setShowAllLedger] = useState(false);
+  const [checkInNotice, setCheckInNotice] = useState<string | null>(null);
+  const [ledgerExpanded, setLedgerExpanded] = useState(false);
   const [showRedeem, setShowRedeem] = useState(false);
   const [redeemInput, setRedeemInput] = useState('');
   const [redeeming, setRedeeming] = useState(false);
@@ -133,22 +140,18 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [bindCooldown, setBindCooldown] = useState(0);
   const [bindError, setBindError] = useState<string | null>(null);
   const [bindSuccess, setBindSuccess] = useState<string | null>(null);
-  // null = meta 尚未拉取；旧网关省略字段时默认允许绑定。
   const [emailBindEnabled, setEmailBindEnabled] = useState<boolean | null>(null);
 
-  // 已绑邮箱 = 当前账号的 providers 含 email。旧版本缓存的会话没有 providers 字段，
-  // 会自然落到「未绑定」，登录后由云端刷新回填。
   const emailBound = Boolean(session.profile?.providers?.includes('email'));
   const showEmailBind = emailBindEnabled !== false;
 
-  // 重发倒计时：每秒递减一次，只在倒计时归零时移除定时器，避免 setInterval 被反复重建。
   useEffect(() => {
     if (bindCooldown <= 0) return;
     const timer = setTimeout(() => setBindCooldown((v) => Math.max(0, v - 1)), 1000);
     return () => clearTimeout(timer);
   }, [bindCooldown]);
 
-  const handleSendBindCode = async () => {
+  const handleSendBindCodeClick = async () => {
     if (!onSendBindCode || bindSending || bindCooldown > 0) return;
     const clean = bindEmailInput.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
@@ -203,55 +206,17 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   };
 
   const digest = useMemo(() => buildLocalArchiveDigest(progress), [progress]);
-  const habit = useMemo(() => normalizeHabitState(progress.habitState, progress), [progress]);
-  const wallet = useMemo(() => normalizePointsWallet(progress.pointsWallet), [progress.pointsWallet]);
-  const todayKey = getLocalDateKey();
-  const checkedInToday = useMemo(() => isCheckedInToday(wallet, todayKey), [wallet, todayKey]);
-  const consecutiveDays = useMemo(() => getEffectiveConsecutiveDays(wallet, todayKey), [wallet, todayKey]);
-  const nextCheckIn = useMemo(() => getNextCheckInReward(wallet, todayKey), [wallet, todayKey]);
-
   const rankInfo = useMemo(() => getRankForElo(progress.rankProfile.elo), [progress.rankProfile.elo]);
-  const archetype = useMemo(() => getChessMbtiArchetype(progress.styleProfile), [progress.styleProfile]);
-  const hasStyleData = progress.styleProfile.quizCompleted || progress.styleProfile.gamesSampled > 0;
+  const weakness = useMemo(
+    () => analyzeMistakeWeaknessProfile(progress.mistakeBook),
+    [progress.mistakeBook]
+  );
   const platformEnv = useMemo(() => detectPlatformEnvironment(), []);
 
-  // 今日智能提分处方（基于到期错题、开局背谱、定级实战自动生成下一步最高效训练动作）
-  const trainingPrescription = useMemo(() => {
-    if (digest.dueMistakeCount > 0) {
-      return {
-        title: `优先消灭 ${digest.dueMistakeCount} 道到期实战错题`,
-        detail: '走对正着后支持继续与 AI 推演 5 回合，把残局胜势转化为真正赢棋',
-        cta: '去练错题',
-        onAction: () => {
-          onClose();
-          if (onOpenChallengeShortcut) onOpenChallengeShortcut('mistakes');
-          else onNavigateTab('challenge');
-        },
-      };
-    }
-    if (digest.openingDrillsCount < 3) {
-      return {
-        title: '建立主修开局背谱树（防前 12 手吃亏）',
-        detail: '前往「专项特训 · 开局背谱」，盲练通关后支持一键续盘实战',
-        cta: '去练开局谱',
-        onAction: () => {
-          onClose();
-          if (onOpenChallengeShortcut) onOpenChallengeShortcut('repertoire');
-          else onNavigateTab('challenge');
-        },
-      };
-    }
-    return {
-      title: '挑战今日「每日一局」与定级升段赛',
-      detail: '保持中残局算杀敏锐度，对弈复盘自动检测开局脱谱点',
-      cta: '去破今日局',
-      onAction: () => {
-        onClose();
-        if (onOpenChallengeShortcut) onOpenChallengeShortcut('daily');
-        else onNavigateTab('challenge');
-      },
-    };
-  }, [digest.dueMistakeCount, digest.openingDrillsCount, onClose, onNavigateTab, onOpenChallengeShortcut]);
+  const wallet = useMemo(() => normalizePointsWallet(progress.pointsWallet), [progress.pointsWallet]);
+  const nextCheckIn = useMemo(() => getNextCheckInReward(wallet), [wallet]);
+  const consecutiveDays = useMemo(() => getEffectiveConsecutiveDays(wallet), [wallet]);
+  const recentLedger = useMemo(() => wallet.ledger.slice(0, 5), [wallet.ledger]);
 
   useEffect(() => {
     if (!open) {
@@ -259,11 +224,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       setProfileErr(null);
       setSyncNotice(null);
       setConfirmLogout(false);
-      setShowAllLedger(false);
+      setCheckInNotice(null);
+      setLedgerExpanded(false);
       setRedeemError(null);
+      setBindError(null);
       return;
     }
-    setActiveSection(initialSection);
+    setActivePane(initialSection === 'sync' ? 'sync' : 'card');
     if (session.isLoggedIn) {
       onRefreshCloud?.();
       void fetchServerMeta().then((m) => {
@@ -282,36 +249,36 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         onClose();
       }
     };
-    const hasDoc = typeof document !== 'undefined' && Boolean(document.body?.style);
-    const hasWin = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
-    const prevOverflow = hasDoc ? document.body.style.overflow : '';
-    if (hasDoc) {
-      document.body.style.overflow = 'hidden';
-    }
-    if (hasWin) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
+    incrementOpenModalCount();
+    const body = typeof document !== 'undefined' ? document.body : null;
+    const prevOverflow = body?.style.overflow;
+    if (body) body.style.overflow = 'hidden';
+    const hasWinEvents = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
+    if (hasWinEvents) window.addEventListener('keydown', handleKeyDown);
     return () => {
-      if (hasDoc) {
-        document.body.style.overflow = prevOverflow;
-      }
-      if (hasWin) {
+      decrementOpenModalCount();
+      if (body && prevOverflow !== undefined) body.style.overflow = prevOverflow;
+      if (hasWinEvents && typeof window.removeEventListener === 'function') {
         window.removeEventListener('keydown', handleKeyDown);
       }
     };
   }, [open, suppressEscape, onClose]);
 
-  useEffect(() => {
-    if (process.env.TARO_ENV !== 'weapp' || !open) return;
-    incrementOpenModalCount();
-    return () => {
-      decrementOpenModalCount();
-    };
-  }, [open]);
-
   if (!open) return null;
 
   const profile = session.profile;
+
+  const handleDailyCheckInClick = () => {
+    if (!onCheckIn || nextCheckIn.alreadyCheckedIn) return;
+    const res = onCheckIn();
+    if (!res.alreadyCheckedIn && res.awarded > 0) {
+      setCheckInNotice(
+        res.consecutiveDays > 1
+          ? `签到成功，到账 +${res.awarded} 积分（已连签 ${res.consecutiveDays} 天）`
+          : `签到成功，到账 +${res.awarded} 积分`
+      );
+    }
+  };
 
   const startEditProfile = () => {
     if (!profile) return;
@@ -325,7 +292,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     e.preventDefault();
     const cleanNick = draftNickname.trim();
     if (!cleanNick) {
-      setProfileErr('雅号不能为空');
+      setProfileErr('棋友昵称不能为空');
       return;
     }
     const sealChars = Array.from(draftSeal.trim());
@@ -347,16 +314,17 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       return {
         icon: CloudOff,
         color: 'var(--xq-text-muted)',
-        title: '尚未登录云端账号',
-        detail: '登录后可自动将收藏棋谱、错题本与训练进度与桌面客户端实时互通',
+        title: '未登录账号',
+        detail: '登录后可自动同步收藏棋谱、错题与段位战绩',
+        spinning: false,
       };
     }
     if (session.sync.status === 'syncing') {
       return {
         icon: RefreshCw,
         color: 'var(--xq-accent-gold)',
-        title: '正在与桌面端云档案校验合并...',
-        detail: '采用增量合并规则，确保本地棋谱与错题记录安全对齐',
+        title: '正在同步云端记录…',
+        detail: '自动合并你的棋谱、错题与段位战绩',
         spinning: true,
       };
     }
@@ -364,89 +332,53 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       return {
         icon: AlertTriangle,
         color: 'var(--xq-radar-warn)',
-        title: `检测到多端版本冲突（来自 ${session.sync.conflict.sourceDeviceName}）`,
-        detail: '桌面端存在新产生的复盘与残局记录，请在下方选择合并策略',
+        title: `${session.sync.conflict.sourceDeviceName} 有新记录`,
+        detail: '请选择保留双端全部记录，或以另一台设备为准',
+        spinning: false,
       };
     }
     if (!isOnline || session.sync.status === 'offline') {
       return {
         icon: CloudOff,
         color: 'var(--xq-accent-amber)',
-        title: `离线模式 · 待传变更 ${Math.max(1, session.sync.pendingChangesCount)} 项`,
-        detail: '所有练习与摆盘已安全保存本机，联网后将自动续传至桌面端',
+        title: `网络离线 · ${Math.max(1, session.sync.pendingChangesCount)} 项待同步`,
+        detail: '记录已保存在本机，联网后自动同步',
+        spinning: false,
       };
     }
     if (session.sync.status === 'synced') {
       return {
         icon: CheckCircle2,
         color: 'var(--xq-accent-jade)',
-        title: `已云端备份 · ${formatSyncRelativeTime(session.sync.lastSyncedAt)}`,
-        detail: `已关联 ${session.sync.devices.length} 台设备 · 桌面版可随时拉取最新书房档案`,
+        title: `已同步 · ${formatSyncRelativeTime(session.sync.lastSyncedAt)}`,
+        detail: `已关联 ${session.sync.devices.length} 台设备`,
+        spinning: false,
       };
     }
     return {
       icon: Cloud,
       color: 'var(--xq-accent-gold)',
-      title: '本地与云端书房就绪',
-      detail: '点击下方按钮可立即触发一次 Web 与桌面端双向增量校对',
+      title: '云端同步已就绪',
+      detail: '可随时同步手机与电脑端记录',
+      spinning: false,
     };
   };
 
   const syncSummary = renderSyncSummary();
   const SyncIcon = syncSummary.icon;
 
-  const sectionTabs: { id: PersonalCenterSection; label: string }[] = [
-    { id: 'card', label: '学习档案' },
-    { id: 'wallet', label: '荣誉工坊' },
-    { id: 'sync', label: '统一账号与备份' },
-  ];
-
-  const dailyTasks = [
-    {
-      id: 'daily_play',
-      title: '完成 1 局对弈（≥10 手）',
-      reward: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_play,
-      done: Boolean(wallet.dailyTasksClaimed[`${todayKey}:daily_play`]),
-      tab: 'play' as MobileTab,
-      shortcut: undefined,
-      cta: '去对弈',
-    },
-    {
-      id: 'daily_puzzle',
-      title: '攻克今日「每日一局」',
-      reward: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_puzzle,
-      done: Boolean(wallet.dailyTasksClaimed[`${todayKey}:daily_puzzle`]),
-      tab: 'challenge' as MobileTab,
-      shortcut: 'daily' as const,
-      cta: '去破关',
-    },
-    {
-      id: 'daily_mistake',
-      title: '错题本巩固练对 1 题',
-      reward: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_mistake,
-      done: Boolean(wallet.dailyTasksClaimed[`${todayKey}:daily_mistake`]),
-      tab: 'challenge' as MobileTab,
-      shortcut: 'mistakes' as const,
-      cta: '去复习',
-    },
-  ];
-
-  const formatTxTime = (ts: number) => {
-    const d = new Date(ts);
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mi = String(d.getMinutes()).padStart(2, '0');
-    return `${mm}-${dd} ${hh}:${mi}`;
-  };
-
   const syncScopeItems: { label: string; count: string; detail: string }[] = [
-    { label: '收藏棋谱库', count: `${digest.savedGamesCount} 局`, detail: '实战对弈、拆棋复盘与局面编辑自存棋谱' },
-    { label: '错题复习盒', count: `${digest.mistakeCount} 道`, detail: '间隔记忆盒子状态与复盘记录' },
-    { label: '专项特训（残局与背谱）', count: `${digest.solvedPuzzlesCount} 题 · ${digest.openingDrillsCount} 套`, detail: '破关步数、杀法连击与多分支开局掌握度' },
-    { label: '棋力档案与棋风', count: `${digest.elo} 分`, detail: '实战自测段位成长与四维棋风画像' },
-    { label: '荣誉积分账本', count: `${wallet.balance} 分`, detail: '每日签到、破关奖励与护身符收支明细' },
+    { label: '收藏棋谱', count: `${digest.savedGamesCount} 局`, detail: '对局与复盘收藏' },
+    { label: '错题档案', count: `${digest.mistakeCount} 道`, detail: '实战漏着与复习进度' },
+    { label: '段位战绩', count: `${digest.elo} 分`, detail: '棋力分、历史最高与连胜' },
+    { label: '专题练习', count: `${digest.solvedPuzzlesCount} 题`, detail: '杀法、残局与开局进度' },
   ];
+
+  const phaseLabels: Record<'opening' | 'middlegame' | 'endgame', string> = {
+    opening: '开局',
+    middlegame: '中局',
+    endgame: '残局',
+  };
 
   return (
     <div
@@ -458,7 +390,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full lg:w-[448px] lg:max-w-[92vw] max-h-[89dvh] lg:max-h-none lg:h-full rounded-t-3xl lg:rounded-none border-t lg:border-t-0 lg:border-l shadow-2xl flex flex-col xq-elevated animate-sheet-up lg:animate-drawer-right overflow-hidden"
+        className="w-full lg:w-[440px] lg:max-w-[92vw] max-h-[92dvh] lg:max-h-none lg:h-full rounded-t-3xl lg:rounded-none border-t lg:border-t-0 lg:border-l shadow-2xl flex flex-col xq-elevated animate-sheet-up lg:animate-drawer-right overflow-hidden"
         style={{ borderColor: 'var(--xq-border-strong)' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -469,155 +401,277 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
         {/* 抽屉顶部栏 */}
         <div
-          className="px-4 sm:px-5 py-1.5 border-b flex items-center justify-between gap-3 shrink-0"
+          className="px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-3 shrink-0"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold font-serif-sc xq-text-primary truncate leading-none">个人中心</h2>
+          <div className="min-w-0 flex items-center gap-2.5">
+            <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">个人中心</h2>
+            <span className="text-[11.5px] xq-text-muted font-mono-tabular whitespace-nowrap">
+              {rankInfo.current.name} · {digest.elo}
+            </span>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭个人中心"
-            className="min-w-[36px] min-h-[36px] -mr-1 rounded-lg xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+            className="min-w-[40px] min-h-[40px] -mr-1.5 rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* 主体滚动区（无底部固定栏，底部保留安全区留白） */}
-        <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] flex flex-col gap-3">
-          {/* 身份卡片区（游客态 vs 已登录态；编辑态切换为紧凑表单，避免双层堆叠） */}
-          {!session.isLoggedIn || !profile ? (
-            <div
-              className="px-3 py-2.5 rounded-2xl xq-surface border flex items-center justify-between gap-2.5 min-h-[52px]"
-              style={{ borderColor: 'var(--xq-border-subtle)' }}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div
-                  className="w-9 h-9 rounded-lg border border-dashed flex items-center justify-center font-serif-sc text-sm font-bold shrink-0 xq-text-secondary"
-                  style={{ borderColor: 'var(--xq-border-strong)', backgroundColor: 'var(--xq-bg-elevated)' }}
-                >
-                  客
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-bold xq-text-primary truncate leading-tight">本机离线档案</div>
-                  <div className="text-[11px] xq-text-secondary mt-0.5 truncate leading-tight">
-                    登录后与桌面端互通棋谱与进度
+        {/* 主体滚动区（使用块级流式排布 + min-h-0，防止小屏手机弹性压扁裁切顶部签到区） */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3.5 pb-5 space-y-3.5">
+          {/* 1. 顶部身份 + 每日签到集成卡片（单层海拔，细线分隔） */}
+          <div
+            className="rounded-2xl xq-surface border overflow-hidden"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            {/* 身份行 */}
+            <div className="p-3.5 sm:p-4">
+              {!session.isLoggedIn || !profile ? (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className="w-11 h-11 rounded-xl border flex items-center justify-center font-serif-sc text-base font-bold shrink-0 xq-text-secondary"
+                      style={{
+                        borderColor: 'var(--xq-border-strong)',
+                        backgroundColor: 'var(--xq-bg-elevated)',
+                      }}
+                    >
+                      客
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold xq-text-primary truncate">游客棋友</div>
+                      <div className="text-[11.5px] xq-text-muted mt-0.5 truncate">
+                        本机积分与收藏已保存 · 登录后跨端同步
+                      </div>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={onOpenLogin}
+                    className="min-h-[40px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    登录同步
+                  </button>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenLogin}
-                className="min-h-[40px] px-3 rounded-xl xq-btn-primary text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                立即登录
-              </button>
-            </div>
-          ) : isEditingProfile ? (
-            <form
-              onSubmit={handleSaveProfile}
-              className="px-3 py-2 rounded-2xl xq-surface border flex flex-col gap-1.5"
-              style={{ borderColor: 'var(--xq-border-subtle)' }}
-            >
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  maxLength={14}
-                  value={draftNickname}
-                  onChange={(e) => setDraftNickname(e.target.value)}
-                  placeholder="棋友雅号"
-                  aria-label="棋友雅号"
-                  autoFocus
-                  className="flex-1 min-w-0 h-9 px-2.5 rounded-lg xq-elevated border text-xs xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)] box-border"
-                  style={{ borderColor: 'var(--xq-border-strong)' }}
-                />
-                <input
-                  type="text"
-                  maxLength={2}
-                  value={draftSeal}
-                  onChange={(e) => setDraftSeal(e.target.value)}
-                  placeholder="印"
-                  aria-label="方印汉字（1到2字）"
-                  className="w-9 h-9 px-0 rounded-lg xq-elevated border text-sm text-center font-serif-sc font-bold xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)] shrink-0 box-border"
-                  style={{ borderColor: 'var(--xq-border-strong)' }}
-                />
-              </div>
-              {profileErr && (
-                <div className="text-[11px] leading-tight" style={{ color: 'var(--xq-accent-crimson)' }}>
-                  {profileErr}
+              ) : (
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="w-11 h-11 rounded-xl flex items-center justify-center font-serif-sc text-lg font-bold shrink-0 select-none"
+                        style={{
+                          backgroundColor: 'var(--xq-eval-red)',
+                          color: 'var(--xq-text-on-accent)',
+                        }}
+                      >
+                        {profile.sealChar}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold font-serif-sc xq-text-primary truncate">
+                          {profile.nickname}
+                        </div>
+                        <div className="text-[11.5px] xq-text-muted mt-0.5 truncate font-mono-tabular">
+                          {profile.identifierMask} · {session.sync.devices.length} 台设备
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={startEditProfile}
+                      aria-label="编辑昵称与印章字"
+                      className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {isEditingProfile && (
+                    <form
+                      onSubmit={handleSaveProfile}
+                      className="pt-3 border-t flex flex-col gap-2.5"
+                      style={{ borderColor: 'var(--xq-border-subtle)' }}
+                    >
+                      <div className="grid grid-cols-[1fr_76px] gap-2">
+                        <input
+                          type="text"
+                          maxLength={14}
+                          value={draftNickname}
+                          onChange={(e) => setDraftNickname(e.target.value)}
+                          placeholder="输入棋手昵称"
+                          aria-label="棋手昵称"
+                          className="min-h-[42px] px-3 rounded-xl xq-elevated border text-xs xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
+                          style={{ borderColor: 'var(--xq-border-strong)' }}
+                        />
+                        <input
+                          type="text"
+                          maxLength={2}
+                          value={draftSeal}
+                          onChange={(e) => setDraftSeal(e.target.value)}
+                          placeholder="印字"
+                          aria-label="方印汉字（1到2字）"
+                          className="min-h-[42px] px-2 rounded-xl xq-elevated border text-xs text-center font-serif-sc xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
+                          style={{ borderColor: 'var(--xq-border-strong)' }}
+                        />
+                      </div>
+                      {profileErr && (
+                        <div className="text-[11.5px]" style={{ color: 'var(--xq-accent-crimson)' }}>
+                          {profileErr}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingProfile(false)}
+                          className="min-h-[40px] px-3.5 rounded-xl xq-btn-secondary text-xs cursor-pointer"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="submit"
+                          className="min-h-[40px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>保存资料</span>
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setIsEditingProfile(false)}
-                  className="h-9 rounded-lg xq-btn-secondary text-xs cursor-pointer whitespace-nowrap"
-                >
-                  取消
-                </button>
-                <button
-                  type="submit"
-                  className="h-9 rounded-lg xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>保存</span>
-                </button>
-              </div>
-            </form>
-          ) : (
+            </div>
+
+            {/* 每日签到领积分区 */}
             <div
-              className="px-3 py-2 rounded-2xl xq-surface border flex items-center justify-between gap-2.5"
+              className="px-3.5 sm:px-4 py-3 border-t flex flex-col gap-2"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <div
-                  className="w-9 h-9 rounded-lg flex items-center justify-center font-serif-sc text-base font-bold shrink-0 select-none shadow-xs"
-                  style={{
-                    backgroundColor: 'var(--xq-eval-red)',
-                    color: 'var(--xq-text-on-accent)',
-                  }}
-                >
-                  {profile.sealChar}
-                </div>
-                <div className="min-w-0 flex-1 overflow-hidden">
-                  <div className="text-sm font-bold font-serif-sc xq-text-primary truncate leading-tight">
-                    {profile.nickname}
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-[11.5px] xq-text-muted min-w-0">
+                    <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                    <span className="whitespace-nowrap">棋艺积分</span>
+                    <span className="opacity-45 shrink-0">·</span>
+                    <span className="font-mono-tabular truncate">
+                      {consecutiveDays > 0 ? `已连签 ${consecutiveDays} 天` : '每日签到领积分'}
+                    </span>
                   </div>
-                  <div className="text-[11px] xq-text-secondary mt-0.5 truncate leading-tight">
-                    {`${profile.identifierMask} · ${session.sync.devices.length} 台设备`}
+                  <div className="flex items-baseline gap-2 mt-0.5 font-mono-tabular">
+                    <span
+                      className="text-xl font-extrabold leading-tight"
+                      style={{ color: 'var(--xq-accent-gold)' }}
+                    >
+                      {wallet.balance}
+                    </span>
+                    <span className="text-[11px] xq-text-muted whitespace-nowrap">
+                      累计获得 {wallet.totalEarned}
+                    </span>
                   </div>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={startEditProfile}
-                aria-label="编辑雅号与印章字"
-                className="w-9 h-9 rounded-lg xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
 
-          {/* 三段工具导航 */}
+                {nextCheckIn.alreadyCheckedIn ? (
+                  <div
+                    className="min-h-[40px] px-3 rounded-xl xq-elevated text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    style={{ color: 'var(--xq-accent-jade)' }}
+                  >
+                    <CalendarCheck2 className="w-4 h-4 shrink-0" />
+                    <span>今日已签</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleDailyCheckInClick}
+                    className="min-h-[40px] px-3.5 rounded-xl xq-btn-primary text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <CalendarCheck2 className="w-4 h-4 shrink-0" />
+                    <span className="font-mono-tabular">签到 +{nextCheckIn.rewardAmount}</span>
+                  </button>
+                )}
+              </div>
+
+              {checkInNotice && (
+                <div
+                  className="text-[11.5px] font-medium flex items-center gap-1.5"
+                  style={{ color: 'var(--xq-accent-jade)' }}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{checkInNotice}</span>
+                </div>
+              )}
+
+              {/* 轻量可折叠积分明细 */}
+              {recentLedger.length > 0 && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setLedgerExpanded((v) => !v)}
+                    className="w-full py-1 flex items-center justify-between text-[11px] xq-text-muted hover:text-[var(--xq-text-primary)] transition-colors cursor-pointer"
+                  >
+                    <span>近期积分记录（近 {recentLedger.length} 条）</span>
+                    {ledgerExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                  </button>
+                  {ledgerExpanded && (
+                    <div
+                      className="mt-1.5 pt-1.5 border-t divide-y"
+                      style={{ borderColor: 'var(--xq-border-subtle)' }}
+                    >
+                      {recentLedger.map((tx) => (
+                        <div
+                          key={tx.id}
+                          className="py-1.5 flex items-center justify-between gap-2 text-[11.5px]"
+                        >
+                          <div className="min-w-0">
+                            <div className="xq-text-primary truncate">{tx.title}</div>
+                            <div className="text-[10.5px] xq-text-muted font-mono-tabular">
+                              {formatLedgerDate(tx.createdAt)}
+                            </div>
+                          </div>
+                          <span
+                            className="font-mono-tabular font-bold shrink-0"
+                            style={{
+                              color:
+                                tx.type === 'earn'
+                                  ? 'var(--xq-accent-jade)'
+                                  : 'var(--xq-accent-crimson)',
+                            }}
+                          >
+                            {tx.type === 'earn' ? `+${tx.amount}` : `-${tx.amount}`}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 2. 两段切换：棋力档案 | 多端同步 */}
           <div
-            className="grid grid-cols-3 gap-1 p-1 rounded-xl xq-surface border shrink-0"
+            className="grid grid-cols-2 gap-1 p-1 rounded-xl xq-surface border shrink-0"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
             role="tablist"
             aria-label="个人中心板块切换"
           >
-            {sectionTabs.map((tab) => {
-              const active = activeSection === tab.id;
+            {[
+              { id: 'card' as const, label: '棋力档案' },
+              { id: 'sync' as const, label: '多端同步' },
+            ].map((tab) => {
+              const active = activePane === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setActiveSection(tab.id)}
-                  className={`min-h-[42px] px-1.5 sm:px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  onClick={() => setActivePane(tab.id)}
+                  className={`min-h-[40px] px-3 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
                     active ? 'xq-btn-primary font-semibold' : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'
                   }`}
                 >
@@ -627,214 +681,173 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             })}
           </div>
 
-          {/* 板块一：学习档案名片 */}
-          {activeSection === 'card' && (
-            <div className="flex flex-col gap-3">
-              {/* 每日一签提权至首屏顶部：未签到一键完成，已签到收敛并直达工坊 */}
-              {!checkedInToday ? (
-                <div
-                  className="px-3.5 py-2.5 rounded-2xl xq-surface border flex items-center justify-between gap-3 min-h-[52px]"
-                  style={{ borderColor: 'var(--xq-accent-gold)' }}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CalendarCheck2 className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold xq-text-primary whitespace-nowrap">每日一签</div>
-                      <div className="text-[11px] xq-text-secondary font-mono-tabular whitespace-nowrap">
-                        连签第 {nextCheckIn.nextCycleDay} 天 · +{nextCheckIn.rewardAmount} 积分
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onCheckIn()}
-                    className="min-h-[40px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                    <span>签到</span>
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setActiveSection('wallet')}
-                  className="w-full px-3.5 py-2.5 rounded-2xl xq-surface border flex items-center justify-between gap-3 min-h-[48px] text-left cursor-pointer"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-                    <span className="text-xs xq-text-secondary truncate">
-                      今日已签
-                      <span aria-hidden="true"> · </span>
-                      <span className="font-mono-tabular">连签 {consecutiveDays} 天</span>
-                      <span aria-hidden="true"> · </span>
-                      <span className="font-mono-tabular">余 {wallet.balance}</span>
-                    </span>
-                  </div>
-                  <span
-                    className="text-[11px] font-medium whitespace-nowrap shrink-0 flex items-center gap-0.5"
-                    style={{ color: 'var(--xq-accent-gold)' }}
-                  >
-                    去工坊
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
-                </button>
-              )}
-
-            <div className="flex flex-col divide-y rounded-2xl xq-surface border" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              {/* 自测棋力与进度 */}
-              <div className="p-4 flex flex-col gap-2.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <div>
-                    <div className="text-[11px] xq-text-muted">实战练棋自测段位</div>
-                    <div className="text-lg font-bold font-serif-sc xq-text-primary mt-0.5">
-                      {rankInfo.current.name}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-xl font-bold font-mono-tabular" style={{ color: 'var(--xq-accent-gold)' }}>
-                      {digest.elo}
-                    </div>
-                    <div className="text-[11px] xq-text-muted font-mono-tabular">
-                      历史峰值 {progress.rankProfile.peakElo} 分
-                    </div>
-                  </div>
-                </div>
-                <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-bg-hover)' }}>
-                  <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{
-                      width: `${rankInfo.progressPct}%`,
-                      backgroundColor: 'var(--xq-accent-gold)',
-                    }}
-                  />
-                </div>
-                <div className="text-[11px] xq-text-secondary flex items-center justify-between font-mono-tabular">
-                  <span>
-                    {progress.rankProfile.promotionReadyTierId && rankInfo.next
-                      ? `晋级赛资格已解锁 · 「${rankInfo.next.name}」`
-                      : rankInfo.next
-                      ? `距「${rankInfo.next.name}」还差 ${rankInfo.pointsToNext} 分`
-                      : '已达最高宗师段位'}
-                  </span>
-                  <span>{rankInfo.progressPct}%</span>
-                </div>
-                {progress.rankProfile.promotionReadyTierId && rankInfo.next && onStartPromotionTrial && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onStartPromotionTrial();
-                    }}
-                    className="w-full min-h-[44px] rounded-xl xq-btn-accent text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer mt-1 whitespace-nowrap"
-                  >
-                    <Award className="w-4 h-4 shrink-0" />
-                    <span>开启「{rankInfo.next.name}」晋级挑战赛</span>
-                  </button>
-                )}
-
-                {/* 4 列紧凑指标条 */}
-                <div
-                  className="grid grid-cols-4 gap-1 pt-1 border-t"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  {(
-                    [
-                      { label: '定级局', value: `${digest.rankedGames}` },
-                      { label: '胜率', value: digest.rankedGames > 0 ? `${digest.winRatePct}%` : '--' },
-                      { label: '杀法连击', value: `${digest.puzzleStreakBest}` },
-                      { label: '修业连胜', value: `${Math.max(habit.streakDays, digest.dailyBestStreak)}` },
-                    ] as const
-                  ).map((m) => (
-                    <div key={m.label} className="py-2 text-center min-w-0">
-                      <div className="text-[10px] xq-text-muted whitespace-nowrap">{m.label}</div>
-                      <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5 truncate">
-                        {m.value}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* 棋风画像（整行可点） */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenChessStyle) {
-                    onOpenChessStyle();
-                    return;
-                  }
-                  onClose();
-                  onNavigateTab('play');
-                }}
-                className="w-full p-4 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[56px]"
+          {/* 板块一：棋力档案与快捷资产 */}
+          {activePane === 'card' && (
+            <div className="flex flex-col gap-3.5">
+              {/* 段位与关键指标一体化卡片 */}
+              <div
+                className="rounded-2xl xq-surface border overflow-hidden"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
               >
-                <div className="min-w-0">
-                  <div className="text-[11px] xq-text-muted">象棋棋风</div>
-                  {hasStyleData ? (
-                    <>
-                      <div className="text-sm font-bold font-serif-sc xq-text-primary mt-0.5 truncate">
-                        {archetype.code} · {archetype.title}
+                <div className="p-4 flex flex-col gap-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] xq-text-muted flex items-center gap-1.5">
+                        <Award className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
+                        <span>当前棋力段位</span>
                       </div>
-                      <div className="text-[11px] xq-text-secondary mt-0.5 truncate">{archetype.tagline}</div>
-                    </>
+                      <div className="text-xl font-bold font-serif-sc xq-text-primary mt-0.5">
+                        {rankInfo.current.name}
+                      </div>
+                    </div>
+                    <div className="text-right font-mono-tabular">
+                      <div className="text-[11px] xq-text-muted">棋力分</div>
+                      <div
+                        className="text-2xl font-extrabold leading-tight"
+                        style={{ color: 'var(--xq-accent-gold)' }}
+                      >
+                        {digest.elo}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div
+                      className="w-full h-1.5 rounded-full overflow-hidden"
+                      style={{ backgroundColor: 'var(--xq-bg-hover)' }}
+                    >
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${rankInfo.progressPct}%`,
+                          backgroundColor: 'var(--xq-accent-gold)',
+                        }}
+                      />
+                    </div>
+                    <div className="text-[11.5px] xq-text-secondary flex items-center justify-between font-mono-tabular">
+                      <span>
+                        {rankInfo.next
+                          ? `距「${rankInfo.next.name}」差 ${rankInfo.pointsToNext} 分`
+                          : '已达最高段位'}
+                      </span>
+                      <span>峰值 {progress.rankProfile.peakElo}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 单行四列紧凑战绩条（替代厚重 2x2 格） */}
+                <div
+                  className="grid grid-cols-4 divide-x border-t font-mono-tabular text-center"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <div className="py-2.5 px-1">
+                    <div className="text-[10.5px] xq-text-muted">评测局</div>
+                    <div className="text-[13.5px] font-bold xq-text-primary mt-0.5">{digest.rankedGames}</div>
+                  </div>
+                  <div className="py-2.5 px-1">
+                    <div className="text-[10.5px] xq-text-muted">胜率</div>
+                    <div className="text-[13.5px] font-bold xq-text-primary mt-0.5">
+                      {digest.rankedGames > 0 ? `${digest.winRatePct}%` : '--'}
+                    </div>
+                  </div>
+                  <div className="py-2.5 px-1">
+                    <div className="text-[10.5px] xq-text-muted">连胜</div>
+                    <div className="text-[13.5px] font-bold xq-text-primary mt-0.5">
+                      {progress.rankProfile.winStreak}
+                    </div>
+                  </div>
+                  <div className="py-2.5 px-1">
+                    <div className="text-[10.5px] xq-text-muted">待修错题</div>
+                    <div
+                      className="text-[13.5px] font-bold mt-0.5"
+                      style={{
+                        color:
+                          digest.dueMistakeCount > 0
+                            ? 'var(--xq-accent-crimson)'
+                            : 'var(--xq-accent-jade)',
+                      }}
+                    >
+                      {digest.dueMistakeCount}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 开·中·残失着分布（同卡细线承接，无嵌套套娃卡片） */}
+                <div
+                  className="px-4 py-3 border-t flex flex-col gap-2.5"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold xq-text-primary">开 · 中 · 残 失着分布</span>
+                    {weakness && weakness.totalMistakes > 0 ? (
+                      <span className="text-[11px] font-mono-tabular xq-text-muted">
+                        均损 {weakness.avgLossPawns} 兵
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onNavigateTab('challenge');
+                        }}
+                        className="text-xs font-semibold inline-flex items-center gap-0.5 cursor-pointer"
+                        style={{ color: 'var(--xq-accent-gold)' }}
+                      >
+                        <span>去评测</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {weakness && weakness.totalMistakes > 0 ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-3 text-xs font-mono-tabular">
+                        {(['opening', 'middlegame', 'endgame'] as const).map((phase) => {
+                          const count = weakness.phaseCounts[phase];
+                          const isWeakest = weakness.weakestPhase === phase && count > 0;
+                          return (
+                            <span key={phase} className="inline-flex items-baseline gap-1">
+                              <span className="xq-text-muted">{phaseLabels[phase]}</span>
+                              <span
+                                className="font-bold"
+                                style={{
+                                  color: isWeakest
+                                    ? 'var(--xq-accent-crimson)'
+                                    : 'var(--xq-text-primary)',
+                                }}
+                              >
+                                {count}
+                              </span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          if (onOpenChallengeShortcut) onOpenChallengeShortcut('mistakes');
+                          else onNavigateTab('challenge');
+                        }}
+                        className="min-h-[34px] px-3 rounded-lg xq-btn-engine-on text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <span>去巩固</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    </div>
                   ) : (
-                    <div className="text-xs xq-text-secondary mt-0.5">完成几盘对弈或 4 题评测后自动生成</div>
+                    <p className="text-xs xq-text-muted leading-relaxed">
+                      完成 3 分钟快测或实战评测后，自动统计开中残薄弱项。
+                    </p>
                   )}
                 </div>
-                <ArrowRight className="w-4 h-4 shrink-0 xq-text-muted" />
-              </button>
-
-              {/* 五卷朱砂印谱 */}
-              <div className="p-4 flex flex-col gap-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] xq-text-muted">五卷朱砂印谱</span>
-                  <span className="text-[11px] font-mono-tabular xq-text-secondary">
-                    {habit.collectedSeals.length}/{SKILL_PATH_CHAPTERS.length}
-                  </span>
-                </div>
-                <div className="grid grid-cols-5 gap-2">
-                  {SKILL_PATH_CHAPTERS.map((ch) => {
-                    const unlocked = habit.collectedSeals.includes(ch.seal.id);
-                    return (
-                      <div
-                        key={ch.seal.id}
-                        title={unlocked ? `${ch.seal.name}：${ch.seal.description}` : `通关${ch.volumeLabel}解锁「${ch.seal.name}」`}
-                        className="py-2 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 select-none"
-                        style={{
-                          color: unlocked ? 'var(--xq-eval-red)' : 'var(--xq-text-muted)',
-                          backgroundColor: unlocked ? 'var(--xq-bg-elevated)' : 'transparent',
-                          opacity: unlocked ? 1 : 0.48,
-                        }}
-                      >
-                        <span className="font-serif-sc font-black text-sm leading-none">{ch.seal.sealText}</span>
-                        <span className="text-[9px] truncate max-w-full">{ch.volumeLabel}</span>
-                      </div>
-                    );
-                  })}
-                </div>
               </div>
 
-              {/* 今日建议 + 列表式直达 */}
-              <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                <button
-                  type="button"
-                  onClick={trainingPrescription.onAction}
-                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[56px]"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
-                      今日智能提分处方
-                    </div>
-                    <div className="text-xs font-bold xq-text-primary mt-0.5 truncate">
-                      {trainingPrescription.title}
-                    </div>
-                  </div>
-                  <span className="text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1" style={{ color: 'var(--xq-accent-gold)' }}>
-                    {trainingPrescription.cta}
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
-                </button>
+              {/* 我的资产直达列表 */}
+              <div
+                className="rounded-2xl xq-surface border divide-y overflow-hidden"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -842,14 +855,20 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     if (onOpenChallengeShortcut) onOpenChallengeShortcut('mistakes');
                     else onNavigateTab('challenge');
                   }}
-                  className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[48px]"
+                  className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--xq-bg-hover)] transition-colors cursor-pointer"
                 >
-                  <span className="text-xs font-medium xq-text-primary">错题复习</span>
-                  <span className="text-[11px] font-mono-tabular xq-text-secondary flex items-center gap-1 whitespace-nowrap">
-                    {digest.dueMistakeCount} 待练
-                    <ArrowRight className="w-3.5 h-3.5 xq-text-muted" />
-                  </span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <ShieldAlert className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-crimson)' }} />
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-medium xq-text-primary">错题档案</div>
+                      <div className="text-[11px] xq-text-muted font-mono-tabular">
+                        累计 {digest.mistakeCount} 道 · 待复习 {digest.dueMistakeCount} 道
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
                 </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -857,277 +876,27 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     if (onOpenStudioShortcut) onOpenStudioShortcut('archive');
                     else onNavigateTab('studio');
                   }}
-                  className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[48px]"
+                  className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--xq-bg-hover)] transition-colors cursor-pointer"
                 >
-                  <span className="text-xs font-medium xq-text-primary">收藏棋谱</span>
-                  <span className="text-[11px] font-mono-tabular xq-text-secondary flex items-center gap-1 whitespace-nowrap">
-                    {digest.savedGamesCount} 局
-                    <ArrowRight className="w-3.5 h-3.5 xq-text-muted" />
-                  </span>
-                </button>
-              </div>
-            </div>
-            </div>
-          )}
-
-          {/* 板块二：荣誉工坊 */}
-          {activeSection === 'wallet' && (
-            <div className="flex flex-col gap-3.5">
-              {/* 积分 + 七日连签一体化 */}
-              <div
-                className="p-4 rounded-2xl xq-surface border flex flex-col gap-3"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div className="flex items-end justify-between gap-3">
-                  <div>
-                    <div className="text-[11px] xq-text-muted flex items-center gap-1">
-                      <Coins className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-                      <span>荣誉积分</span>
-                    </div>
-                    <div className="text-2xl font-bold font-mono-tabular mt-0.5" style={{ color: 'var(--xq-accent-gold)' }}>
-                      {wallet.balance}
-                    </div>
-                    <div className="text-[11px] xq-text-secondary font-mono-tabular mt-0.5">
-                      累计获赠 {wallet.totalEarned}
-                      <span aria-hidden="true"> · </span>
-                      连签 {consecutiveDays} 天
-                    </div>
-                  </div>
-                  <div className="text-[11px] xq-text-muted text-right leading-snug max-w-[9.5rem]">
-                    积分专用于解锁东方器物；复盘与支招永久免费
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <CalendarCheck2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-                    <span className="text-xs font-semibold xq-text-primary">七日连签</span>
-                  </div>
-                  <span className="text-[11px] font-mono-tabular xq-text-secondary whitespace-nowrap">
-                    {consecutiveDays > 0 ? `${consecutiveDays}/7 天` : '今日可领第 1 天'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-7 gap-1">
-                  {POINTS_CONFIG.CHECKIN_CYCLE_REWARDS.map((amt, idx) => {
-                    const dayNum = idx + 1;
-                    const done = dayNum <= consecutiveDays;
-                    const isNextToday = !checkedInToday && dayNum === nextCheckIn.nextCycleDay;
-                    return (
-                      <div
-                        key={dayNum}
-                        className="py-2 px-0.5 rounded-lg text-center flex flex-col items-center justify-center gap-0.5"
-                        style={{
-                          backgroundColor: done || isNextToday ? 'var(--xq-bg-elevated)' : 'transparent',
-                          outline: isNextToday
-                            ? '1px solid var(--xq-accent-gold)'
-                            : done
-                            ? '1px solid var(--xq-accent-jade)'
-                            : '1px solid var(--xq-border-subtle)',
-                        }}
-                      >
-                        <span className="text-[10px] xq-text-muted">D{dayNum}</span>
-                        <span
-                          className="text-[11px] font-mono-tabular font-bold"
-                          style={{
-                            color: done
-                              ? 'var(--xq-accent-jade)'
-                              : isNextToday
-                              ? 'var(--xq-accent-gold)'
-                              : 'var(--xq-text-primary)',
-                          }}
-                        >
-                          +{amt}
-                        </span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <BookMarked className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-medium xq-text-primary">收藏棋谱库</div>
+                      <div className="text-[11px] xq-text-muted font-mono-tabular">
+                        已保存 {digest.savedGamesCount} 局个人复盘与残局
                       </div>
-                    );
-                  })}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={checkedInToday}
-                  onClick={() => onCheckIn()}
-                  className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-55 disabled:cursor-default whitespace-nowrap"
-                >
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {checkedInToday
-                      ? `今日已签到（连签 ${consecutiveDays} 天）`
-                      : `立即每日签到 · +${nextCheckIn.rewardAmount}`}
-                  </span>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
                 </button>
-              </div>
-
-              {/* 东方器物与名木工坊 */}
-              {prefs && onUpdatePrefs && (
-                <div
-                  className="p-4 rounded-2xl xq-surface border flex flex-col gap-3"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold xq-text-primary">东方器物与名木工坊</span>
-                    <span className="text-[11px] font-mono-tabular xq-text-muted whitespace-nowrap">达标永久佩戴</span>
-                  </div>
-
-                  <div>
-                    <div className="text-[11px] xq-text-muted mb-1.5">雅集套系（盘+子）</div>
-                    <div className="grid grid-cols-1 gap-1.5">
-                      {CRAFT_THEME_OPTIONS.map((item) => {
-                        const unlocked = isThemeUnlocked(item.id, wallet);
-                        const active = unlocked && prefs.themeId === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            disabled={!unlocked}
-                            onClick={() => onUpdatePrefs({ themeId: item.id })}
-                            className={`min-h-[52px] px-2.5 py-2 rounded-xl text-left flex flex-col items-stretch justify-center gap-0.5 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
-                              active ? 'xq-btn-primary' : 'xq-elevated'
-                            }`}
-                          >
-                            <span className="text-xs font-serif-sc font-bold whitespace-nowrap flex items-center gap-1.5">
-                              <span
-                                className="w-2.5 h-2.5 rounded-sm border shrink-0"
-                                style={{
-                                  backgroundColor: item.preview.boardSwatch,
-                                  borderColor: item.preview.frameSwatch,
-                                }}
-                              />
-                              {item.label}
-                            </span>
-                            <span className="text-[10px] opacity-85">{item.boardLabel}</span>
-                            <span className="text-[10px] font-mono-tabular opacity-85 whitespace-nowrap">
-                              {active ? '已装备' : unlocked ? '可装备' : `需 ${item.requiredPoints} 分`}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* 每日任务 */}
-              <div
-                className="rounded-2xl xq-surface border overflow-hidden"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div
-                  className="px-4 py-2.5 border-b flex items-center justify-between gap-2"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <span className="text-xs font-semibold xq-text-primary">每日赚分任务</span>
-                  <span className="text-[11px] xq-text-muted">00:00 自动刷新</span>
-                </div>
-                <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  {dailyTasks.map((task) => (
-                    <div key={task.id} className="px-4 py-2.5 flex items-center justify-between gap-2 min-h-[52px]">
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium xq-text-primary truncate">{task.title}</div>
-                        <div className="text-[11px] font-mono-tabular mt-0.5" style={{ color: 'var(--xq-accent-jade)' }}>
-                          +{task.reward} 积分
-                        </div>
-                      </div>
-                      {task.done ? (
-                        <span
-                          className="text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap"
-                          style={{ color: 'var(--xq-accent-jade)' }}
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>已完成</span>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            if (task.shortcut && onOpenChallengeShortcut) {
-                              onOpenChallengeShortcut(task.shortcut);
-                            } else {
-                              onNavigateTab(task.tab);
-                            }
-                          }}
-                          className="min-h-[40px] px-3 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
-                        >
-                          {task.cta}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* 积分收支流水（默认 5 条，无嵌套滚动） */}
-              <div
-                className="rounded-2xl xq-surface border overflow-hidden"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div
-                  className="px-4 py-2.5 border-b flex items-center justify-between gap-2"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <span className="text-xs font-semibold xq-text-primary">近期收支流水</span>
-                  <span className="text-[11px] xq-text-muted whitespace-nowrap">
-                    {wallet.syncMeta.pendingSync ? '待云端备份' : '已对齐'}
-                  </span>
-                </div>
-                {wallet.ledger.length === 0 ? (
-                  <div className="py-6 text-center text-xs xq-text-muted">暂无积分变动记录</div>
-                ) : (
-                  <>
-                    <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                      {(showAllLedger ? wallet.ledger : wallet.ledger.slice(0, 5)).map((tx) => {
-                        const isEarn = tx.type === 'earn';
-                        const isSpend = tx.type === 'spend';
-                        const amtColor = isEarn
-                          ? 'var(--xq-accent-jade)'
-                          : isSpend
-                          ? 'var(--xq-eval-red)'
-                          : 'var(--xq-accent-gold)';
-                        const amtLabel = isEarn
-                          ? `+${tx.amount}`
-                          : isSpend
-                          ? `${tx.amount}`
-                          : '免费额度';
-                        return (
-                          <div key={tx.id} className="px-4 py-2.5 flex items-center justify-between gap-3 min-h-[48px]">
-                            <div className="min-w-0">
-                              <div className="text-xs font-medium xq-text-primary truncate">{tx.title}</div>
-                              <div className="text-[10px] font-mono-tabular xq-text-muted mt-0.5">
-                                {formatTxTime(tx.createdAt)} · 余 {tx.balanceAfter}
-                              </div>
-                            </div>
-                            <span
-                              className="text-xs font-mono-tabular font-bold shrink-0 whitespace-nowrap"
-                              style={{ color: amtColor }}
-                            >
-                              {amtLabel}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {wallet.ledger.length > 5 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowAllLedger((v) => !v)}
-                        className="w-full min-h-[44px] px-4 text-xs font-medium cursor-pointer border-t whitespace-nowrap"
-                        style={{ borderColor: 'var(--xq-border-subtle)', color: 'var(--xq-accent-gold)' }}
-                      >
-                        {showAllLedger ? '收起流水' : `查看全部 ${wallet.ledger.length} 条记录`}
-                      </button>
-                    )}
-                  </>
-                )}
               </div>
             </div>
           )}
 
-          {/* 板块三：账号与同步（单层扁平） */}
-          {activeSection === 'sync' && (
+          {/* 板块二：多端同步与设备管理 */}
+          {activePane === 'sync' && (
             <div className="flex flex-col gap-3.5">
-              {/* 云同步状态卡 */}
+              {/* 同步状态与触发操作 */}
               <div
                 className="p-4 rounded-2xl xq-surface border flex flex-col gap-3"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
@@ -1138,8 +907,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     style={{ color: syncSummary.color }}
                   />
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold xq-text-primary">{syncSummary.title}</div>
-                    <div className="text-[11px] xq-text-secondary mt-0.5 leading-relaxed">{syncSummary.detail}</div>
+                    <div className="text-[13px] font-semibold xq-text-primary">{syncSummary.title}</div>
+                    <div className="text-[11.5px] xq-text-secondary mt-0.5 leading-relaxed">
+                      {syncSummary.detail}
+                    </div>
                   </div>
                 </div>
 
@@ -1154,11 +925,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             {entitlements.usage.activeDevices}/{entitlements.features.maxDevices}
                           </span>
                         </div>
-                        <div className="h-1.5 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-bg-hover)' }}>
+                        <div className="h-1.5 rounded-full overflow-hidden xq-elevated">
                           <div
-                            className="h-full rounded-full transition-all"
+                            className="h-full rounded-full"
                             style={{
-                              backgroundColor: 'var(--xq-accent-jade)',
                               width: `${Math.min(
                                 100,
                                 entitlements.features.maxSyncedGames > 0
@@ -1167,11 +937,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                                     )
                                   : 0
                               )}%`,
+                              backgroundColor: 'var(--xq-accent-jade)',
                             }}
                           />
                         </div>
                       </div>
                     )}
+
                     <button
                       type="button"
                       disabled={session.sync.status === 'syncing'}
@@ -1182,13 +954,17 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       className="w-full min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-65"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${session.sync.status === 'syncing' ? 'animate-spin' : ''}`} />
-                      <span>{session.sync.status === 'syncing' ? '同步中...' : '立即同步档案'}</span>
+                      <span>{session.sync.status === 'syncing' ? '同步中…' : '立即同步'}</span>
                     </button>
                   </>
                 ) : (
-                  <div className="text-[11px] xq-text-secondary leading-relaxed">
-                    登录后可与桌面端实时互通棋谱、段位与训练进度。请点击上方身份栏的「立即登录」。
-                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenLogin}
+                    className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
+                  >
+                    登录同步手机与电脑端记录
+                  </button>
                 )}
 
                 {cloudSyncError && (
@@ -1197,6 +973,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     <span>{cloudSyncError}</span>
                   </div>
                 )}
+
                 {syncNotice && (
                   <div className="text-xs flex items-center gap-1.5" style={{ color: 'var(--xq-accent-jade)' }}>
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -1204,225 +981,87 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   </div>
                 )}
 
+                {/* 多端并发冲突决策区 */}
                 {session.isLoggedIn && session.sync.status === 'conflict' && session.sync.conflict && (
-                  <div className="pt-2 border-t flex flex-col gap-2" style={{ borderColor: 'var(--xq-radar-warn)' }}>
+                  <div
+                    className="p-3 rounded-xl xq-elevated border flex flex-col gap-2"
+                    style={{ borderColor: 'var(--xq-radar-warn)' }}
+                  >
                     <div className="text-xs font-semibold xq-text-primary">
-                      远端更新 · {session.sync.conflict.sourceDeviceName}
+                      其他设备有新记录 · {session.sync.conflict.sourceDeviceName}
                     </div>
-                    <div className="text-[11px] xq-text-secondary font-mono-tabular">
-                      云端：{session.sync.conflict.remoteElo} 分 · 收藏 {session.sync.conflict.remoteSavedGamesCount} 局 · 破关{' '}
+                    <div className="text-[11.5px] xq-text-secondary font-mono-tabular">
+                      云端：{session.sync.conflict.remoteElo} 分 · 收藏{' '}
+                      {session.sync.conflict.remoteSavedGamesCount} 局 · 破关{' '}
                       {session.sync.conflict.remoteSolvedPuzzlesCount} 题
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const remoteElo = session.sync.conflict?.remoteElo ?? progress.rankProfile.elo;
-                        onResolveConflict('merge');
-                        setSyncNotice(`已智能合并双端进度，段位分对齐至 ${Math.max(progress.rankProfile.elo, remoteElo)} 分`);
-                      }}
-                      className="w-full min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
-                    >
-                      智能合并双端进度
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const remoteElo = session.sync.conflict?.remoteElo ?? progress.rankProfile.elo;
-                        onResolveConflict('cloud-override');
-                        setSyncNotice(`已按桌面端云档案对齐，段位分同步为 ${remoteElo} 分`);
-                      }}
-                      className="w-full min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
-                    >
-                      以桌面端云档案为准
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* 账号与偏好清单（单层列表） */}
-              <div
-                className="rounded-2xl xq-surface border overflow-hidden divide-y"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <label className="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer min-h-[52px]">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-medium xq-text-primary">跨端同步外观偏好</div>
-                    <div className="text-[11px] xq-text-muted">主题、材质与棋坐标显隐随账号同步</div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={session.sync.syncPrefsToCloud}
-                    onChange={(e) => onToggleSyncPrefs(e.target.checked)}
-                    className="w-5 h-5 accent-[var(--xq-accent-primary)] shrink-0 cursor-pointer"
-                  />
-                </label>
-
-                {session.isLoggedIn && onBindEmail && showEmailBind && (
-                  <div className="px-4 py-3 flex flex-col gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (showBindEmail) {
-                          setShowBindEmail(false);
-                          return;
-                        }
-                        setBindEmailInput('');
-                        setBindCode('');
-                        setShowBindEmail(true);
-                        setBindError(null);
-                        setBindSuccess(null);
-                      }}
-                      className="w-full flex items-center justify-between gap-3 text-left cursor-pointer min-h-[44px]"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium xq-text-primary">
-                          {emailBound ? '邮箱已绑定' : '邮箱绑定'}
-                        </div>
-                        <div className="text-[11px] xq-text-muted mt-0.5 truncate">
-                          {emailBound ? '换设备可用邮箱验证码找回' : '绑定后可跨端找回云端进度'}
-                        </div>
-                      </div>
-                      <span className="text-[11px] whitespace-nowrap shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
-                        {showBindEmail ? '收起' : emailBound ? '换绑' : '去绑定'}
-                      </span>
-                    </button>
-                    {bindSuccess && (
-                      <div className="text-[11px] flex items-center gap-1" style={{ color: 'var(--xq-accent-jade)' }}>
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>{bindSuccess}</span>
-                      </div>
-                    )}
-                    {showBindEmail && (
-                      <form onSubmit={(e) => void handleBindSubmit(e)} className="flex flex-col gap-2 pb-1">
-                        <div className="flex gap-2">
-                          <input
-                            type="email"
-                            value={bindEmailInput}
-                            onChange={(e) => setBindEmailInput(e.target.value)}
-                            placeholder="name@example.com"
-                            className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary"
-                            style={{ borderColor: 'var(--xq-border-strong)' }}
-                          />
-                          <button
-                            type="button"
-                            disabled={!onSendBindCode || bindSending || bindSubmitting || bindCooldown > 0 || !bindEmailInput.trim()}
-                            onClick={() => void handleSendBindCode()}
-                            className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-                          >
-                            {bindCooldown > 0 ? `${bindCooldown}s` : bindSending ? '发送中' : '验证码'}
-                          </button>
-                        </div>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={8}
-                          value={bindCode}
-                          onChange={(e) => setBindCode(e.target.value)}
-                          placeholder="输入邮箱验证码"
-                          className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm font-mono-tabular xq-text-primary"
-                          style={{ borderColor: 'var(--xq-border-strong)' }}
-                        />
-                        {bindError && (
-                          <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>{bindError}</div>
-                        )}
-                        <button
-                          type="submit"
-                          disabled={bindSubmitting}
-                          className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                        >
-                          {bindSubmitting ? '提交中...' : emailBound ? '确认换绑' : '确认绑定'}
-                        </button>
-                      </form>
-                    )}
+                    <div className="flex flex-col gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const remoteElo = session.sync.conflict?.remoteElo ?? progress.rankProfile.elo;
+                          onResolveConflict('merge');
+                          setSyncNotice(
+                            `已合并双端记录，棋力分对齐至 ${Math.max(progress.rankProfile.elo, remoteElo)}`
+                          );
+                        }}
+                        className="w-full min-h-[42px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
+                      >
+                        保留双端全部记录
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const remoteElo = session.sync.conflict?.remoteElo ?? progress.rankProfile.elo;
+                          onResolveConflict('cloud-override');
+                          setSyncNotice(`已按其他设备对齐，棋力分同步为 ${remoteElo}`);
+                        }}
+                        className="w-full min-h-[42px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
+                      >
+                        以另一台设备为准
+                      </button>
+                    </div>
                   </div>
                 )}
 
-                {session.isLoggedIn && onRedeemCode && (
-                  <div className="px-4 py-3 flex flex-col gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowRedeem((v) => !v);
-                        setRedeemError(null);
-                      }}
-                      className="w-full flex items-center justify-between gap-3 text-left cursor-pointer min-h-[44px]"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium xq-text-primary">激活码 / 早鸟码兑换</div>
-                        <div className="text-[11px] xq-text-muted mt-0.5">升级云端额度与设备数</div>
-                      </div>
-                      <span className="text-[11px] whitespace-nowrap shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
-                        {showRedeem ? '收起' : '兑换'}
-                      </span>
-                    </button>
-                    {showRedeem && (
-                      <div className="flex items-center gap-2 pb-1">
-                        <input
-                          type="text"
-                          value={redeemInput}
-                          onChange={(e) => setRedeemInput(e.target.value)}
-                          placeholder="输入激活码"
-                          className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-xs xq-text-primary"
-                          style={{ borderColor: 'var(--xq-border-strong)' }}
-                        />
-                        <button
-                          type="button"
-                          disabled={redeeming || !redeemInput.trim()}
-                          onClick={() => {
-                            if (!redeemInput.trim() || redeeming) return;
-                            setRedeeming(true);
-                            setRedeemError(null);
-                            void onRedeemCode(redeemInput.trim())
-                              .then((res) => {
-                                setRedeemInput('');
-                                setShowRedeem(false);
-                                setSyncNotice(`兑换成功：当前方案 ${res.planCode}`);
-                              })
-                              .catch((err) => {
-                                setRedeemError(err instanceof Error ? err.message : '兑换失败');
-                              })
-                              .finally(() => setRedeeming(false));
-                          }}
-                          className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                        >
-                          {redeeming ? '兑换中…' : '兑换'}
-                        </button>
-                      </div>
-                    )}
-                    {redeemError && (
-                      <div className="text-[11px]" style={{ color: 'var(--xq-accent-crimson)' }}>{redeemError}</div>
-                    )}
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenSettings();
-                  }}
-                  className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[52px]"
+                {/* 跨端偏好同步开关 */}
+                <div
+                  className="pt-3 border-t flex items-center justify-between gap-3"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium xq-text-primary">本地离线备份 (.xqxbackup)</div>
-                    <div className="text-[11px] xq-text-muted mt-0.5">在系统设置中导出或导入全量档案</div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 shrink-0 xq-text-muted" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleSyncPrefs(!session.sync.syncPrefsToCloud)}
+                    className="min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <div className="text-xs font-medium xq-text-primary">同步对弈偏好</div>
+                    <div className="text-[11px] xq-text-muted mt-0.5">
+                      主题与音量按各设备独立保存
+                    </div>
+                  </button>
+                  <ToggleSwitch
+                    checked={session.sync.syncPrefsToCloud}
+                    onChange={onToggleSyncPrefs}
+                    ariaLabel="同步对弈偏好"
+                  />
+                </div>
               </div>
 
-              {/* 互通数据范围 */}
+              {/* 互通数据清单 */}
               <div
                 className="rounded-2xl xq-surface border overflow-hidden"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               >
-                <div className="px-4 py-3 border-b flex items-center justify-between gap-2" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  <span className="text-xs font-semibold xq-text-primary">互通数据范围</span>
-                  <span className="text-[11px] xq-text-muted whitespace-nowrap">免费含 200 局</span>
+                <div
+                  className="px-4 py-3 border-b flex items-center justify-between gap-2"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <span className="text-xs font-semibold xq-text-primary">同步内容</span>
+                  <span className="text-[11px] xq-text-muted">自动合并</span>
                 </div>
                 <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                   {syncScopeItems.map((item) => (
-                    <div key={item.label} className="px-4 py-2.5 flex items-center justify-between gap-3 min-h-[48px]">
+                    <div key={item.label} className="px-4 py-2.5 flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-xs font-medium xq-text-primary">{item.label}</div>
                         <div className="text-[11px] xq-text-muted truncate">{item.detail}</div>
@@ -1435,24 +1074,177 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 </div>
               </div>
 
-              {/* 关联设备 */}
+              {/* 找回邮箱绑定 & 激活码兑换 */}
+              {session.isLoggedIn && ((onBindEmail && showEmailBind) || onRedeemCode) && (
+                <div
+                  className="rounded-2xl xq-surface border overflow-hidden divide-y"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  {onBindEmail && showEmailBind && (
+                    <div className="px-4 py-3 flex flex-col gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowBindEmail((v) => !v);
+                          setBindError(null);
+                          setBindSuccess(null);
+                        }}
+                        className="w-full flex items-center justify-between gap-3 text-left cursor-pointer min-h-[44px]"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium xq-text-primary">找回邮箱</div>
+                          <div className="text-[11px] xq-text-muted mt-0.5">
+                            {emailBound
+                              ? '已绑定 · 换设备或微信变动时可换绑新邮箱'
+                              : '可选绑定常用邮箱，换设备或微信变动时找回云端棋谱'}
+                          </div>
+                        </div>
+                        <span
+                          className="text-[11px] whitespace-nowrap shrink-0"
+                          style={{ color: emailBound ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)' }}
+                        >
+                          {showBindEmail ? '收起' : emailBound ? '已绑定 · 换绑' : '去绑定'}
+                        </span>
+                      </button>
+
+                      {bindSuccess && (
+                        <div className="text-[11px]" style={{ color: 'var(--xq-accent-jade)' }}>
+                          {bindSuccess}
+                        </div>
+                      )}
+
+                      {showBindEmail && (
+                        <form onSubmit={(e) => void handleBindSubmit(e)} className="flex flex-col gap-2 pb-1">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="email"
+                              value={bindEmailInput}
+                              onChange={(e) => setBindEmailInput(e.target.value)}
+                              placeholder={emailBound ? '输入新的找回邮箱' : '输入常用邮箱'}
+                              className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                              style={{ borderColor: 'var(--xq-border-strong)' }}
+                            />
+                            <button
+                              type="button"
+                              disabled={!onSendBindCode || bindSending || bindSubmitting || bindCooldown > 0 || !bindEmailInput.trim()}
+                              onClick={() => void handleSendBindCodeClick()}
+                              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                            >
+                              {bindCooldown > 0 ? `${bindCooldown}s` : bindSending ? '发送中' : '验证码'}
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={8}
+                            value={bindCode}
+                            onChange={(e) => setBindCode(e.target.value)}
+                            placeholder="输入邮箱验证码"
+                            className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm font-mono-tabular xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                            style={{ borderColor: 'var(--xq-border-strong)' }}
+                          />
+                          {bindError && (
+                            <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>{bindError}</div>
+                          )}
+                          <button
+                            type="submit"
+                            disabled={bindSubmitting}
+                            className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                          >
+                            {bindSubmitting ? '提交中...' : emailBound ? '确认换绑' : '确认绑定'}
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  )}
+
+                  {onRedeemCode && (
+                    <div className="px-4 py-3 flex flex-col gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowRedeem((v) => !v);
+                          setRedeemError(null);
+                        }}
+                        className="w-full flex items-center justify-between gap-3 text-left cursor-pointer min-h-[44px]"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium xq-text-primary">激活码 / 早鸟码兑换</div>
+                          <div className="text-[11px] xq-text-muted mt-0.5">升级云端额度与设备数</div>
+                        </div>
+                        <span className="text-[11px] whitespace-nowrap shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
+                          {showRedeem ? '收起' : '兑换'}
+                        </span>
+                      </button>
+                      {showRedeem && (
+                        <div className="flex items-center gap-2 pb-1">
+                          <input
+                            type="text"
+                            value={redeemInput}
+                            onChange={(e) => setRedeemInput(e.target.value)}
+                            placeholder="输入激活码"
+                            className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-xs xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                            style={{ borderColor: 'var(--xq-border-strong)' }}
+                          />
+                          <button
+                            type="button"
+                            disabled={redeeming || !redeemInput.trim()}
+                            onClick={() => {
+                              if (!redeemInput.trim() || redeeming) return;
+                              setRedeeming(true);
+                              setRedeemError(null);
+                              void onRedeemCode(redeemInput.trim())
+                                .then((res) => {
+                                  setRedeemInput('');
+                                  setShowRedeem(false);
+                                  setSyncNotice(`兑换成功：当前方案 ${res.planCode}`);
+                                })
+                                .catch((err) => {
+                                  setRedeemError(err instanceof Error ? err.message : '兑换失败');
+                                })
+                                .finally(() => setRedeeming(false));
+                            }}
+                            className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                          >
+                            {redeeming ? '兑换中…' : '兑换'}
+                          </button>
+                        </div>
+                      )}
+                      {redeemError && (
+                        <div className="text-[11px]" style={{ color: 'var(--xq-accent-crimson)' }}>{redeemError}</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 已绑定终端列表 */}
               <div
                 className="rounded-2xl xq-surface border overflow-hidden"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               >
-                <div className="px-4 py-3 border-b flex items-center justify-between gap-2" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                <div
+                  className="px-4 py-3 border-b flex items-center justify-between gap-2"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
                   <span className="text-xs font-semibold xq-text-primary">
-                    关联设备 ({session.sync.devices.length})
+                    已绑定终端 ({session.sync.devices.length})
                   </span>
-                  <span className="text-[11px] xq-text-muted whitespace-nowrap">{platformEnv.label}</span>
+                  <span className="text-[11px] xq-text-muted">{platformEnv.label}</span>
                 </div>
+
                 <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                   {session.sync.devices.map((dev) => {
                     const DevIcon = renderDeviceIcon(dev.platform);
                     return (
                       <div key={dev.id} className="px-4 py-3 flex items-center justify-between gap-3 min-h-[56px]">
                         <div className="flex items-center gap-3 min-w-0">
-                          <DevIcon className="w-4 h-4 xq-text-secondary shrink-0" />
+                          <div
+                            className="w-9 h-9 rounded-xl xq-elevated border flex items-center justify-center shrink-0"
+                            style={{ borderColor: 'var(--xq-border-subtle)' }}
+                          >
+                            <DevIcon className="w-4 h-4 xq-text-secondary" />
+                          </div>
                           <div className="min-w-0">
                             <div className="text-xs font-semibold xq-text-primary truncate">
                               {dev.name}
@@ -1467,12 +1259,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             </div>
                           </div>
                         </div>
+
                         {!dev.isCurrent && session.isLoggedIn && (
                           <button
                             type="button"
                             onClick={() => onRemoveDevice(dev.id)}
-                            aria-label={`移除设备 ${dev.name}`}
-                            className="min-w-[44px] min-h-[44px] -mr-1.5 rounded-xl xq-text-muted hover:text-[var(--xq-accent-crimson)] flex items-center justify-center shrink-0 cursor-pointer"
+                            aria-label={`移除终端 ${dev.name}`}
+                            className="min-w-[42px] min-h-[42px] -mr-1.5 rounded-xl xq-text-muted hover:text-[var(--xq-accent-crimson)] flex items-center justify-center shrink-0 cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1482,47 +1275,57 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   })}
                 </div>
               </div>
-
-              {/* 低权重退出登录 */}
-              {session.isLoggedIn && (
-                <div className="pt-1 pb-2">
-                  {confirmLogout ? (
-                    <div className="flex items-center justify-between gap-2 min-h-[48px]">
-                      <span className="text-xs xq-text-secondary truncate">退出后本地棋谱与段位仍保留</span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmLogout(false)}
-                          className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
-                        >
-                          取消
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setConfirmLogout(false);
-                            onLogout();
-                          }}
-                          className="min-h-[44px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
-                          style={{ backgroundColor: 'var(--xq-accent-crimson)', color: 'var(--xq-text-on-accent)' }}
-                        >
-                          确认退出
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmLogout(true)}
-                      className="w-full min-h-[48px] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap xq-text-muted hover:text-[var(--xq-accent-crimson)]"
-                    >
-                      <LogOut className="w-3.5 h-3.5 shrink-0" />
-                      <span>退出登录</span>
-                    </button>
-                  )}
-                </div>
-              )}
             </div>
+          )}
+        </div>
+
+        {/* 底部固定动作栏 */}
+        <div
+          className="px-4 sm:px-5 pt-3 pb-[calc(0.9rem+env(safe-area-inset-bottom,0px))] border-t flex items-center justify-between gap-2 shrink-0"
+          style={{ borderColor: 'var(--xq-border-subtle)', backgroundColor: 'var(--xq-bg-surface)' }}
+        >
+          {session.isLoggedIn && confirmLogout ? (
+            <>
+              <span className="text-xs xq-text-secondary truncate">退出后本地棋谱与段位仍保留</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmLogout(false)}
+                  className="min-h-[42px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmLogout(false);
+                    onLogout();
+                  }}
+                  className="min-h-[42px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  style={{ backgroundColor: 'var(--xq-accent-crimson)', color: 'var(--xq-text-on-accent)' }}
+                >
+                  确认退出
+                </button>
+              </div>
+            </>
+          ) : session.isLoggedIn ? (
+            <button
+              type="button"
+              onClick={() => setConfirmLogout(true)}
+              className="w-full min-h-[42px] px-3 rounded-xl xq-btn-secondary hover:text-[var(--xq-accent-crimson)] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <span>退出登录</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenLogin}
+              className="w-full min-h-[42px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <UserCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>账号登录</span>
+            </button>
           )}
         </div>
       </div>

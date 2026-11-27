@@ -15,7 +15,7 @@
     "autoAudits": false,
     "showShadowRootInWxml": true,
     "scopeDataCheck": false,
-    "compileHotReLoad": true,
+    "compileHotReLoad": false,
     "lazyloadPlaceholderEnable": false,
     "useMultiFrameRuntime": true,
     "useApiHook": true,

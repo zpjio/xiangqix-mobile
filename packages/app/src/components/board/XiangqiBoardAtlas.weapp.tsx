@@ -1,19 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Taro from '@tarojs/taro';
-import { Canvas, Text, View } from '@tarojs/components';
+import { Canvas, Image, Text, View } from '@tarojs/components';
 import { FontScheme, iccsToCoords, XiangqiThemeId } from '@xiangqix/core';
 import { useAppStoreSelector } from '@/store/appStore';
+import { compositeXiangqiFrame } from '@/xiangqi-kit/raster/atlasCompositor';
+import { hitTestBoardIntersection } from '@/xiangqi-kit/raster/atlasLoader';
 import {
   BOARD_OFFSET_X,
   BOARD_PIECE_DIAMETER,
   BOARD_STEP,
   BOARD_VIEW_W,
-  compositeXiangqiFrame,
   getBoardLogicalHeight,
   getBoardOffsetY,
-  hitTestBoardIntersection,
   type RuntimeAtlasSource,
-} from '@/xiangqi-kit/raster';
+} from '@/xiangqi-kit/raster/deterministicBaker';
 import type {
   Camp,
   CombatEffect,
@@ -32,7 +32,7 @@ import {
   resolveLegalMoves,
   resolveSelectedPieceId,
 } from './atlas/bridgeBoardProps';
-import { loadWeappPrebakedAtlas } from './atlas/loadWeappAtlas';
+import { getWeappBoardPreviewUrl, loadWeappPrebakedAtlas } from './atlas/loadWeappAtlas';
 
 const ATLAS_SCALE = 1 as const;
 
@@ -76,7 +76,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = (props) => {
 
   // Prefer live prefs so Settings changes apply even if a parent passes a stale prop.
   // Weapp ships kaiti atlases only (calligraphy/seal are H5-SVG).
-  const prefsThemeId = useAppStoreSelector((s) => s.prefs.themeId);
+  const prefsThemeId = useAppStoreSelector((s) => s.prefs.boardThemeId || s.prefs.themeId);
   const useTraditionalChar = useAppStoreSelector((s) => s.prefs.useTraditionalChar !== false);
   const themeId = (prefsThemeId || themeIdProp) as XiangqiThemeId;
   const fontScheme = 'kaiti-serif' as FontScheme;
@@ -353,9 +353,22 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bundleRef = useRef<RuntimeAtlasSource | null>(null);
   const [ready, setReady] = useState(false);
+  const [slowLoading, setSlowLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // WeChat native Canvas 2D paints above WebView layers — hide while any modal is open.
   const suppressNativeCanvas = useAppStoreSelector((s) => s.openModalCount > 0);
+  const boardPreviewUrl = useMemo(
+    () => getWeappBoardPreviewUrl(atlasKey),
+    [atlasKey.themeId, atlasKey.fontScheme, atlasKey.useTraditionalChar, atlasKey.showCoordinates, atlasKey.scale],
+  );
+  useEffect(() => {
+    if (ready || error) {
+      setSlowLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowLoading(true), 450);
+    return () => clearTimeout(timer);
+  }, [ready, error]);
   const impactStartRef = useRef(0);
   const combatStartRef = useRef(0);
   const latestRef = useRef({
@@ -414,7 +427,9 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
 
   useEffect(() => {
     let cancelled = false;
-    const timer = setTimeout(() => {
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const attemptLoad = (attempt: number) => {
+      if (cancelled) return;
       Taro.createSelectorQuery()
         .select(`#${canvasId}`)
         .fields({ node: true, size: true })
@@ -422,6 +437,10 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
           if (cancelled) return;
           const node = res?.[0]?.node as HTMLCanvasElement | undefined;
           if (!node) {
+            if (attempt < 3) {
+              retryTimer = setTimeout(() => attemptLoad(attempt + 1), 50);
+              return;
+            }
             setError('Canvas 节点未就绪');
             return;
           }
@@ -439,28 +458,66 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
               setError(err instanceof Error ? err.message : '图集加载失败');
             });
         });
-    }, 30);
+    };
+    Taro.nextTick(() => attemptLoad(0));
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, [atlasKey.themeId, atlasKey.fontScheme, atlasKey.useTraditionalChar, atlasKey.showCoordinates, canvasId]);
 
   useEffect(() => {
     if (!ready || suppressNativeCanvas) return;
     draw();
-    const needsAnim = Boolean(selectedPieceId || checkedCamp || combatEffect || impactEffect);
-    if (!needsAnim) return;
-    let raf = 0;
-    const tick = () => {
-      draw();
-      raf = requestAnimationFrame(tick);
+    const hasContinuousAnim = Boolean(selectedPieceId || checkedCamp);
+    const hasOneShotAnim = Boolean(combatEffect || impactEffect);
+    if (!hasContinuousAnim && !hasOneShotAnim) return;
+
+    const rafHost = canvasRef.current as unknown as {
+      requestAnimationFrame?: (cb: () => void) => number;
+      cancelAnimationFrame?: (id: number) => void;
+    } | null;
+
+    let active = true;
+    let rafId = 0;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleNext = (cb: () => void) => {
+      if (typeof rafHost?.requestAnimationFrame === 'function') {
+        rafId = rafHost.requestAnimationFrame(cb);
+      } else {
+        fallbackTimer = setTimeout(cb, 16);
+      }
     };
-    raf = requestAnimationFrame(tick);
-    const stop = setTimeout(() => cancelAnimationFrame(raf), 2200);
+    const cancelPending = () => {
+      if (rafId && typeof rafHost?.cancelAnimationFrame === 'function') {
+        rafHost.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+    };
+
+    const tick = () => {
+      if (!active) return;
+      draw();
+      scheduleNext(tick);
+    };
+    scheduleNext(tick);
+
+    const stopTimer =
+      !hasContinuousAnim && hasOneShotAnim
+        ? setTimeout(() => {
+            active = false;
+            cancelPending();
+          }, 1500)
+        : null;
+
     return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(stop);
+      active = false;
+      cancelPending();
+      if (stopTimer) clearTimeout(stopTimer);
     };
   }, [
     ready,
@@ -528,7 +585,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       <View
         id={hitId}
         className="relative w-full overflow-hidden rounded"
-        style={{ aspectRatio: `${BOARD_VIEW_W} / ${viewH}` }}
+        style={{ aspectRatio: `${BOARD_VIEW_W} / ${viewH}`, backgroundColor: '#2A1F18' }}
         onTouchEnd={onTouch}
       >
         <Canvas
@@ -549,11 +606,20 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
             {overlay}
           </View>
         )}
-        {suppressNativeCanvas && (
-          <View className="absolute inset-0 z-20" style={{ backgroundColor: '#1A1410' }} />
+        {(!ready || suppressNativeCanvas) && (
+          <View className="absolute inset-0 z-20" style={{ backgroundColor: '#2A1F18' }}>
+            {boardPreviewUrl && (
+              <Image
+                src={boardPreviewUrl}
+                mode="scaleToFill"
+                className="w-full h-full block"
+                style={{ width: '100%', height: '100%' }}
+              />
+            )}
+          </View>
         )}
-        {!ready && !error && !suppressNativeCanvas && (
-          <View className="absolute inset-0 z-20 flex items-center justify-center bg-[#16110E]/80">
+        {slowLoading && !ready && !error && !suppressNativeCanvas && (
+          <View className="absolute inset-0 z-20 flex items-center justify-center bg-[#16110E]/55">
             <Text className="text-xs text-[#D4AF37]">加载像素锁定图集…</Text>
           </View>
         )}

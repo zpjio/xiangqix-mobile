@@ -840,12 +840,20 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                     )}
 
                     {!piece && (
-                      <button
-                        type="button"
-                        disabled={disabled}
+                      <div
+                        role="button"
+                        tabIndex={disabled ? -1 : 0}
+                        aria-disabled={disabled}
                         onClick={() => !disabled && onSelectIntersection?.(row, col)}
+                        onKeyDown={(e) => {
+                          if (disabled) return;
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onSelectIntersection?.(row, col);
+                          }
+                        }}
                         aria-label={`交叉点 第${row + 1}横 第${col + 1}路`}
-                        className={`w-full h-full rounded-full flex items-center justify-center group focus:outline-none touch-manipulation ${
+                        className={`xq-board-intersection-hit w-full h-full rounded-full flex items-center justify-center group touch-manipulation ${
                           disabled ? 'cursor-default' : 'cursor-pointer'
                         }`}
                       >
@@ -856,7 +864,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                         ) : (
                           <span className="w-2 h-2 rounded-full bg-transparent group-hover:bg-[#9E2A2B]/25 transition-colors" />
                         )}
-                      </button>
+                      </div>
                     )}
 
                     {piece && (
@@ -878,14 +886,21 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                         />
 
                         {isLegalTarget && !disabled && (
-                          <button
-                            type="button"
+                          <div
+                            role="button"
+                            tabIndex={0}
                             onClick={() => onSelectIntersection?.(row, col)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                onSelectIntersection?.(row, col);
+                              }
+                            }}
                             aria-label={`吃掉${piece.camp === 'red' ? '红' : '黑'}子`}
-                            className="absolute -inset-0.5 sm:-inset-1 z-40 cursor-pointer pointer-events-auto flex items-center justify-center touch-manipulation"
+                            className="xq-board-intersection-hit absolute -inset-0.5 sm:-inset-1 z-40 cursor-pointer pointer-events-auto flex items-center justify-center touch-manipulation"
                           >
                             <span className="w-full h-full rounded-full border-2 border-[#C8372D] shadow-[0_0_12px_rgba(200,55,45,0.85)]" />
-                          </button>
+                          </div>
                         )}
                       </div>
                     )}

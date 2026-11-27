@@ -2,7 +2,6 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useStat
 import {
   Activity,
   ArrowUpDown,
-  BookOpen,
   BookmarkPlus,
   Camera,
   Check,
@@ -10,50 +9,43 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  Cloud,
+  ClipboardPaste,
   Copy,
-  Download,
   Eraser,
   FileUp,
-  FolderOpen,
   GitBranch,
   GraduationCap,
   Loader2,
-  Lock,
-  Pencil,
+  Monitor,
   Play,
   QrCode,
-  RefreshCw,
   RotateCcw,
   Swords,
-  Trash2,
+  X,
 } from 'lucide-react';
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
+import { recognizeBoardImageToFen } from '@/adapters/backendApi';
 import {
-  fetchCloudContentPackGames,
-  fetchCloudContentPacks,
-  recognizeBoardImageToFen,
-} from '@/adapters/backendApi';
-import { hydrateSavedGameIfNeeded } from '@/store/appStore';
-import {
+  AccountSessionState,
   Camp,
-  CloudContentPackSummaryDto,
-  gameFingerprint,
-  getCachedContentPackVersions,
   MistakePuzzleItem,
   ParsedBranchPgnResult,
-  payloadToSavedGame,
   Piece,
   PieceType,
   ProRepertoireTree,
   SavedGameItem,
-  setCachedContentPackVersion,
   UserPreferences,
   UserProgress,
 } from '@xiangqix/core';
-import { parseBranchedPgn, SAMPLE_BRANCH_PGN } from '@xiangqix/core';
+import { parseBranchedPgn } from '@xiangqix/core';
 import { extractDuelFromTextOrUrl } from '@xiangqix/core';
 import { playInvalidTapSound, playWoodClackSound, speakXiangqiMove, triggerHapticFeedback } from '@/adapters/soundEffects';
+import {
+  copyTextCrossPlatform,
+  pickAndEncodeBoardImageCrossPlatform,
+  pickTextFileCrossPlatform,
+  readClipboardTextCrossPlatform,
+} from '@/adapters/taroAdapter';
 import {
   applyMoveOnBoard,
   BoardMatrix,
@@ -69,19 +61,13 @@ import {
   parseImportText,
   PIECE_LABELS,
   PIECE_LIMITS,
-  resolvePieceGlyph,
   serializeFen,
   STANDARD_FEN,
   validateSetupPosition,
-  validateSetupStrict,
 } from '@xiangqix/core';
-import {
-  copyTextCrossPlatform,
-  pickAndEncodeBoardImageCrossPlatform,
-  pickTextFileCrossPlatform,
-} from '@/adapters/taroAdapter';
-import { BoardActionDock, BoardStageHeader } from './ui/BoardStagePrimitives';
-import { SegmentedTabs } from './ui/SegmentedTabs';
+import { ChessLibraryPanel } from './ChessLibraryPanel';
+import { DesktopHandoffPayload } from './DesktopHandoffModal';
+import { BoardActionDock, BoardStageHeader, SegmentedTabs } from './ui';
 import { XiangqiBoard } from '@/components/board/XiangqiBoard';
 
 const loadShareChallengeModal = () =>
@@ -92,6 +78,8 @@ const ShareChallengeModal = lazy(loadShareChallengeModal);
 interface StudioWorkspaceProps {
   prefs: UserPreferences;
   progress: UserProgress;
+  accountSession?: AccountSessionState;
+  isOnline?: boolean;
   quickShortcut?: { id: number; target: 'archive' } | null;
   onConsumeQuickShortcut?: () => void;
   onAddMistakes?: (items: MistakePuzzleItem[]) => void;
@@ -116,32 +104,35 @@ interface StudioWorkspaceProps {
   }) => void;
   onSaveToArchive: (item: {
     title: string;
-    source: 'studio' | 'import';
+    source?: SavedGameItem['source'];
     baseFen: string;
     movesIccs: string[];
     redName: string;
     blackName: string;
     pgnText?: string;
+    starred?: boolean;
+    cloudCatalogId?: string;
+    category?: SavedGameItem['category'];
+    event?: string;
+    result?: SavedGameItem['result'];
+    folderId?: string;
   }) => void;
   onSaveToRepertoire?: (tree: ProRepertoireTree) => void;
+  onToggleStarSavedGame?: (id: string) => void;
   onRenameSavedGame: (id: string, title: string) => void;
   onDeleteSavedGame: (id: string) => void;
+  onCreateFolder?: (name: string) => void;
+  onDeleteFolder?: (folderId: string) => void;
+  onAssignGameFolder?: (gameId: string, folderId: string | undefined) => void;
+  onTriggerSync?: () => void;
+  onOpenLogin?: () => void;
+  onOpenDesktopHandoff?: (payload: DesktopHandoffPayload) => void;
+  onSyncHandoffProvider?: (getter: () => DesktopHandoffPayload) => void;
 }
 
 type StudioSubTab = 'setup' | 'import' | 'archive';
 
 const PIECE_ORDER: PieceType[] = ['rook', 'horse', 'cannon', 'elephant', 'advisor', 'pawn', 'general'];
-
-const SAMPLE_FEN = '3k5/4a4/4ba3/9/9/9/9/4B4/3R5/4K4 w - - 0 1';
-const SAMPLE_PGN = `[Event "古谱精选 · 顺炮直车对横车"]
-[Red "红方"]
-[Black "黑方"]
-[Result "*"]
-
-1. 炮二平五 炮8平5
-2. 马二进三 马2进3
-3. 车一平二 车1进1
-4. 马八进七 车1平6`;
 
 function createKingsOnlyBoard(): BoardMatrix {
   const b = createEmptyBoard();
@@ -194,97 +185,29 @@ async function compressBoardImageFile(file: File): Promise<string> {
   });
 }
 
-export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
+export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   prefs,
   progress,
+  accountSession,
+  isOnline = true,
   quickShortcut,
   onConsumeQuickShortcut,
   onSendToPlay,
   onTransferToStudy,
   onSaveToArchive,
   onSaveToRepertoire,
+  onToggleStarSavedGame,
   onRenameSavedGame,
   onDeleteSavedGame,
+  onCreateFolder,
+  onDeleteFolder,
+  onAssignGameFolder,
+  onTriggerSync,
+  onOpenLogin,
+  onOpenDesktopHandoff,
+  onSyncHandoffProvider,
 }) => {
   const [subTab, setSubTab] = useState<StudioSubTab>('setup');
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingTitle, setEditingTitle] = useState('');
-  const [visibleArchiveCount, setVisibleArchiveCount] = useState(12);
-
-  useEffect(() => {
-    if (subTab === 'archive') {
-      setVisibleArchiveCount(12);
-    }
-  }, [subTab]);
-
-  const loadCloudPacks = useCallback(async () => {
-    setCloudPacksLoading(true);
-    setCloudPacksError(null);
-    try {
-      const res = await fetchCloudContentPacks();
-      setCloudPacks(res.packs || []);
-    } catch (err) {
-      setCloudPacksError(err instanceof Error ? err.message : '拉取云端谱包列表失败');
-    } finally {
-      setCloudPacksLoading(false);
-    }
-  }, []);
-
-  const handleImportCloudPack = useCallback(
-    async (pack: CloudContentPackSummaryDto) => {
-      setImportingPackSlug(pack.slug);
-      setCloudPackNotice(null);
-      setCloudPacksError(null);
-      try {
-        const res = await fetchCloudContentPackGames(pack.slug);
-        const existingFps = new Set<string>(
-          progress.savedGames.map((sg) => gameFingerprint(sg.baseFen, sg.movesIccs))
-        );
-        let imported = 0;
-        let skipped = 0;
-        for (const g of res.games) {
-          const mapped = payloadToSavedGame(g.id, {
-            pgn: g.pgn,
-            fingerprint: g.fingerprint,
-            title: g.title,
-            source: 'import',
-            createdAt: Date.now(),
-            ext: {
-              baseFen: g.startFen,
-              redName: g.redPlayer,
-              blackName: g.blackPlayer,
-            },
-          });
-          const fp = gameFingerprint(mapped.baseFen, mapped.movesIccs);
-          if (existingFps.has(fp)) {
-            skipped += 1;
-            continue;
-          }
-          existingFps.add(fp);
-          onSaveToArchive({
-            title: mapped.title,
-            source: 'import',
-            baseFen: mapped.baseFen,
-            movesIccs: mapped.movesIccs,
-            redName: mapped.redName,
-            blackName: mapped.blackName,
-            pgnText: mapped.pgnText,
-          });
-          imported += 1;
-        }
-        setCachedContentPackVersion(pack.slug, res.pack.version);
-        setInstalledPackVersions(getCachedContentPackVersions());
-        setCloudPackNotice(
-          `已导入「${res.pack.title}」：新增 ${imported} 局，跳过重复 ${skipped} 局`
-        );
-      } catch (err) {
-        setCloudPacksError(err instanceof Error ? err.message : '导入专题谱包失败');
-      } finally {
-        setImportingPackSlug(null);
-      }
-    },
-    [onSaveToArchive, progress.savedGames]
-  );
 
   useEffect(() => {
     if (!quickShortcut) return;
@@ -304,21 +227,26 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
   });
   const [setupHint, setSetupHint] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [hydratingGameId, setHydratingGameId] = useState<string | null>(null);
 
   // 导入导出、含分支谱阅览与约战弹窗状态
   const [importInput, setImportInput] = useState('');
   const [importTitle, setImportTitle] = useState('');
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [cloudPacksExpanded, setCloudPacksExpanded] = useState(false);
-  const [cloudPacksLoading, setCloudPacksLoading] = useState(false);
-  const [cloudPacks, setCloudPacks] = useState<CloudContentPackSummaryDto[]>([]);
-  const [cloudPacksError, setCloudPacksError] = useState<string | null>(null);
-  const [cloudPackNotice, setCloudPackNotice] = useState<string | null>(null);
-  const [importingPackSlug, setImportingPackSlug] = useState<string | null>(null);
-  const [installedPackVersions, setInstalledPackVersions] = useState<Record<string, number>>(() =>
-    getCachedContentPackVersions()
-  );
+
+  const handlePasteFromClipboard = useCallback(async () => {
+    setPasteNotice(null);
+    try {
+      const text = await readClipboardTextCrossPlatform();
+      if (!text || !text.trim()) {
+        setPasteNotice('剪贴板暂无文本内容');
+        return;
+      }
+      setImportInput(text.trim());
+    } catch {
+      setPasteNotice('未能自动读取剪贴板，请直接长按下方输入框粘贴');
+    }
+  }, []);
   const [branchViewerOpen, setBranchViewerOpen] = useState(false);
   const [activeLineIds, setActiveLineIds] = useState<string[]>([]);
   const [studyCursor, setStudyCursor] = useState(0);
@@ -364,15 +292,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
     return counts;
   }, [setupBoard]);
 
+  const setupValidation = useMemo(() => validateSetupPosition(setupBoard, setupTurn), [setupBoard, setupTurn]);
   const setupFen = useMemo(() => serializeFen(setupBoard, setupTurn, 0, 1), [setupBoard, setupTurn]);
-  const setupValidation = useMemo(() => {
-    const base = validateSetupPosition(setupBoard, setupTurn);
-    const strict = validateSetupStrict(setupFen);
-    if (!strict.valid && strict.reason && !base.errors.includes(strict.reason)) {
-      return { valid: false, errors: [...base.errors, strict.reason] };
-    }
-    return base;
-  }, [setupBoard, setupFen, setupTurn]);
 
   const setupAllowedTargets = useMemo(() => {
     const set = new Set<string>();
@@ -386,6 +307,34 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
     }
     return set;
   }, [selectedTool]);
+
+  const buildStudioHandoffPayload = useCallback((): DesktopHandoffPayload => {
+    const title = importTitle.trim() || `自摆局面 · ${setupTurn === 'red' ? '红先' : '黑先'}`;
+    const pgnText = exportPgnText({
+      title,
+      redName: '红方',
+      blackName: '黑方',
+      baseFen: setupFen,
+      moves: [],
+    });
+    return {
+      title,
+      baseFen: setupFen,
+      currentFen: setupFen,
+      movesIccs: [],
+      currentPly: 0,
+      flipped,
+      redName: '红方',
+      blackName: '黑方',
+      branchCount: 1,
+      annotationCount: 0,
+      pgnText,
+    };
+  }, [importTitle, setupTurn, setupFen, flipped]);
+
+  useEffect(() => {
+    onSyncHandoffProvider?.(buildStudioHandoffPayload);
+  }, [onSyncHandoffProvider, buildStudioHandoffPayload]);
 
   const handleSetupSquareClick = useCallback(
     (row: number, col: number) => {
@@ -458,7 +407,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
       const ok = await copyTextCrossPlatform(text);
       if (!ok) throw new Error('copy failed');
       setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 1600);
+      setTimeout(() => setCopiedKey(null), 1600);
     } catch {
       // ignore clipboard error
     }
@@ -732,10 +681,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
         playWoodClackSound(4, 4, { isCapture: false, isCheck: false, enabled: prefs.soundEnabled });
         triggerHapticFeedback('move', prefs.hapticsEnabled);
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : '读取图片异常';
+        const msg = err instanceof Error ? err.message : '识谱请求异常';
         setVisionStatus({
           tone: 'err',
-          title: '读取截图失败',
+          title: '识谱请求失败',
           detail: msg,
         });
       } finally {
@@ -844,7 +793,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                 color: active ? 'var(--xq-text-on-accent)' : isRed ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
               }}
             >
-              {resolvePieceGlyph(camp, type, !!prefs.useTraditionalChar)}
+              {PIECE_LABELS[camp][type]}
             </span>
             <span className={`text-[10px] font-mono-tech tabular-nums mt-0.5 ${active ? 'opacity-90' : 'xq-text-muted'}`}>
               余 {remaining}
@@ -855,40 +804,160 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
     </div>
   );
 
-  return (
-    <div className="w-full min-w-0 flex flex-col gap-4 max-w-6xl mx-auto">
-      {/* 顶部子导航（对齐桌面版「局面编辑」工作台，移动端单行紧凑） */}
-      <div className="flex items-center justify-between gap-2 flex-wrap min-w-0">
-        <div className="min-w-0">
-          <h1 className="text-base sm:text-xl font-bold font-serif-sc xq-text-primary">局面编辑</h1>
-          <p className="hidden sm:block text-xs xq-text-secondary mt-0.5">
-            纯摆局编辑器 · 跨端 #share= 与 PGN 导入导出 · 收藏棋谱
-          </p>
-        </div>
+  const renderCompactMobileTray = (camp: Camp, extraAction: 'eraser' | 'turn') => (
+    <div className="lg:hidden xq-board-stage grid grid-cols-8 gap-1">
+      {PIECE_ORDER.map((type) => {
+        const count = pieceCounts[camp][type];
+        const limit = PIECE_LIMITS[type];
+        const remaining = Math.max(0, limit - count);
+        const active = selectedTool !== 'eraser' && selectedTool.camp === camp && selectedTool.type === type;
+        const isRed = camp === 'red';
+        const exhausted = remaining === 0 && type !== 'general';
+        return (
+          <button
+            key={`m-${camp}-${type}`}
+            type="button"
+            onClick={() => setSelectedTool({ camp, type })}
+            className={`min-h-[44px] px-0.5 rounded-lg border flex flex-col items-center justify-center cursor-pointer transition-colors ${
+              active ? 'xq-btn-primary' : 'xq-elevated'
+            } ${exhausted && !active ? 'opacity-40' : ''}`}
+            style={!active ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
+          >
+            <span
+              className="font-serif-sc font-bold text-[15px] leading-none"
+              style={{
+                color: active
+                  ? 'var(--xq-text-on-accent)'
+                  : isRed
+                  ? 'var(--xq-eval-red)'
+                  : 'var(--xq-text-primary)',
+              }}
+            >
+              {PIECE_LABELS[camp][type]}
+            </span>
+            <span className={`text-[9.5px] font-mono-tabular mt-0.5 leading-none ${active ? 'opacity-90' : 'xq-text-muted'}`}>
+              {remaining}
+            </span>
+          </button>
+        );
+      })}
+      {extraAction === 'eraser' ? (
+        <button
+          type="button"
+          onClick={() => setSelectedTool('eraser')}
+          aria-label="移除棋子"
+          title="移除棋子"
+          className={`min-h-[44px] rounded-lg border flex flex-col items-center justify-center cursor-pointer ${
+            selectedTool === 'eraser' ? 'xq-btn-primary' : 'xq-btn-secondary'
+          }`}
+          style={selectedTool !== 'eraser' ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
+        >
+          <Eraser className="w-3.5 h-3.5" />
+          <span className="text-[9.5px] mt-0.5 leading-none">删</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setSetupTurn((t) => (t === 'red' ? 'black' : 'red'))}
+          aria-label="切换先走方"
+          title="切换红先/黑先"
+          className="min-h-[44px] rounded-lg border xq-btn-secondary flex flex-col items-center justify-center cursor-pointer"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          <span
+            className="text-[11px] font-bold leading-none"
+            style={{ color: setupTurn === 'red' ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)' }}
+          >
+            {setupTurn === 'red' ? '红先' : '黑先'}
+          </span>
+          <span className="text-[9.5px] xq-text-muted mt-0.5 leading-none">⇄</span>
+        </button>
+      )}
+    </div>
+  );
 
-        <div className="w-full sm:w-auto min-w-0 overflow-x-auto no-scrollbar max-w-full">
+  return (
+    <div className="w-full min-w-0 flex flex-col gap-2.5 sm:gap-3.5 max-w-6xl mx-auto">
+      <input
+        ref={visionInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        onChange={handleVisionFileChange}
+        className="hidden"
+      />
+
+      {/* 顶部单行子导航 + 外显「拍照识谱」入口 */}
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <div className="min-w-0 flex-1 overflow-x-auto no-scrollbar">
           <SegmentedTabs
             ariaLabel="局面编辑标签切换"
+            size="sm"
             value={subTab}
             onChange={setSubTab}
             items={[
-              { id: 'setup', label: '纯摆局编辑' },
-              { id: 'import', label: '导入导出' },
-              { id: 'archive', label: `收藏棋谱 (${progress.savedGames.length})` },
+              { id: 'setup', label: '摆局' },
+              { id: 'import', label: '导入' },
+              { id: 'archive', label: '棋谱档案库' },
             ]}
           />
         </div>
+
+        <button
+          type="button"
+          disabled={isRecognizingImage}
+          onClick={() => {
+            setSubTab('setup');
+            handlePickVisionImage();
+          }}
+          className="min-h-[38px] px-2.5 rounded-xl xq-btn-secondary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-55"
+        >
+          {isRecognizingImage ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+          ) : (
+            <Camera className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+          )}
+          <span>{isRecognizingImage ? '识谱中…' : '拍照识谱'}</span>
+        </button>
       </div>
 
-      {/* 子标签 1：自由摆盘 */}
+      {/* 子标签 1：自由摆盘（移动端零滚动上下贴盘棋子托盘，桌面端双栏专业工作台） */}
       {subTab === 'setup' && (
-        <div className="w-full min-w-0 flex flex-col lg:grid lg:grid-cols-12 gap-3 lg:gap-4 items-start">
+        <div className="w-full min-w-0 flex flex-col lg:grid lg:grid-cols-12 gap-2 lg:gap-4 items-start">
           <div className="w-full min-w-0 lg:col-span-7 flex flex-col gap-1.5">
+            {/* 拍照识谱结果提示条 */}
+            {visionStatus && (
+              <div
+                className="xq-board-stage px-3 py-1.5 rounded-xl border xq-elevated text-xs flex items-center justify-between gap-2"
+                style={{
+                  borderColor: visionStatus.tone === 'ok' ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+                  color: visionStatus.tone === 'ok' ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+                }}
+              >
+                <span className="truncate font-medium">
+                  {visionStatus.title} · {visionStatus.detail}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setVisionStatus(null)}
+                  className="text-[11px] xq-text-muted shrink-0 cursor-pointer"
+                >
+                  收起
+                </button>
+              </div>
+            )}
+
+            {/* 移动端上盘托盘（黑方 7 子 + 橡皮擦） */}
+            {renderCompactMobileTray(flipped ? 'red' : 'black', 'eraser')}
+
             <XiangqiBoard
               board={setupBoard}
               flipped={flipped}
-              themeId={prefs.themeId}
-                fontScheme={prefs.fontScheme}
+              themeId={prefs.boardThemeId}
+              fontScheme={prefs.fontScheme}
+              effectsLevel="light"
+              soundEnabled={prefs.soundEnabled}
+              craftStyle={prefs.pieceCraft}
+              boardMaterial={prefs.boardMaterial}
               showCoordinates={prefs.showCoordinates}
               selectedSquare={null}
               legalTargets={[]}
@@ -897,99 +966,155 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
               setupAllowedTargets={setupAllowedTargets}
               onSquareClick={handleSetupSquareClick}
             />
-            <div className="hidden sm:block text-[11px] xq-text-muted text-center">
-              提示：选择下方棋子后点击棋盘高亮位置放置；点击棋盘上已有棋子可直接移除。
+
+            {/* 移动端下盘托盘（红方 7 子 + 红/黑先走切换） */}
+            {renderCompactMobileTray(flipped ? 'black' : 'red', 'turn')}
+
+            {/* 移动端单行合法性状态 + 快捷副操作（续战AI / 收藏 / FEN） */}
+            <div className="lg:hidden xq-board-stage flex items-center justify-between gap-2 px-1 text-[11.5px]">
+              <span
+                className="truncate font-medium"
+                style={{
+                  color: setupValidation.valid ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+                }}
+              >
+                {setupHint
+                  ? setupHint
+                  : setupValidation.valid
+                  ? `局面合法（${setupTurn === 'red' ? '红先' : '黑先'}）`
+                  : setupValidation.errors[0]}
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={!setupValidation.valid}
+                  onClick={() =>
+                    onSendToPlay({
+                      baseFen: setupFen,
+                      movesIccs: [],
+                      redName: '我方',
+                      blackName: '象棋X 引擎',
+                      enableAnalysis: false,
+                      opponentMode: 'ai',
+                    })
+                  }
+                  className="h-[30px] px-2 rounded-lg xq-btn-secondary text-[11px] font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                >
+                  续战AI
+                </button>
+                <button
+                  type="button"
+                  disabled={!setupValidation.valid}
+                  onClick={() => {
+                    onSaveToArchive({
+                      title: `自摆局面 · ${setupTurn === 'red' ? '红先' : '黑先'}`,
+                      source: 'studio',
+                      baseFen: setupFen,
+                      movesIccs: [],
+                      redName: '自摆·红',
+                      blackName: '自摆·黑',
+                    });
+                    setSetupHint('已存入收藏谱库');
+                  }}
+                  className="h-[30px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                >
+                  收藏
+                </button>
+                <button
+                  type="button"
+                  onClick={() => copyText('setup-fen', setupFen)}
+                  className="h-[30px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                >
+                  {copiedKey === 'setup-fen' ? '已复制' : 'FEN'}
+                </button>
+              </div>
+            </div>
+
+            {/* 移动端底部 4 键主操作栏（仅留将帅 · 还原初始 · 左右镜像 · 去拆棋复盘） */}
+            <div className="lg:hidden xq-board-stage grid grid-cols-4 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSetupBoard(createKingsOnlyBoard());
+                  setSetupHint('已仅留将帅');
+                }}
+                className="min-h-[44px] px-1 rounded-xl text-[12px] font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+              >
+                仅留将帅
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSetupBoard(parseFen(STANDARD_FEN).board);
+                  setSetupTurn('red');
+                  setSetupHint('已还原初始开局');
+                }}
+                className="min-h-[44px] px-1 rounded-xl text-[12px] font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+              >
+                还原初始
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSetupBoard((prev) =>
+                    prev.map((row, rIdx) =>
+                      [...row].reverse().map((cell, cIdx) =>
+                        cell ? { ...cell, row: rIdx, col: cIdx } : null
+                      )
+                    )
+                  );
+                  setSetupHint('已左右镜像');
+                }}
+                className="min-h-[44px] px-1 rounded-xl text-[12px] font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+              >
+                左右镜像
+              </button>
+              <button
+                type="button"
+                disabled={!setupValidation.valid}
+                onClick={() => {
+                  if (onTransferToStudy) {
+                    onTransferToStudy({
+                      baseFen: setupFen,
+                      movesIccs: [],
+                      flipped,
+                      title: '自摆局面拆解',
+                      redName: '自摆局面·红',
+                      blackName: '自摆局面·黑',
+                      autoRunReview: false,
+                    });
+                  } else {
+                    onSendToPlay({
+                      baseFen: setupFen,
+                      movesIccs: [],
+                      redName: '自摆局面·红',
+                      blackName: '自摆局面·黑',
+                      enableAnalysis: true,
+                      opponentMode: 'local-pvp',
+                    });
+                  }
+                }}
+                className="min-h-[44px] px-1.5 rounded-xl text-[12px] font-bold xq-btn-primary whitespace-nowrap disabled:opacity-40 cursor-pointer"
+              >
+                去拆棋 ▶
+              </button>
+            </div>
+
+            <div className="hidden lg:block text-[11px] xq-text-muted text-center">
+              提示：选择右侧棋子后点击棋盘高亮位置放置；点击棋盘上已有棋子可直接移除；按 Ctrl+V 可直接粘贴截图识谱。
             </div>
           </div>
 
-          <aside className="w-full min-w-0 lg:col-span-5 flex flex-col gap-2.5 sm:gap-3">
-            <input
-              ref={visionInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={handleVisionFileChange}
-              className="hidden"
-            />
-
-            {/* 智能识谱 · 截图/拍照自动摆局卡 */}
-            <div
-              className="rounded-2xl border p-3 sm:p-4 xq-surface flex flex-col gap-2"
-              style={{ borderColor: 'var(--xq-accent-gold)' }}
-            >
+          {/* 桌面端右侧完整子力盘与导出面板 */}
+          <aside className="hidden lg:flex w-full min-w-0 lg:col-span-5 flex-col gap-3">
+            <div className="rounded-2xl border p-4 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-serif-sc font-bold xq-text-primary flex items-center gap-1.5">
-                    <Camera className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <span>截图 / 拍照智能识谱</span>
-                  </div>
-                  <div className="text-[11px] xq-text-secondary mt-0.5">
-                    上传古书残局图、视频截图或直接按 Ctrl+V 粘贴图片自动摆盘
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={isRecognizingImage}
-                  onClick={handlePickVisionImage}
-                  className="min-h-[42px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-55"
-                >
-                  {isRecognizingImage ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                      <span>识谱中…</span>
-                    </>
-                  ) : (
-                    <>
-                      <Camera className="w-3.5 h-3.5 shrink-0" />
-                      <span>传图摆局</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {visionStatus && (
-                <div
-                  className="px-3 py-2 rounded-xl xq-elevated text-xs flex items-center justify-between gap-2"
-                  style={{
-                    color: visionStatus.tone === 'ok' ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
-                  }}
-                >
-                  <div className="min-w-0">
-                    <div className="font-semibold truncate">{visionStatus.title}</div>
-                    <div className="text-[11px] xq-text-secondary mt-0.5">{visionStatus.detail}</div>
-                  </div>
-                  {visionStatus.tone === 'ok' && visionStatus.fen && onTransferToStudy && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onTransferToStudy({
-                          baseFen: visionStatus.fen!,
-                          movesIccs: [],
-                          flipped,
-                          title: importTitle.trim() || '识谱局面拆解',
-                          redName: '红方',
-                          blackName: '黑方',
-                          autoRunReview: false,
-                        })
-                      }
-                      className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      去拆棋
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="rounded-2xl border p-3 sm:p-4 xq-surface flex flex-col gap-2.5 sm:gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold xq-text-secondary">
-                  子力拾取盘 <span className="font-normal xq-text-muted sm:hidden">（点选后点棋盘放置/移除）</span>
-                </span>
+                <span className="text-xs font-semibold xq-text-secondary">子力拾取盘</span>
                 <button
                   type="button"
                   onClick={() => setSelectedTool('eraser')}
-                  className={`min-h-[36px] sm:min-h-[42px] px-2.5 sm:px-3 rounded-xl text-xs font-medium flex items-center gap-1 whitespace-nowrap cursor-pointer ${
-                    selectedTool === 'eraser' ? 'xq-btn-primary' : 'xq-btn-secondary'
+                  className={`min-h-[38px] px-3 rounded-xl text-xs font-medium flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                    selectedTool === 'eraser' ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
                   }`}
                 >
                   <Eraser className="w-3.5 h-3.5 shrink-0" />
@@ -1015,15 +1140,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                 </div>
               )}
 
-              {/* 快捷操作与先手切换（移动端 5 列单行紧凑排布） */}
-              <div className="grid grid-cols-5 gap-1 sm:gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              <div className="grid grid-cols-5 gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                 <button
                   type="button"
                   onClick={() => {
                     setSetupBoard(createKingsOnlyBoard());
                     setSetupHint('已清空为仅留将帅');
                   }}
-                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  className="min-h-[42px] px-2 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
                   仅留将帅
                 </button>
@@ -1034,10 +1158,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                     setSetupTurn('red');
                     setSetupHint('已恢复标准开局');
                   }}
-                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="min-h-[42px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
-                  <RotateCcw className="hidden sm:inline w-3.5 h-3.5 shrink-0" />
-                  <span>恢复初始</span>
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  <span>还原</span>
                 </button>
                 <button
                   type="button"
@@ -1051,60 +1175,48 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                     );
                     setSetupHint('已执行「左右镜像」对称转换');
                   }}
-                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  className="min-h-[42px] px-2 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
-                  左右镜像
+                  镜像
                 </button>
                 <button
                   type="button"
                   onClick={() => setFlipped((f) => !f)}
-                  title="上下翻转棋盘（红黑视角互换）"
-                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="min-h-[42px] px-2 rounded-xl text-xs font-medium xq-btn-secondary flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
-                  <ArrowUpDown className="hidden sm:inline w-3.5 h-3.5 shrink-0" />
+                  <ArrowUpDown className="w-3.5 h-3.5 shrink-0" />
                   <span>翻转</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setSetupTurn((t) => (t === 'red' ? 'black' : 'red'))}
-                  className="min-h-[38px] sm:min-h-[44px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-xs font-semibold xq-btn-secondary whitespace-nowrap cursor-pointer"
+                  className="min-h-[42px] px-2 rounded-xl text-xs font-semibold xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
                   {setupTurn === 'red' ? '红先走' : '黑先走'}
                 </button>
               </div>
             </div>
 
-            {/* 合法性校验 & FEN & 启动入口 */}
-            <div className="rounded-2xl border p-3 sm:p-4 xq-surface flex flex-col gap-2.5 sm:gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              <div className="flex items-center justify-between gap-2">
-                {setupValidation.valid ? (
-                  <div className="text-xs font-medium" style={{ color: 'var(--xq-accent-jade)' }}>
-                    局面合法 · 可直接推演或挑战 AI
-                  </div>
-                ) : (
-                  <div className="text-xs flex flex-col gap-1" style={{ color: 'var(--xq-eval-red)' }}>
-                    {setupValidation.errors.map((err, i) => (
-                      <div key={i}>• {err}</div>
-                    ))}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => copyText('setup-fen', setupFen)}
-                  className="sm:hidden min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
-                >
-                  {copiedKey === 'setup-fen' ? <Check className="w-3 h-3" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3 h-3" />}
-                  <span>{copiedKey === 'setup-fen' ? '已复制' : '复制 FEN'}</span>
-                </button>
-              </div>
+            <div className="rounded-2xl border p-4 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              {setupValidation.valid ? (
+                <div className="text-xs font-medium" style={{ color: 'var(--xq-accent-jade)' }}>
+                  局面合法 · 可直接推演、续战或电脑续拆
+                </div>
+              ) : (
+                <div className="text-xs flex flex-col gap-1" style={{ color: 'var(--xq-eval-red)' }}>
+                  {setupValidation.errors.map((err, i) => (
+                    <div key={i}>• {err}</div>
+                  ))}
+                </div>
+              )}
 
-              <div className="hidden sm:flex items-center gap-2 p-2.5 rounded-xl xq-elevated">
+              <div className="flex items-center gap-2 p-2.5 rounded-xl xq-elevated">
                 <code className="flex-1 text-[11px] font-mono-tech xq-text-secondary break-all select-all">{setupFen}</code>
                 <button
                   type="button"
                   onClick={() => copyText('setup-fen', setupFen)}
                   aria-label="复制 FEN"
-                  className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+                  className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   {copiedKey === 'setup-fen' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
@@ -1136,7 +1248,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                       });
                     }
                   }}
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
                 >
                   <Activity className="w-4 h-4 shrink-0" />
                   <span>转入拆棋复盘</span>
@@ -1154,31 +1266,36 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                       opponentMode: 'ai',
                     })
                   }
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-accent flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
                 >
                   <Swords className="w-4 h-4 shrink-0" />
                   <span>转入实战对弈</span>
                 </button>
               </div>
+
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   disabled={!setupValidation.valid}
-                  onClick={() =>
-                    setShareTarget({
-                      title: '研社自摆局面',
-                      subtitle: `${setupTurn === 'red' ? '红方先走' : '黑方先走'} · 扫码直达拆招`,
-                      fen: setupFen,
-                      movesIccs: [],
-                      redName: '红方',
-                      blackName: '黑方',
-                      board: setupBoard,
-                    })
-                  }
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                  onClick={() => {
+                    if (onOpenDesktopHandoff) {
+                      onOpenDesktopHandoff(buildStudioHandoffPayload());
+                    } else {
+                      setShareTarget({
+                        title: '自摆局面',
+                        subtitle: `${setupTurn === 'red' ? '红方先走' : '黑方先走'} · 扫码直达拆招`,
+                        fen: setupFen,
+                        movesIccs: [],
+                        redName: '红方',
+                        blackName: '黑方',
+                        board: setupBoard,
+                      });
+                    }
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
                 >
-                  <QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                  <span>局面二维码</span>
+                  <Monitor className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>电脑续拆</span>
                 </button>
                 <button
                   type="button"
@@ -1192,12 +1309,12 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                       redName: '自摆·红',
                       blackName: '自摆·黑',
                     });
-                    setSetupHint('已存入「收藏棋谱」，支持跨端同步与随时调阅');
+                    setSetupHint('已存入「收藏谱库」');
                   }}
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
                 >
                   <BookmarkPlus className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-                  <span>保存棋谱</span>
+                  <span>存入收藏</span>
                 </button>
               </div>
             </div>
@@ -1233,8 +1350,12 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                 <XiangqiBoard
                   board={studyDisplayBoard}
                   flipped={studyFlipped}
-                  themeId={prefs.themeId}
-                fontScheme={prefs.fontScheme}
+                  themeId={prefs.boardThemeId}
+                  fontScheme={prefs.fontScheme}
+                  effectsLevel="light"
+                  soundEnabled={prefs.soundEnabled}
+                  craftStyle={prefs.pieceCraft}
+                  boardMaterial={prefs.boardMaterial}
                   showCoordinates={prefs.showCoordinates}
                   selectedSquare={trialSelected}
                   legalTargets={studyTrialLegalTargets}
@@ -1395,51 +1516,44 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div className="lg:col-span-7 rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-xs font-semibold xq-text-secondary">粘贴 FEN 局面串或含分支中文 PGN</span>
-                <div className="flex items-center gap-1.5 flex-wrap">
+                <h2 className="text-sm font-bold font-serif-sc xq-text-primary whitespace-nowrap">
+                  导入棋谱或局面
+                </h2>
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setImportInput(SAMPLE_FEN)}
-                    className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
+                    onClick={() => void handlePasteFromClipboard()}
+                    className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                      importInput.trim() ? 'xq-btn-secondary' : 'xq-btn-primary'
+                    }`}
                   >
-                    示例 FEN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setImportInput(SAMPLE_PGN)}
-                    className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
-                  >
-                    示例 PGN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setImportInput(SAMPLE_BRANCH_PGN)}
-                    className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                  >
-                    <GitBranch className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <span>含分支示例</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isRecognizingImage}
-                    onClick={handlePickVisionImage}
-                    className="min-h-[42px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-55"
-                  >
-                    {isRecognizingImage ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    ) : (
-                      <Camera className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span>{isRecognizingImage ? '识谱中…' : '截图识谱'}</span>
+                    <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
+                    <span>一键粘贴</span>
                   </button>
                   <button
                     type="button"
                     onClick={handlePickStudyFile}
-                    className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    className="min-h-[38px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     <FileUp className="w-3.5 h-3.5 shrink-0" />
                     <span>上传文件</span>
                   </button>
+                  {importInput.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImportInput('');
+                        setImportTitle('');
+                        setPasteNotice(null);
+                        setBranchViewerOpen(false);
+                      }}
+                      aria-label="清空输入内容"
+                      className="min-h-[38px] px-2.5 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5 shrink-0" />
+                      <span>清空</span>
+                    </button>
+                  )}
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1447,33 +1561,30 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                     onChange={handleFileUpload}
                     className="hidden"
                   />
-                  <input
-                    ref={visionInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={handleVisionFileChange}
-                    className="hidden"
-                  />
                 </div>
               </div>
 
-              <input
-                type="text"
-                value={importTitle}
-                onChange={(e) => setImportTitle(e.target.value)}
-                placeholder="棋谱标题（可选，保存棋谱时使用）"
-                className="w-full min-h-[42px] px-3 py-2.5 rounded-xl border text-xs xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+              <textarea
+                value={importInput}
+                onChange={(e) => {
+                  setImportInput(e.target.value);
+                  if (pasteNotice) setPasteNotice(null);
+                }}
+                rows={7}
+                placeholder="粘贴 FEN 局面串、中文纵线 PGN（支持变着与讲评）、桌面端 #share= 链接或 XQX1 口令…"
+                className="w-full p-3 rounded-xl border text-xs font-mono-tech xq-elevated xq-text-primary placeholder:text-[var(--xq-text-muted)] leading-relaxed focus:outline-none focus:border-[var(--xq-accent-gold)]"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               />
 
-              <textarea
-                value={importInput}
-                onChange={(e) => setImportInput(e.target.value)}
-                rows={8}
-                placeholder="支持桌面端 #share= 直链、含 (变着) 与 {讲评} 的中文纵线 PGN、【象棋X】口令或标准中国象棋 FEN"
-                className="w-full p-3 rounded-xl border text-xs font-mono-tech xq-elevated xq-text-primary leading-relaxed focus:outline-none focus:border-[var(--xq-accent-gold)]"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              />
+              {pasteNotice && (
+                <div className="text-[11.5px] xq-text-secondary">{pasteNotice}</div>
+              )}
+
+              {!importInput.trim() && (
+                <div className="text-[11.5px] xq-text-muted leading-relaxed">
+                  支持 .pgn / .fen / .txt 文件、跨端分享链接及含分支讲评棋谱；拍照识别棋盘请点右上角「拍照识谱」。
+                </div>
+              )}
 
               {importPreview && !importPreview.ok && (
                 <div className="p-3 rounded-xl text-xs font-medium" style={{ backgroundColor: 'var(--xq-radar-warn-bg)', color: 'var(--xq-eval-red)' }}>
@@ -1482,34 +1593,45 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
               )}
 
               {importPreview?.ok && (
-                <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
-                  <div className="text-xs font-medium flex items-center justify-between gap-2 flex-wrap" style={{ color: 'var(--xq-accent-jade)' }}>
-                    <span>
-                      解析成功 · 主变 {importPreview.parsed.movesIccs.length} 手
-                      {importPreview.branchStudy && importPreview.branchStudy.totalBranches > 0
-                        ? ` · 含 ${importPreview.branchStudy.totalBranches} 条变着`
-                        : ''}
-                      {importPreview.parsed.redName || importPreview.parsed.blackName
-                        ? ` · ${importPreview.parsed.redName || '红方'} vs ${importPreview.parsed.blackName || '黑方'}`
-                        : ''}
-                    </span>
-                    {importPreview.branchStudy && importPreview.branchStudy.mainLineIds.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setBranchViewerOpen((v) => !v)}
-                        className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                      >
-                        <GitBranch className="w-3.5 h-3.5" />
-                        <span>{branchViewerOpen ? '隐藏阅览棋盘' : '展开分支棋盘'}</span>
-                      </button>
+                <>
+                  <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
+                    <div className="text-xs font-medium flex items-center justify-between gap-2 flex-wrap" style={{ color: 'var(--xq-accent-jade)' }}>
+                      <span>
+                        解析成功 · 主变 {importPreview.parsed.movesIccs.length} 手
+                        {importPreview.branchStudy && importPreview.branchStudy.totalBranches > 0
+                          ? ` · 含 ${importPreview.branchStudy.totalBranches} 条变着`
+                          : ''}
+                        {importPreview.parsed.redName || importPreview.parsed.blackName
+                          ? ` · ${importPreview.parsed.redName || '红方'} vs ${importPreview.parsed.blackName || '黑方'}`
+                          : ''}
+                      </span>
+                      {importPreview.branchStudy && importPreview.branchStudy.mainLineIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setBranchViewerOpen((v) => !v)}
+                          className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <GitBranch className="w-3.5 h-3.5" />
+                          <span>{branchViewerOpen ? '隐藏阅览棋盘' : '展开分支棋盘'}</span>
+                        </button>
+                      )}
+                    </div>
+                    {importPreview.chineseMoves.length > 0 && (
+                      <div className="text-xs xq-text-secondary leading-relaxed max-h-24 overflow-y-auto">
+                        {importPreview.chineseMoves.map((m, i) => `${i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ''}${m.notation}`).join(' ')}
+                      </div>
                     )}
                   </div>
-                  {importPreview.chineseMoves.length > 0 && (
-                    <div className="text-xs xq-text-secondary leading-relaxed max-h-24 overflow-y-auto">
-                      {importPreview.chineseMoves.map((m, i) => `${i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ''}${m.notation}`).join(' ')}
-                    </div>
-                  )}
-                </div>
+
+                  <input
+                    type="text"
+                    value={importTitle}
+                    onChange={(e) => setImportTitle(e.target.value)}
+                    placeholder="棋谱标题（可选，默认自动提取对局名）"
+                    className="w-full min-h-[42px] px-3 py-2.5 rounded-xl border text-xs xq-elevated xq-text-primary placeholder:text-[var(--xq-text-muted)] focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                    style={{ borderColor: 'var(--xq-border-subtle)' }}
+                  />
+                </>
               )}
 
               {savedNotice && (
@@ -1565,14 +1687,15 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
                       redName: importPreview.parsed.redName || '红方',
                       blackName: importPreview.parsed.blackName || '黑方',
                       pgnText: hasRichPgn ? importInput.trim() : importPreview.pgnOut,
+                      category: 'saved',
                     });
-                    setSavedNotice('已保存至「收藏棋谱」');
+                    setSavedNotice('已存入「棋谱档案库」');
                     window.setTimeout(() => setSavedNotice(null), 2200);
                   }}
                   className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <BookmarkPlus className="w-4 h-4 shrink-0" />
-                  <span>保存棋谱</span>
+                  <span>存入棋谱档案库</span>
                 </button>
                 {onSaveToRepertoire && importPreview?.ok && importPreview.branchStudy && importPreview.branchStudy.mainLineIds.length > 0 && (
                   <button
@@ -1604,429 +1727,68 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
               </div>
             </div>
 
-            <aside className="lg:col-span-5 rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              <h2 className="text-sm font-bold font-serif-sc xq-text-primary">标准 PGN / FEN 导出预览</h2>
-              <p className="text-xs xq-text-secondary leading-relaxed">
-                当您在左侧解析棋谱或使用「自由摆盘」生成局面后，可随时一键复制标准 FEN 或中文 PGN 文本。
-              </p>
-              <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold xq-text-secondary">
-                    {importPreview?.ok ? '当前导入棋谱 PGN' : '当前摆盘局面 FEN'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyText('export-preview', importPreview?.ok ? importPreview.pgnOut : setupFen)
-                    }
-                    className="min-h-[40px] px-3 rounded-xl text-xs xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                  >
-                    {copiedKey === 'export-preview' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedKey === 'export-preview' ? '已复制' : '复制文本'}</span>
-                  </button>
-                </div>
-                <pre className="text-[11px] font-mono-tech xq-text-primary whitespace-pre-wrap break-all max-h-60 overflow-y-auto">
-                  {importPreview?.ok ? importPreview.pgnOut : setupFen}
-                </pre>
+            {/* 导出预览：移动端空白时收拢为紧凑单行复制条，解析成功或桌面端展示完整文本 */}
+            <aside className="lg:col-span-5 rounded-2xl border p-3.5 sm:p-5 xq-surface flex flex-col gap-2.5" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs sm:text-sm font-bold font-serif-sc xq-text-primary">
+                  {importPreview?.ok ? '标准 PGN 导出预览' : '当前摆盘 FEN 导出'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyText('export-preview', importPreview?.ok ? importPreview.pgnOut : setupFen)
+                  }
+                  className="min-h-[36px] px-3 rounded-xl text-xs xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                >
+                  {copiedKey === 'export-preview' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedKey === 'export-preview' ? '已复制' : '复制'}</span>
+                </button>
               </div>
+              <pre
+                className={`p-3 rounded-xl xq-elevated text-[11px] font-mono-tech xq-text-primary whitespace-pre-wrap break-all max-h-56 overflow-y-auto ${
+                  importPreview?.ok ? 'block' : 'hidden lg:block'
+                }`}
+              >
+                {importPreview?.ok ? importPreview.pgnOut : setupFen}
+              </pre>
             </aside>
           </div>
         </div>
       )}
 
-      {/* 子标签 3：收藏棋谱 */}
+      {/* 子标签 3：统一棋谱档案库（对齐桌面端分类与同账号自动同步） */}
       {subTab === 'archive' && (
-        <div className="flex flex-col gap-3">
-          {/* 官方云端精选谱包（按需折叠拉取，离线安全） */}
-          <div
-            className="rounded-2xl border p-3.5 xq-surface flex flex-col gap-2.5"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !cloudPacksExpanded;
-                  setCloudPacksExpanded(next);
-                  if (next && cloudPacks.length === 0 && !cloudPacksLoading) {
-                    void loadCloudPacks();
-                  }
-                }}
-                className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Cloud className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold xq-text-primary flex items-center gap-1.5">
-                      <span>官方云端精选谱包</span>
-                      <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-[var(--xq-bg-elevated)] xq-text-muted">
-                        按需拉取
-                      </span>
-                    </div>
-                    <div className="text-[11px] xq-text-muted truncate">
-                      获取经典古谱与官方精选棋谱专题并一键存入「收藏棋谱」（支持指纹去重）
-                    </div>
-                  </div>
-                </div>
-                <ChevronRight
-                  className={`w-4 h-4 xq-text-muted shrink-0 transition-transform ${
-                    cloudPacksExpanded ? 'rotate-90' : ''
-                  }`}
-                />
-              </button>
-              {cloudPacksExpanded && (
-                <button
-                  type="button"
-                  disabled={cloudPacksLoading}
-                  onClick={() => void loadCloudPacks()}
-                  className="px-2.5 py-1.5 rounded-lg xq-btn-secondary text-[11px] flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${cloudPacksLoading ? 'animate-spin' : ''}`} />
-                  <span>{cloudPacksLoading ? '拉取中' : '刷新'}</span>
-                </button>
-              )}
-            </div>
-
-            {cloudPackNotice && (
-              <div
-                className="px-2.5 py-1.5 rounded-lg border text-[11px]"
-                style={{
-                  borderColor: 'var(--xq-accent-jade)',
-                  color: 'var(--xq-accent-jade)',
-                }}
-              >
-                {cloudPackNotice}
-              </div>
-            )}
-
-            {cloudPacksExpanded && (
-              <div className="flex flex-col gap-2 pt-1 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                {cloudPacksError && (
-                  <div
-                    className="px-2.5 py-2 rounded-lg border text-[11px]"
-                    style={{
-                      borderColor: 'var(--xq-accent-crimson)',
-                      color: 'var(--xq-accent-crimson)',
-                    }}
-                  >
-                    {cloudPacksError}
-                  </div>
-                )}
-                {cloudPacksLoading && cloudPacks.length === 0 ? (
-                  <div className="py-4 text-center text-xs xq-text-muted">正在加载官方精选谱包…</div>
-                ) : cloudPacks.length === 0 ? (
-                  <div className="py-4 text-center text-xs xq-text-muted">
-                    暂无更多已发布的云端专题谱包。
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                    {cloudPacks.map((pack) => {
-                      const localVer = installedPackVersions[pack.slug];
-                      const hasUpdate = typeof localVer === 'number' && localVer < pack.version;
-                      const isSynced = typeof localVer === 'number' && localVer >= pack.version;
-                      const isImporting = importingPackSlug === pack.slug;
-                      return (
-                        <div
-                          key={pack.id}
-                          className="rounded-xl border p-2.5 bg-[var(--xq-bg-canvas)] flex flex-col justify-between gap-2"
-                          style={{ borderColor: 'var(--xq-border-subtle)' }}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold xq-text-primary flex items-center gap-1.5 flex-wrap">
-                                <BookOpen className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                                <span className="truncate">{pack.title}</span>
-                                <span
-                                  className="text-[10px] px-1.5 py-0.5 rounded"
-                                  style={{
-                                    color: pack.tier === 'member' ? 'var(--xq-accent-gold)' : 'var(--xq-accent-jade)',
-                                    backgroundColor: 'var(--xq-bg-elevated)',
-                                  }}
-                                >
-                                  {pack.tier === 'member' ? '会员' : '免费'}
-                                </span>
-                              </div>
-                              {pack.subtitle && (
-                                <div className="text-[11px] xq-text-muted truncate mt-0.5">
-                                  {pack.subtitle}
-                                </div>
-                              )}
-                            </div>
-                            <span className="text-[11px] font-mono-tech xq-text-muted shrink-0">
-                              {pack.gameCount} 局 · v{pack.version}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="text-[10px] xq-text-muted truncate">
-                              {pack.tags.slice(0, 3).join(' · ') || pack.category}
-                            </div>
-                            {!pack.entitled ? (
-                              <span className="text-[11px] flex items-center gap-1 shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
-                                <Lock className="w-3 h-3" />
-                                <span>需登录会员解锁</span>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={isImporting}
-                                onClick={() => void handleImportCloudPack(pack)}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50 ${
-                                  isSynced ? 'xq-btn-secondary' : 'xq-btn-primary'
-                                }`}
-                              >
-                                {isSynced ? (
-                                  <Check className="w-3 h-3" />
-                                ) : (
-                                  <Download className="w-3 h-3" />
-                                )}
-                                <span>
-                                  {isImporting
-                                    ? '导入中…'
-                                    : hasUpdate
-                                    ? `更新 v${pack.version}`
-                                    : isSynced
-                                    ? '已导入 · 校验'
-                                    : '拉取导入'}
-                                </span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {progress.savedGames.length === 0 ? (
-            <div
-              className="rounded-2xl border p-8 text-center xq-surface flex flex-col items-center gap-2"
-              style={{ borderColor: 'var(--xq-border-subtle)' }}
-            >
-              <FolderOpen className="w-8 h-8 xq-text-muted" />
-              <div className="text-sm font-semibold xq-text-primary">暂无收藏棋谱</div>
-              <p className="text-xs xq-text-secondary max-w-sm">
-                您可以在「对弈」中点击存谱，或在「导入 / 导出」解析棋谱后保存至此，随时离线复盘。
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {progress.savedGames.slice(0, visibleArchiveCount).map((item: SavedGameItem) => {
-                const isEditing = editingId === item.id;
-                const handleCopyItemPgn = async () => {
-                  const sourceItem = item.needsHydration
-                    ? await hydrateSavedGameIfNeeded(item).catch(() => item)
-                    : item;
-                  if (sourceItem.pgnText && sourceItem.pgnText.trim().length > 0) {
-                    copyText(`pgn-${sourceItem.id}`, sourceItem.pgnText.trim());
-                    return;
-                  }
-                  let curBoard = parseFen(sourceItem.baseFen).board;
-                  const moveList: { notation: string; iccs: string }[] = [];
-                  for (const iccs of sourceItem.movesIccs) {
-                    const c = iccsToCoords(iccs);
-                    if (!c) break;
-                    moveList.push({
-                      notation: formatChineseMove(curBoard, c.fromRow, c.fromCol, c.toRow, c.toCol),
-                      iccs,
-                    });
-                    curBoard = applyMoveOnBoard(curBoard, c.fromRow, c.fromCol, c.toRow, c.toCol).nextBoard;
-                  }
-                  const pgn = exportPgnText({
-                    title: sourceItem.title,
-                    redName: sourceItem.redName,
-                    blackName: sourceItem.blackName,
-                    baseFen: sourceItem.baseFen,
-                    moves: moveList,
-                  });
-                  copyText(`pgn-${sourceItem.id}`, pgn);
-                };
-
-                const handleOpenSavedItem = async () => {
-                  let target = item;
-                  if (item.needsHydration) {
-                    setHydratingGameId(item.id);
-                    try {
-                      target = await hydrateSavedGameIfNeeded(item);
-                    } catch (err) {
-                      setSavedNotice(err instanceof Error ? err.message : '拉取完整云端棋谱失败');
-                      setHydratingGameId(null);
-                      return;
-                    } finally {
-                      setHydratingGameId(null);
-                    }
-                  }
-                  if (onTransferToStudy) {
-                    onTransferToStudy({
-                      baseFen: target.baseFen,
-                      movesIccs: target.movesIccs,
-                      pgnText: target.pgnText,
-                      title: target.title,
-                      redName: target.redName,
-                      blackName: target.blackName,
-                      autoRunReview: target.movesIccs.length >= 2,
-                    });
-                  } else {
-                    onSendToPlay({
-                      baseFen: target.baseFen,
-                      movesIccs: target.movesIccs,
-                      redName: target.redName,
-                      blackName: target.blackName,
-                      enableAnalysis: false,
-                      opponentMode: 'local-pvp',
-                    });
-                  }
-                };
-
-                const hasSubBranches = Boolean(item.pgnText?.includes('('));
-                const hasMoveComments = Boolean(item.pgnText?.includes('{'));
-
-                return (
-                  <div
-                    key={item.id}
-                    className="xq-card-virtual rounded-2xl border p-4 xq-surface flex flex-col justify-between gap-3"
-                    style={{ borderColor: 'var(--xq-border-subtle)' }}
-                  >
-                    <div>
-                      {isEditing ? (
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            value={editingTitle}
-                            onChange={(e) => setEditingTitle(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && editingTitle.trim()) {
-                                onRenameSavedGame(item.id, editingTitle.trim());
-                                setEditingId(null);
-                              } else if (e.key === 'Escape') {
-                                setEditingId(null);
-                              }
-                            }}
-                            autoFocus
-                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border text-xs xq-elevated xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
-                            style={{ borderColor: 'var(--xq-border-strong)' }}
-                          />
-                            <button
-                            type="button"
-                            onClick={() => {
-                              if (editingTitle.trim()) {
-                                onRenameSavedGame(item.id, editingTitle.trim());
-                              }
-                              setEditingId(null);
-                            }}
-                            className="min-h-[42px] px-3 rounded-lg xq-btn-primary text-xs font-medium whitespace-nowrap cursor-pointer"
-                          >
-                            保存
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-sm font-bold font-serif-sc xq-text-primary leading-snug">{item.title}</h3>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingId(item.id);
-                              setEditingTitle(item.title);
-                            }}
-                            aria-label={`重命名 ${item.title}`}
-                            className="min-w-[42px] min-h-[42px] rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] flex items-center justify-center shrink-0 cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      )}
-                      <div className="text-[11px] xq-text-muted mt-1">
-                        {item.redName} vs {item.blackName} ·{' '}
-                        {item.needsHydration ? '云端摘要 · 点载入即同步完整着法' : `${item.movesIccs.length} 步`}
-                        {hasSubBranches ? ' · 含变招分支' : ''}
-                        {hasMoveComments ? ' · 含手记批注' : ''}
-                      </div>
-                      <div className="text-[11px] xq-text-muted mt-0.5 tabular-nums">
-                        {new Date(item.createdAt).toLocaleString('zh-CN', {
-                          month: '2-digit',
-                          day: '2-digit',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={hydratingGameId === item.id}
-                        onClick={() => void handleOpenSavedItem()}
-                        className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-65"
-                      >
-                        <Play className="w-3.5 h-3.5 shrink-0" />
-                        <span>{hydratingGameId === item.id ? '拉取中…' : '载入拆棋复盘'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyItemPgn()}
-                        aria-label={`导出 ${item.title} PGN`}
-                        className="min-h-[44px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
-                      >
-                        {copiedKey === `pgn-${item.id}` ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />
-                            <span>已复制</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>PGN</span>
-                          </>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShareTarget({
-                            title: item.title,
-                            subtitle: `${item.redName} vs ${item.blackName} · ${item.movesIccs.length} 手`,
-                            fen: item.baseFen,
-                            movesIccs: item.movesIccs.slice(0, 24),
-                            redName: item.redName,
-                            blackName: item.blackName,
-                            board: parseFen(item.baseFen).board,
-                          })
-                        }
-                        aria-label={`生成 ${item.title} 局面二维码`}
-                        className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer"
-                      >
-                        <QrCode className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteSavedGame(item.id)}
-                        aria-label={`删除 ${item.title}`}
-                        className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" style={{ color: 'var(--xq-eval-red)' }} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {progress.savedGames.length > visibleArchiveCount && (
-            <div className="flex justify-center pt-1">
-              <button
-                type="button"
-                onClick={() => setVisibleArchiveCount((prev) => prev + 18)}
-                className="min-h-[42px] px-5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
-              >
-                展开更多收藏棋谱（剩余 {progress.savedGames.length - visibleArchiveCount} 局）
-              </button>
-            </div>
-          )}
-        </div>
+        <ChessLibraryPanel
+          variant="embedded"
+          initialTab="all"
+          progress={progress}
+          accountSession={accountSession}
+          isOnline={isOnline}
+          onLoadToStudy={(payload) => {
+            if (onTransferToStudy) {
+              onTransferToStudy(payload);
+            } else {
+              onSendToPlay({
+                baseFen: payload.baseFen,
+                movesIccs: payload.movesIccs,
+                redName: payload.redName,
+                blackName: payload.blackName,
+                enableAnalysis: false,
+                opponentMode: 'local-pvp',
+              });
+            }
+          }}
+          onSaveGame={(item) => onSaveToArchive(item)}
+          onToggleStarSavedGame={onToggleStarSavedGame}
+          onRenameSavedGame={onRenameSavedGame}
+          onDeleteSavedGame={onDeleteSavedGame}
+          onCreateFolder={onCreateFolder}
+          onDeleteFolder={onDeleteFolder}
+          onAssignGameFolder={onAssignGameFolder}
+          onTriggerSync={onTriggerSync}
+          onOpenLogin={onOpenLogin}
+          onShareGame={(target) => setShareTarget(target)}
+        />
       )}
 
       {shareTarget && (
@@ -2040,7 +1802,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
             redName={shareTarget.redName}
             blackName={shareTarget.blackName}
             board={shareTarget.board}
-            themeId={prefs.themeId}
+            boardMaterial={prefs.boardMaterial}
             rankLabel={currentRankName}
             allowMysteryToggle
             onClose={() => setShareTarget(null)}
@@ -2049,4 +1811,4 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
       )}
     </div>
   );
-});
+};

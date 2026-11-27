@@ -18,13 +18,9 @@ export interface LocalArchiveDigest {
   wins: number;
   winRatePct: number;
   savedGamesCount: number;
-  solvedPuzzlesCount: number;
-  openingDrillsCount: number;
   mistakeCount: number;
   dueMistakeCount: number;
-  puzzleStreakBest: number;
-  dailyBestStreak: number;
-  pointsBalance: number;
+  solvedPuzzlesCount: number;
 }
 
 export function detectCurrentDevice(): LinkedDevice {
@@ -244,13 +240,9 @@ export function buildLocalArchiveDigest(progress: UserProgress): LocalArchiveDig
     wins,
     winRatePct,
     savedGamesCount: progress.savedGames.length,
-    solvedPuzzlesCount: Object.keys(progress.solvedPuzzles).length,
-    openingDrillsCount: Object.keys(progress.openingDrills).length,
     mistakeCount: progress.mistakeBook.length,
     dueMistakeCount,
-    puzzleStreakBest: progress.puzzleStreakBest || 0,
-    dailyBestStreak: progress.dailyChallenge.bestStreak || 0,
-    pointsBalance: progress.pointsWallet?.balance ?? 0,
+    solvedPuzzlesCount: Object.keys(progress.solvedPuzzles || {}).length,
   };
 }
 
@@ -260,7 +252,7 @@ export function generateMockSyncConflict(progress: UserProgress, devices: Linked
     sourceDeviceName: desktop?.name || 'Windows 桌面客户端',
     remoteElo: progress.rankProfile.elo + 24,
     remoteSavedGamesCount: progress.savedGames.length + 2,
-    remoteSolvedPuzzlesCount: Object.keys(progress.solvedPuzzles).length + 3,
+    remoteSolvedPuzzlesCount: progress.mistakeBook.length + 3,
     detectedAt: Date.now(),
   };
 }

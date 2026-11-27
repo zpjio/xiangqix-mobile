@@ -6,6 +6,7 @@ interface BottomSheetModalProps {
   open: boolean;
   onClose: () => void;
   title: string;
+  subtitle?: string;
   titleIcon?: React.ReactNode;
   headerExtra?: React.ReactNode;
   closeLabel?: string;
@@ -19,6 +20,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   open,
   onClose,
   title,
+  subtitle,
   titleIcon,
   headerExtra,
   closeLabel = '关闭窗口',
@@ -29,6 +31,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
 }) => {
   useEffect(() => {
     if (!open) return;
+    incrementOpenModalCount();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -37,33 +40,20 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       }
     };
 
-    const hasDoc = typeof document !== 'undefined' && Boolean(document.body?.style);
-    const hasWin = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
-    const prevOverflow = hasDoc ? document.body.style.overflow : '';
-    if (hasDoc) {
-      document.body.style.overflow = 'hidden';
-    }
-    if (hasWin) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
+    const body = typeof document !== 'undefined' ? document.body : null;
+    const prevOverflow = body?.style.overflow;
+    if (body) body.style.overflow = 'hidden';
+    const hasWinEvents = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
+    if (hasWinEvents) window.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      if (hasDoc) {
-        document.body.style.overflow = prevOverflow;
-      }
-      if (hasWin) {
+      decrementOpenModalCount();
+      if (body && prevOverflow !== undefined) body.style.overflow = prevOverflow;
+      if (hasWinEvents && typeof window.removeEventListener === 'function') {
         window.removeEventListener('keydown', handleKeyDown);
       }
     };
   }, [open, onClose]);
-
-  useEffect(() => {
-    if (process.env.TARO_ENV !== 'weapp' || !open) return;
-    incrementOpenModalCount();
-    return () => {
-      decrementOpenModalCount();
-    };
-  }, [open]);
 
   if (!open) return null;
 
@@ -94,26 +84,31 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
 
         {/* 粘性标题栏 */}
         <div
-          className="px-3.5 sm:px-5 py-3 border-b flex items-center justify-between gap-2 shrink-0"
+          className="px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-3 shrink-0"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
-          <div className="flex items-center gap-2 min-w-0">
-            {titleIcon}
-            <h2 className="text-base font-bold font-serif-sc xq-text-primary truncate">{title}</h2>
-            {headerExtra}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              {titleIcon}
+              <h2 className="text-base font-bold font-serif-sc xq-text-primary truncate">{title}</h2>
+              {headerExtra}
+            </div>
+            {subtitle && (
+              <p className="text-xs xq-text-muted mt-0.5 truncate">{subtitle}</p>
+            )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="min-w-[44px] min-h-[44px] -mr-1.5 rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+            className="min-w-[42px] min-h-[42px] -mr-1.5 rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* 内容滚动区 + 全面屏安全区底部留白 */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3.5 sm:px-5 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-5 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5">
           {children}
         </div>
       </div>

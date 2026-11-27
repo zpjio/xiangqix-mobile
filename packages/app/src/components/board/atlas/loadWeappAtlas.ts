@@ -1,5 +1,5 @@
 import Taro from '@tarojs/taro';
-import type { RuntimeAtlasSource } from '@/xiangqi-kit/raster';
+import type { RuntimeAtlasSource } from '@/xiangqi-kit/raster/deterministicBaker';
 import { createOffscreenCanvas } from './offscreen';
 import { getPackagedAtlasManifest, resolvePackagedAtlasKey } from './atlasRegistry';
 import {
@@ -96,4 +96,13 @@ export function loadWeappPrebakedAtlas(
 
 export function clearWeappAtlasCache() {
   cache.clear();
+}
+
+export function getWeappBoardPreviewUrl(key: AtlasBundleKey): string | null {
+  const packageRoot = currentWeappPackageRoot();
+  const resolvedKey = resolvePackagedAtlasKey({ ...key, scale: key.scale ?? 1 });
+  const manifest = getPackagedAtlasManifest(resolvedKey);
+  if (!manifest) return null;
+  const baseUrl = atlasBundleBaseUrl(resolvedKey, packageRoot);
+  return `${baseUrl}${manifest.sheets.board.filename}`;
 }

@@ -54,7 +54,7 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = (props) => {
     blindfoldMode = 'none',
   } = props;
 
-  const prefsThemeId = useAppStoreSelector((s) => s.prefs.themeId);
+  const prefsThemeId = useAppStoreSelector((s) => s.prefs.boardThemeId || s.prefs.themeId);
   const prefsFontScheme = useAppStoreSelector((s) => s.prefs.fontScheme);
   const useTraditionalChar = useAppStoreSelector((s) => s.prefs.useTraditionalChar !== false);
   const themeId = (prefsThemeId || themeIdProp) as XiangqiThemeId;

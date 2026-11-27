@@ -1,5 +1,5 @@
 import { BlindfoldDrillItem } from '../types/xiangqi';
-import { STANDARD_FEN } from '../rules/xiangqiRules';
+import { STANDARD_FEN } from '../rules';
 
 export const BLINDFOLD_DRILLS: BlindfoldDrillItem[] = [
   {

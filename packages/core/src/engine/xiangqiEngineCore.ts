@@ -1313,6 +1313,14 @@ export function handleEngineWorkerMessage(
     postMessage({ type: 'analyzeResult', requestId: msg.requestId, result: res });
   } else if (msg.type === 'playMove') {
     const diff = msg.difficulty as string;
+    const strength =
+      diff === 'am-1' || diff === 'am-2' || diff === 'novice' || diff === 'beginner'
+        ? 'low'
+        : diff === 'am-3' || diff === 'am-4' || diff === 'am-5' || diff === 'club' || diff === 'amateur' || diff === 'casual'
+          ? 'mid'
+          : diff === 'am-6' || diff === 'am-7' || diff === 'am-8' || diff === 'provincial' || diff === 'advanced'
+            ? 'high'
+            : 'top';
     const recentFens: string[] = Array.isArray(msg.recentFens) ? msg.recentFens : [];
 
     // 优先查紧凑开局库（按棋力决定采用率与覆盖深度）
@@ -1321,9 +1329,9 @@ export function handleEngineWorkerMessage(
     const bookEntry = BOOK_MAP.get(`${bookHi}:${bookLo}`);
     if (bookEntry && bookEntry.moves.length > 0) {
       const allowBook =
-        diff === 'novice' || diff === 'beginner'
+        strength === 'low'
           ? Math.random() < 0.25
-          : diff === 'club' || diff === 'amateur'
+          : strength === 'mid'
           ? bookEntry.ply < 4 && Math.random() < 0.72
           : true;
 
@@ -1371,11 +1379,11 @@ export function handleEngineWorkerMessage(
     }
 
     const cfg =
-      diff === 'novice' || diff === 'beginner'
+      strength === 'low'
         ? { maxDepth: 2, timeLimitMs: 100 }
-        : diff === 'club' || diff === 'amateur'
+        : strength === 'mid'
         ? { maxDepth: 3, timeLimitMs: 300 }
-        : diff === 'provincial'
+        : strength === 'high'
         ? { maxDepth: 4, timeLimitMs: 430 }
         : { maxDepth: 6, timeLimitMs: 950 };
 
@@ -1435,13 +1443,13 @@ export function handleEngineWorkerMessage(
 
     if (ranked.length > 1) {
       const best = ranked[0].scoreSide;
-      if (diff === 'novice' || diff === 'beginner') {
+      if (strength === 'low') {
         const pool = ranked.slice(0, Math.min(5, ranked.length));
         chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (diff === 'club' || diff === 'amateur') {
+      } else if (strength === 'mid') {
         const pool = ranked.filter((r) => best - r.scoreSide <= 95);
         chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (diff === 'provincial') {
+      } else if (strength === 'high') {
         const pool = ranked.filter((r) => best - r.scoreSide <= 22);
         chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
       } else {
