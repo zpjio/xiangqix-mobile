@@ -176,17 +176,21 @@ export function payloadToSavedGame(
 
   const hasExtMoves = Boolean(extMoves && extMoves.length > 0);
   if (!hasExtMoves && pgnText.trim()) {
-    const parsed = parseBranchedPgn(pgnText);
-    if (!parsed.error) {
-      if (!ext.baseFen && parsed.baseFen) baseFen = parsed.baseFen;
-      if (!extMoves) {
-        movesIccs = parsed.mainLineIds
-          .map((nid) => parsed.nodes[nid]?.iccs)
-          .filter((m): m is string => typeof m === 'string' && m.length > 0);
+    try {
+      const parsed = parseBranchedPgn(pgnText);
+      if (!parsed.error) {
+        if (!ext.baseFen && parsed.baseFen) baseFen = parsed.baseFen;
+        if (!extMoves) {
+          movesIccs = parsed.mainLineIds
+            .map((nid) => parsed.nodes[nid]?.iccs)
+            .filter((m): m is string => typeof m === 'string' && m.length > 0);
+        }
+        if (!title && parsed.title) title = parsed.title;
+        if (parsed.redName && (!ext.redName || redName === '红方')) redName = parsed.redName;
+        if (parsed.blackName && (!ext.blackName || blackName === '黑方')) blackName = parsed.blackName;
       }
-      if (!title && parsed.title) title = parsed.title;
-      if (parsed.redName && (!ext.redName || redName === '红方')) redName = parsed.redName;
-      if (parsed.blackName && (!ext.blackName || blackName === '黑方')) blackName = parsed.blackName;
+    } catch {
+      // ignore malformed PGN during sync pull
     }
   }
 

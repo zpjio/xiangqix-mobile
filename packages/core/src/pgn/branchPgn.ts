@@ -106,13 +106,21 @@ function tokenizePgnBody(body: string): Token[] {
       continue;
     }
     if (ch === '{') {
-      const end = body.indexOf('}', i + 1);
-      if (end === -1) {
-        tokens.push({ type: 'comment', text: body.slice(i + 1).trim() });
-        break;
+      let depth = 1;
+      let k = i + 1;
+      while (k < body.length && depth > 0) {
+        if (body[k] === '{') depth += 1;
+        else if (body[k] === '}') depth -= 1;
+        k += 1;
       }
-      tokens.push({ type: 'comment', text: body.slice(i + 1, end).trim() });
-      i = end + 1;
+      const rawComment = depth === 0 ? body.slice(i + 1, k - 1) : body.slice(i + 1);
+      tokens.push({ type: 'comment', text: rawComment.trim() });
+      i = depth === 0 ? k : body.length;
+      continue;
+    }
+    if (ch === '}') {
+      // 跳过孤立的闭合花括号，防止后续正则把 '}' 视为分隔符导致 j === i 死循环
+      i++;
       continue;
     }
     if (ch === ';') {
@@ -129,7 +137,7 @@ function tokenizePgnBody(body: string): Token[] {
     if (word) {
       tokens.push({ type: 'word', text: word });
     }
-    i = j;
+    i = j > i ? j : i + 1;
   }
   return tokens;
 }

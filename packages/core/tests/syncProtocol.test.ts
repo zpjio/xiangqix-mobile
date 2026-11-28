@@ -24,6 +24,7 @@ import {
 } from '../src/sync';
 import type { MistakePuzzleItem, SavedGameItem } from '../src/types/xiangqi';
 import { STANDARD_FEN } from '../src/rules/xiangqiRules';
+import { parseBranchedPgn } from '../src/pgn/branchPgn';
 
 describe('@xiangqix/core sync protocol & entity mapping', () => {
   it('matches Rust xq_sync_proto::game_fingerprint byte-for-byte', () => {
@@ -462,5 +463,34 @@ describe('@xiangqix/core sync protocol & entity mapping', () => {
       prefs: DEFAULT_PREFS,
     });
     expect(pending.mutations.some((m) => m.op === 'delete')).toBe(false);
+  });
+
+  it('handles stray closing braces and nested comments in PGN without infinite loops', () => {
+    const strayPgn = '[Event "孤立花括号"]\n\n1. h2e2 } h9g7 *';
+    const nestedPgn = '[Event "嵌套注释"]\n\n1. h2e2 {外层 {内层} 注释} h9g7 *';
+
+    const parsedStray = parseBranchedPgn(strayPgn);
+    expect(parsedStray.error).toBeUndefined();
+    expect(parsedStray.mainLineIds).toHaveLength(2);
+
+    const parsedNested = parseBranchedPgn(nestedPgn);
+    expect(parsedNested.error).toBeUndefined();
+    expect(parsedNested.mainLineIds).toHaveLength(2);
+
+    const gStray = payloadToSavedGame('pgn_stray', {
+      pgn: strayPgn,
+      fingerprint: 'fp_stray',
+      source: 'library',
+      createdAt: 1000,
+    });
+    expect(gStray.movesIccs).toEqual(['h2e2', 'h9g7']);
+
+    const gNested = payloadToSavedGame('pgn_nested', {
+      pgn: nestedPgn,
+      fingerprint: 'fp_nested',
+      source: 'library',
+      createdAt: 1000,
+    });
+    expect(gNested.movesIccs).toEqual(['h2e2', 'h9g7']);
   });
 });
