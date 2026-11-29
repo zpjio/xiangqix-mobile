@@ -29,6 +29,8 @@ export default defineConfig<'webpack5'>(async (merge) => {
         process.env.TARO_APP_API_BASE || process.env.TARO_APP_API_BASE_URL || ''
       ),
       'process.env.TARO_APP_CLOUD_ENGINE_URL': JSON.stringify(process.env.TARO_APP_CLOUD_ENGINE_URL || ''),
+      // 覆盖 .xqnn 权重下载地址（小程序需配置为 downloadFile 合法域名；H5 需允许 CORS）
+      'process.env.TARO_APP_NNUE_URL': JSON.stringify(process.env.TARO_APP_NNUE_URL || ''),
       'process.env.TARO_APP_AUDIO_BASE_URL': JSON.stringify(process.env.TARO_APP_AUDIO_BASE_URL || ''),
       'process.env.TARO_APP_DESKTOP_DEEP_LINK_SCHEME': JSON.stringify(
         process.env.TARO_APP_DESKTOP_DEEP_LINK_SCHEME || 'xiangqix-desktop'
@@ -39,6 +41,11 @@ export default defineConfig<'webpack5'>(async (merge) => {
         ...(process.env.TARO_ENV === 'weapp'
           ? [
               { from: 'src/workers/xiangqiEngine.js', to: 'dist/weapp/workers/xiangqiEngine.js' },
+              // xiangqix-engine wasm（Brotli，~95KB）；WXWebAssembly 只能加载代码包内文件
+              {
+                from: 'engine-assets/xiangqix_engine.wasm.br',
+                to: 'dist/weapp/workers/xiangqix_engine.wasm.br',
+              },
               { from: 'src/assets/audio/', to: 'dist/weapp/assets/audio/' },
               { from: 'src/assets/logo.png', to: 'dist/weapp/assets/logo.png' },
               // Craft Chromium-baked sRGB atlases (pixel lock) — per board subpackage.
@@ -59,6 +66,7 @@ export default defineConfig<'webpack5'>(async (merge) => {
         ...(process.env.TARO_ENV === 'h5'
           ? [
               { from: 'public/', to: 'dist/h5/' },
+              { from: 'engine-assets/xiangqix_engine.wasm', to: 'dist/h5/engine/xiangqix_engine.wasm' },
               { from: 'src/board-skins/atlases/', to: 'dist/h5/atlases/' },
             ]
           : []),

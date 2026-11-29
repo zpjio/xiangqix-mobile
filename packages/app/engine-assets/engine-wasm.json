@@ -1,0 +1,10 @@
+{
+  "engineCommit": "97775ba222a46832ab9c85c79d935e22af559000",
+  "wasmBytes": 472859,
+  "wasmSha256": "fa2f5e414cfe6b50ebb2a0be01e28a697d20bc58f2f5600aa2d7ceefdc318d91",
+  "brotliBytes": 97019,
+  "abi": "xq_alloc/xq_free/xq_init/xq_load_nnue/xq_analyze (see xiangqix-engine/src/wasm_api.rs)",
+  "imports": [
+    "env.xq_now_ms"
+  ]
+}

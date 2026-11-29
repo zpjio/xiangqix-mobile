@@ -1,3 +1,8 @@
+import { getNnueBackend, installNnueBackend, type NnueBackendStatus, type NnueWasmBackend } from "./nnueBackend";
+export * from "./nnueBackend";
+export * from "./netManifest";
+export { sha256Hex } from "./sha256";
+
 // 纯 TypeScript 零 DOM 象棋搜索引擎核心 (可用于 Web Worker / 微信小程序 Worker / 主线程异步回退)
 // 注意：小程序 Worker 环境可能完全没有 globalThis.performance，也可能提供一个恒定的 performance.now()，
 // 因此必须使用 Date.now() 作为绝对可信的挂钟兜底，否则搜索截止时间失效会造成主线程/Worker 死循环。
@@ -15,7 +20,7 @@ const nowMs = (): number => {
 };
 
 export interface EngineWorkerInboundMessage {
-  type: "analyze" | "playMove" | "reviewGame" | "ping";
+  type: "analyze" | "playMove" | "reviewGame" | "ping" | "initNnue";
   requestId: number;
   fen?: string;
   maxDepth?: number;
@@ -24,10 +29,14 @@ export interface EngineWorkerInboundMessage {
   difficulty?: string;
   recentFens?: string[];
   fens?: string[];
+  /** initNnue（小程序）：代码包内 wasm 路径与本地权重文件路径 */
+  wasmPath?: string;
+  weightsPath?: string;
 }
 
 export interface EngineWorkerOutboundMessage {
-  type: "analyzeResult" | "playMoveResult" | "reviewProgress" | "reviewResult" | "pong";
+  type: "analyzeResult" | "playMoveResult" | "reviewProgress" | "reviewResult" | "pong" | "nnueStatus";
+  status?: NnueBackendStatus;
   requestId: number;
   result?: unknown;
   iccs?: string | null;
@@ -1105,10 +1114,95 @@ function scoreToWinRateRed(scoreCpRed: number): number {
   return Math.max(1, Math.min(99, Math.round(pct)));
 }
 
-export function searchPosition(
+export interface SearchPositionOptions {
+  maxDepth: number;
+  timeLimitMs: number;
+  multiPv?: number;
+  /** 需要 rankedMoves 候选数（NNUE 后端据此决定 MultiPV；TS 引擎恒返回前 6 手） */
+  rankedCount?: number;
+}
+
+export interface SearchPositionResult {
+  fen: string;
+  depth: number;
+  nodes: number;
+  timeMs: number;
+  scoreCp: number;
+  winRateRed: number;
+  bestMoveIccs: string | null;
+  threatMoveIccs: string | null;
+  pvs: { rank: number; scoreCp: number; winRateRed: number; movesIccs: string[] }[];
+  mateIn: number | null;
+  rankedMoves?: { iccs: string; scoreSide: number }[];
+}
+
+/**
+ * 对手下一手的最强威胁（吃子/照将，null-move 2-ply 粗算）。
+ * 与后端无关：NNUE 与 TS 引擎共用，避免 NNUE 分支丢掉「威胁箭头」能力。
+ */
+function estimateThreatMoveIccs(board: Int8Array, side: number): string | null {
+  if (isInCheck(board, side)) return null;
+  const oppMoves = getLegalMovesFast(board, -side);
+  let bestThreat = 0;
+  let bestThreatGain = -1;
+  for (const om of oppMoves) {
+    const to = om & 0xff;
+    const cap = board[to];
+    const capVal = cap !== 0 ? PIECE_VALUES[cap < 0 ? -cap : cap] : 0;
+    const moving = board[om >> 8];
+    board[to] = moving;
+    board[om >> 8] = EMPTY;
+    const givesCheck = isInCheck(board, side) ? 200 : 0;
+    board[om >> 8] = moving;
+    board[to] = cap;
+    const gain = capVal + givesCheck;
+    if (gain > bestThreatGain && gain >= 200) {
+      bestThreatGain = gain;
+      bestThreat = om;
+    }
+  }
+  return bestThreat !== 0 ? moveToIccs(bestThreat) : null;
+}
+
+/** 将 xiangqix-engine(wasm+NNUE) 搜索结果映射为与 TS 引擎一致的返回结构 */
+function searchWithNnueBackend(
+  backend: NnueWasmBackend,
   fen: string,
-  options: { maxDepth: number; timeLimitMs: number; multiPv?: number }
-) {
+  side: number,
+  options: SearchPositionOptions,
+  t0: number
+): SearchPositionResult {
+  const multiPv = Math.max(1, options.multiPv || 1, options.rankedCount || 1);
+  // maxDepth>=6 视为「不限深度、由时间预算约束」，以发挥 NNUE 的强度
+  const depth = options.maxDepth >= 6 ? 0 : options.maxDepth;
+  const r = backend.analyze(fen, { depth, movetimeMs: options.timeLimitMs, multiPv });
+  const lines = r.lines.filter((l) => l.pv.length > 0);
+  if (!r.bestmove || lines.length === 0) throw new Error('nnue backend returned no move');
+  const toRed = (cp: number) => (side === 1 ? cp : -cp);
+  const top = lines[0];
+  const topRed = toRed(top.scoreCp);
+  const wantPvs = Math.max(1, options.multiPv || 1);
+  return {
+    fen,
+    depth: top.depth,
+    nodes: r.nodes,
+    timeMs: Math.round(nowMs() - t0),
+    scoreCp: topRed,
+    winRateRed: scoreToWinRateRed(topRed),
+    bestMoveIccs: r.bestmove,
+    threatMoveIccs: estimateThreatMoveIccs(parseFenFast(fen).board, side),
+    pvs: lines.slice(0, wantPvs).map((l, idx) => ({
+      rank: idx + 1,
+      scoreCp: toRed(l.scoreCp),
+      winRateRed: scoreToWinRateRed(toRed(l.scoreCp)),
+      movesIccs: l.pv.slice(0, 5),
+    })),
+    mateIn: top.mateIn === null ? null : Math.max(1, Math.abs(top.mateIn)),
+    rankedMoves: lines.slice(0, 6).map((l) => ({ iccs: l.pv[0], scoreSide: l.scoreCp })),
+  };
+}
+
+export function searchPosition(fen: string, options: SearchPositionOptions): SearchPositionResult {
   const t0 = nowMs();
   const { board, side } = parseFenFast(fen);
   const legalMoves = getLegalMovesFast(board, side);
@@ -1127,6 +1221,16 @@ export function searchPosition(
       pvs: [],
       mateIn: 0,
     };
+  }
+
+  const nnue = getNnueBackend();
+  if (nnue) {
+    try {
+      return searchWithNnueBackend(nnue, fen, side, options, t0);
+    } catch {
+      // wasm 异常：永久退回内置 TS 引擎，保证对局不中断
+      installNnueBackend(null);
+    }
   }
 
   HISTORY.fill(0);
@@ -1232,33 +1336,7 @@ export function searchPosition(
   const topScoreRed = side === 1 ? topScoreSide : -topScoreSide;
 
   // Estimate opponent's immediate threat (null-move 2-ply look)
-  let threatMoveIccs: string | null = null;
-  if (!isInCheck(board, side)) {
-    const oppMoves = getLegalMovesFast(board, -side);
-    if (oppMoves.length > 0) {
-      let bestThreat = 0;
-      let bestThreatGain = -1;
-      for (const om of oppMoves) {
-        const to = om & 0xff;
-        const cap = board[to];
-        const capVal = cap !== 0 ? PIECE_VALUES[cap < 0 ? -cap : cap] : 0;
-        const moving = board[om >> 8];
-        board[to] = moving;
-        board[om >> 8] = EMPTY;
-        const givesCheck = isInCheck(board, side) ? 200 : 0;
-        board[om >> 8] = moving;
-        board[to] = cap;
-        const gain = capVal + givesCheck;
-        if (gain > bestThreatGain && gain >= 200) {
-          bestThreatGain = gain;
-          bestThreat = om;
-        }
-      }
-      if (bestThreat !== 0) {
-        threatMoveIccs = moveToIccs(bestThreat);
-      }
-    }
-  }
+  const threatMoveIccs = estimateThreatMoveIccs(board, side);
 
   const pvs = rootResults.slice(0, multiPv).map((r, idx) => {
     const cpRed = side === 1 ? r.scoreSide : -r.scoreSide;
@@ -1392,7 +1470,11 @@ export function handleEngineWorkerMessage(
       cfg.timeLimitMs = Math.min(cfg.timeLimitMs, msg.timeLimitMs);
     }
 
-    const res = searchPosition(msg.fen || "", { ...cfg, multiPv: 1 });
+    const res = searchPosition(msg.fen || "", {
+      ...cfg,
+      multiPv: 1,
+      rankedCount: strength !== 'top' || recentFens.length >= 2 ? 5 : 1,
+    });
     let ranked = res.rankedMoves || [];
 
     // 若近期存在重复局面，评估每个候选着法是否会触发长将/循环判负或丢优势和棋

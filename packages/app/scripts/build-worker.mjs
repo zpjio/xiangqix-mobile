@@ -6,7 +6,8 @@ import esbuild from 'esbuild';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const appRoot = path.resolve(__dirname, '..');
-const coreEngineEntry = path.resolve(appRoot, '../core/src/engine/xiangqiEngineCore.ts');
+// 小程序 Worker 入口 = 核心引擎 + initNnue（WXWebAssembly）扩展
+const coreEngineEntry = path.resolve(appRoot, 'src/nnue/weappWorkerEntry.ts');
 const outDir = path.resolve(appRoot, 'src/workers');
 const outFile = path.join(outDir, 'xiangqiEngine.js');
 
@@ -31,6 +32,8 @@ if (typeof worker !== 'undefined' && typeof worker.onMessage === 'function') {
 const result = await esbuild.build({
   entryPoints: [coreEngineEntry],
   bundle: true,
+  // 直接吃 core 源码，不依赖 core 先 build 出 dist
+  alias: { '@xiangqix/core/engine': path.resolve(appRoot, '../core/src/engine/xiangqiEngineCore.ts') },
   write: false,
   format: 'iife',
   target: ['es2020'],

@@ -1,4 +1,6 @@
 import Taro from '@tarojs/taro';
+import { isCapacitorNative, loadNativeWeights, removeNativeWeights } from '../nnue/nativeWeightsProvider';
+import { ensureWeappWeights, removeWeappWeights, WEAPP_WASM_PATH } from '../nnue/weappWeightsProvider';
 import {
   applyMoveOnBoard,
   Camp,
@@ -16,6 +18,7 @@ import {
 } from '@xiangqix/core';
 import {
   handleEngineWorkerMessage,
+  type NnueBackendStatus,
   type EngineWorkerInboundMessage,
   type EngineWorkerOutboundMessage,
 } from '@xiangqix/core/engine';
@@ -189,8 +192,21 @@ class XiangqiEngineClient {
   private latestQueuedAnalyze: QueuedAnalyzeJob | null = null;
   private pending = new Map<number, PendingRequest>();
 
+  /** xiangqix-engine(wasm)+NNUE 加载状态；未就绪/失败时自动使用内置 TS 引擎 */
+  nnueStatus: NnueBackendStatus = { state: 'idle' };
+
   private handleInboundResponse(msg: EngineWorkerOutboundMessage): void {
     if (!msg || typeof msg.requestId !== 'number') return;
+    if (msg.type === 'nnueStatus') {
+      if (msg.status) {
+        this.nnueStatus = msg.status;
+        if (msg.status.state === 'failed' && msg.status.reason?.startsWith('sha256-mismatch')) {
+          removeWeappWeights();
+          void removeNativeWeights(); // 权重损坏：删除，下次启动重新下载
+        }
+      }
+      return;
+    }
     const entry = this.pending.get(msg.requestId);
     if (!entry) return;
     if (msg.type === 'reviewProgress') {
@@ -275,6 +291,7 @@ class XiangqiEngineClient {
           if (ready) return;
           ready = true;
           clearTimeout(readyWatchdog);
+          void this.startWeappNnue(wxWorker);
           const buffered = queue.splice(0);
           for (const m of buffered) {
             try {
@@ -318,6 +335,39 @@ class XiangqiEngineClient {
     }
   }
 
+  /** Android/iOS 原生壳：原生文件系统取权重后交给 Worker（传输所有权，零拷贝） */
+  private async startNativeNnue(webWorker: Worker): Promise<void> {
+    this.nnueStatus = { state: 'loading' };
+    const weights = await loadNativeWeights();
+    if (!weights) {
+      this.nnueStatus = { state: 'failed', reason: 'weights-unavailable' };
+      return;
+    }
+    const init = { type: 'initNnue', requestId: -3, weights: weights.buffer };
+    webWorker.postMessage(init, [weights.buffer as ArrayBuffer]);
+  }
+
+  /** 小程序：权重就绪后让 Worker 载入 wasm + NNUE（best-effort，任何失败都保留 TS 引擎） */
+  private async startWeappNnue(wxWorker: { postMessage: (m: Record<string, unknown>) => void }): Promise<void> {
+    try {
+      this.nnueStatus = { state: 'loading' };
+      const weightsPath = await ensureWeappWeights();
+      if (!weightsPath) {
+        this.nnueStatus = { state: 'failed', reason: 'weights-unavailable' };
+        return;
+      }
+      const init: EngineWorkerInboundMessage = {
+        type: 'initNnue',
+        requestId: -3,
+        wasmPath: WEAPP_WASM_PATH,
+        weightsPath,
+      };
+      wxWorker.postMessage(init as unknown as Record<string, unknown>);
+    } catch (err) {
+      this.nnueStatus = { state: 'failed', reason: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
   private ensureTransport(): EngineTransport {
     if (this.transport) return this.transport;
 
@@ -330,9 +380,12 @@ class XiangqiEngineClient {
       if (created && !this.transport) this.transport = created;
     } else if (typeof Worker !== 'undefined') {
       try {
+        const native = isCapacitorNative();
         const webWorker = new Worker(new URL('../workers/h5EngineWorker.ts', import.meta.url), {
           type: 'module',
+          name: native ? 'xq-native' : 'xq-web',
         });
+        if (native) void this.startNativeNnue(webWorker);
         webWorker.onmessage = (e: MessageEvent<unknown>) => {
           const msg = normalizeInboundMessage(e.data);
           if (msg && msg.type !== 'pong') this.handleInboundResponse(msg);
