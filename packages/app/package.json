@@ -17,6 +17,10 @@
   },
   "dependencies": {
     "@babel/runtime": "^7.26.0",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/ios": "^8.6.3",
     "@tarojs/components": "4.3.3",
     "@tarojs/helper": "4.3.3",
     "@tarojs/plugin-framework-react": "4.3.3",
@@ -35,6 +39,7 @@
   },
   "devDependencies": {
     "@babel/preset-react": "^7.24.7",
+    "@capacitor/cli": "^8.6.3",
     "@pmmmwh/react-refresh-webpack-plugin": "^0.5.15",
     "@resvg/resvg-js": "^2.6.2",
     "@tarojs/cli": "4.3.3",

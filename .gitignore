@@ -12,3 +12,9 @@ packages/app/.swc/
 packages/app/.temp/
 packages/core/dist/
 coverage/
+packages/app/ohos/entry/src/main/resources/rawfile/h5/
+packages/app/android/app/src/main/assets/public/
+packages/app/android/app/build/
+packages/app/android/.gradle/
+packages/app/android/local.properties
+packages/app/ios/App/App/public/
