@@ -25,6 +25,8 @@ import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import {
   AccountSessionState,
   CustomArchiveFolder,
+  isDueMistake,
+  isMasteredMistake,
   ProRepertoireTree,
   SavedGameCategory,
   SavedGameItem,
@@ -425,7 +427,9 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
       all: rows.length,
       starred: rows.filter((r) => r.starred).length,
       mistakesTotal: progress.mistakeBook.length,
-      mistakesSolved: progress.mistakeBook.filter((m) => m.solved).length,
+      mistakesDue: progress.mistakeBook.filter((m) => isDueMistake(m, Date.now())).length,
+      mistakesArchived: progress.mistakeBook.filter((m) => !isDueMistake(m, Date.now())).length,
+      mistakesMastered: progress.mistakeBook.filter((m) => isMasteredMistake(m)).length,
       modern: rows.filter((r) => r.category === 'modern').length,
       ancient: rows.filter((r) => r.category === 'ancient').length,
       endgame: rows.filter((r) => r.category === 'endgame').length,
@@ -650,7 +654,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
     {
       id: 'mistakes',
       label: '错题局面库',
-      countLabel: `${counts.mistakesSolved}/${counts.mistakesTotal}`,
+      countLabel: `${counts.mistakesArchived}/${counts.mistakesTotal}`,
       icon: 'target',
     },
     { id: 'modern', label: '现代名局', countLabel: String(counts.modern), icon: 'folder' },
@@ -1104,8 +1108,8 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
           <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] font-mono-tabular xq-text-muted">
             {activeCategory === 'mistakes' ? (
               <span>
-                {filteredMistakes.length} 题 · 已巩固 {counts.mistakesSolved} / 待巩固{' '}
-                {Math.max(0, counts.mistakesTotal - counts.mistakesSolved)}
+                {filteredMistakes.length} 题 · 待巩固 {counts.mistakesDue} / 已巩固{' '}
+                {counts.mistakesArchived}
               </span>
             ) : (
               <span>
@@ -1144,7 +1148,12 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                       <div className="text-xs font-semibold xq-text-primary truncate flex items-center gap-1.5">
                         <span className="font-serif-sc truncate">{m.title}</span>
                         <span className="xq-text-muted font-mono-tabular shrink-0">
-                          · 第 {m.ply} 手 · {m.solved ? '已巩固' : '待巩固'}
+                          · 第 {m.ply} 手 ·{' '}
+                          {isDueMistake(m, Date.now())
+                            ? '待巩固'
+                            : isMasteredMistake(m)
+                            ? '已掌握'
+                            : '巩固中'}
                         </span>
                       </div>
                       <div className="text-[11px] xq-text-muted truncate mt-0.5">

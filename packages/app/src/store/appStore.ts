@@ -18,6 +18,7 @@ import {
   loadPreferences,
   loadProgress,
   loadSyncLedger,
+  isMasteredMistake,
   mergePulledRecords,
   MistakePuzzleItem,
   MobileTab,
@@ -651,7 +652,9 @@ export function handleReviewMistakeOutcome(id: string, success: boolean): void {
       if (m.id !== id) return m;
       if (success) {
         const nextBox = Math.min(3, (m.reviewBox ?? 0) + 1) as 0 | 1 | 2 | 3;
-        const intervalMs = intervals[Math.max(0, nextBox - 1)] ?? 7 * dayMs;
+        // 满 3 轮巩固后自动进入「已掌握」长期归档，不再重复弹出为待巩固
+        const intervalMs =
+          nextBox >= 3 ? 3650 * dayMs : intervals[Math.max(0, nextBox - 1)] ?? 3 * dayMs;
         return {
           ...m,
           solved: true,
@@ -685,6 +688,16 @@ export function handleDeleteMistake(id: string): void {
   const nextProgress: UserProgress = {
     ...state.progress,
     mistakeBook: state.progress.mistakeBook.filter((m) => m.id !== id),
+  };
+  setState({ progress: nextProgress });
+  scheduleSaveProgress(nextProgress);
+}
+
+/** 一键清理已掌握错题（满 3 轮巩固 = 已归档），不可恢复 */
+export function handleClearMasteredMistakes(): void {
+  const nextProgress: UserProgress = {
+    ...state.progress,
+    mistakeBook: state.progress.mistakeBook.filter((m) => !isMasteredMistake(m)),
   };
   setState({ progress: nextProgress });
   scheduleSaveProgress(nextProgress);

@@ -10,6 +10,7 @@ import {
   handleClearEndgame,
   handleCompleteOnboarding,
   handleConsumeChallengeShortcut,
+  handleClearMasteredMistakes,
   handleDeleteMistake,
   handleGoToPlayTab,
   handleIncomingDuelUrl,
@@ -52,6 +53,7 @@ const WeappChallengePage: React.FC = () => {
         onConsumeQuickShortcut={handleConsumeChallengeShortcut}
         onReviewMistakeOutcome={handleReviewMistakeOutcome}
         onDeleteMistake={handleDeleteMistake}
+        onClearMasteredMistakes={handleClearMasteredMistakes}
         onMasterTactic={handleMasterTactic}
         onClearEndgame={handleClearEndgame}
         onClearAntiTrap={handleClearAntiTrap}
