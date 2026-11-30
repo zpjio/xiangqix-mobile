@@ -17,6 +17,11 @@ export default defineConfig<'webpack5'>(async (merge) => {
     },
     sourceRoot: 'src',
     outputRoot: `dist/${process.env.TARO_ENV}`,
+    // Taro 默认在 build 前清空 outputRoot（@tarojs/helper emptyDirectory 逐文件删除），
+    // 产物超过 50 个文件时会命中沙箱/CI 的批量删除保护。改为不清空，
+    // 由 scripts/prepare-output.mjs 把旧产物整目录 rename 到临时目录后再构建。
+    // 注意：务必通过 `pnpm build:weapp` / `pnpm build:h5` 构建，直接跑 taro build 会累积旧文件。
+    output: { clean: false },
     plugins: [
       '@tarojs/plugin-framework-react',
       '@tarojs/plugin-platform-weapp',

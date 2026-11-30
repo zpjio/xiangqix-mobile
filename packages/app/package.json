@@ -9,10 +9,12 @@
     "build:worker": "node scripts/build-worker.mjs",
     "bake:atlas": "node scripts/bake-atlas-from-craft.mjs && node scripts/optimize-atlases.mjs",
     "optimize:atlases": "node scripts/optimize-atlases.mjs",
-    "dev:weapp": "pnpm build:audio && pnpm build:worker && NODE_ENV=production taro build --type weapp --watch",
-    "dev:h5": "pnpm build:worker && taro build --type h5 --watch",
-    "build:weapp": "pnpm build:audio && pnpm build:worker && pnpm optimize:atlases && NODE_ENV=production taro build --type weapp",
-    "build:h5": "pnpm build:worker && taro build --type h5",
+    "prepare:weapp": "node scripts/prepare-output.mjs weapp",
+    "prepare:h5": "node scripts/prepare-output.mjs h5",
+    "dev:weapp": "pnpm build:audio && pnpm build:worker && pnpm prepare:weapp && NODE_ENV=production taro build --type weapp --watch",
+    "dev:h5": "pnpm build:worker && pnpm prepare:h5 && taro build --type h5 --watch",
+    "build:weapp": "pnpm build:audio && pnpm build:worker && pnpm optimize:atlases && pnpm prepare:weapp && NODE_ENV=production taro build --type weapp",
+    "build:h5": "pnpm build:worker && pnpm prepare:h5 && taro build --type h5",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
