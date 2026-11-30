@@ -4,6 +4,12 @@ on:
   push:
     branches: [main, "cursor/**"]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      upload_testflight:
+        description: "上传签名包到 TestFlight（取消勾选则只产出 IPA artifact）"
+        type: boolean
+        default: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,3 +29,167 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: check
         run: pnpm check
+
+  # iOS signing materials are optional. When the four IOS_* secrets are absent
+  # this job degrades to an unsigned .xcarchive (still useful for build checks).
+  # With all secrets present it produces a signed .ipa and uploads to TestFlight.
+  # macOS runners are billed 10x and TestFlight builds are irreversible, so this
+  # job is MANUAL ONLY — it never runs on push or pull_request. Trigger it from
+  # the Actions tab with the "upload_testflight" switch.
+  ios-testflight:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: install
+        run: pnpm install --frozen-lockfile
+
+      - name: build H5 web assets
+        run: pnpm --filter @xiangqix/app build:h5
+
+      - name: sync web assets into iOS shell
+        working-directory: packages/app
+        run: pnpm exec cap sync ios
+
+      # Keep the archive version stable in source; CI overrides only the build
+      # number per run so TestFlight never rejects a duplicate build.
+      - name: set build number
+        working-directory: packages/app/ios/App
+        run: xcrun agvtool new-version -all "$GITHUB_RUN_NUMBER"
+
+      - name: configure iOS signing
+        id: signing
+        env:
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID || '46NEWP9P8W' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${IOS_CERTIFICATE:-}" ] || [ -z "${IOS_CERTIFICATE_PASSWORD:-}" ] || [ -z "${IOS_PROVISIONING_PROFILE:-}" ]; then
+            echo "signing=skip" >> "$GITHUB_OUTPUT"
+            echo "::notice::IOS_* secrets not set — building unsigned archive."
+            exit 0
+          fi
+
+          KEYCHAIN="$RUNNER_TEMP/xq-ios.keychain-db"
+          KC_PASS="xq-ios-ci"
+          security create-keychain -p "$KC_PASS" "$KEYCHAIN"
+          security set-keychain-settings -t 3600 -u "$KEYCHAIN"
+          security unlock-keychain -p "$KC_PASS" "$KEYCHAIN"
+
+          CERT_P12="$RUNNER_TEMP/ios-dist.p12"
+          printf '%s' "$IOS_CERTIFICATE" | base64 --decode > "$CERT_P12"
+          security import "$CERT_P12" -k "$KEYCHAIN" -P "$IOS_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign -A
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+            -k "$KC_PASS" "$KEYCHAIN" >/dev/null
+
+          EXISTING=$(security list-keychains -d user | tr -d '"' | tr '\n' ' ')
+          security list-keychains -d user -s "$KEYCHAIN" $EXISTING
+          security default-keychain -s "$KEYCHAIN"
+
+          PP_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$PP_DIR"
+          PROFILE="$PP_DIR/xq-app-store.mobileprovision"
+          printf '%s' "$IOS_PROVISIONING_PROFILE" | base64 --decode > "$PROFILE"
+          PP_UUID=$(openssl smime -verify -inform DER -in "$PROFILE" -noverify 2>/dev/null \
+            | plutil -extract UUID raw -o - -)
+          PP_NAME=$(openssl smime -verify -inform DER -in "$PROFILE" -noverify 2>/dev/null \
+            | plutil -extract Name raw -o - -)
+          mv "$PROFILE" "$PP_DIR/$PP_UUID.mobileprovision"
+          echo "Provisioning profile: $PP_NAME ($PP_UUID)"
+
+          echo "signing=sign" >> "$GITHUB_OUTPUT"
+          echo "PP_NAME=$PP_NAME" >> "$GITHUB_ENV"
+          echo "PP_UUID=$PP_UUID" >> "$GITHUB_ENV"
+          echo "TEAM_ID=$IOS_TEAM_ID" >> "$GITHUB_ENV"
+
+      - name: archive
+        working-directory: packages/app/ios/App
+        env:
+          SIGNING: ${{ steps.signing.outputs.signing }}
+        run: |
+          set -euo pipefail
+          EXTRA=()
+          if [ "$SIGNING" = "sign" ]; then
+            EXTRA=(
+              -allowProvisioningUpdates
+              DEVELOPMENT_TEAM="$TEAM_ID"
+              CODE_SIGN_STYLE=Manual
+              CODE_SIGN_IDENTITY="Apple Distribution"
+              PROVISIONING_PROFILE_SPECIFIER="$PP_NAME"
+            )
+          fi
+          xcodebuild clean archive \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination generic/platform=iOS \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            "${EXTRA[@]}"
+
+      - name: export signed IPA
+        if: steps.signing.outputs.signing == 'sign'
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          # Export locally (destination=export), then upload with altool.
+          # Cloud-managed signing via exportArchive needs an Admin API key;
+          # manual signing + local export works with Developer/App Manager keys.
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store</string>
+            <key>destination</key><string>export</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>com.xiangqix.app</key><string>$PP_NAME</string>
+            </dict>
+          </dict></plist>
+          EOF
+          plutil -lint "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+
+          IPA=$(find "$RUNNER_TEMP/export" -name '*.ipa' | head -1)
+          test -n "$IPA" || { echo "::error::No IPA produced"; exit 1; }
+          echo "IPA=$IPA" >> "$GITHUB_ENV"
+
+          # altool expects the .p8 at private_keys/AuthKey_<KEY_ID>.p8
+          mkdir -p private_keys
+          printf '%s' "$APPLE_API_KEY_P8" | base64 --decode > "private_keys/AuthKey_${APPLE_API_KEY}.p8"
+          chmod 600 "private_keys/AuthKey_${APPLE_API_KEY}.p8"
+
+          if [ "${{ inputs.upload_testflight }}" = "true" ]; then
+            xcrun altool --upload-app -f "$IPA" --platform ios \
+              --api-key "$APPLE_API_KEY" --api-issuer "$APPLE_API_ISSUER" \
+              --verbose
+          fi
+
+      - name: upload IPA artifact
+        if: steps.signing.outputs.signing == 'sign'
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiangqix-ios
+          path: ${{ env.IPA }}
+          if-no-files-found: error
