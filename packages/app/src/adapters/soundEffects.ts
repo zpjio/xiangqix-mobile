@@ -21,59 +21,15 @@ const LOCAL_WEAPP_SFX: Record<string, string> = {
   clack_mate: '/assets/audio/clack_mate.wav',
   clack_invalid: '/assets/audio/clack_invalid.wav',
   chime_success: '/assets/audio/chime_success.wav',
-  // 内置中文着法语音包（macOS Tingting 离线合成，裁剪静音后压缩为 m4a）
-  ju: '/assets/audio/ju.m4a',
-  ma: '/assets/audio/ma.m4a',
-  pao: '/assets/audio/pao.m4a',
-  xiang: '/assets/audio/xiang.m4a',
-  shi: '/assets/audio/shi.m4a',
-  shuai: '/assets/audio/shuai.m4a',
-  jiang: '/assets/audio/jiang.m4a',
-  bing: '/assets/audio/bing.m4a',
-  zu: '/assets/audio/zu.m4a',
-  jin: '/assets/audio/jin.m4a',
-  tui: '/assets/audio/tui.m4a',
-  ping: '/assets/audio/ping.m4a',
-  qian: '/assets/audio/qian.m4a',
-  hou: '/assets/audio/hou.m4a',
-  zhong: '/assets/audio/zhong.m4a',
-  n1: '/assets/audio/n1.m4a',
-  n2: '/assets/audio/n2.m4a',
-  n3: '/assets/audio/n3.m4a',
-  n4: '/assets/audio/n4.m4a',
-  n5: '/assets/audio/n5.m4a',
-  n6: '/assets/audio/n6.m4a',
-  n7: '/assets/audio/n7.m4a',
-  n8: '/assets/audio/n8.m4a',
-  n9: '/assets/audio/n9.m4a',
+  // 仅保留「将军 / 绝杀」两段语音（macOS Tingting 离线合成，afconvert 压缩为 m4a）。
+  // 原完整着法字音包（82 段单字 + 高频双字词组）已删除：小程序现在只播将军/绝杀，
+  // 其余 80 段不会命中 notationToAudioClips，纯属主包死重量（约 168KB）。
   juesha: '/assets/audio/juesha.m4a',
   jiangjun: '/assets/audio/jiangjun.m4a',
-  chi: '/assets/audio/chi.m4a',
 };
-
-// 高频双字词组：一次朗读「棋子+列」或「动作+数」，显著减少字间停顿；未覆盖组合回退到单字。
-const WEAPP_BIGRAM_COLUMNS: Record<string, number[]> = {
-  pao: [1, 2, 3, 5, 7, 8, 9],
-  ma: [1, 2, 3, 7, 8, 9],
-  ju: [1, 2, 3, 7, 9],
-  bing: [1, 3, 5, 7, 9],
-  zu: [3, 7],
-  xiang: [3, 7],
-  shi: [4, 6],
-  shuai: [5],
-  jiang: [5],
-  ping: [1, 2, 3, 4, 5, 6, 7, 8, 9],
-  jin: [1, 2, 3, 4, 5, 6, 7, 8, 9],
-  tui: [1, 2, 3, 5, 7, 8],
-};
-for (const [key, cols] of Object.entries(WEAPP_BIGRAM_COLUMNS)) {
-  for (const col of cols) {
-    LOCAL_WEAPP_SFX[`${key}_n${col}`] = `/assets/audio/${key}_n${col}.m4a`;
-  }
-}
 
 const WEAPP_AUDIO_BASE = (process.env.TARO_APP_AUDIO_BASE_URL || '').replace(/\/+$/, '');
-// 语音就绪只要求将军/绝杀两段（着法字音包保留在包内但不再参与播报）。
+// 语音就绪只要求将军/绝杀两段（完整着法字音包已从包内移除）。
 const WEAPP_VOICE_READY_KEYS = ['jiangjun', 'juesha'] as const;
 const weappAudioPool: Taro.InnerAudioContext[] = [];
 let weappPoolIdx = 0;
