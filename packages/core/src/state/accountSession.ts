@@ -1,5 +1,6 @@
 import { getCoreStorage, getPlatformAdapter } from '../adapter/PlatformAdapter';
 import { getRankForElo } from '../data/rankSystem';
+import { isDueMistake } from './mistakeReview';
 import {
   AccountAuthMethod,
   AccountSessionState,
@@ -229,9 +230,7 @@ export function buildLocalArchiveDigest(progress: UserProgress): LocalArchiveDig
   const rankName = getRankForElo(elo).current.name;
   const winRatePct = rankedGames > 0 ? Math.round((wins / rankedGames) * 100) : 0;
   const now = Date.now();
-  const dueMistakeCount = progress.mistakeBook.filter(
-    (m) => !m.solved || !m.nextReviewAt || m.nextReviewAt <= now
-  ).length;
+  const dueMistakeCount = progress.mistakeBook.filter((m) => isDueMistake(m, now)).length;
 
   return {
     elo,

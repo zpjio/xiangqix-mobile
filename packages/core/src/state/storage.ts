@@ -36,7 +36,7 @@ export const DEFAULT_PREFS: UserPreferences = {
   analysisEnabled: false,
   showThreatArrow: true,
   radarEnabled: false,
-  blunderGuardEnabled: false,
+  blunderGuardEnabled: true,
   zenModeEnabled: false,
   aiBanterEnabled: false,
   coachPersona: 'off',
