@@ -859,7 +859,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                       >
                         {isLegalTarget ? (
                           <span className="relative flex items-center justify-center w-5 h-5">
-                            <span className="w-3.5 h-3.5 rounded-full bg-[#3E6B52] border border-[#D4AF37] shadow-[0_0_8px_rgba(62,107,82,0.8)] transition-transform group-hover:scale-125" />
+                            <span className="w-3.5 h-3.5 rounded-full bg-[#2E6B52] border-[1.5px] border-[#F0D58C] shadow-[0_1px_6px_rgba(0,0,0,0.32),0_0_0_2px_rgba(46,107,82,0.22)] transition-transform duration-150 group-hover:scale-125" />
                           </span>
                         ) : (
                           <span className="w-2 h-2 rounded-full bg-transparent group-hover:bg-[#9E2A2B]/25 transition-colors" />
@@ -899,7 +899,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                             aria-label={`吃掉${piece.camp === 'red' ? '红' : '黑'}子`}
                             className="xq-board-intersection-hit absolute -inset-0.5 sm:-inset-1 z-40 cursor-pointer pointer-events-auto flex items-center justify-center touch-manipulation"
                           >
-                            <span className="w-full h-full rounded-full border-2 border-[#C8372D] shadow-[0_0_12px_rgba(200,55,45,0.85)]" />
+                            <span className="w-full h-full rounded-full border-[2.5px] border-[#C8372D] shadow-[0_0_0_2px_rgba(200,55,45,0.28)]" />
                           </div>
                         )}
                       </div>
