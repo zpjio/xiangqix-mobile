@@ -38,10 +38,11 @@ import { httpRequestCrossPlatform } from './taroAdapter';
 
 export const DEFAULT_CLOUD_API_BASE = 'https://api.xiangqix.com';
 
+// 未显式配置环境变量时一律走正式域名，避免任何构建退化到临时后端
 const rawApiBase = (
   process.env.TARO_APP_API_BASE_URL ||
   process.env.TARO_APP_API_BASE ||
-  ''
+  DEFAULT_CLOUD_API_BASE
 )
   .trim()
   .replace(/\/+$/, '');
