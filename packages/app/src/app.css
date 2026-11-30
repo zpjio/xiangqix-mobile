@@ -216,9 +216,12 @@ html[data-theme="light"],
   --xq-badge-blunder: #A33029;
 }
 
+/* 深色为默认态。注意：此处的 `.xq-root` 已移除——它同时挂在带 `.xq-theme-*` 的容器上，
+   与 `.xq-theme-light/.xq-theme-eyecare` 特异性相同且位置更靠后，会把浅色/护眼令牌全部覆盖，
+   并让 H5 的 html[data-theme] 失效（元素自身声明优先于继承值）。容器只负责布局与背景，
+   令牌一律由主题选择器提供，深色仅作为 :root / page 的兜底。 */
 :root,
 page,
-.xq-root,
 html[data-theme="dark"],
 .xq-theme-dark {
   color-scheme: dark;
