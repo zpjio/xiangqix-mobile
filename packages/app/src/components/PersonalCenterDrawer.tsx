@@ -45,9 +45,11 @@ import {
   normalizePointsWallet,
 } from '@xiangqix/core';
 import { analyzeMistakeWeaknessProfile } from '@xiangqix/core';
+import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
 import { MembershipSheet } from './MembershipSheet';
 import { ToggleSwitch } from './ui';
+import { OFFICIAL_WEBSITE_URL, WeappContactButton } from './WeappContactButton';
 
 export type PersonalCenterSection = 'card' | 'wallet' | 'sync';
 
@@ -90,6 +92,14 @@ function formatLedgerDate(ts: number): string {
   const hh = String(dt.getHours()).padStart(2, '0');
   const mm = String(dt.getMinutes()).padStart(2, '0');
   return `${m}-${d} ${hh}:${mm}`;
+}
+
+function formatExpiryDate(ts: number): string {
+  const dt = new Date(ts);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
@@ -144,8 +154,11 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [bindError, setBindError] = useState<string | null>(null);
   const [bindSuccess, setBindSuccess] = useState<string | null>(null);
   const [emailBindEnabled, setEmailBindEnabled] = useState<boolean | null>(null);
+  const [redeemUiEnabled, setRedeemUiEnabled] = useState<boolean>(() => process.env.TARO_ENV !== 'weapp');
   const [billingEnabled, setBillingEnabled] = useState(false);
   const [showMembershipSheet, setShowMembershipSheet] = useState(false);
+  const [showEntitlementDetails, setShowEntitlementDetails] = useState(false);
+  const [copiedDesktopUrl, setCopiedDesktopUrl] = useState(false);
 
   const emailBound = Boolean(session.profile?.providers?.includes('email'));
   const showEmailBind = emailBindEnabled !== false;
@@ -246,6 +259,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       void fetchServerMeta().then((m) => {
         if (!m) return;
         setEmailBindEnabled(m.features.emailBindEnabled ?? true);
+        setRedeemUiEnabled(Boolean(m.features.redeemUiEnabled));
         setBillingEnabled(Boolean(m.features.billingEnabled));
       });
     }
@@ -933,7 +947,14 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     {entitlements && (
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between text-[11px] gap-2">
-                          <span className="font-semibold xq-text-primary whitespace-nowrap">{entitlements.planName}</span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-semibold xq-text-primary whitespace-nowrap">{entitlements.planName}</span>
+                            {entitlements.planCode !== 'free' && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-full xq-elevated xq-text-secondary whitespace-nowrap">
+                                {entitlements.expiresAt ? `${formatExpiryDate(entitlements.expiresAt)} 到期` : '永久有效'}
+                              </span>
+                            )}
+                          </div>
                           <span className="font-mono-tabular xq-text-secondary whitespace-nowrap truncate">
                             云棋谱 {entitlements.usage.syncedGames}/{entitlements.features.maxSyncedGames} · 设备{' '}
                             {entitlements.usage.activeDevices}/{entitlements.features.maxDevices}
@@ -955,6 +976,25 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             }}
                           />
                         </div>
+                        <div className="flex items-center justify-between text-[10.5px]">
+                          <span className="xq-text-muted">双端账号权益实时互通</span>
+                          <button
+                            type="button"
+                            onClick={() => setShowEntitlementDetails((v) => !v)}
+                            className="xq-text-secondary hover:xq-text-primary cursor-pointer underline"
+                          >
+                            {showEntitlementDetails ? '收起权益明细' : '查看当前权益明细'}
+                          </button>
+                        </div>
+                        {showEntitlementDetails && (
+                          <div className="p-2.5 rounded-xl xq-elevated border text-[11px] xq-text-secondary space-y-1" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                            <div>• 云同步棋谱上限：{entitlements.features.maxSyncedGames} 局（本机无限保存）</div>
+                            <div>• 同时登录设备数：{entitlements.features.maxDevices} 台</div>
+                            <div>• 整局引擎复盘同步：{entitlements.features.syncReview ? '已开启（桌面→手机）' : '仅本机保留'}</div>
+                            <div>• 精选谱库频道：{entitlements.features.cloudBookChannel === 'pro' ? 'Pro 专业频道' : '基础频道'}</div>
+                            <div>• 桌面端连线自动走棋：{entitlements.features.linkAutoPlay ? '已解锁' : '未解锁（观棋模式可用）'}</div>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -1187,7 +1227,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     </div>
                   )}
 
-                  {onRedeemCode && (
+                  {onRedeemCode && redeemUiEnabled && (
                     <div className="px-4 py-3 flex flex-col gap-2">
                       <button
                         type="button"
@@ -1362,6 +1402,44 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     );
                   })}
                 </div>
+              </div>
+
+              {/* 象棋X 电脑桌面端协同 & 官方客服入口（纯功能协同展示） */}
+              <div
+                className="rounded-2xl border xq-surface p-4 space-y-3"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <div className="flex items-start gap-2.5">
+                  <Monitor className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold xq-text-primary">象棋X 电脑桌面版（Win / macOS / Linux）</div>
+                    <div className="text-[11px] xq-text-secondary mt-0.5 leading-relaxed">
+                      支持多路专业引擎深算、整局复盘分析与棋盘自动连线；同一微信扫码登录，手机与电脑棋谱实时互通。
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void copyTextCrossPlatform(OFFICIAL_WEBSITE_URL).then((ok) => {
+                      if (!ok) return;
+                      setCopiedDesktopUrl(true);
+                      setTimeout(() => setCopiedDesktopUrl(false), 2200);
+                    });
+                  }}
+                  className="w-full min-h-[42px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {copiedDesktopUrl ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />
+                      <span>已复制官网 {OFFICIAL_WEBSITE_URL}，在电脑浏览器打开即可</span>
+                    </>
+                  ) : (
+                    <span>复制桌面端官网地址（xiangqix.com）</span>
+                  )}
+                </button>
+
+                <WeappContactButton />
               </div>
             </div>
           )}

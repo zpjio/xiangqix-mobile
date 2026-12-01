@@ -3,6 +3,7 @@ import { Check, FileText, Link2, Monitor, Share2 } from 'lucide-react';
 import { buildDesktopShareUrl, DuelSharePayload } from '@xiangqix/core';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { BottomSheetModal } from './ui';
+import { OFFICIAL_WEBSITE_URL } from './WeappContactButton';
 
 export interface DesktopHandoffPayload {
   title: string;
@@ -29,7 +30,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
   payload,
   onClose,
 }) => {
-  const [copiedKey, setCopiedKey] = useState<'link' | 'pgn' | null>(null);
+  const [copiedKey, setCopiedKey] = useState<'link' | 'pgn' | 'website' | null>(null);
 
   const desktopUrl = useMemo(() => {
     if (!payload) return '';
@@ -46,7 +47,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
     return buildDesktopShareUrl(sharePayload);
   }, [payload]);
 
-  const handleCopy = async (kind: 'link' | 'pgn', text: string) => {
+  const handleCopy = async (kind: 'link' | 'pgn' | 'website', text: string) => {
     if (!text) return;
     const ok = await copyTextCrossPlatform(text);
     if (!ok) return;
@@ -134,6 +135,16 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
               <span>系统分享</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => void handleCopy('website', OFFICIAL_WEBSITE_URL)}
+            className="w-full pt-1 text-[11px] xq-text-muted hover:xq-text-primary text-center cursor-pointer transition-colors"
+          >
+            {copiedKey === 'website'
+              ? `已复制 ${OFFICIAL_WEBSITE_URL}，请在电脑浏览器打开`
+              : '尚未安装桌面版？点此复制官网 xiangqix.com 下载（Win / macOS / Linux）'}
+          </button>
         </div>
       </div>
     </BottomSheetModal>
