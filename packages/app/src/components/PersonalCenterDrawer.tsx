@@ -28,12 +28,20 @@ import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import {
   AccountSessionState,
   EntitlementsResponse,
+  InboxMessageDto,
   LinkedDevice,
+  MessageCategory,
   MobileTab,
   UserPreferences,
   UserProgress,
 } from '@xiangqix/core';
-import { fetchServerMeta } from '@/adapters/backendApi';
+import {
+  deleteInboxMessage,
+  fetchInboxMessages,
+  fetchInboxUnreadCount,
+  fetchServerMeta,
+  markInboxMessagesRead,
+} from '@/adapters/backendApi';
 import {
   buildLocalArchiveDigest,
   formatSyncRelativeTime,
@@ -83,7 +91,7 @@ interface PersonalCenterDrawerProps {
   onCheckIn?: () => { awarded: number; consecutiveDays: number; alreadyCheckedIn: boolean };
 }
 
-type ActivePane = 'card' | 'sync';
+type ActivePane = 'card' | 'messages' | 'sync';
 
 function formatLedgerDate(ts: number): string {
   const dt = new Date(ts);
@@ -159,6 +167,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [showMembershipSheet, setShowMembershipSheet] = useState(false);
   const [showEntitlementDetails, setShowEntitlementDetails] = useState(false);
   const [copiedDesktopUrl, setCopiedDesktopUrl] = useState(false);
+  const [inboxMessages, setInboxMessages] = useState<InboxMessageDto[]>([]);
+  const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
+  const [inboxLoading, setInboxLoading] = useState(false);
+  const [inboxError, setInboxError] = useState<string | null>(null);
 
   const emailBound = Boolean(session.profile?.providers?.includes('email'));
   const showEmailBind = emailBindEnabled !== false;
@@ -262,8 +274,34 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         setRedeemUiEnabled(Boolean(m.features.redeemUiEnabled));
         setBillingEnabled(Boolean(m.features.billingEnabled));
       });
+      void fetchInboxUnreadCount()
+        .then((res) => setInboxUnreadCount(res.unreadCount))
+        .catch(() => {});
     }
   }, [open, initialSection, session.isLoggedIn, onRefreshCloud]);
+
+  useEffect(() => {
+    if (!open || activePane !== 'messages' || !session.isLoggedIn) return;
+    let alive = true;
+    setInboxLoading(true);
+    setInboxError(null);
+    void fetchInboxMessages(40)
+      .then((res) => {
+        if (!alive) return;
+        setInboxMessages(res.messages);
+        setInboxUnreadCount(res.unreadCount);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setInboxError(err instanceof Error ? err.message : '加载消息失败');
+      })
+      .finally(() => {
+        if (alive) setInboxLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, activePane, session.isLoggedIn]);
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -680,16 +718,17 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             </div>
           </div>
 
-          {/* 2. 两段切换：棋力档案 | 多端同步 */}
+          {/* 2. 三段切换：棋力档案 | 消息 | 多端同步 */}
           <div
-            className="grid grid-cols-2 gap-1 p-1 rounded-xl xq-surface border shrink-0"
+            className="grid grid-cols-3 gap-1 p-1 rounded-xl xq-surface border shrink-0"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
             role="tablist"
             aria-label="个人中心板块切换"
           >
             {[
-              { id: 'card' as const, label: '棋力档案' },
-              { id: 'sync' as const, label: '多端同步' },
+              { id: 'card' as const, label: '棋力档案', badge: 0 },
+              { id: 'messages' as const, label: '消息', badge: session.isLoggedIn ? inboxUnreadCount : 0 },
+              { id: 'sync' as const, label: '多端同步', badge: 0 },
             ].map((tab) => {
               const active = activePane === tab.id;
               return (
@@ -699,15 +738,209 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActivePane(tab.id)}
-                  className={`min-h-[40px] px-3 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`min-h-[40px] px-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer transition-colors flex items-center justify-center gap-1 ${
                     active ? 'xq-btn-primary font-semibold' : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'
                   }`}
                 >
-                  {tab.label}
+                  <span>{tab.label}</span>
+                  {tab.badge > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[var(--xq-accent-crimson)] text-white leading-none">
+                      {tab.badge > 9 ? '9+' : tab.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
+
+          {/* 板块：站内信消息中心 */}
+          {activePane === 'messages' && (
+            <div className="flex flex-col gap-3">
+              {!session.isLoggedIn ? (
+                <div
+                  className="rounded-2xl xq-surface border p-5 text-center space-y-3"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <div className="text-xs xq-text-secondary">
+                    登录后即可查看会员动态、版本通知与双端同步消息。
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenLogin}
+                    className="px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
+                  >
+                    立即登录
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold xq-text-primary">
+                      站内消息 {inboxUnreadCount > 0 ? `(${inboxUnreadCount} 未读)` : ''}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {inboxUnreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInboxMessages((prev) => prev.map((m) => ({ ...m, read: true })));
+                            setInboxUnreadCount(0);
+                            void markInboxMessagesRead({ all: true }).catch(() => {});
+                          }}
+                          className="px-2.5 py-1 rounded-lg xq-btn-secondary text-[11px] cursor-pointer"
+                        >
+                          全部已读
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={inboxLoading}
+                        onClick={() => {
+                          setInboxLoading(true);
+                          void fetchInboxMessages(40)
+                            .then((res) => {
+                              setInboxMessages(res.messages);
+                              setInboxUnreadCount(res.unreadCount);
+                            })
+                            .finally(() => setInboxLoading(false));
+                        }}
+                        className="p-1.5 rounded-lg xq-btn-secondary cursor-pointer disabled:opacity-50"
+                        aria-label="刷新消息"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${inboxLoading ? 'animate-spin' : ''}`} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {inboxError && (
+                    <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>
+                      {inboxError}
+                    </div>
+                  )}
+
+                  {inboxLoading && inboxMessages.length === 0 ? (
+                    <div className="py-10 text-center text-xs xq-text-muted">加载消息中…</div>
+                  ) : inboxMessages.length === 0 ? (
+                    <div
+                      className="rounded-2xl xq-surface border py-10 text-center text-xs xq-text-muted"
+                      style={{ borderColor: 'var(--xq-border-subtle)' }}
+                    >
+                      暂无站内信通知
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {inboxMessages.map((msg) => {
+                        const catLabel: Record<MessageCategory, string> = {
+                          membership: '会员',
+                          promo: '优惠',
+                          content: '谱库',
+                          system: '系统',
+                        };
+                        const allowUpgradeAction =
+                          msg.actionType === 'open_upgrade' && canShowH5Billing;
+                        const allowSyncAction = msg.actionType === 'open_sync';
+                        const allowUrlAction =
+                          msg.actionType === 'open_url' &&
+                          Boolean(msg.actionTarget) &&
+                          process.env.TARO_ENV !== 'weapp';
+
+                        return (
+                          <div
+                            key={`${msg.source}:${msg.id}`}
+                            onClick={() => {
+                              if (!msg.read) {
+                                setInboxMessages((prev) =>
+                                  prev.map((m) =>
+                                    m.id === msg.id && m.source === msg.source
+                                      ? { ...m, read: true }
+                                      : m
+                                  )
+                                );
+                                setInboxUnreadCount((c) => Math.max(0, c - 1));
+                                void markInboxMessagesRead({
+                                  items: [{ id: msg.id, source: msg.source }],
+                                }).catch(() => {});
+                              }
+                            }}
+                            className="rounded-2xl xq-surface border p-3.5 space-y-1.5"
+                            style={{
+                              borderColor: msg.read
+                                ? 'var(--xq-border-subtle)'
+                                : 'var(--xq-accent-gold)',
+                            }}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                {!msg.read && (
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: 'var(--xq-accent-gold)' }}
+                                  />
+                                )}
+                                <span className="px-1.5 py-0.5 rounded text-[10px] xq-elevated xq-text-secondary shrink-0">
+                                  {catLabel[msg.category] || '系统'}
+                                </span>
+                                <span className="text-xs font-semibold xq-text-primary truncate">
+                                  {msg.title}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="text-[10px] xq-text-muted font-mono-tabular">
+                                  {formatLedgerDate(msg.createdAt)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setInboxMessages((prev) =>
+                                      prev.filter(
+                                        (m) => !(m.id === msg.id && m.source === msg.source)
+                                      )
+                                    );
+                                    if (!msg.read) {
+                                      setInboxUnreadCount((c) => Math.max(0, c - 1));
+                                    }
+                                    void deleteInboxMessage(msg.source, msg.id).catch(() => {});
+                                  }}
+                                  className="p-1 xq-text-muted hover:text-[var(--xq-accent-crimson)] cursor-pointer"
+                                  aria-label="删除消息"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                            <div className="text-[11.5px] xq-text-secondary leading-relaxed whitespace-pre-wrap">
+                              {msg.body}
+                            </div>
+                            {(allowUpgradeAction || allowSyncAction || allowUrlAction) && (
+                              <div className="pt-1">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (allowUpgradeAction) {
+                                      setShowMembershipSheet(true);
+                                    } else if (allowSyncAction) {
+                                      setActivePane('sync');
+                                    } else if (allowUrlAction && msg.actionTarget && typeof window !== 'undefined') {
+                                      window.open(msg.actionTarget, '_blank', 'noopener,noreferrer');
+                                    }
+                                  }}
+                                  className="px-3 py-1 rounded-lg xq-btn-primary text-[11px] font-medium cursor-pointer"
+                                >
+                                  {msg.actionLabel || '前往查看'}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
           {/* 板块一：棋力档案与快捷资产 */}
           {activePane === 'card' && (

@@ -311,6 +311,32 @@ export interface MarkPaidResponse {
   message: string;
 }
 
+export type MessageCategory = 'system' | 'membership' | 'promo' | 'content';
+export type MessageSource = 'direct' | 'campaign';
+export type MessageActionType = 'none' | 'open_upgrade' | 'open_url' | 'open_sync';
+
+export interface InboxMessageDto {
+  id: string;
+  source: MessageSource;
+  category: MessageCategory;
+  title: string;
+  body: string;
+  actionType: MessageActionType;
+  actionLabel?: string | null;
+  actionTarget?: string | null;
+  read: boolean;
+  createdAt: number;
+}
+
+export interface InboxListResponse {
+  messages: InboxMessageDto[];
+  unreadCount: number;
+}
+
+export interface UnreadCountResponse {
+  unreadCount: number;
+}
+
 export interface MetaResponse {
   service: string;
   apiVersion: string;

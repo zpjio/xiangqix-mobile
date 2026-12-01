@@ -19,9 +19,11 @@ import {
   GamePayloadV1,
   generateUuidV4,
   getCoreStorage,
+  InboxListResponse,
   LinkedDevice,
   MarkPaidResponse,
   maskIdentifier,
+  MessageSource,
   MetaResponse,
   Mutation,
   OtpSendResponse,
@@ -35,6 +37,7 @@ import {
   RedeemResponse,
   SavedGameItem,
   TokenPair,
+  UnreadCountResponse,
   UserProfile,
 } from '@xiangqix/core';
 import { ALL_BUILTIN_REPERTOIRE_TREES, type ProRepertoireTree } from '@xiangqix/core/data/proRepertoires';
@@ -694,6 +697,55 @@ export async function fetchBillingOrderStatus(orderId: string): Promise<BillingO
     await fetchRemoteEntitlements().catch(() => null);
   }
   return order;
+}
+
+function resolveInboxPlatformQuery(): 'weapp' | 'h5' {
+  return isWeappEnv() ? 'weapp' : 'h5';
+}
+
+export async function fetchInboxMessages(limit = 40): Promise<InboxListResponse> {
+  const platform = resolveInboxPlatformQuery();
+  return await authorizedJson<InboxListResponse>({
+    path: `/v1/messages?platform=${platform}&limit=${limit}`,
+    method: 'GET',
+    fallbackError: '加载站内信失败',
+  });
+}
+
+export async function fetchInboxUnreadCount(): Promise<UnreadCountResponse> {
+  const platform = resolveInboxPlatformQuery();
+  return await authorizedJson<UnreadCountResponse>({
+    path: `/v1/messages/unread-count?platform=${platform}`,
+    method: 'GET',
+    fallbackError: '获取未读消息数失败',
+  });
+}
+
+export async function markInboxMessagesRead(params: {
+  all?: boolean;
+  items?: { id: string; source: MessageSource }[];
+}): Promise<UnreadCountResponse> {
+  const platform = resolveInboxPlatformQuery();
+  return await authorizedJson<UnreadCountResponse>({
+    path: `/v1/messages/read?platform=${platform}`,
+    method: 'POST',
+    data: {
+      all: Boolean(params.all),
+      items: params.items ?? [],
+    },
+    fallbackError: '标记已读失败',
+  });
+}
+
+export async function deleteInboxMessage(
+  source: MessageSource,
+  id: string
+): Promise<void> {
+  await authorizedJson<void>({
+    path: `/v1/messages/${source}/${encodeURIComponent(id)}`,
+    method: 'DELETE',
+    fallbackError: '删除消息失败',
+  });
 }
 
 export async function pushSyncMutations(mutations: Mutation[]): Promise<PushResponse> {
