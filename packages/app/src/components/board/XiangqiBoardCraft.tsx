@@ -150,18 +150,42 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = (props) => {
           (Math.atan2(parseFloat(b.top) - parseFloat(a.top), parseFloat(b.left) - parseFloat(a.left)) * 180) /
           Math.PI;
         return (
-          <View
-            key={`arrow-${idx}-${arrow.iccs}`}
-            className="absolute origin-left h-[3px] pointer-events-none"
-            style={{
-              left: a.left,
-              top: a.top,
-              width: `${len}%`,
-              backgroundColor: arrow.color,
-              opacity: arrow.dashed ? 0.65 : 0.9,
-              transform: `rotate(${angle}deg)`,
-            }}
-          />
+          <React.Fragment key={`arrow-${idx}-${arrow.iccs}`}>
+            <View
+              className="absolute origin-left h-[3px] pointer-events-none"
+              style={{
+                left: a.left,
+                top: a.top,
+                width: `${len}%`,
+                backgroundColor: arrow.color,
+                opacity: arrow.dashed ? 0.65 : 0.9,
+                transform: `rotate(${angle}deg)`,
+              }}
+            />
+            <View
+              className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 pointer-events-none"
+              style={{
+                left: b.left,
+                top: b.top,
+                width: `${pieceWidthPct * 0.9}%`,
+                aspectRatio: '1',
+                borderColor: arrow.color,
+                opacity: arrow.dashed ? 0.8 : 0.95,
+              }}
+            />
+            {arrow.label && (
+              <View
+                className="absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-full pointer-events-none"
+                style={{
+                  left: b.left,
+                  top: b.top,
+                  backgroundColor: arrow.color,
+                }}
+              >
+                <Text className="text-[10px] font-bold text-white leading-none">{arrow.label}</Text>
+              </View>
+            )}
+          </React.Fragment>
         );
       })}
       {foulWarningTargets &&

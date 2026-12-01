@@ -6,6 +6,8 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import {
+  ApiProblemError,
+  type DeviceLimitPayload,
   fetchServerMeta,
   getBackendConnectionInfo,
   getCloudApiBase,
@@ -19,6 +21,7 @@ import {
   MetaResponse,
   UserProgress,
 } from '@xiangqix/core';
+import { DeviceLimitPanel } from './DeviceLimitPanel';
 import { BottomSheetModal } from './ui';
 
 const LEGAL_VERSION = '2026-11';
@@ -43,6 +46,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 }) => {
   const isWeapp = process.env.TARO_ENV === 'weapp';
   const [agreed, setAgreed] = useState(false);
+  const [deviceLimit, setDeviceLimit] = useState<DeviceLimitPayload | null>(null);
   const [agreeShake, setAgreeShake] = useState(false);
   const [policyDoc, setPolicyDoc] = useState<'terms' | 'privacy' | null>(null);
 
@@ -108,7 +112,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         auth,
       });
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : '微信登录失败，请稍后重试');
+      if (err instanceof ApiProblemError && err.code === 'device_limit' && err.deviceLimit) {
+        setDeviceLimit(err.deviceLimit);
+        setErrorText(null);
+      } else {
+        setErrorText(err instanceof Error ? err.message : '微信登录失败，请稍后重试');
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -160,7 +169,20 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </div>
         </div>
 
-        {weappLoginAllowed ? (
+        {deviceLimit ? (
+          <DeviceLimitPanel
+            payload={deviceLimit}
+            onResolved={(auth) => {
+              setDeviceLimit(null);
+              onLoginSuccess({
+                authMethod: 'weapp',
+                rawIdentifier: '',
+                auth,
+              });
+            }}
+            onCancel={() => setDeviceLimit(null)}
+          />
+        ) : weappLoginAllowed ? (
           <>
             <button
               type="button"

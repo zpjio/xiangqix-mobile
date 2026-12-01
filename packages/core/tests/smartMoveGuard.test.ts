@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateSmartMoveRisk } from '../src/radar/tacticalRadar';
-import { BoardMatrix, coordsToIccs, createEmptyBoard, parseFen, STANDARD_FEN } from '../src/rules/xiangqiRules';
+import { BoardMatrix, coordsToIccs, createEmptyBoard, getAllLegalMoves, parseFen, STANDARD_FEN } from '../src/rules/xiangqiRules';
 import { Camp, PieceType } from '../src/types/xiangqi';
 
 let seq = 0;
@@ -63,5 +63,17 @@ describe('智能分层防误触 evaluateSmartMoveRisk', () => {
     const { board, turn } = parseFen(STANDARD_FEN);
     expect(evaluateSmartMoveRisk(board, turn, 4, 4, 3, 4)).toBeNull();
     expect(evaluateSmartMoveRisk(board, turn, 0, 0, 1, 0)).toBeNull();
+  });
+
+  it('全盘仅剩唯一合法着法时不再提示换一步', () => {
+    const forcedBoard = createEmptyBoard();
+    place(forcedBoard, 'red', 'general', 9, 4);
+    place(forcedBoard, 'black', 'general', 0, 3);
+    // 黑炮(9,1)隔黑兵(9,2)沿底线照将，黑兵同时控制(9,3)，红帅仅能上移至(8,4)
+    place(forcedBoard, 'black', 'cannon', 9, 1);
+    place(forcedBoard, 'black', 'pawn', 9, 2);
+
+    expect(getAllLegalMoves(forcedBoard, 'red')).toHaveLength(1);
+    expect(evaluateSmartMoveRisk(forcedBoard, 'red', 9, 4, 8, 4)).toBeNull();
   });
 });

@@ -7,6 +7,7 @@ import {
   handleConsumeFeature,
   handleDismissFirstRunBanner,
   handleJumpToRepertoire,
+  handleOpenChallengeShortcut,
   handleOpenOnboarding,
   handleRecordRankedResult,
   handleSaveCustomRepertoire,
@@ -67,6 +68,7 @@ export default function PackagePlayPage() {
         onStartEscortMatch={handleStartEscortMatch}
         onSaveGame={handleSaveGame}
         onTransferToStudy={handleTransferToStudy}
+        onOpenMistakeBook={() => handleOpenChallengeShortcut('mistakes')}
       />
     </TabPageShell>
   );

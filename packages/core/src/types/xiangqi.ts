@@ -99,6 +99,8 @@ export interface EngineEvaluation {
   threatMoveNotation: string | null;
   pvs: PvLine[];
   mateIn?: number | null;
+  /** 实际执行本次评估的引擎内核（用于前端准确确认 NNUE 权重已生效） */
+  engineBackend?: 'nnue' | 'wasm-hce' | 'ts';
 }
 
 export interface GameEndState {

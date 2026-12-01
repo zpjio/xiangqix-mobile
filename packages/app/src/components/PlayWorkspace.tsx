@@ -41,12 +41,14 @@ import {
 } from '@xiangqix/core';
 import { buildDuelShareUrl, encodeDuelToken } from '@xiangqix/core';
 import {
+  BestMoveExplanation,
   Camp,
   ChessStyleProfile,
   ClockPresetId,
   CoachPersona,
   DifficultyLevel,
   EngineEvaluation,
+  explainBestMove,
   GameEndState,
   HandicapMode,
   MistakePuzzleItem,
@@ -62,6 +64,7 @@ import {
   UserPreferences,
 } from '@xiangqix/core';
 import { engineClient, extractMistakeCandidates } from '@/adapters/engineClient';
+import { EngineStatusBadge } from './EngineStatusBadge';
 import { detectGameHighlights } from '@xiangqix/core';
 import {
   formatGameFingerprint,
@@ -181,7 +184,11 @@ interface PlayWorkspaceProps {
     redName?: string;
     blackName?: string;
     autoRunReview?: boolean;
+    humanCamp?: Camp;
+    landingStrategy?: 'first-mistake' | 'opening' | 'keep';
+    preAnalyzedMoves?: MoveRecord[];
   }) => void;
+  onOpenMistakeBook?: () => void;
 }
 
 const CLOCK_PRESETS: Record<ClockPresetId, { label: string; initialMs: number; incrementMs: number }> = {
@@ -222,6 +229,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   onStartEscortMatch,
   onSaveGame,
   onTransferToStudy,
+  onOpenMistakeBook,
 }) => {
   const currentRankInfo = useMemo(() => getRankForElo(rankProfile.elo), [rankProfile.elo]);
   const autoMatchEnabled = prefs.autoMatchAiDifficulty !== false;
@@ -249,6 +257,20 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [isBotThinking, setIsBotThinking] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [resumeDraft, setResumeDraft] = useState<ActiveMatchDraft | null>(() => loadActiveMatchDraft());
+  const [activeHint, setActiveHint] = useState<{
+    fen: string;
+    evaluation: EngineEvaluation;
+    explanation: BestMoveExplanation | null;
+  } | null>(null);
+  const [postGameReviewedMoves, setPostGameReviewedMoves] = useState<MoveRecord[] | null>(null);
+  const [postGameMistakeCount, setPostGameMistakeCount] = useState<number>(0);
+  const [isPostGameScanning, setIsPostGameScanning] = useState<boolean>(false);
+  const postGameScanTokenRef = useRef<number>(0);
+
+  // 进入实战页即预热 Worker 与 WASM/NNUE 权重，减少首步等待
+  useEffect(() => {
+    engineClient.warmup();
+  }, []);
 
   // 危险雷达、白话教练、护航防白送拦截与棋风 MBTI 状态
   const [coachComment, setCoachComment] = useState<CoachCommentary | null>(null);
@@ -1308,6 +1330,51 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     onCompletePlayMatch(moves.length);
   }, [endState, moves.length, onCompletePlayMatch]);
 
+  // 实战终局后空闲自动轻量诊断：
+  // 1) 为「战报」补齐胜率曲线与精准度；2) 精准仅收录玩家阵营失着到「错题档案」；3) 转入复盘时直接复用结果
+  useEffect(() => {
+    if (!endState || sandboxBranch || guidedActive || moves.length < 6) {
+      setPostGameReviewedMoves(null);
+      setPostGameMistakeCount(0);
+      setIsPostGameScanning(false);
+      return;
+    }
+    const token = ++postGameScanTokenRef.current;
+    const snapshotBaseFen = baseFen;
+    const snapshotMoves = moves;
+    const focusCamp: Camp | undefined = opponentMode === 'ai' ? humanCamp : undefined;
+    const gameTitle = openingMatch?.name ? `实战错题 · ${openingMatch.name}` : `实战错题 · ${redName} vs ${blackName}`;
+
+    const timer = window.setTimeout(() => {
+      if (postGameScanTokenRef.current !== token) return;
+      setIsPostGameScanning(true);
+      void engineClient
+        .reviewGame(snapshotBaseFen, snapshotMoves)
+        .then((reviewed) => {
+          if (postGameScanTokenRef.current !== token) return;
+          setPostGameReviewedMoves(reviewed);
+          const candidates = extractMistakeCandidates(snapshotBaseFen, reviewed, gameTitle, focusCamp);
+          setPostGameMistakeCount(candidates.length);
+          if (candidates.length > 0 && onAddMistakes) {
+            onAddMistakes(candidates);
+          }
+        })
+        .catch(() => {
+          // 后台诊断失败不影响终局操作
+        })
+        .finally(() => {
+          if (postGameScanTokenRef.current === token) {
+            setIsPostGameScanning(false);
+          }
+        });
+    }, 280);
+
+    return () => {
+      window.clearTimeout(timer);
+      postGameScanTokenRef.current += 1;
+    };
+  }, [endState, sandboxBranch, guidedActive, baseFen, moves, opponentMode, humanCamp, openingMatch?.name, redName, blackName, onAddMistakes]);
+
   // 智能分层防误触前置守卫（常规步直落，大子白送或将帅险招弹内联轻量确认并标出威胁箭头）
   const tryInterceptBlunder = useCallback(
     (fromRow: number, fromCol: number, toRow: number, toCol: number): boolean => {
@@ -2115,7 +2182,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     showToast('已将沙盒演练分支为主线棋谱');
   };
 
-  // 支招
+  // 局面变化时自动收起旧支招锦囊，并同步追踪最新 FEN 防止异步支招结果回写到过期局面
+  const latestFenRef = useRef(currentPosition.fen);
+  latestFenRef.current = currentPosition.fen;
+  useEffect(() => {
+    setActiveHint((prev) => (prev && prev.fen !== currentPosition.fen ? null : prev));
+  }, [currentPosition.fen]);
+
+  // 支招（采用强棋力深搜 + 原理解释 + 持久棋盘箭头）
   const handleHint = async () => {
     if (endState && !isExploringVariation) return;
     if (isBotThinking || (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)) {
@@ -2130,14 +2204,69 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       });
       if (!ok) return;
     }
+    const targetFen = currentPosition.fen;
     setIsEvaluating(true);
-    const res = await engineClient.analyze(currentPosition.fen, { maxDepth: 4, timeLimitMs: 480, multiPv: 3 });
-    if (analysisEnabled) {
-      setEvaluation(res);
-    }
-    setIsEvaluating(false);
-    if (res.bestMoveNotation) {
-      showToast(`引擎推荐：${res.bestMoveNotation}`);
+    try {
+      const res = await engineClient.analyze(targetFen, {
+        maxDepth: 0,
+        timeLimitMs: 1350,
+        multiPv: 2,
+        tier: 'hint',
+      });
+
+      // 非被将军时做一次极轻量空着探测（45ms），识别对手真实威胁用于原理解释
+      let nullMoveThreat: {
+        bestMoveIccs: string | null;
+        bestMoveNotation: string | null;
+        scoreCp: number;
+        mateIn?: number | null;
+      } | null = null;
+      if (!isCampInCheck(currentPosition.board, currentPosition.turn)) {
+        const fenParts = targetFen.split(' ');
+        if (fenParts.length >= 2) {
+          const flippedTurnFen = [
+            fenParts[0],
+            fenParts[1] === 'w' ? 'b' : 'w',
+            ...fenParts.slice(2),
+          ].join(' ');
+          try {
+            const threatEval = await engineClient.analyze(flippedTurnFen, {
+              maxDepth: 3,
+              timeLimitMs: 45,
+              multiPv: 1,
+              tier: 'realtime',
+            });
+            nullMoveThreat = {
+              bestMoveIccs: threatEval.bestMoveIccs,
+              bestMoveNotation: threatEval.bestMoveNotation,
+              scoreCp: threatEval.scoreCp,
+              mateIn: threatEval.mateIn,
+            };
+          } catch {
+            // 空着探测失败不影响主支招
+          }
+        }
+      }
+
+      if (latestFenRef.current !== targetFen) return;
+
+      const explanation = explainBestMove({
+        fen: targetFen,
+        evaluation: res,
+        nullMoveThreat,
+      });
+
+      if (analysisEnabled) {
+        setEvaluation(res);
+      }
+      setActiveHint({ fen: targetFen, evaluation: res, explanation });
+      if (res.bestMoveNotation && !explanation) {
+        showToast(`引擎推荐：${res.bestMoveNotation}`);
+      }
+    } catch {
+      showToast('支招计算超时，请稍后重试');
+    } finally {
+      setIsEvaluating(false);
     }
   };
 
@@ -2174,6 +2303,24 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         ];
       }
       return [];
+    }
+    if (activeHint && activeHint.fen === currentPosition.fen && activeHint.evaluation.bestMoveIccs) {
+      const hintArrows: BoardArrow[] = [
+        {
+          iccs: activeHint.evaluation.bestMoveIccs,
+          color: '#2A7053',
+          label: activeHint.evaluation.bestMoveNotation || '支招',
+        },
+      ];
+      if (activeHint.evaluation.pvs[1]?.movesIccs[0] && activeHint.evaluation.pvs[1].movesIccs[0] !== activeHint.evaluation.bestMoveIccs) {
+        hintArrows.push({
+          iccs: activeHint.evaluation.pvs[1].movesIccs[0],
+          color: '#3B6896',
+          dashed: true,
+          label: '备选',
+        });
+      }
+      return hintArrows;
     }
     if (!analysisEnabled || !evaluation || (endState && !isExploringVariation)) return [];
     const arr: BoardArrow[] = [];
@@ -2219,8 +2366,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     [moves.length, endState]
   );
 
-  const handleOfferDraw = () => {
-    if (endState) return;
+  const drawOfferPendingRef = useRef(false);
+
+  const handleOfferDraw = async () => {
+    if (endState || drawOfferPendingRef.current) return;
     if (opponentMode === 'local-pvp') {
       setEndState({ winner: 'draw', reason: 'draw-agreement', label: '和棋', detail: '双方协议和棋' });
       setSealDismissed(false);
@@ -2231,9 +2380,33 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       showToast('开局未满 3 回合，电脑暂不受理提和');
       return;
     }
-    const aiScore = evaluation ? (humanCamp === 'red' ? -evaluation.scoreCp : evaluation.scoreCp) : 0;
-    if (aiScore > 120) {
+    if (isBotThinking) {
+      showToast('电脑正在思考，请稍后再提和');
+      return;
+    }
+
+    const targetFen = currentPosition.fen;
+    let scoreCp: number;
+    if (evaluation && evaluation.fen === targetFen) {
+      scoreCp = evaluation.scoreCp;
+    } else {
+      drawOfferPendingRef.current = true;
+      try {
+        const res = await engineClient.analyze(targetFen, { maxDepth: 3, timeLimitMs: 180, multiPv: 1 });
+        scoreCp = res.scoreCp;
+      } catch {
+        scoreCp = currentPosition.material.netRedAdvantage * 100;
+      } finally {
+        drawOfferPendingRef.current = false;
+      }
+      if (endState || currentPosition.fen !== targetFen) return;
+    }
+
+    const aiScore = humanCamp === 'red' ? -scoreCp : scoreCp;
+    if (aiScore > 80) {
       showToast('电脑评估局面占优，婉拒了您的提和');
+    } else if (moves.length < 16 && aiScore >= -30) {
+      showToast('开局阶段双方尚未分出高下，电脑暂不接受提和');
     } else {
       setEndState({ winner: 'draw', reason: 'draw-agreement', label: '和棋', detail: '局势平稳，电脑接受提和' });
       setSealDismissed(false);
@@ -2332,12 +2505,16 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     [onAddMistakes, baseFen, moves, redName, blackName, showToast]
   );
 
-  // 分享战报图（按需动态加载 Canvas 渲染模块）
+  // 分享战报图（按需动态加载 Canvas 渲染模块；若后台复盘已完成则直接绘入完整胜率曲线与精准度）
   const handleExportReport = useCallback(async () => {
     if (moves.length === 0 || isExportingReport) return;
     setIsExportingReport(true);
     try {
       const { shareOrDownloadReport } = await import('@/adapters/shareCardCanvas');
+      const reportMoves =
+        postGameReviewedMoves && postGameReviewedMoves.length === moves.length
+          ? postGameReviewedMoves
+          : moves;
       const outcome = await shareOrDownloadReport({
         redName,
         blackName,
@@ -2346,16 +2523,31 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         flipped,
         themeId: prefs.boardThemeId || prefs.themeId || 'xuan-rosewood',
         useTraditionalChar: prefs.useTraditionalChar,
-        moves,
+        moves: reportMoves,
         endState,
       });
-      showToast(outcome === 'shared' ? '已调起系统分享战报图' : '战报图已保存至本地');
-    } catch {
+      showToast(outcome === 'shared' ? '战报海报已就绪' : '战报图已保存至本地');
+    } catch (err) {
+      console.warn('[PlayWorkspace] handleExportReport failed:', err);
       showToast('战报图生成失败，请稍后重试');
     } finally {
       setIsExportingReport(false);
     }
-  }, [moves, isExportingReport, redName, blackName, openingMatch, currentPosition.board, flipped, prefs.boardMaterial, endState, showToast]);
+  }, [
+    moves,
+    postGameReviewedMoves,
+    isExportingReport,
+    redName,
+    blackName,
+    openingMatch,
+    currentPosition.board,
+    flipped,
+    prefs.boardThemeId,
+    prefs.themeId,
+    prefs.useTraditionalChar,
+    endState,
+    showToast,
+  ]);
 
   // 一键复制中文着法棋谱（无着法时复制当前局面 FEN）
   const handleCopyNotation = useCallback(async () => {
@@ -2724,6 +2916,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               >
                 {clockPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
               </button>
+            )}
+            {isTopSeat && opponentMode === 'ai' && !isZenMode && (
+              <EngineStatusBadge
+                variant="pill"
+                lastDepth={activeHint?.evaluation.depth ?? evaluation?.depth}
+                lastNodes={activeHint?.evaluation.nodes ?? evaluation?.nodes}
+                lastBackend={activeHint?.evaluation.engineBackend ?? evaluation?.engineBackend}
+              />
             )}
             {isTopSeat && !isRatedExam && (
               <button
@@ -3219,48 +3419,134 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           </div>
         )}
 
+        {/* 支招锦囊卡（强引擎推荐 + 为什么是最佳招法 + 主变预览） */}
+        {activeHint && activeHint.fen === currentPosition.fen && !endState && (
+          <div
+            className="xq-board-stage rounded-xl border p-3 xq-elevated flex flex-col gap-1.5"
+            style={{
+              borderColor: 'rgba(42, 112, 83, 0.36)',
+              backgroundColor: 'rgba(42, 112, 83, 0.06)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                <span className="text-xs font-serif-sc font-bold xq-text-primary">
+                  支招：{activeHint.evaluation.bestMoveNotation || activeHint.evaluation.bestMoveIccs}
+                </span>
+                {activeHint.explanation?.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold"
+                    style={{
+                      backgroundColor: 'rgba(42, 112, 83, 0.14)',
+                      color: 'var(--xq-accent-jade)',
+                    }}
+                  >
+                    {tag}
+                  </span>
+                ))}
+                <span className="text-[10px] font-mono-tabular xq-text-muted">
+                  D{activeHint.evaluation.depth}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveHint(null)}
+                aria-label="关闭支招提示"
+                className="p-1 rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            {activeHint.explanation && (
+              <>
+                <div className="text-xs leading-relaxed xq-text-primary">
+                  {activeHint.explanation.headline}
+                </div>
+                {activeHint.explanation.detail && (
+                  <div className="text-[11px] leading-snug xq-text-secondary">
+                    {activeHint.explanation.detail}
+                  </div>
+                )}
+              </>
+            )}
+            {activeHint.explanation && activeHint.explanation.pvNotation.length >= 2 && (
+              <div className="text-[11px] font-serif-sc xq-text-muted truncate">
+                后续主变：{activeHint.explanation.pvNotation.slice(0, 5).join(' → ')}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* 终局结算摘要（轻量信息条，行动按钮统一承接在下方终局 3 键栏） */}
         {endState && !sandboxBranch && !guidedActive && (
           <div
-            className="xq-board-stage px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2.5 xq-elevated"
+            className="xq-board-stage px-3.5 py-2.5 rounded-xl border flex flex-col gap-2 xq-elevated"
             style={{
               borderColor:
                 endState.winner === humanCamp ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)',
             }}
           >
-            <div className="min-w-0">
-              <span
-                className="font-serif-sc font-bold text-sm"
-                style={{
-                  color:
-                    endState.winner === humanCamp ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
-                }}
-              >
-                {endState.label}
-              </span>
-              <span className="mx-1.5 xq-text-muted">·</span>
-              <span className="text-xs xq-text-secondary">{endState.detail}</span>
-              {lastMatchDelta !== null && (
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="min-w-0">
                 <span
-                  className="ml-2 font-mono-tabular text-xs font-bold"
-                  style={{ color: lastMatchDelta >= 0 ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)' }}
+                  className="font-serif-sc font-bold text-sm"
+                  style={{
+                    color:
+                      endState.winner === humanCamp ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+                  }}
                 >
-                  {lastMatchDelta >= 0 ? `+${lastMatchDelta}` : lastMatchDelta} 分
+                  {endState.label}
                 </span>
+                <span className="mx-1.5 xq-text-muted">·</span>
+                <span className="text-xs xq-text-secondary">{endState.detail}</span>
+                {lastMatchDelta !== null && (
+                  <span
+                    className="ml-2 font-mono-tabular text-xs font-bold"
+                    style={{ color: lastMatchDelta >= 0 ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)' }}
+                  >
+                    {lastMatchDelta >= 0 ? `+${lastMatchDelta}` : lastMatchDelta} 分
+                  </span>
+                )}
+              </div>
+              {moves.length > 0 && (
+                <button
+                  type="button"
+                  disabled={isExportingReport}
+                  onClick={handleExportReport}
+                  title="分享战报图"
+                  aria-label="分享战报图"
+                  className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  <ImageDown className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isExportingReport ? '生成中…' : '战报'}</span>
+                </button>
               )}
             </div>
-            {moves.length > 0 && (
-              <button
-                type="button"
-                disabled={isExportingReport}
-                onClick={handleExportReport}
-                title="分享战报图"
-                aria-label="分享战报图"
-                className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            {(isPostGameScanning || postGameReviewedMoves) && (
+              <div
+                className="pt-1.5 border-t flex items-center justify-between gap-2 text-[11px]"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
               >
-                <ImageDown className="w-3.5 h-3.5 shrink-0" />
-                <span>{isExportingReport ? '生成中…' : '战报'}</span>
-              </button>
+                <span className="xq-text-secondary truncate">
+                  {isPostGameScanning
+                    ? '引擎正在快速诊断本局失着与胜率曲线…'
+                    : postGameMistakeCount > 0
+                      ? `发现 ${postGameMistakeCount} 处本方关键失着 · 已自动收录至「错题档案」`
+                      : '本局发挥稳健 · 未发现明显大漏'}
+                </span>
+                {!isPostGameScanning && postGameMistakeCount > 0 && onOpenMistakeBook && (
+                  <button
+                    type="button"
+                    onClick={onOpenMistakeBook}
+                    className="font-semibold shrink-0 cursor-pointer"
+                    style={{ color: 'var(--xq-accent-gold)' }}
+                  >
+                    去练错题 →
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -3288,12 +3574,18 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     redName,
                     blackName,
                     autoRunReview: true,
+                    humanCamp: opponentMode === 'ai' ? humanCamp : undefined,
+                    landingStrategy: 'first-mistake',
+                    preAnalyzedMoves:
+                      postGameReviewedMoves && postGameReviewedMoves.length === moves.length
+                        ? postGameReviewedMoves
+                        : undefined,
                   })
                 }
                 className="min-h-[46px] rounded-xl xq-btn-engine-on flex items-center justify-center gap-1.5 text-xs font-bold whitespace-nowrap cursor-pointer"
               >
                 <BookOpen className="w-4 h-4 shrink-0" />
-                <span>复盘本局</span>
+                <span>{postGameMistakeCount > 0 ? `复盘失着 (${postGameMistakeCount})` : '复盘本局'}</span>
               </button>
             ) : (
               <button
@@ -3905,7 +4197,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 disabled={!!endState}
                 onClick={() => {
                   setMoreSheetOpen(false);
-                  handleOfferDraw();
+                  void handleOfferDraw();
                 }}
                 className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
               >

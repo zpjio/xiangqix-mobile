@@ -46,7 +46,7 @@ import {
   serializeStudyBranchesToPgn,
 } from '@xiangqix/core';
 import { engineClient, extractMistakeCandidates } from '@/adapters/engineClient';
-import { detectGameHighlights } from '@xiangqix/core';
+import { detectGameHighlights, pickReviewLandingPly, type ReviewLandingStrategy } from '@xiangqix/core';
 import type { ThreeStepKillFrame } from '@/adapters/shareCardCanvas';
 import { buildDesktopShareUrl } from '@xiangqix/core';
 import {
@@ -98,6 +98,12 @@ export interface StudyLoadPayload {
   redName?: string;
   blackName?: string;
   autoRunReview?: boolean;
+  /** 实战玩家阵营（用于精准收录玩家失着与智能定位首处失着） */
+  humanCamp?: Camp;
+  /** 复盘完成后的智能停靠策略 */
+  landingStrategy?: ReviewLandingStrategy;
+  /** 实战终局已完成扫描的评级着法，免重复计算 */
+  preAnalyzedMoves?: MoveRecord[];
 }
 
 interface OpeningWorkspaceProps {
@@ -332,12 +338,35 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     };
   }, []);
 
-  // 整局复盘执行函数（写入指定分支）
+  const [reviewFocusCamp, setReviewFocusCamp] = useState<Camp | undefined>(undefined);
+  const [isExportingReport, setIsExportingReport] = useState(false);
+  const userTouchedPlyDuringReviewRef = useRef(false);
+
+  // 进入复盘/拆棋页即预热 Worker 与 WASM/NNUE 权重
+  useEffect(() => {
+    engineClient.warmup();
+  }, []);
+
+  // 整局复盘执行函数（写入指定分支，支持智能停靠至玩家首个关键失着）
   const runFullReview = useCallback(
-    async (targetBaseFen: string, targetMoves: MoveRecord[], targetBranchId = activeBranchId) => {
+    async (
+      targetBaseFen: string,
+      targetMoves: MoveRecord[],
+      targetBranchId = activeBranchId,
+      opts?: {
+        title?: string;
+        focusCamp?: Camp;
+        landingStrategy?: ReviewLandingStrategy;
+      }
+    ) => {
       if (targetMoves.length === 0) return;
+      const effectiveTitle = opts?.title || studyTitle;
+      const effectiveCamp = opts?.focusCamp ?? reviewFocusCamp;
+      const strategy = opts?.landingStrategy ?? 'first-mistake';
+      userTouchedPlyDuringReviewRef.current = false;
+
       setIsReviewing(true);
-      setReviewProgress({ completed: 0, total: targetMoves.length });
+      setReviewProgress({ completed: 0, total: targetMoves.length + 1 });
       try {
         const reviewed = await engineClient.reviewGame(targetBaseFen, targetMoves, (completed, total) => {
           setReviewProgress({ completed, total });
@@ -354,16 +383,27 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             };
           })
         );
-        const errs = extractMistakeCandidates(targetBaseFen, reviewed, studyTitle);
+        const errs = extractMistakeCandidates(targetBaseFen, reviewed, effectiveTitle, effectiveCamp);
         if (errs.length > 0 && onAddMistakes) {
           onAddMistakes(errs);
         }
         setStudyDockTab('review');
-        showNotice(
-          errs.length > 0
-            ? `整局深算完成 · 发现 ${errs.length} 处关键失误（已同步至错题本）`
-            : '整局扫描完成 · 双方着法稳健，未见明显大漏'
-        );
+
+        const landing = pickReviewLandingPly(reviewed, effectiveCamp, strategy);
+        if (!userTouchedPlyDuringReviewRef.current && strategy !== 'keep') {
+          setSelectedSquare(null);
+          setActivePly(landing.ply);
+        }
+
+        if (landing.targetMove && (landing.reason === 'first-blunder' || landing.reason === 'first-mistake')) {
+          showNotice(
+            `复盘完成 · 已定位至第 ${landing.targetMove.ply} 手关键失着前（共收录 ${errs.length} 处至「错题档案」）`
+          );
+        } else if (errs.length > 0) {
+          showNotice(`整局深算完成 · 发现 ${errs.length} 处关键失误（已收录至「错题档案」）`);
+        } else {
+          showNotice('整局扫描完成 · 本局发挥稳健，未见明显大漏');
+        }
       } catch {
         showNotice('本地复盘引擎繁忙，请稍后重试');
       } finally {
@@ -371,7 +411,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         setReviewProgress(null);
       }
     },
-    [activeBranchId, studyTitle, onAddMistakes, showNotice]
+    [activeBranchId, studyTitle, reviewFocusCamp, onAddMistakes, showNotice]
   );
 
   // 统一棋谱载荷还原（用于外部转入、#share= 直链以及顶部棋谱库一键载入）
@@ -386,6 +426,9 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       redName?: string;
       blackName?: string;
       autoRunReview?: boolean;
+      humanCamp?: Camp;
+      landingStrategy?: ReviewLandingStrategy;
+      preAnalyzedMoves?: MoveRecord[];
     }) => {
       const restoredTree = payload.pgnText ? restoreStudyBranchesFromPgn(payload.pgnText) : null;
       const cleanFen = restoredTree?.baseFen || payload.baseFen || STANDARD_FEN;
@@ -402,27 +445,43 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             br.moves.map((m) => m.comment)
           ),
         }));
+      } else if (
+        payload.preAnalyzedMoves &&
+        payload.preAnalyzedMoves.length === (payload.movesIccs || []).length &&
+        payload.preAnalyzedMoves.length > 0
+      ) {
+        nextBranches = [{ id: 'main', label: '主变原谱', forkPly: 0, moves: payload.preAnalyzedMoves }];
       } else {
         const reconstructed = reconstructMovesFromIccs(cleanFen, payload.movesIccs || []);
         nextBranches = [{ id: 'main', label: '主变原谱', forkPly: 0, moves: reconstructed }];
       }
 
       const mainMoves = nextBranches[0]?.moves || [];
-      const targetPly =
+      const hasPreAnalysis =
+        mainMoves.length > 0 && mainMoves.some((m) => m.quality !== undefined);
+      const nextTitle =
+        payload.title ||
+        restoredTree?.title ||
+        (mainMoves.length > 0 ? '实战复盘与深度拆解' : '自摆局面拆解');
+      const strategy: ReviewLandingStrategy =
+        payload.landingStrategy ?? (payload.autoRunReview !== false ? 'first-mistake' : 'keep');
+
+      let targetPly =
         typeof payload.currentPly === 'number'
           ? Math.max(0, Math.min(mainMoves.length, payload.currentPly))
           : mainMoves.length;
+      if (hasPreAnalysis && strategy !== 'keep') {
+        const landing = pickReviewLandingPly(mainMoves, payload.humanCamp, strategy);
+        targetPly = landing.ply;
+      }
 
       setBaseFen(cleanFen);
       setBranches(nextBranches);
       setActiveBranchId(nextBranches[0]?.id || 'main');
       setActivePly(targetPly);
       setFlipped(Boolean(payload.flipped));
-      setStudyTitle(
-        payload.title ||
-          restoredTree?.title ||
-          (mainMoves.length > 0 ? '实战复盘与深度拆解' : '自摆局面拆解')
-      );
+      setStudyTitle(nextTitle);
+      setReviewFocusCamp(payload.humanCamp);
       setRedName(payload.redName || restoredTree?.redName || '红方');
       setBlackName(payload.blackName || restoredTree?.blackName || '黑方');
       setSelectedSquare(null);
@@ -430,11 +489,21 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       setCommentEditorOpen(false);
       setAnalysisEnabled(true);
 
-      if (payload.autoRunReview !== false && mainMoves.length >= 2) {
-        void runFullReview(cleanFen, mainMoves, nextBranches[0]?.id || 'main');
+      if (hasPreAnalysis) {
+        setStudyDockTab('review');
+        const landing = pickReviewLandingPly(mainMoves, payload.humanCamp, strategy);
+        if (landing.targetMove && (landing.reason === 'first-blunder' || landing.reason === 'first-mistake')) {
+          showNotice(`已载入复盘 · 自动定位至第 ${landing.targetMove.ply} 手关键失着前`);
+        }
+      } else if (payload.autoRunReview !== false && mainMoves.length >= 2) {
+        void runFullReview(cleanFen, mainMoves, nextBranches[0]?.id || 'main', {
+          title: nextTitle,
+          focusCamp: payload.humanCamp,
+          landingStrategy: strategy,
+        });
       }
     },
-    [runFullReview]
+    [runFullReview, showNotice]
   );
 
   // 接收来自「实战对弈 / 专项特训 / 局面编辑 / #share= 直链」转入的棋局载荷（支持多分支与批注无损还原）
@@ -927,20 +996,61 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   }, [baseFen, showNotice]);
 
   // 开启败着「在此手重练」
-  const handleStartRetryMistake = useCallback((m: MoveRecord) => {
-    if (!m.bestMoveIccs) return;
-    setActivePly(Math.max(0, m.ply - 1));
-    setSelectedSquare(null);
-    setRetryMistake({
-      ply: m.ply,
-      playedIccs: m.iccs,
-      playedNotation: m.notation,
-      bestMoveIccs: m.bestMoveIccs,
-      bestMoveNotation: m.bestMoveNotation || m.bestMoveIccs,
-      status: 'prompt',
-      feedback: `第 ${m.ply} 手实战走出了「${m.notation}」，请在棋盘上直接走出更优正着！`,
-    });
-  }, []);
+  const handleStartRetryMistake = useCallback(
+    (m: MoveRecord) => {
+      if (!m.bestMoveIccs) return;
+      const targetPly = Math.max(0, m.ply - 1);
+      // 若当前处于其他分支且该分支不包含此失着，切回主变原谱以保证局面与提示一致
+      const mainMoves = branches.find((b) => b.id === 'main')?.moves || moves;
+      const useMain = activeBranchId !== 'main' && moves[m.ply - 1]?.id !== m.id;
+      const sourceMoves = useMain ? mainMoves : moves;
+      const prevFen = targetPly === 0 ? baseFen : sourceMoves[targetPly - 1]?.fenAfter || baseFen;
+      const parsed = parseFen(prevFen);
+      const c = iccsToCoords(m.bestMoveIccs);
+      const piece = c ? parsed.board[c.fromRow]?.[c.fromCol] : null;
+      const isLegalBest =
+        !!c &&
+        !!piece &&
+        piece.camp === parsed.turn &&
+        getLegalMovesForSquare(parsed.board, c.fromRow, c.fromCol).some(
+          (mv) => mv.toRow === c.toRow && mv.toCol === c.toCol
+        );
+      if (!isLegalBest) {
+        showNotice('该手正着提示与当前局面不匹配，已跳过');
+        return;
+      }
+      const verifiedBestNotation = formatChineseMove(
+        parsed.board,
+        c.fromRow,
+        c.fromCol,
+        c.toRow,
+        c.toCol
+      );
+
+      if (useMain) {
+        setActiveBranchId('main');
+      }
+      setActivePly(targetPly);
+      setSelectedSquare(null);
+      setRetryMistake({
+        ply: m.ply,
+        playedIccs: m.iccs,
+        playedNotation: m.notation,
+        bestMoveIccs: m.bestMoveIccs,
+        bestMoveNotation: verifiedBestNotation || m.bestMoveNotation || m.bestMoveIccs,
+        status: 'prompt',
+        feedback: `第 ${m.ply} 手实战走出了「${m.notation}」，请在棋盘上直接走出更优正着！`,
+      });
+    },
+    [activeBranchId, baseFen, branches, moves, showNotice]
+  );
+
+  // 若用户主动切换了手数（上步/下步/棋谱条跳转），自动退出未完成的失着即练，避免提示与当前盘面错位
+  useEffect(() => {
+    if (retryMistake && retryMistake.status !== 'solved' && activePly !== Math.max(0, retryMistake.ply - 1)) {
+      setRetryMistake(null);
+    }
+  }, [activePly, retryMistake]);
 
   // 一键「试演正着」：无损创建/切入正着变例分支并自动走出一手正着，主变原谱完整保留
   const handleTryBestMoveVariation = useCallback(
@@ -1030,14 +1140,52 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   // 收入单道或全部错题
   const handleCollectAllMistakes = useCallback(() => {
     if (!onAddMistakes) return;
-    const items = extractMistakeCandidates(baseFen, moves, studyTitle);
+    const items = extractMistakeCandidates(baseFen, moves, studyTitle, reviewFocusCamp);
     if (items.length === 0) {
       showNotice('当前棋谱暂无可收录的关键失误');
       return;
     }
     onAddMistakes(items);
-    showNotice(`已将 ${items.length} 道失误收入「专项特训 · 实战错题」`);
-  }, [baseFen, moves, studyTitle, onAddMistakes, showNotice]);
+    showNotice(`已将 ${items.length} 道失误收入「错题档案」`);
+  }, [baseFen, moves, studyTitle, reviewFocusCamp, onAddMistakes, showNotice]);
+
+  // 复盘页导出带完整胜率曲线与三阶段精准度的战报图
+  const handleExportStudyReport = useCallback(async () => {
+    if (moves.length === 0 || isExportingReport) return;
+    setIsExportingReport(true);
+    try {
+      const { shareOrDownloadReport } = await import('@/adapters/shareCardCanvas');
+      const outcome = await shareOrDownloadReport({
+        redName,
+        blackName,
+        openingName: studyTitle,
+        board: currentPosition.board,
+        flipped,
+        themeId: prefs.boardThemeId || prefs.themeId || 'xuan-rosewood',
+        useTraditionalChar: prefs.useTraditionalChar,
+        moves,
+        endState: null,
+      });
+      showNotice(outcome === 'shared' ? '完整复盘战报海报已就绪' : '完整复盘战报已保存至本地');
+    } catch (err) {
+      console.warn('[OpeningWorkspace] handleExportStudyReport failed:', err);
+      showNotice('战报图生成失败，请稍后重试');
+    } finally {
+      setIsExportingReport(false);
+    }
+  }, [
+    moves,
+    isExportingReport,
+    redName,
+    blackName,
+    studyTitle,
+    currentPosition.board,
+    flipped,
+    prefs.boardThemeId,
+    prefs.themeId,
+    prefs.useTraditionalChar,
+    showNotice,
+  ]);
 
   const handleCollectSingleMistake = useCallback(
     (m: MoveRecord) => {
@@ -1124,8 +1272,14 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   const topCamp: Camp = flipped ? 'red' : 'black';
   const bottomCamp: Camp = flipped ? 'black' : 'red';
   const mistakeList = useMemo(
-    () => moves.filter((m) => (m.quality === 'mistake' || m.quality === 'blunder') && m.bestMoveIccs),
-    [moves]
+    () =>
+      moves.filter(
+        (m) =>
+          (m.quality === 'mistake' || m.quality === 'blunder') &&
+          m.bestMoveIccs &&
+          (!reviewFocusCamp || m.camp === reviewFocusCamp)
+      ),
+    [moves, reviewFocusCamp]
   );
 
   return (
@@ -1278,6 +1432,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 ref={activePly === 0 ? activeRibbonChipRef : undefined}
                 type="button"
                 onClick={() => {
+                  userTouchedPlyDuringReviewRef.current = true;
                   setSelectedSquare(null);
                   setActivePly(0);
                 }}
@@ -1315,6 +1470,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                       ref={isCur ? activeRibbonChipRef : undefined}
                       type="button"
                       onClick={() => {
+                        userTouchedPlyDuringReviewRef.current = true;
                         setSelectedSquare(null);
                         setActivePly(m.ply);
                       }}
@@ -1344,53 +1500,6 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               )}
             </div>
 
-            {/* 败着「在此手重练」交互提示条 */}
-            {retryMistake && (
-              <div
-                className="xq-board-stage px-3 py-2 rounded-xl border xq-elevated flex items-center justify-between gap-2 flex-wrap"
-                style={{
-                  borderColor:
-                    retryMistake.status === 'solved' ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)',
-                }}
-              >
-                <div className="min-w-0 text-xs leading-snug flex-1">
-                  <div className="font-semibold xq-text-primary flex items-center gap-1.5">
-                    <GraduationCap className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <span>失着即练 · 第 {retryMistake.ply} 手</span>
-                  </div>
-                  <div
-                    className="mt-0.5 truncate"
-                    style={{
-                      color:
-                        retryMistake.status === 'solved'
-                          ? 'var(--xq-accent-jade)'
-                          : 'var(--xq-text-secondary)',
-                    }}
-                  >
-                    {retryMistake.feedback}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {retryMistake.status !== 'solved' && (
-                    <button
-                      type="button"
-                      onClick={() => executeMoveIccs(retryMistake.bestMoveIccs)}
-                      className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
-                    >
-                      看正着
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setRetryMistake(null)}
-                    className="min-h-[36px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
-                  >
-                    {retryMistake.status === 'solved' ? '完成' : '退出'}
-                  </button>
-                </div>
-              </div>
-            )}
-
             {/* 桌面端胜率条 */}
             {analysisEnabled && (
               <div className="hidden lg:block">
@@ -1405,7 +1514,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               </div>
             )}
 
-            {/* 棋盘主体（支持拖拽放大镜与横向滑动步进） */}
+            {/* 棋盘主体（上方保持固定极简高度，避免动态卡片把棋盘往下挤或遮挡） */}
             <XiangqiBoard
               board={currentPosition.board}
               flipped={flipped}
@@ -1428,13 +1537,144 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               onSwipeStep={handleBoardSwipeStep}
             />
 
-            {/* 多分支变着树切换栏（仅存在分支时出现，紧贴棋盘下方） */}
+            {/* 败着「在此手重练」交互提示条（置于棋盘下方，不挤动棋盘，文字自然换行完整展示） */}
+            {retryMistake && (
+              <div
+                className="xq-board-stage px-3 py-2.5 rounded-xl border xq-elevated flex flex-col gap-2"
+                style={{
+                  borderColor:
+                    retryMistake.status === 'solved' ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-semibold xq-text-primary flex items-center gap-1.5 min-w-0">
+                    <GraduationCap className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                    <span className="truncate">失着即练 · 第 {retryMistake.ply} 手</span>
+                    {retryMistake.playedNotation && (
+                      <span
+                        className="px-1.5 py-0.5 rounded text-[11px] font-semibold shrink-0 whitespace-nowrap"
+                        style={{
+                          backgroundColor: 'rgba(166, 46, 40, 0.14)',
+                          color: 'var(--xq-badge-blunder)',
+                        }}
+                      >
+                        误着：{retryMistake.playedNotation}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {retryMistake.status !== 'solved' && (
+                      <button
+                        type="button"
+                        onClick={() => executeMoveIccs(retryMistake.bestMoveIccs)}
+                        className="min-h-[32px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                      >
+                        看正着
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setRetryMistake(null)}
+                      className="min-h-[32px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      {retryMistake.status === 'solved' ? '完成' : '退出'}
+                    </button>
+                  </div>
+                </div>
+                <div
+                  className="text-xs leading-relaxed break-words"
+                  style={{
+                    color:
+                      retryMistake.status === 'solved'
+                        ? 'var(--xq-accent-jade)'
+                        : 'var(--xq-text-secondary)',
+                  }}
+                >
+                  {retryMistake.feedback}
+                </div>
+              </div>
+            )}
+
+            {/* 复盘快捷定位导览条（置于棋盘下方，避免被小程序 Canvas 遮挡） */}
+            {moves.length >= 2 && moves.some((m) => m.quality !== undefined) && (() => {
+              const scopedMistakes = (reviewFocusCamp ? moves.filter((m) => m.camp === reviewFocusCamp) : moves).filter(
+                (m) => m.quality === 'blunder' || m.quality === 'mistake'
+              );
+              const firstMistake = scopedMistakes[0];
+              const worstMistake = scopedMistakes.reduce<MoveRecord | undefined>(
+                (worst, m) => (!worst || (m.deltaCp ?? 0) < (worst.deltaCp ?? 0) ? m : worst),
+                undefined
+              );
+              return (
+                <div className="xq-board-stage flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-[11px]">
+                  <span className="xq-text-muted shrink-0">定位：</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedSquare(null);
+                      setActivePly(0);
+                    }}
+                    className={`min-h-[28px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
+                      activePly === 0 ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
+                    }`}
+                  >
+                    开局
+                  </button>
+                  {firstMistake && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedSquare(null);
+                        setActivePly(Math.max(0, firstMistake.ply - 1));
+                      }}
+                      className={`min-h-[28px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
+                        activePly === Math.max(0, firstMistake.ply - 1)
+                          ? 'xq-option-selected font-semibold'
+                          : 'xq-btn-secondary'
+                      }`}
+                    >
+                      首处失着(第{firstMistake.ply}手)
+                    </button>
+                  )}
+                  {worstMistake && worstMistake.ply !== firstMistake?.ply && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedSquare(null);
+                        setActivePly(Math.max(0, worstMistake.ply - 1));
+                      }}
+                      className={`min-h-[28px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
+                        activePly === Math.max(0, worstMistake.ply - 1)
+                          ? 'xq-option-selected font-semibold'
+                          : 'xq-btn-secondary'
+                      }`}
+                    >
+                      最大漏着(第{worstMistake.ply}手)
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedSquare(null);
+                      setActivePly(moves.length);
+                    }}
+                    className={`min-h-[28px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
+                      activePly === moves.length ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
+                    }`}
+                  >
+                    终局
+                  </button>
+                </div>
+              );
+            })()}
+
+            {/* 多分支变着树切换栏（双行舒展布局：首行分支横滑，次行操作按钮不拥挤） */}
             {branches.length > 1 && (
               <div
-                className="xq-board-stage px-2.5 py-1.5 rounded-xl xq-card flex items-center justify-between gap-1.5"
+                className="xq-board-stage px-3 py-2 rounded-xl xq-card flex flex-col gap-2"
                 style={{ borderColor: 'var(--xq-accent-gold)' }}
               >
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1 min-w-0">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
                   <GitBranch className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
                   {branches.map((b) => {
                     const isActive = b.id === activeBranchId;
@@ -1447,7 +1687,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                           setActivePly((cur) => Math.min(cur, b.moves.length));
                           setSelectedSquare(null);
                         }}
-                        className={`min-h-[34px] px-2.5 rounded-lg text-xs font-serif-sc whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        className={`min-h-[32px] px-2.5 rounded-lg text-xs font-serif-sc whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                           isActive ? 'xq-option-selected font-semibold' : 'xq-surface xq-text-secondary'
                         }`}
                       >
@@ -1457,7 +1697,10 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   })}
                 </div>
                 {activeBranchId !== 'main' && (
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div
+                    className="pt-1.5 border-t grid grid-cols-3 gap-2"
+                    style={{ borderColor: 'var(--xq-border-subtle)' }}
+                  >
                     <button
                       type="button"
                       onClick={() => {
@@ -1466,24 +1709,26 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                         if (mainBr) setActivePly((cur) => Math.min(cur, mainBr.moves.length));
                         setSelectedSquare(null);
                       }}
-                      className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                      className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold whitespace-nowrap cursor-pointer"
                     >
                       回主变
                     </button>
                     <button
                       type="button"
                       onClick={handlePromoteCurrentBranch}
-                      className="min-h-[34px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium whitespace-nowrap cursor-pointer"
+                      className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium whitespace-nowrap cursor-pointer"
                     >
-                      升主
+                      升为主变
                     </button>
                     <button
                       type="button"
                       onClick={handleDeleteCurrentBranch}
                       aria-label="删除当前分支"
-                      className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer"
+                      className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                      style={{ color: 'var(--xq-eval-red)' }}
                     >
-                      <Trash2 className="w-3.5 h-3.5" style={{ color: 'var(--xq-eval-red)' }} />
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>删分支</span>
                     </button>
                   </div>
                 )}
@@ -1701,6 +1946,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 type="button"
                 disabled={activePly === 0}
                 onClick={() => {
+                  userTouchedPlyDuringReviewRef.current = true;
                   setSelectedSquare(null);
                   setActivePly(0);
                 }}
@@ -1803,6 +2049,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   controlledTab={studyDockTab}
                   hideInternalTabs
                   showMovesInEngine
+                  focusCamp={reviewFocusCamp}
                   reviewTopSlot={
                     mistakeList.length > 0 ? (
                       <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
@@ -1858,6 +2105,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   onCollectAllMistakes={handleCollectAllMistakes}
                   onCollectSingleMistake={handleCollectSingleMistake}
                   onTryBestMove={handleTryBestMoveVariation}
+                  onExportReport={handleExportStudyReport}
+                  isExportingReport={isExportingReport}
                 />
               ) : (
                 <div className="flex flex-col gap-2.5">
@@ -1989,6 +2238,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             controlledTab={studyDockTab}
             hideInternalTabs
             showMovesInEngine
+            focusCamp={reviewFocusCamp}
             reviewTopSlot={
               mistakeList.length > 0 ? (
                 <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
@@ -2041,6 +2291,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               handleTryBestMoveVariation(m);
               setMobileSheetMode('none');
             }}
+            onExportReport={handleExportStudyReport}
+            isExportingReport={isExportingReport}
           />
         ) : (
           <div className="flex flex-col gap-2.5">

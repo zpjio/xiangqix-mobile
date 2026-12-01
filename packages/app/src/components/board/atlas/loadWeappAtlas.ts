@@ -88,7 +88,10 @@ export function loadWeappPrebakedAtlas(
       fxCanvas,
       manifest,
     } satisfies RuntimeAtlasSource;
-  })();
+  })().catch((err) => {
+    cache.delete(cacheKey);
+    throw err;
+  });
 
   cache.set(cacheKey, task);
   return task;

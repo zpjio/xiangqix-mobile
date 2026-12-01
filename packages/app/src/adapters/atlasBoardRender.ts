@@ -9,6 +9,7 @@ import {
 } from '@/xiangqi-kit/raster';
 import { boardToCraftPieces, flipCoord, resolveCraftLastMove } from '@/components/board/atlas/bridgeBoardProps';
 import { atlasPrebakedInput, type AtlasBundleKey } from '@/components/board/atlas/resolveAtlasBundle';
+import { resolvePackagedAtlasKey } from '@/components/board/atlas/atlasRegistry';
 import { loadWeappPrebakedAtlas } from '@/components/board/atlas/loadWeappAtlas';
 import { createOffscreenCanvas } from '@/components/board/atlas/offscreen';
 
@@ -56,8 +57,12 @@ export function loadShareAtlasBundle(
     if (process.env.TARO_ENV === 'weapp') {
       return loadWeappPrebakedAtlas(key, host);
     }
-    return loadPrebakedAtlas(atlasPrebakedInput(key));
-  })();
+    const resolved = resolvePackagedAtlasKey(key);
+    return loadPrebakedAtlas(atlasPrebakedInput(resolved));
+  })().catch((err) => {
+    atlasCache.delete(cacheKey);
+    throw err;
+  });
 
   atlasCache.set(cacheKey, task);
   return task;

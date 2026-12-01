@@ -51,6 +51,26 @@ async function drawQrToContext(
   }
 }
 
+function writeWeappPosterTempFile(dataUrl: string, filename: string): string | undefined {
+  if (process.env.TARO_ENV !== 'weapp') return undefined;
+  try {
+    const base64 = dataUrl.replace(/^data:image\/\w+;base64,/, '');
+    const fsm = Taro.getFileSystemManager();
+    const dir = `${Taro.env.USER_DATA_PATH}/posters`;
+    try {
+      fsm.mkdirSync(dir, true);
+    } catch {
+      // 目录已存在
+    }
+    const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const filePath = `${dir}/${Date.now()}_${safeName}`;
+    fsm.writeFileSync(filePath, base64, 'base64');
+    return filePath;
+  } catch {
+    return undefined;
+  }
+}
+
 async function exportCanvasCompat(
   canvas: HTMLCanvasElement,
   filename: string,
@@ -58,7 +78,11 @@ async function exportCanvasCompat(
 ): Promise<'shared' | 'downloaded'> {
   if (process.env.TARO_ENV === 'weapp' || typeof document === 'undefined' || typeof canvas.toBlob !== 'function') {
     const dataUrl = (canvas as unknown as { toDataURL: (t?: string) => string }).toDataURL('image/png');
-    openPosterPreviewModal({ dataUrl, filename, title });
+    if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+      throw new Error('海报图片导出失败');
+    }
+    const tempFilePath = writeWeappPosterTempFile(dataUrl, filename);
+    openPosterPreviewModal({ dataUrl, tempFilePath, filename, title });
     return 'shared';
   }
   const blob = await new Promise<Blob>((resolve, reject) => {
@@ -102,7 +126,86 @@ function roundRectPath(
   ctx.closePath();
 }
 
-export async function generateBattleReportPng(payload: ShareCardPayload): Promise<{ blob: Blob; filename: string }> {
+/** 绘制象棋X 官方玄黑描金徽标（与 assets/logo.png 视觉一致：玄黑底 + 暗金格纹 + 鎏金圆环 + 宣白「象」字 + 右下朱砂点印） */
+function drawXiangqiXLogo(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number
+): void {
+  ctx.save();
+  const radius = Math.round(size * 0.22);
+  roundRectPath(ctx, x, y, size, size, radius);
+  ctx.clip();
+
+  // 玄黑底色
+  const bgGrad = ctx.createLinearGradient(x, y, x + size, y + size);
+  bgGrad.addColorStop(0, '#1B1712');
+  bgGrad.addColorStop(1, '#100D0A');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(x, y, size, size);
+
+  // 暗金棋盘格纹
+  ctx.strokeStyle = 'rgba(209, 165, 82, 0.18)';
+  ctx.lineWidth = Math.max(1, size * 0.018);
+  const step = size / 4;
+  for (let i = 1; i < 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(x + step * i, y);
+    ctx.lineTo(x + step * i, y + size);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, y + step * i);
+    ctx.lineTo(x + size, y + step * i);
+    ctx.stroke();
+  }
+
+  // 鎏金外圆环
+  const cx = x + size / 2;
+  const cy = y + size / 2;
+  const ringR = size * 0.34;
+  const goldGrad = ctx.createLinearGradient(x, y, x + size, y + size);
+  goldGrad.addColorStop(0, '#E8C574');
+  goldGrad.addColorStop(0.5, '#C9963D');
+  goldGrad.addColorStop(1, '#F0D184');
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+  ctx.fillStyle = '#15120E';
+  ctx.fill();
+  ctx.strokeStyle = goldGrad;
+  ctx.lineWidth = Math.max(2, size * 0.055);
+  ctx.stroke();
+
+  // 内细金圈
+  ctx.beginPath();
+  ctx.arc(cx, cy, ringR * 0.84, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(218, 178, 98, 0.45)';
+  ctx.lineWidth = Math.max(1, size * 0.016);
+  ctx.stroke();
+
+  // 宣白「象」字
+  ctx.fillStyle = '#F5EFE2';
+  ctx.font = `bold ${Math.round(size * 0.46)}px "Noto Serif SC", "Songti SC", serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('象', cx, cy + size * 0.02);
+
+  // 右下朱砂小方印点缀
+  const dotSize = Math.max(6, Math.round(size * 0.16));
+  const dx = x + size - dotSize - Math.round(size * 0.12);
+  const dy = y + size - dotSize - Math.round(size * 0.12);
+  roundRectPath(ctx, dx, dy, dotSize, dotSize, Math.max(2, Math.round(dotSize * 0.25)));
+  ctx.fillStyle = '#C43B2E';
+  ctx.fill();
+  ctx.strokeStyle = '#15120E';
+  ctx.lineWidth = Math.max(1, size * 0.025);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+export async function renderBattleReportCanvas(payload: ShareCardPayload): Promise<HTMLCanvasElement> {
   const W = 900;
   const H = 1320;
   const canvas = createCanvasCompat(W, H);
@@ -119,15 +222,8 @@ export async function generateBattleReportPng(payload: ShareCardPayload): Promis
   roundRectPath(ctx, 24, 24, W - 48, H - 48, 24);
   ctx.stroke();
 
-  // 2. 顶部印章 + 标题
-  ctx.fillStyle = '#9E2623';
-  roundRectPath(ctx, 52, 52, 56, 56, 12);
-  ctx.fill();
-  ctx.fillStyle = '#FAF6EE';
-  ctx.font = 'bold 34px "Noto Serif SC", "Songti SC", serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('象', 80, 81);
+  // 2. 顶部象棋X 玄黑描金官方徽标 + 标题
+  drawXiangqiXLogo(ctx, 52, 50, 60);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
@@ -206,6 +302,10 @@ export async function generateBattleReportPng(payload: ShareCardPayload): Promis
   ctx.setLineDash([]);
 
   const ratedMoves = payload.moves.filter((m) => typeof m.winRateRed === 'number');
+  const totalRounds = Math.ceil(payload.moves.length / 2);
+  const capturesCount = payload.moves.filter((m) => Boolean(m.captured)).length;
+  const checksCount = payload.moves.filter((m) => Boolean(m.isCheck)).length;
+
   if (ratedMoves.length > 0) {
     const pts = [50, ...ratedMoves.map((m) => m.winRateRed as number)];
     ctx.strokeStyle = '#9E2623';
@@ -219,12 +319,20 @@ export async function generateBattleReportPng(payload: ShareCardPayload): Promis
     });
     ctx.stroke();
   } else {
+    ctx.fillStyle = '#534A3D';
+    ctx.font = '600 20px "Noto Serif SC", serif';
+    ctx.fillText(
+      `对局速览：共 ${totalRounds} 回合（${payload.moves.length} 手） · 兑子 ${capturesCount} 次 · 照将 ${checksCount} 次`,
+      gx + 18,
+      gy + 42,
+      gw - 36
+    );
     ctx.fillStyle = '#756A5A';
-    ctx.font = '500 18px "PingFang SC", sans-serif';
-    ctx.fillText('提示：运行「一键全盘复盘」后，战报长图将自动绘入完整胜率折线与三阶段精准度', gx + 18, gy + 54);
+    ctx.font = '500 16px "PingFang SC", sans-serif';
+    ctx.fillText('进入「复盘本局」完成全盘分析后，战报将自动绘入完整胜率曲线与三阶段精准度', gx + 18, gy + 72, gw - 36);
   }
 
-  // 5. 精准度三阶段统计卡片
+  // 5. 精准度三阶段统计卡片（无复盘数据时展示实战回合与交锋统计）
   const accY = 1048;
   const reviewed = payload.moves.filter((m) => m.quality !== undefined);
   const calcOverall = (camp: 'red' | 'black') => {
@@ -244,23 +352,39 @@ export async function generateBattleReportPng(payload: ShareCardPayload): Promis
   roundRectPath(ctx, 52 + boxW + 24, accY, boxW, 130, 16);
   ctx.fill();
 
-  ctx.fillStyle = '#756A5A';
-  ctx.font = '500 19px "PingFang SC", sans-serif';
-  ctx.fillText('红方 / 黑方整局精准度', 76, accY + 38);
-  ctx.fillStyle = '#9E2623';
-  ctx.font = 'bold 34px "JetBrains Mono", monospace';
-  ctx.fillText(redAcc !== null ? `${redAcc}%` : '--', 76, accY + 86);
-  ctx.fillStyle = '#2D2821';
-  ctx.fillText(blackAcc !== null ? `/  ${blackAcc}%` : '/  --', 172, accY + 86);
-
   const rightX = 52 + boxW + 24 + 24;
-  ctx.fillStyle = '#756A5A';
-  ctx.font = '500 19px "PingFang SC", sans-serif';
-  ctx.fillText('开局 · 中局 · 残局精准度', rightX, accY + 38);
-  ctx.fillStyle = '#2D2821';
-  ctx.font = 'bold 26px "JetBrains Mono", monospace';
-  const pStr = `${phases.opening ?? '--'}%  ·  ${phases.middlegame ?? '--'}%  ·  ${phases.endgame ?? '--'}%`;
-  ctx.fillText(pStr, rightX, accY + 86);
+  if (reviewed.length > 0) {
+    ctx.fillStyle = '#756A5A';
+    ctx.font = '500 19px "PingFang SC", sans-serif';
+    ctx.fillText('红方 / 黑方整局精准度', 76, accY + 38);
+    ctx.fillStyle = '#9E2623';
+    ctx.font = 'bold 34px "JetBrains Mono", monospace';
+    ctx.fillText(redAcc !== null ? `${redAcc}%` : '--', 76, accY + 86);
+    ctx.fillStyle = '#2D2821';
+    ctx.fillText(blackAcc !== null ? `/  ${blackAcc}%` : '/  --', 172, accY + 86);
+
+    ctx.fillStyle = '#756A5A';
+    ctx.font = '500 19px "PingFang SC", sans-serif';
+    ctx.fillText('开局 · 中局 · 残局精准度', rightX, accY + 38);
+    ctx.fillStyle = '#2D2821';
+    ctx.font = 'bold 26px "JetBrains Mono", monospace';
+    const pStr = `${phases.opening ?? '--'}%  ·  ${phases.middlegame ?? '--'}%  ·  ${phases.endgame ?? '--'}%`;
+    ctx.fillText(pStr, rightX, accY + 86);
+  } else {
+    ctx.fillStyle = '#756A5A';
+    ctx.font = '500 19px "PingFang SC", sans-serif';
+    ctx.fillText('本局交锋统计', 76, accY + 38);
+    ctx.fillStyle = '#2D2821';
+    ctx.font = 'bold 28px "JetBrains Mono", monospace';
+    ctx.fillText(`${totalRounds} 回合 · ${capturesCount} 吃子`, 76, accY + 86, boxW - 48);
+
+    ctx.fillStyle = '#756A5A';
+    ctx.font = '500 19px "PingFang SC", sans-serif';
+    ctx.fillText('攻防节奏', rightX, accY + 38);
+    ctx.fillStyle = '#9E2623';
+    ctx.font = 'bold 28px "JetBrains Mono", monospace';
+    ctx.fillText(`${checksCount} 次照将`, rightX, accY + 86, boxW - 48);
+  }
 
   // 底部落款
   ctx.fillStyle = '#756A5A';
@@ -268,6 +392,11 @@ export async function generateBattleReportPng(payload: ShareCardPayload): Promis
   ctx.textAlign = 'center';
   ctx.fillText('象棋X · 亚象联专业棋规与本地引擎研盘战报', W / 2, H - 54);
 
+  return canvas;
+}
+
+export async function generateBattleReportPng(payload: ShareCardPayload): Promise<{ blob: Blob; filename: string }> {
+  const canvas = await renderBattleReportCanvas(payload);
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((b) => {
       if (b) resolve(b);
@@ -281,7 +410,6 @@ export async function generateBattleReportPng(payload: ShareCardPayload): Promis
 
 async function triggerShareOrDownloadBlob(blob: Blob, filename: string, title: string): Promise<'shared' | 'downloaded'> {
   const env = detectPlatformEnvironment();
-  const file = new File([blob], filename, { type: 'image/png' });
 
   // 1. 在微信内置浏览器 / 微信小程序 / 原生 App WebView 中，<a download="blob:..."> 常被拦截，
   //    优先弹出高清 Base64 海报预览层，支持微信原生长按转发好友/保存相册及 Native 相册桥接
@@ -296,10 +424,13 @@ async function triggerShareOrDownloadBlob(blob: Blob, filename: string, title: s
   }
 
   // 2. 支持系统级 Web Share API Level 2 文件分享的现代移动端浏览器
-  if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.({ files: [file] })) {
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File === 'function') {
     try {
-      await navigator.share({ title, files: [file] });
-      return 'shared';
+      const file = new File([blob], filename, { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ title, files: [file] });
+        return 'shared';
+      }
     } catch (err) {
       // 用户主动取消分享时不额外报错，但在移动端依然提供长按预览兜底
       if ((err as Error)?.name === 'AbortError') {
@@ -334,12 +465,8 @@ export async function shareOrDownloadReport(payload: ShareCardPayload): Promise<
   const stamp = new Date().toISOString().slice(0, 10);
   const filename = `xiangqix-report-${stamp}.png`;
   const title = `${payload.redName} vs ${payload.blackName} · 象棋X战报`;
-  if (process.env.TARO_ENV === 'weapp' || typeof document === 'undefined') {
-    const res = await generateBattleReportPng(payload).catch(() => null);
-    if (!res) return 'shared';
-  }
-  const { blob } = await generateBattleReportPng(payload);
-  return triggerShareOrDownloadBlob(blob, filename, title);
+  const canvas = await renderBattleReportCanvas(payload);
+  return exportCanvasCompat(canvas, filename, title);
 }
 
 async function drawMiniBoardForPoster(
@@ -459,11 +586,8 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.font = '500 16px "PingFang SC", sans-serif';
   ctx.fillText('象棋X · 新中式专业移动对弈研盘', 320, footY + 220);
 
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('海报生成失败'))), 'image/png');
-  });
-  return triggerShareOrDownloadBlob(
-    blob,
+  return exportCanvasCompat(
+    canvas,
     `${params.mystery ? 'xiangqix-mystery' : 'xiangqix-duel'}-${new Date().toISOString().slice(0, 10)}.png`,
     mainTitle
   );
@@ -525,15 +649,8 @@ export async function shareOrDownloadMbtiCard(params: {
   roundRectPath(ctx, 24, 24, W - 48, H - 48, 24);
   ctx.stroke();
 
-  // 2. 顶部印章 + 标题
-  ctx.fillStyle = '#9E2623';
-  roundRectPath(ctx, 56, 56, 56, 56, 12);
-  ctx.fill();
-  ctx.fillStyle = '#FAF6EE';
-  ctx.font = 'bold 34px "Noto Serif SC", "Songti SC", serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('象', 84, 85);
+  // 2. 顶部象棋X 玄黑描金官方徽标 + 标题
+  drawXiangqiXLogo(ctx, 56, 54, 60);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
@@ -686,10 +803,11 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.font = '500 18px "PingFang SC", sans-serif';
   ctx.fillText('象棋X · 零基础破冰 × 丢子预警 × 棋风 MBTI', W / 2, H - 62);
 
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('名片生成失败'))), 'image/png');
-  });
-  return triggerShareOrDownloadBlob(blob, `xiangqix-mbti-${params.code}.png`, `我的象棋X棋风：${params.title} (${params.code})`);
+  return exportCanvasCompat(
+    canvas,
+    `xiangqix-mbti-${params.code}.png`,
+    `我的象棋X棋风：${params.title} (${params.code})`
+  );
 }
 
 export interface ThreeStepKillFrame {

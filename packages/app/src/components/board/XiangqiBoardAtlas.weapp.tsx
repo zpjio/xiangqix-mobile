@@ -22,7 +22,7 @@ import type {
   Piece as CraftPiece,
   Position,
 } from '@/xiangqi-kit/core';
-import type { XiangqiBoardProps } from './XiangqiBoard.types';
+import type { BoardArrow, XiangqiBoardProps } from './XiangqiBoard.types';
 import {
   boardToCraftPieces,
   flipCoord,
@@ -166,32 +166,6 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = (props) => {
             />
           );
         })()}
-      {arrows.map((arrow, idx) => {
-        const coords = iccsToCoords(arrow.iccs);
-        if (!coords) return null;
-        const from = flipCoord(coords.fromRow, coords.fromCol, flipped);
-        const to = flipCoord(coords.toRow, coords.toCol, flipped);
-        const a = pctAt(from.row, from.col, atlasShowCoordinates);
-        const b = pctAt(to.row, to.col, atlasShowCoordinates);
-        const len = Math.hypot(parseFloat(b.left) - parseFloat(a.left), parseFloat(b.top) - parseFloat(a.top));
-        const angle =
-          (Math.atan2(parseFloat(b.top) - parseFloat(a.top), parseFloat(b.left) - parseFloat(a.left)) * 180) /
-          Math.PI;
-        return (
-          <View
-            key={`arrow-${idx}-${arrow.iccs}`}
-            className="absolute origin-left h-[3px]"
-            style={{
-              left: a.left,
-              top: a.top,
-              width: `${len}%`,
-              backgroundColor: arrow.color,
-              opacity: arrow.dashed ? 0.65 : 0.9,
-              transform: `rotate(${angle}deg)`,
-            }}
-          />
-        );
-      })}
       {foulWarningTargets &&
         [...foulWarningTargets.entries()].map(([key, info]) => {
           const [rs, cs] = key.split(',').map(Number);
@@ -260,6 +234,8 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = (props) => {
         impactEffect={impactEffect}
         combatEffect={combatEffect}
         checkedCamp={inCheckCamp}
+        arrows={arrows}
+        flipped={flipped}
         showCoordinates={atlasShowCoordinates}
         viewH={viewH}
         onSelect={handleSelect}
@@ -329,6 +305,8 @@ interface WeappAtlasCanvasProps {
   impactEffect: ImpactEffect | null;
   combatEffect: CombatEffect | null;
   checkedCamp: Camp | null | undefined;
+  arrows: BoardArrow[];
+  flipped?: boolean;
   showCoordinates: boolean;
   viewH: number;
   onSelect: (row: number, col: number) => void;
@@ -344,6 +322,8 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   impactEffect,
   combatEffect,
   checkedCamp,
+  arrows,
+  flipped,
   showCoordinates,
   viewH,
   onSelect,
@@ -379,6 +359,8 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     impactEffect,
     combatEffect,
     checkedCamp,
+    arrows,
+    flipped,
   });
   latestRef.current = {
     pieces,
@@ -388,6 +370,8 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     impactEffect,
     combatEffect,
     checkedCamp,
+    arrows,
+    flipped,
   };
 
   useEffect(() => {
@@ -423,6 +407,81 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       impactStartMs: impactStartRef.current,
       combatStartMs: combatStartRef.current,
     });
+
+    if (snap.arrows.length > 0) {
+      const scale = atlasKey.scale;
+      const offsetY = getBoardOffsetY(showCoordinates);
+      const isFlipped = Boolean(snap.flipped);
+      for (const arrow of snap.arrows) {
+        const coords = iccsToCoords(arrow.iccs);
+        if (!coords) continue;
+        const from = flipCoord(coords.fromRow, coords.fromCol, isFlipped);
+        const to = flipCoord(coords.toRow, coords.toCol, isFlipped);
+        const x1 = (BOARD_OFFSET_X + from.col * BOARD_STEP) * scale;
+        const y1 = (offsetY + from.row * BOARD_STEP) * scale;
+        const x2 = (BOARD_OFFSET_X + to.col * BOARD_STEP) * scale;
+        const y2 = (offsetY + to.row * BOARD_STEP) * scale;
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        const headLen = 18 * scale;
+
+        ctx.save();
+        ctx.strokeStyle = arrow.color;
+        ctx.fillStyle = arrow.color;
+        ctx.lineWidth = 6 * scale;
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = arrow.dashed ? 0.78 : 0.92;
+        if (arrow.dashed) {
+          ctx.setLineDash([12 * scale, 8 * scale]);
+        }
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2 - Math.cos(angle) * headLen * 0.55, y2 - Math.sin(angle) * headLen * 0.55);
+        ctx.stroke();
+
+        // Arrowhead
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+        ctx.closePath();
+        ctx.fill();
+
+        // Destination ring
+        ctx.lineWidth = 3 * scale;
+        ctx.beginPath();
+        ctx.arc(x2, y2, BOARD_PIECE_DIAMETER * 0.46 * scale, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Label badge (e.g. 实着 / 正着)
+        if (arrow.label) {
+          ctx.globalAlpha = 0.96;
+          const fontSize = Math.round(20 * scale);
+          ctx.font = `bold ${fontSize}px sans-serif`;
+          const textW = ctx.measureText(arrow.label).width;
+          const padX = 10 * scale;
+          const boxW = textW + padX * 2;
+          const boxH = 28 * scale;
+          const bx = x2 - boxW / 2;
+          const by = y2 - boxH / 2;
+          const r = boxH / 2;
+          ctx.beginPath();
+          ctx.moveTo(bx + r, by);
+          ctx.lineTo(bx + boxW - r, by);
+          ctx.arc(bx + boxW - r, by + r, r, -Math.PI / 2, Math.PI / 2);
+          ctx.lineTo(bx + r, by + boxH);
+          ctx.arc(bx + r, by + r, r, Math.PI / 2, -Math.PI / 2);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(arrow.label, x2, y2 + scale);
+        }
+        ctx.restore();
+      }
+    }
   };
 
   useEffect(() => {
@@ -529,6 +588,8 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     impactEffect,
     combatEffect,
     checkedCamp,
+    arrows,
+    flipped,
   ]);
 
   const boardBoxRef = useRef<{ width: number; height: number } | null>(null);
@@ -550,32 +611,38 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   const onTouch = (e: unknown) => {
     const ev = e as {
       detail?: { x?: number; y?: number };
-      touches?: Array<{ x?: number; y?: number }>;
-      changedTouches?: Array<{ x?: number; y?: number }>;
+      touches?: Array<{ x?: number; y?: number; clientX?: number; clientY?: number }>;
+      changedTouches?: Array<{ x?: number; y?: number; clientX?: number; clientY?: number }>;
     };
-    // touchend: touches is empty — prefer changedTouches (relative to this View)
     const touch = ev.changedTouches?.[0] || ev.touches?.[0];
-    const x = touch?.x ?? ev.detail?.x;
-    const y = touch?.y ?? ev.detail?.y;
-    if (typeof x !== 'number' || typeof y !== 'number') return;
+    const clientX = touch?.clientX;
+    const clientY = touch?.clientY;
+    const fallbackX = touch?.x ?? ev.detail?.x;
+    const fallbackY = touch?.y ?? ev.detail?.y;
+    const hasClient = typeof clientX === 'number' && typeof clientY === 'number';
+    if (!hasClient && (typeof fallbackX !== 'number' || typeof fallbackY !== 'number')) return;
 
-    const applyHit = (width: number, height: number) => {
-      const hit = hitTestBoardIntersection(x, y, width, height, showCoordinates);
+    const applyHit = (localX: number, localY: number, width: number, height: number) => {
+      const hit = hitTestBoardIntersection(localX, localY, width, height, showCoordinates);
       if (hit) onSelect(hit.row, hit.col);
     };
 
-    const cached = boardBoxRef.current;
-    if (cached) {
-      applyHit(cached.width, cached.height);
+    if (!hasClient && boardBoxRef.current) {
+      applyHit(fallbackX!, fallbackY!, boardBoxRef.current.width, boardBoxRef.current.height);
       return;
     }
+
     Taro.createSelectorQuery()
       .select(`#${hitId}`)
       .boundingClientRect((rect) => {
-        const box = rect as { width?: number; height?: number } | null;
+        const box = rect as { left?: number; top?: number; width?: number; height?: number } | null;
         if (!box?.width || !box?.height) return;
         boardBoxRef.current = { width: box.width, height: box.height };
-        applyHit(box.width, box.height);
+        if (hasClient && typeof box.left === 'number' && typeof box.top === 'number') {
+          applyHit(clientX - box.left, clientY - box.top, box.width, box.height);
+        } else if (typeof fallbackX === 'number' && typeof fallbackY === 'number') {
+          applyHit(fallbackX, fallbackY, box.width, box.height);
+        }
       })
       .exec();
   };
@@ -592,8 +659,11 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
           id={canvasId}
           canvasId={canvasId}
           type="2d"
-          className="w-full h-full"
+          className="absolute inset-0 w-full h-full"
           style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
             width: '100%',
             height: '100%',
             // display:none releases native-layer stacking so sheets/drawers can cover the board.

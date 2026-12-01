@@ -51,6 +51,7 @@ import {
   fetchRemoteMe,
   getCachedEntitlements,
   getStoredAccessToken,
+  getStoredRefreshToken,
   logoutRemoteAccount,
   mapRemoteDeviceToLinkedDevice,
   pullSyncRecords,
@@ -58,6 +59,7 @@ import {
   redeemMembershipCode,
   revokeRemoteDevice,
   sendEmailOtp,
+  subscribeAuthInvalidated,
   updateRemoteProfile,
 } from '@/adapters/backendApi';
 import type { ExternalLoadPayload } from '@/components/PlayWorkspace';
@@ -132,6 +134,20 @@ if (
 }
 const initialSession = loadAccountSession();
 
+const initialAccountSession: AccountSessionState =
+  initialSession.isLoggedIn && !getStoredAccessToken() && !getStoredRefreshToken()
+    ? {
+        ...initialSession,
+        isLoggedIn: false,
+        profile: null,
+        sync: {
+          ...initialSession.sync,
+          status: 'idle',
+          devices: [],
+        },
+      }
+    : initialSession;
+
 let state: AppStoreState = {
   isOnline:
     process.env.TARO_ENV === 'weapp'
@@ -148,7 +164,7 @@ let state: AppStoreState = {
   },
   prefs: initialPrefs,
   progress: initialProgress,
-  accountSession: initialSession,
+  accountSession: initialAccountSession,
   cloudEntitlements: getCachedEntitlements(),
   cloudSyncError: null,
   settingsOpen: false,
@@ -1383,27 +1399,66 @@ export function handleResolveConflict(strategy: 'merge' | 'cloud-override'): voi
   scheduleSaveSession(nextSession);
 }
 
-export function handleRemoveDevice(sessionIdOrDeviceId: string): void {
-  if (onlineState && getStoredAccessToken()) {
-    void revokeRemoteDevice(sessionIdOrDeviceId)
-      .then(() => handleRefreshCloudState())
-      .catch((err) => {
-        setState({
-          cloudSyncError: err instanceof Error ? err.message : '移除设备失败',
-        });
-      });
+// 全局监听云端会话失效（如被其他设备顶号下线 / 会话被撤销），彻底消除“僵尸伪登录态”
+subscribeAuthInvalidated((reason) => {
+  if (!state.accountSession.isLoggedIn) return;
+  if (syncTimer) {
+    clearTimeout(syncTimer);
+    syncTimer = null;
   }
+  if (autoSyncTimer) {
+    clearTimeout(autoSyncTimer);
+    autoSyncTimer = null;
+  }
+  syncRescheduleNeeded = false;
   const nextSession: AccountSessionState = {
     ...state.accountSession,
+    isLoggedIn: false,
+    profile: null,
     sync: {
       ...state.accountSession.sync,
-      devices: state.accountSession.sync.devices.filter(
+      status: 'idle',
+      devices: [],
+    },
+  };
+  const notice =
+    reason === 'account_disabled'
+      ? '账号状态异常，已退出云端登录（本地棋谱仍安全保留）'
+      : '当前设备登录状态已失效或已在其他设备下线，请重新登录（本地棋谱已安全保留）';
+  setState({
+    accountSession: nextSession,
+    cloudEntitlements: null,
+    cloudSyncError: notice,
+  });
+  saveAccountSession(nextSession);
+});
+
+export function handleRemoveDevice(sessionIdOrDeviceId: string): void {
+  const prevSession = state.accountSession;
+  const nextSession: AccountSessionState = {
+    ...prevSession,
+    sync: {
+      ...prevSession.sync,
+      devices: prevSession.sync.devices.filter(
         (d) => d.id !== sessionIdOrDeviceId || d.isCurrent
       ),
     },
   };
-  setState({ accountSession: nextSession });
+  setState({ accountSession: nextSession, cloudSyncError: null });
   scheduleSaveSession(nextSession);
+
+  if (onlineState && getStoredAccessToken()) {
+    void revokeRemoteDevice(sessionIdOrDeviceId)
+      .then(() => handleRefreshCloudState())
+      .catch((err) => {
+        // 移除失败时回滚本地列表，避免误以为已踢出
+        setState({
+          accountSession: prevSession,
+          cloudSyncError: err instanceof Error ? err.message : '移除设备失败，请重试',
+        });
+        scheduleSaveSession(prevSession);
+      });
+  }
 }
 
 export async function handleRedeemCode(code: string): Promise<RedeemResponse> {

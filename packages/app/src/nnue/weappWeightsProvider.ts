@@ -6,7 +6,7 @@ const DIR = 'xqnn';
 
 export const WEAPP_WASM_PATH = 'workers/xiangqix_engine.wasm.br';
 
-function weightsUrl(): string {
+export function getWeappWeightsUrl(): string {
   return process.env.TARO_APP_NNUE_URL || NNUE_NET_MANIFEST.url;
 }
 
@@ -31,15 +31,82 @@ function existsWithSize(path: string): boolean {
   }
 }
 
-/** 返回可供 Worker 读取的本地权重路径；无缓存且下载失败时返回 null（不限制网络类型） */
-export async function ensureWeappWeights(): Promise<string | null> {
+/** 576 KB = 196608 * 3，严格为 3 字节整倍数，保证 Base64 分片无中间填充对齐问题 */
+export const WEAPP_WEIGHTS_CHUNK_BYTES = 576 * 1024;
+
+/** 主线程按 Base64 分片异步读取本地权重（完全绕开跨上下文 instanceof ArrayBuffer 与 Worker 无 fs 的限制） */
+export async function streamWeappWeightsChunksB64(
+  filePath: string,
+  onChunk: (chunkB64: string, offset: number, totalBytes: number) => void | Promise<void>
+): Promise<void> {
+  const fsm = Taro.getFileSystemManager();
+  const totalBytes = NNUE_NET_MANIFEST.bytes;
+
+  const readBase64Slice = (position: number, length: number): Promise<string> =>
+    new Promise((resolve, reject) => {
+      fsm.readFile({
+        filePath,
+        encoding: 'base64',
+        position,
+        length,
+        success: (res) => {
+          if (typeof res.data === 'string' && res.data.length > 0) {
+            resolve(res.data);
+          } else {
+            reject(new Error(`weights-read-unexpected:${typeof res.data}`));
+          }
+        },
+        fail: (err) => reject(new Error(err?.errMsg || 'weights-read-failed')),
+      });
+    });
+
+  let offset = 0;
+  let fullBase64Fallback: string | null = null;
+  const fullChunkB64Chars = (WEAPP_WEIGHTS_CHUNK_BYTES / 3) * 4;
+
+  while (offset < totalBytes) {
+    const byteLen = Math.min(WEAPP_WEIGHTS_CHUNK_BYTES, totalBytes - offset);
+    const expectedB64Chars = Math.ceil(byteLen / 3) * 4;
+    let chunkB64: string;
+
+    if (fullBase64Fallback !== null) {
+      const charStart = (offset / 3) * 4;
+      chunkB64 = fullBase64Fallback.slice(charStart, charStart + fullChunkB64Chars);
+    } else {
+      const data = await readBase64Slice(offset, byteLen);
+      // 若模拟器/旧基础库忽略 position/length 返回整份 Base64，则自动切为本地按 4 字符边界切片
+      if (offset === 0 && data.length > expectedB64Chars + 16) {
+        fullBase64Fallback = data;
+        chunkB64 = fullBase64Fallback.slice(0, fullChunkB64Chars);
+      } else {
+        chunkB64 = data;
+      }
+    }
+
+    if (!chunkB64) throw new Error('weights-read-eof');
+    await onChunk(chunkB64, offset, totalBytes);
+    offset += byteLen;
+  }
+}
+
+export interface WeappWeightsResult {
+  path: string | null;
+  url: string;
+  reason?: string;
+}
+
+/** 返回可供 Worker 读取的本地权重路径及失败诊断信息（不限制网络类型） */
+export async function ensureWeappWeights(): Promise<WeappWeightsResult> {
+  const url = getWeappWeightsUrl();
   const fsm = Taro.getFileSystemManager();
   const target = localPath();
-  if (existsWithSize(target)) return target;
+  if (existsWithSize(target)) return { path: target, url };
 
   try {
-    const res = await Taro.downloadFile({ url: weightsUrl() });
-    if (res.statusCode !== 200 || !res.tempFilePath) return null;
+    const res = await Taro.downloadFile({ url });
+    if (res.statusCode !== 200 || !res.tempFilePath) {
+      return { path: null, url, reason: `download-http-${res.statusCode || 'unknown'}` };
+    }
     try {
       fsm.mkdirSync(`${Taro.env.USER_DATA_PATH}/${DIR}`, true);
     } catch {
@@ -51,8 +118,13 @@ export async function ensureWeappWeights(): Promise<string | null> {
     } catch {
       // ignore
     }
-    return existsWithSize(target) ? target : null;
-  } catch {
-    return null;
+    return existsWithSize(target)
+      ? { path: target, url }
+      : { path: null, url, reason: 'weights-size-mismatch' };
+  } catch (err) {
+    const msg =
+      (err as { errMsg?: string })?.errMsg ||
+      (err instanceof Error ? err.message : String(err));
+    return { path: null, url, reason: msg || 'download-failed' };
   }
 }

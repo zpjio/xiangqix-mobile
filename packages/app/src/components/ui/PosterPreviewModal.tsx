@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import Taro from '@tarojs/taro';
+import { Image as TaroImage } from '@tarojs/components';
 import { Check, Download, Share2, Smartphone, X } from 'lucide-react';
 import {
   detectPlatformEnvironment,
@@ -114,17 +116,34 @@ export const PosterPreviewModal: React.FC = () => {
           </button>
         </div>
 
-        {/* 海报主体（特意开启 pointer-events 与 webkit-touch-callout 以支持微信/iOS/Android 原生长按保存图片） */}
+        {/* 海报主体（微信小程序使用原生 Image + showMenuByLongpress；H5 开启 webkit-touch-callout 支持长按保存） */}
         <div className="flex-1 overflow-y-auto overscroll-contain p-3 flex flex-col items-center justify-center bg-[#1B1815]">
-          <img
-            src={poster.dataUrl}
-            alt={poster.title || '象棋X 分享海报'}
-            className="w-full max-w-[330px] h-auto rounded-xl shadow-lg block select-auto"
-            style={{
-              WebkitTouchCallout: 'default',
-              userSelect: 'auto',
-            }}
-          />
+          {process.env.TARO_ENV === 'weapp' ? (
+            <TaroImage
+              src={poster.tempFilePath || poster.dataUrl}
+              mode="widthFix"
+              showMenuByLongpress
+              onClick={() => {
+                if (poster.tempFilePath) {
+                  void Taro.previewImage({
+                    current: poster.tempFilePath,
+                    urls: [poster.tempFilePath],
+                  });
+                }
+              }}
+              className="w-full max-w-[330px] rounded-xl shadow-lg block"
+            />
+          ) : (
+            <img
+              src={poster.dataUrl}
+              alt={poster.title || '象棋X 分享海报'}
+              className="w-full max-w-[330px] h-auto rounded-xl shadow-lg block select-auto"
+              style={{
+                WebkitTouchCallout: 'default',
+                userSelect: 'auto',
+              }}
+            />
+          )}
         </div>
 
         {/* 底部操作与微信长按提示 */}

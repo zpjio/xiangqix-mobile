@@ -1,6 +1,11 @@
 import Taro from '@tarojs/taro';
 import { isCapacitorNative, loadNativeWeights, removeNativeWeights } from '../nnue/nativeWeightsProvider';
-import { ensureWeappWeights, removeWeappWeights, WEAPP_WASM_PATH } from '../nnue/weappWeightsProvider';
+import {
+  ensureWeappWeights,
+  removeWeappWeights,
+  streamWeappWeightsChunksB64,
+  WEAPP_WASM_PATH,
+} from '../nnue/weappWeightsProvider';
 import {
   applyMoveOnBoard,
   Camp,
@@ -9,6 +14,7 @@ import {
   EngineEvaluation,
   formatChineseMove,
   GamePhase,
+  getLegalMovesForSquare,
   iccsToCoords,
   MistakePuzzleItem,
   MoveQuality,
@@ -18,6 +24,8 @@ import {
 } from '@xiangqix/core';
 import {
   handleEngineWorkerMessage,
+  NNUE_NET_MANIFEST,
+  type EngineBackendKind,
   type NnueBackendStatus,
   type EngineWorkerInboundMessage,
   type EngineWorkerOutboundMessage,
@@ -34,6 +42,7 @@ interface WorkerAnalysisRaw {
   threatMoveIccs: string | null;
   pvs: { rank: number; scoreCp: number; winRateRed: number; movesIccs: string[] }[];
   mateIn?: number | null;
+  engineBackend?: EngineBackendKind;
 }
 
 function classifyGamePhase(fen: string, ply: number): GamePhase {
@@ -152,10 +161,10 @@ interface PendingRequest {
 }
 
 // 微信小程序 Worker 偶发首包消息丢失 / Worker 被系统回收，任何请求都不能无限等待
-const WORKER_READY_TIMEOUT_MS = 1200;
-const PLAY_MOVE_TIMEOUT_MS = 3600;
-const ANALYZE_TIMEOUT_MS = 4200;
-const REVIEW_TIMEOUT_MS = 30000;
+const WORKER_READY_TIMEOUT_MS = 1600;
+const PLAY_MOVE_TIMEOUT_MS = 5200;
+const ANALYZE_TIMEOUT_MS = 5500;
+const REVIEW_TIMEOUT_MS = 32000;
 const INLINE_MOVE_TIME_BUDGET_MS = 220;
 
 /** 兼容不同宿主对 Worker 消息的包装方式，统一取出带 requestId 的载荷 */
@@ -191,21 +200,105 @@ class XiangqiEngineClient {
   private analyzeInFlight = false;
   private latestQueuedAnalyze: QueuedAnalyzeJob | null = null;
   private pending = new Map<number, PendingRequest>();
+  private statusListeners = new Set<(status: NnueBackendStatus) => void>();
+  private weappWorkerRef: { postMessage: (m: Record<string, unknown>) => void } | null = null;
+  private webWorkerRef: Worker | null = null;
 
-  /** xiangqix-engine(wasm)+NNUE 加载状态；未就绪/失败时自动使用内置 TS 引擎 */
-  nnueStatus: NnueBackendStatus = { state: 'idle' };
+  /** xiangqix-engine(wasm)+NNUE 加载状态；支持 NNUE → WASM-HCE → TS 三层渐进降级 */
+  nnueStatus: NnueBackendStatus = {
+    state: 'idle',
+    backend: 'ts',
+    engineRef: NNUE_NET_MANIFEST.engineRef,
+    net: NNUE_NET_MANIFEST.file,
+  };
+
+  private setNnueStatus(next: NnueBackendStatus): void {
+    const prevBackend = this.nnueStatus.backend || 'ts';
+    const nextBackend: EngineBackendKind =
+      next.backend || (next.state === 'ready' ? 'nnue' : next.state === 'wasm-hce' ? 'wasm-hce' : prevBackend);
+    this.nnueStatus = {
+      engineRef: NNUE_NET_MANIFEST.engineRef,
+      net: NNUE_NET_MANIFEST.file,
+      ...this.nnueStatus,
+      ...next,
+      backend: nextBackend,
+      updatedAt: next.updatedAt ?? Date.now(),
+    };
+    if (prevBackend !== nextBackend) {
+      // 引擎内核升级或切换时清空浅层旧缓存，避免新内核继续命中旧 TS 评估
+      this.evalCache.clear();
+    }
+    for (const listener of this.statusListeners) {
+      try {
+        listener(this.nnueStatus);
+      } catch {
+        // ignore subscriber errors
+      }
+    }
+  }
+
+  getNnueStatus(): NnueBackendStatus {
+    return this.nnueStatus;
+  }
+
+  subscribeNnueStatus(listener: (status: NnueBackendStatus) => void): () => void {
+    this.statusListeners.add(listener);
+    listener(this.nnueStatus);
+    return () => {
+      this.statusListeners.delete(listener);
+    };
+  }
+
+  /** 应用启动后提前预热 Worker 与 WASM/NNUE 下载，减少首局等待 */
+  warmup(): void {
+    this.ensureTransport();
+  }
+
+  /** 手动重试加载/校验 NNUE 权重 */
+  retryNnueLoad(): void {
+    if (this.usingInlineTransport) {
+      this.usingInlineTransport = false;
+      this.transport = null;
+      this.ensureTransport();
+      return;
+    }
+    this.ensureTransport();
+    if (process.env.TARO_ENV === 'weapp') {
+      if (this.weappWorkerRef) {
+        void this.startWeappNnue(this.weappWorkerRef, true);
+      }
+    } else if (this.webWorkerRef) {
+      if (isCapacitorNative()) {
+        void this.startNativeNnue(this.webWorkerRef);
+      } else {
+        this.webWorkerRef.postMessage({ type: 'initNnue', requestId: -4, forceRetry: true });
+      }
+    }
+  }
 
   private handleInboundResponse(msg: EngineWorkerOutboundMessage): void {
     if (!msg || typeof msg.requestId !== 'number') return;
     if (msg.type === 'nnueStatus') {
       if (msg.status) {
-        this.nnueStatus = msg.status;
+        this.setNnueStatus(msg.status);
         if (msg.status.state === 'failed' && msg.status.reason?.startsWith('sha256-mismatch')) {
           removeWeappWeights();
           void removeNativeWeights(); // 权重损坏：删除，下次启动重新下载
         }
       }
       return;
+    }
+    if (msg.engineBackend && msg.engineBackend !== this.nnueStatus.backend) {
+      this.setNnueStatus({
+        ...this.nnueStatus,
+        backend: msg.engineBackend,
+        state:
+          msg.engineBackend === 'nnue'
+            ? 'ready'
+            : msg.engineBackend === 'wasm-hce'
+              ? 'wasm-hce'
+              : this.nnueStatus.state,
+      });
     }
     const entry = this.pending.get(msg.requestId);
     if (!entry) return;
@@ -291,7 +384,8 @@ class XiangqiEngineClient {
           if (ready) return;
           ready = true;
           clearTimeout(readyWatchdog);
-          void this.startWeappNnue(wxWorker);
+          this.weappWorkerRef = wxWorker as unknown as { postMessage: (m: Record<string, unknown>) => void };
+          void this.startWeappNnue(this.weappWorkerRef);
           const buffered = queue.splice(0);
           for (const m of buffered) {
             try {
@@ -337,34 +431,63 @@ class XiangqiEngineClient {
 
   /** Android/iOS 原生壳：原生文件系统取权重后交给 Worker（传输所有权，零拷贝） */
   private async startNativeNnue(webWorker: Worker): Promise<void> {
-    this.nnueStatus = { state: 'loading' };
+    this.setNnueStatus({ state: 'loading', backend: this.nnueStatus.backend || 'ts' });
     const weights = await loadNativeWeights();
     if (!weights) {
-      this.nnueStatus = { state: 'failed', reason: 'weights-unavailable' };
+      this.setNnueStatus({ state: 'failed', reason: 'weights-unavailable' });
       return;
     }
-    const init = { type: 'initNnue', requestId: -3, weights: weights.buffer };
+    const init = { type: 'initNnue', requestId: -3, weights: weights.buffer, forceRetry: true };
     webWorker.postMessage(init, [weights.buffer as ArrayBuffer]);
   }
 
-  /** 小程序：权重就绪后让 Worker 载入 wasm + NNUE（best-effort，任何失败都保留 TS 引擎） */
-  private async startWeappNnue(wxWorker: { postMessage: (m: Record<string, unknown>) => void }): Promise<void> {
+  /** 小程序：先立即实例化包内 WASM 进入 WASM-HCE，再异步下载权重升级 NNUE */
+  private async startWeappNnue(
+    wxWorker: { postMessage: (m: Record<string, unknown>) => void },
+    forceRetry = false
+  ): Promise<void> {
     try {
-      this.nnueStatus = { state: 'loading' };
-      const weightsPath = await ensureWeappWeights();
-      if (!weightsPath) {
-        this.nnueStatus = { state: 'failed', reason: 'weights-unavailable' };
-        return;
-      }
-      const init: EngineWorkerInboundMessage = {
+      this.setNnueStatus({ state: 'loading', backend: this.nnueStatus.backend || 'ts', reason: undefined });
+      // 阶段 1：立即激活包内 WASM-HCE（0 网络耗时）
+      const initWasmOnly: EngineWorkerInboundMessage = {
         type: 'initNnue',
         requestId: -3,
         wasmPath: WEAPP_WASM_PATH,
-        weightsPath,
+        forceRetry,
       };
-      wxWorker.postMessage(init as unknown as Record<string, unknown>);
+      wxWorker.postMessage(initWasmOnly as unknown as Record<string, unknown>);
+
+      // 阶段 2：异步下载/校验 .xqnn 权重并升级至 NNUE
+      const res = await ensureWeappWeights();
+      if (!res.path) {
+        this.setNnueStatus({
+          state: 'failed',
+          backend: this.nnueStatus.backend === 'wasm-hce' ? 'wasm-hce' : 'ts',
+          url: res.url,
+          reason: res.reason || 'weights-unavailable',
+        });
+        return;
+      }
+      this.setNnueStatus({ state: 'loading', url: res.url, reason: undefined });
+      // 阶段 2：主线程直接以 base64 分片读取并传入 Worker（绕开跨上下文 instanceof ArrayBuffer 与 Worker 无 fs）
+      await streamWeappWeightsChunksB64(res.path, async (b64, offset, totalBytes) => {
+        const initChunk: EngineWorkerInboundMessage = {
+          type: 'initNnue',
+          requestId: -4,
+          wasmPath: WEAPP_WASM_PATH,
+          weightsChunkB64: b64,
+          weightsOffset: offset,
+          weightsTotalBytes: totalBytes,
+          forceRetry,
+        };
+        wxWorker.postMessage(initChunk as unknown as Record<string, unknown>);
+        await new Promise((r) => setTimeout(r, 0));
+      });
     } catch (err) {
-      this.nnueStatus = { state: 'failed', reason: err instanceof Error ? err.message : String(err) };
+      this.setNnueStatus({
+        state: 'failed',
+        reason: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 
@@ -385,6 +508,7 @@ class XiangqiEngineClient {
           type: 'module',
           name: native ? 'xq-native' : 'xq-web',
         });
+        this.webWorkerRef = webWorker;
         if (native) void this.startNativeNnue(webWorker);
         webWorker.onmessage = (e: MessageEvent<unknown>) => {
           const msg = normalizeInboundMessage(e.data);
@@ -514,6 +638,7 @@ class XiangqiEngineClient {
         threatMoveNotation: this.formatIccsToChinese(job.fen, raw.threatMoveIccs),
         pvs,
         mateIn: raw.mateIn ?? null,
+        engineBackend: raw.engineBackend || this.nnueStatus.backend || 'ts',
       };
 
       if (this.evalCache.size >= 192) {
@@ -539,13 +664,15 @@ class XiangqiEngineClient {
 
   async analyze(
     fen: string,
-    options: { maxDepth?: number; timeLimitMs?: number; multiPv?: number } = {}
+    options: { maxDepth?: number; timeLimitMs?: number; multiPv?: number; tier?: 'realtime' | 'hint' | 'deep' } = {}
   ): Promise<EngineEvaluation> {
     const maxDepth = options.maxDepth ?? 5;
     const multiPv = options.multiPv ?? 3;
     const timeLimitMs = options.timeLimitMs ?? 360;
+    const tier = options.tier ?? 'realtime';
     const posKey = fen.split(' ').slice(0, 2).join(' ');
-    const cacheKey = `${posKey}|${maxDepth}|${multiPv}`;
+    const backendKey = this.nnueStatus.backend || 'ts';
+    const cacheKey = `${posKey}|${maxDepth}|${multiPv}|${tier}|${backendKey}`;
     const cached = this.evalCache.get(cacheKey);
     if (cached) {
       return { ...cached, fen };
@@ -671,12 +798,30 @@ class XiangqiEngineClient {
       }
 
       const prevFen = idx === 0 ? baseFen : moves[idx - 1].fenAfter;
-      const bestNot = this.formatIccsToChinese(prevFen, before.bestMoveIccs) || undefined;
+      let validBestIccs: string | null = before.bestMoveIccs;
+      if (validBestIccs) {
+        const bestCoords = iccsToCoords(validBestIccs);
+        const prevParsed = bestCoords ? parseFen(prevFen) : null;
+        const bestPiece =
+          bestCoords && prevParsed ? prevParsed.board[bestCoords.fromRow]?.[bestCoords.fromCol] : null;
+        const isLegalBest =
+          !!bestCoords &&
+          !!prevParsed &&
+          !!bestPiece &&
+          bestPiece.camp === prevParsed.turn &&
+          getLegalMovesForSquare(prevParsed.board, bestCoords.fromRow, bestCoords.fromCol).some(
+            (mv) => mv.toRow === bestCoords.toRow && mv.toCol === bestCoords.toCol
+          );
+        if (!isLegalBest) {
+          validBestIccs = null;
+        }
+      }
+      const bestNot = this.formatIccsToChinese(prevFen, validBestIccs) || undefined;
       const phase = classifyGamePhase(prevFen, m.ply);
       const coachComment = buildCoachComment({
         prevFen,
         playedIccs: m.iccs,
-        bestMoveIccs: before.bestMoveIccs,
+        bestMoveIccs: validBestIccs,
         quality,
         loss,
         beforeSide,
@@ -694,7 +839,7 @@ class XiangqiEngineClient {
         winRateRed: after.winRateRed,
         quality,
         deltaCp: -loss,
-        bestMoveIccs: before.bestMoveIccs || undefined,
+        bestMoveIccs: validBestIccs || undefined,
         bestMoveNotation: bestNot,
         phase,
         coachComment,

@@ -46,6 +46,8 @@ function friendlyQrError(err: unknown): string {
       return '二维码已过期（有效期约 2 分钟）。请回到电脑端点击「刷新二维码」后重新扫码。';
     case 'qr_ticket_already_consumed':
       return '该二维码已被使用。如非本人操作，请回到电脑端重新生成二维码。';
+    case 'device_limit':
+      return '当前账号登录设备数量已达上限（免费版 3 台 / Pro 会员 5 台）。请先在「个人中心 → 多端同步」中下线一台闲置设备后再扫码登录。';
     default:
       return raw || '加载登录信息失败，请稍后重试';
   }

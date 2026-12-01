@@ -22,6 +22,7 @@ import { stopSpeech, testVoiceAnnouncement, unlockAudioContext } from '@/adapter
 import { DEFAULT_PREFS } from '@xiangqix/core';
 import { BottomSheetModal, SwitchRow } from './ui';
 import { PIECE_LABELS } from '@xiangqix/core';
+import { EngineStatusBadge } from './EngineStatusBadge';
 
 interface SettingsModalProps {
   open: boolean;
@@ -461,6 +462,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
         )}
+
+        {/* 本地引擎与 NNUE 权重状态 */}
+        <section className="flex flex-col gap-2">
+          <h3 className="text-xs font-semibold xq-text-secondary">本地棋力引擎</h3>
+          <EngineStatusBadge variant="card" />
+        </section>
 
         {/* 底部恢复默认设置 */}
         <div

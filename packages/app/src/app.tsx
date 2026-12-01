@@ -2,6 +2,7 @@ import './app.css';
 import { PropsWithChildren, useEffect } from 'react';
 import Taro, { useDidHide, useDidShow, useLaunch } from '@tarojs/taro';
 import { initTaroPlatformAdapter } from '@/adapters/taroAdapter';
+import { engineClient } from '@/adapters/engineClient';
 import {
   checkWelcomeToastOnce,
   flushStorePersistence,
@@ -51,6 +52,11 @@ export default function App({ children }: PropsWithChildren) {
     setTimeout(() => {
       checkWelcomeToastOnce();
     }, 260);
+
+    // 打开小程序后首屏渲染完毕即在后台预热 Worker 与 4.0 引擎，避免进入对弈/复盘时再等待
+    setTimeout(() => {
+      engineClient.warmup();
+    }, 400);
   });
 
   useDidShow(() => {

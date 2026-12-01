@@ -839,6 +839,9 @@ export function evaluateSmartMoveRisk(
   const piece = board[fromRow]?.[fromCol];
   if (!piece || piece.camp !== turn) return null;
 
+  // 若当前全盘仅剩唯一合法着法（无其他着法可换），不再弹出防误触拦截
+  if (getAllLegalMoves(board, turn).length <= 1) return null;
+
   const enemy: Camp = turn === 'red' ? 'black' : 'red';
   const moveNotation = formatChineseMove(board, fromRow, fromCol, toRow, toCol);
   const intendedArrowIccs = coordsToIccs(fromRow, fromCol, toRow, toCol);

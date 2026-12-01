@@ -1,8 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, BookMarked, ChevronLeft, ChevronRight, Flame, GitBranch, ImageDown, Play, Sparkles } from 'lucide-react';
-import { EngineEvaluation, HighlightMoment, MoveQuality, MoveRecord, synthesizePlainReviewSummary } from '@xiangqix/core';
+import {
+  Camp,
+  EngineEvaluation,
+  explainBestMove,
+  HighlightMoment,
+  MoveQuality,
+  MoveRecord,
+  synthesizePlainReviewSummary,
+} from '@xiangqix/core';
 import { computePhaseAccuracy } from '@/adapters/engineClient';
 import { EvalGraph } from './EvalGraph';
+import { EngineStatusBadge } from './EngineStatusBadge';
 import { SegmentedTabs } from './ui';
 
 interface AnalysisPanelProps {
@@ -29,6 +38,8 @@ interface AnalysisPanelProps {
   hideInternalTabs?: boolean;
   showMovesInEngine?: boolean;
   reviewTopSlot?: React.ReactNode;
+  /** 优先聚焦的用户阵营（存在时默认只展示己方漏着，支持手动切换双方） */
+  focusCamp?: Camp;
 }
 
 const QUALITY_TEXT: Record<MoveQuality, { label: string; color: string }> = {
@@ -64,8 +75,23 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
   hideInternalTabs = false,
   showMovesInEngine = false,
   reviewTopSlot,
+  focusCamp,
 }) => {
   const [subTab, setSubTab] = useState<'moves' | 'engine' | 'review'>('moves');
+  const [mistakeSideFilter, setMistakeSideFilter] = useState<'all' | Camp>(focusCamp ?? 'all');
+
+  useEffect(() => {
+    setMistakeSideFilter(focusCamp ?? 'all');
+  }, [focusCamp]);
+
+  const bestMoveExplanation = useMemo(() => {
+    if (!evaluation || !evaluation.bestMoveIccs) return null;
+    try {
+      return explainBestMove({ fen: evaluation.fen, evaluation });
+    } catch {
+      return null;
+    }
+  }, [evaluation]);
 
   const pairedMoves = useMemo(() => {
     const pairs: { round: number; red?: MoveRecord; black?: MoveRecord }[] = [];
@@ -102,6 +128,12 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
       turningPoints,
     };
   }, [moves]);
+
+  const displayedMistakes = useMemo(() => {
+    const list = reviewStats?.mistakes ?? [];
+    if (mistakeSideFilter === 'all') return list;
+    return list.filter((m) => m.camp === mistakeSideFilter);
+  }, [reviewStats?.mistakes, mistakeSideFilter]);
 
   const formatCp = (cp: number) => {
     const val = (cp / 100).toFixed(2);
@@ -232,15 +264,17 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
       {activeSubTab === 'engine' && (
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between px-0.5 gap-2">
-            <div className="text-xs xq-text-secondary flex items-center gap-1.5 min-w-0 truncate">
-              <span className="shrink-0">象棋X 本地引擎</span>
+            <div className="text-xs xq-text-secondary flex items-center gap-1.5 min-w-0 flex-wrap">
+              <EngineStatusBadge
+                variant="pill"
+                lastDepth={evaluation?.depth}
+                lastNodes={evaluation?.nodes}
+                lastBackend={evaluation?.engineBackend}
+              />
               {analysisEnabled && evaluation && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-tabular truncate">
-                    深度 {evaluation.depth} · {(evaluation.nodes / 1000).toFixed(1)}k 节点 · {evaluation.timeMs}ms
-                  </span>
-                </>
+                <span className="font-mono-tabular truncate text-[11px]">
+                  {(evaluation.nodes / 1000).toFixed(1)}k 节点 · {evaluation.timeMs}ms
+                </span>
               )}
             </div>
             <button
@@ -263,7 +297,57 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
               本地引擎正在计算最佳变例…
             </div>
           ) : evaluation && evaluation.pvs.length > 0 ? (
-            <div className="rounded-xl overflow-hidden xq-elevated divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+            <div className="flex flex-col gap-2">
+              {bestMoveExplanation && (
+                <div
+                  className="rounded-xl border p-3 xq-elevated flex flex-col gap-1.5"
+                  style={{
+                    borderColor: 'rgba(42, 112, 83, 0.28)',
+                    backgroundColor: 'rgba(42, 112, 83, 0.06)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                      <span className="text-[11px] font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
+                        最佳着原理
+                      </span>
+                      {bestMoveExplanation.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold"
+                          style={{
+                            backgroundColor: 'rgba(42, 112, 83, 0.14)',
+                            color: 'var(--xq-accent-jade)',
+                          }}
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                    {evaluation.bestMoveIccs && (
+                      <button
+                        type="button"
+                        onClick={() => evaluation.bestMoveIccs && onPlayPvMove(evaluation.bestMoveIccs)}
+                        className="text-[11px] font-semibold flex items-center gap-0.5 cursor-pointer"
+                        style={{ color: 'var(--xq-accent-jade)' }}
+                      >
+                        <Play className="w-3 h-3" />
+                        <span>演示主变</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="text-xs leading-relaxed xq-text-primary">
+                    {bestMoveExplanation.headline}
+                  </div>
+                  {bestMoveExplanation.detail && (
+                    <div className="text-[11px] leading-snug xq-text-secondary">
+                      {bestMoveExplanation.detail}
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="rounded-xl overflow-hidden xq-elevated divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               {evaluation.pvs.map((pv) => (
                 <button
                   key={pv.rank}
@@ -301,6 +385,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                   </span>
                 </div>
               )}
+              </div>
             </div>
           ) : (
             <div className="p-4 rounded-xl text-xs xq-text-muted text-center xq-elevated">
@@ -494,23 +579,55 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
 
               {reviewStats.mistakes.length > 0 ? (
                 <div className="rounded-xl divide-y xq-card" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  <div className="px-3 py-2 text-xs font-medium xq-text-secondary flex items-center justify-between gap-2">
+                  <div className="px-3 py-2 text-xs font-medium xq-text-secondary flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5">
                       <BarChart3 className="w-3.5 h-3.5" />
                       <span>白话失误拆解（点选看红绿对比箭头）</span>
                     </span>
-                    {onCollectAllMistakes && (
-                      <button
-                        type="button"
-                        onClick={onCollectAllMistakes}
-                        className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <div
+                        className="inline-flex items-center rounded-lg p-0.5 border text-[10.5px]"
+                        style={{ borderColor: 'var(--xq-border-subtle)' }}
                       >
-                        <BookMarked className="w-3 h-3" />
-                        <span>全收错题本</span>
-                      </button>
-                    )}
+                        {(
+                          [
+                            { id: 'red', label: focusCamp === 'red' ? '红方(我)' : '红方' },
+                            { id: 'black', label: focusCamp === 'black' ? '黑方(我)' : '黑方' },
+                            { id: 'all', label: '双方' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setMistakeSideFilter(opt.id)}
+                            className={`px-2 py-1 rounded-md cursor-pointer whitespace-nowrap transition-colors ${
+                              mistakeSideFilter === opt.id
+                                ? 'xq-option-selected font-semibold'
+                                : 'xq-text-muted hover:text-[var(--xq-text-primary)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      {onCollectAllMistakes && (
+                        <button
+                          type="button"
+                          onClick={onCollectAllMistakes}
+                          className="min-h-[32px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <BookMarked className="w-3 h-3" />
+                          <span>全收错题本</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  {reviewStats.mistakes.slice(0, 6).map((m) => {
+                  {displayedMistakes.length === 0 ? (
+                    <div className="px-3 py-4 text-center text-xs xq-text-muted">
+                      {mistakeSideFilter === 'red' ? '红方' : '黑方'}本局无明显疑着或漏着
+                    </div>
+                  ) : (
+                    displayedMistakes.slice(0, 6).map((m) => {
                     const diagnosis = synthesizePlainReviewSummary(m);
                     const isFocused = activePly === Math.max(0, m.ply - 1);
                     const diagColor =
@@ -531,6 +648,16 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                           className="w-full text-left cursor-pointer"
                         >
                           <div className="text-xs flex items-center flex-wrap gap-1.5">
+                            <span
+                              className="px-1 py-0.5 rounded text-[10px] font-semibold leading-none"
+                              style={{
+                                backgroundColor:
+                                  m.camp === 'red' ? 'rgba(166, 46, 40, 0.14)' : 'rgba(120, 120, 128, 0.16)',
+                                color: m.camp === 'red' ? 'var(--xq-eval-red)' : 'var(--xq-text-secondary)',
+                              }}
+                            >
+                              {m.camp === 'red' ? '红' : '黑'}
+                            </span>
                             <span className="font-mono-tabular xq-text-muted">第{m.ply}手</span>
                             <span className="font-serif-sc font-semibold xq-text-primary">{m.notation}</span>
                             <span
@@ -615,7 +742,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                         </div>
                       </div>
                     );
-                  })}
+                  })
+                  )}
                 </div>
               ) : (
                 <div className="p-3 rounded-xl text-xs xq-text-secondary xq-elevated text-center">

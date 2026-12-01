@@ -54,25 +54,66 @@ function verifyProvided(bytes: Uint8Array): Uint8Array {
   return bytes;
 }
 
+let cachedWasmBackend: NnueWasmBackend | null = null;
+
+async function ensureWasmBackend(): Promise<NnueWasmBackend> {
+  if (cachedWasmBackend && cachedWasmBackend.isReady) return cachedWasmBackend;
+  const wasmResp = await fetch(WASM_URL);
+  if (!wasmResp.ok) throw new Error(`wasm http ${wasmResp.status}`);
+  const { instance } = await WebAssembly.instantiate(await wasmResp.arrayBuffer(), xqWasmImports());
+  cachedWasmBackend = new NnueWasmBackend(instance.exports as unknown as XqWasmExports, 16);
+  return cachedWasmBackend;
+}
+
 export async function initH5Nnue(
   report: (s: NnueBackendStatus) => void,
   provided?: Uint8Array
 ): Promise<void> {
-  const base = { engineRef: NNUE_NET_MANIFEST.engineRef, net: NNUE_NET_MANIFEST.file };
-  report({ state: 'loading', ...base });
+  const url = weightsUrl();
+  const base = { engineRef: NNUE_NET_MANIFEST.engineRef, net: NNUE_NET_MANIFEST.file, url };
+  report({ state: 'loading', backend: 'ts', ...base, updatedAt: Date.now() });
+
+  // 阶段 1：先实例化本地 WASM，立即进入 WASM-HCE（0 网络延迟，远强于 TS 引擎）
+  let backend: NnueWasmBackend;
   try {
-    const [wasmResp, weights] = await Promise.all([
-      fetch(WASM_URL),
-      provided ? Promise.resolve(verifyProvided(provided)) : fetchWeights(weightsUrl()),
-    ]);
-    if (!wasmResp.ok) throw new Error(`wasm http ${wasmResp.status}`);
-    const { instance } = await WebAssembly.instantiate(await wasmResp.arrayBuffer(), xqWasmImports());
-    const backend = new NnueWasmBackend(instance.exports as unknown as XqWasmExports, 16);
-    backend.loadWeights(weights);
+    backend = await ensureWasmBackend();
     installNnueBackend(backend);
-    report({ state: backend.nnueActive ? 'ready' : 'failed', ...base });
+    if (backend.nnueActive) {
+      report({ state: 'ready', backend: 'nnue', ...base, updatedAt: Date.now() });
+      return;
+    }
+    report({ state: 'wasm-hce', backend: 'wasm-hce', ...base, updatedAt: Date.now() });
   } catch (err) {
     installNnueBackend(null);
-    report({ state: 'failed', reason: err instanceof Error ? err.message : String(err), ...base });
+    report({
+      state: 'failed',
+      backend: 'ts',
+      reason: err instanceof Error ? err.message : String(err),
+      ...base,
+      updatedAt: Date.now(),
+    });
+    return;
+  }
+
+  // 阶段 2：异步下载并 SHA-256 校验 NNUE 权重；即使失败仍保留 WASM-HCE 算力
+  try {
+    const weights = provided ? verifyProvided(provided) : await fetchWeights(url);
+    backend.loadWeights(weights);
+    installNnueBackend(backend);
+    report({
+      state: backend.nnueActive ? 'ready' : 'failed',
+      backend: backend.nnueActive ? 'nnue' : 'wasm-hce',
+      reason: backend.nnueActive ? undefined : 'nnue-load-inactive',
+      ...base,
+      updatedAt: Date.now(),
+    });
+  } catch (err) {
+    report({
+      state: 'failed',
+      backend: backend.isReady ? 'wasm-hce' : 'ts',
+      reason: err instanceof Error ? err.message : String(err),
+      ...base,
+      updatedAt: Date.now(),
+    });
   }
 }

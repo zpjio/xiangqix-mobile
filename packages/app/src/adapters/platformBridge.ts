@@ -27,6 +27,8 @@ export interface PlatformEnvironmentInfo {
 
 export interface PosterPreviewEventDetail {
   dataUrl: string;
+  /** 微信小程序本地临时文件路径（用于原生 <Image showMenuByLongpress> 与 previewImage） */
+  tempFilePath?: string;
   filename: string;
   title: string;
 }

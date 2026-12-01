@@ -153,6 +153,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
               onStartEscortMatch={handleStartEscortMatch}
               onSaveGame={handleSaveGame}
               onTransferToStudy={handleTransferToStudy}
+              onOpenMistakeBook={() => handleOpenChallengeShortcut('mistakes')}
             />
           </Suspense>
         </TabActivityBoundary>

@@ -95,6 +95,10 @@ export class NnueWasmBackend {
     }
   }
 
+  get isReady(): boolean {
+    return this.ready;
+  }
+
   get nnueActive(): boolean {
     return this.ready && this.x.xq_nnue_active() === 1;
   }
@@ -127,19 +131,34 @@ export class NnueWasmBackend {
 
 // ---- 全局后端槽位：xiangqiEngineCore.searchPosition 在就绪时委托给它 ----
 
+export type EngineBackendKind = 'nnue' | 'wasm-hce' | 'ts';
+
 export interface NnueBackendStatus {
-  state: 'idle' | 'loading' | 'ready' | 'failed';
+  state: 'idle' | 'loading' | 'wasm-hce' | 'ready' | 'failed';
+  backend?: EngineBackendKind;
   reason?: string;
   engineRef?: string;
   net?: string;
+  url?: string;
+  updatedAt?: number;
 }
 
 let activeBackend: NnueWasmBackend | null = null;
 
+/**
+ * 安装 WASM 后端。
+ * 支持三层渐进引擎：WASM+NNUE ('nnue') → WASM+HCE ('wasm-hce') → 内置 TS ('ts')。
+ * 只要 WASM 实例本身就绪（isReady），即便权重仍在下载或下载失败，也优先使用 WASM+HCE。
+ */
 export function installNnueBackend(backend: NnueWasmBackend | null): void {
-  activeBackend = backend && backend.nnueActive ? backend : null;
+  activeBackend = backend && backend.isReady ? backend : null;
 }
 
 export function getNnueBackend(): NnueWasmBackend | null {
   return activeBackend;
+}
+
+export function getEngineBackendKind(): EngineBackendKind {
+  if (!activeBackend || !activeBackend.isReady) return 'ts';
+  return activeBackend.nnueActive ? 'nnue' : 'wasm-hce';
 }

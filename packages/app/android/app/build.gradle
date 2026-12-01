@@ -1,5 +1,15 @@
 apply plugin: 'com.android.application'
 
+// Release signing credentials come from local.properties (gitignored), so the
+// keystore and its passwords never enter version control. When absent, the
+// release build falls back to unsigned — useful for local build checks.
+def keystorePropertiesFile = rootProject.file('local.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+def hasReleaseSigning = keystoreProperties['xiangqix.keystore.file'] != null
+
 android {
     namespace = "com.xiangqix.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,10 +26,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    if (hasReleaseSigning) {
+        signingConfigs {
+            release {
+                storeFile file(keystoreProperties['xiangqix.keystore.file'])
+                storePassword keystoreProperties['xiangqix.keystore.password']
+                keyAlias keystoreProperties['xiangqix.keystore.alias']
+                keyPassword keystoreProperties['xiangqix.keystore.aliasPassword']
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

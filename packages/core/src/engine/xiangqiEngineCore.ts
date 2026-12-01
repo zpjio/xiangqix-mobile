@@ -1,4 +1,11 @@
-import { getNnueBackend, installNnueBackend, type NnueBackendStatus, type NnueWasmBackend } from "./nnueBackend";
+import {
+  getEngineBackendKind,
+  getNnueBackend,
+  installNnueBackend,
+  type EngineBackendKind,
+  type NnueBackendStatus,
+  type NnueWasmBackend,
+} from "./nnueBackend";
 export * from "./nnueBackend";
 export * from "./netManifest";
 export { sha256Hex } from "./sha256";
@@ -29,9 +36,15 @@ export interface EngineWorkerInboundMessage {
   difficulty?: string;
   recentFens?: string[];
   fens?: string[];
-  /** initNnue（小程序）：代码包内 wasm 路径与本地权重文件路径 */
+  /** initNnue（小程序）：代码包内 wasm 路径与本地权重文件路径 / 分片缓冲区（Base64 兼容微信 Worker JSON 序列化） */
   wasmPath?: string;
   weightsPath?: string;
+  weightsChunk?: ArrayBuffer;
+  weightsChunkB64?: string;
+  weightsOffset?: number;
+  weightsTotalBytes?: number;
+  /** 强制重新初始化/下载权重 */
+  forceRetry?: boolean;
 }
 
 export interface EngineWorkerOutboundMessage {
@@ -42,6 +55,7 @@ export interface EngineWorkerOutboundMessage {
   iccs?: string | null;
   scoreCp?: number;
   fromBook?: boolean;
+  engineBackend?: EngineBackendKind;
   completed?: number;
   total?: number;
   results?: unknown[];
@@ -1115,11 +1129,14 @@ function scoreToWinRateRed(scoreCpRed: number): number {
 }
 
 export interface SearchPositionOptions {
+  /** 0 或 >= 6 在 WASM/NNUE 后端下视为「不限深度、纯时间驱动」 */
   maxDepth: number;
   timeLimitMs: number;
   multiPv?: number;
-  /** 需要 rankedMoves 候选数（NNUE 后端据此决定 MultiPV；TS 引擎恒返回前 6 手） */
+  /** 需要 rankedMoves 候选数（仅用于低/中难度多样性或重复避让） */
   rankedCount?: number;
+  /** WASM 引擎原生棋力档位 0..20（20 为满强度） */
+  skill?: number;
 }
 
 export interface SearchPositionResult {
@@ -1134,6 +1151,7 @@ export interface SearchPositionResult {
   pvs: { rank: number; scoreCp: number; winRateRed: number; movesIccs: string[] }[];
   mateIn: number | null;
   rankedMoves?: { iccs: string; scoreSide: number }[];
+  engineBackend?: EngineBackendKind;
 }
 
 /**
@@ -1164,7 +1182,7 @@ function estimateThreatMoveIccs(board: Int8Array, side: number): string | null {
   return bestThreat !== 0 ? moveToIccs(bestThreat) : null;
 }
 
-/** 将 xiangqix-engine(wasm+NNUE) 搜索结果映射为与 TS 引擎一致的返回结构 */
+/** 将 xiangqix-engine(wasm+NNUE/HCE) 搜索结果映射为与 TS 引擎一致的返回结构 */
 function searchWithNnueBackend(
   backend: NnueWasmBackend,
   fen: string,
@@ -1173,9 +1191,14 @@ function searchWithNnueBackend(
   t0: number
 ): SearchPositionResult {
   const multiPv = Math.max(1, options.multiPv || 1, options.rankedCount || 1);
-  // maxDepth>=6 视为「不限深度、由时间预算约束」，以发挥 NNUE 的强度
-  const depth = options.maxDepth >= 6 ? 0 : options.maxDepth;
-  const r = backend.analyze(fen, { depth, movetimeMs: options.timeLimitMs, multiPv });
+  // maxDepth === 0 或 >= 6 视为「不限深度、由时间预算约束」，以充分发挥 WASM/NNUE 棋力
+  const depth = options.maxDepth <= 0 || options.maxDepth >= 6 ? 0 : options.maxDepth;
+  const r = backend.analyze(fen, {
+    depth,
+    movetimeMs: options.timeLimitMs,
+    multiPv,
+    skill: options.skill ?? 20,
+  });
   const lines = r.lines.filter((l) => l.pv.length > 0);
   if (!r.bestmove || lines.length === 0) throw new Error('nnue backend returned no move');
   const toRed = (cp: number) => (side === 1 ? cp : -cp);
@@ -1195,10 +1218,11 @@ function searchWithNnueBackend(
       rank: idx + 1,
       scoreCp: toRed(l.scoreCp),
       winRateRed: scoreToWinRateRed(toRed(l.scoreCp)),
-      movesIccs: l.pv.slice(0, 5),
+      movesIccs: l.pv.slice(0, 8),
     })),
     mateIn: top.mateIn === null ? null : Math.max(1, Math.abs(top.mateIn)),
     rankedMoves: lines.slice(0, 6).map((l) => ({ iccs: l.pv[0], scoreSide: l.scoreCp })),
+    engineBackend: r.nnue ? 'nnue' : 'wasm-hce',
   };
 }
 
@@ -1245,18 +1269,21 @@ export function searchPosition(fen: string, options: SearchPositionOptions): Sea
   searchWallDeadline = Date.now() + options.timeLimitMs + 250;
   searchAborted = false;
 
-  const multiPv = Math.min(options.multiPv || 1, legalMoves.length);
+  const tsMaxDepth = options.maxDepth <= 0 ? 6 : options.maxDepth;
+  const requestedRank = options.rankedCount ? Math.min(options.rankedCount, 3) : 1;
+  const multiPv = Math.min(Math.max(options.multiPv || 1, requestedRank), legalMoves.length);
   let completedDepth = 1;
-  let rootResults: { move: number; scoreSide: number }[] = legalMoves.map((m) => ({
+  let rootResults: { move: number; scoreSide: number; exact: boolean }[] = legalMoves.map((m) => ({
     move: m,
     scoreSide: 0,
+    exact: false,
   }));
 
   const [rootHi, rootLo] = computeHash(board, side);
   const rootProbe = probeTt(rootHi, rootLo);
 
-  for (let depth = 1; depth <= options.maxDepth; depth++) {
-    const iterResults: { move: number; scoreSide: number }[] = [];
+  for (let depth = 1; depth <= tsMaxDepth; depth++) {
+    const iterResults: { move: number; scoreSide: number; exact: boolean }[] = [];
     let abortedThisDepth = false;
 
     const ordered = rootResults.map((r) => r.move);
@@ -1288,6 +1315,7 @@ export function searchPosition(fen: string, options: SearchPositionOptions): Sea
       }
 
       let score: number;
+      let exact = true;
       if (i === 0 && useAspiration) {
         const aspAlpha = prevBestScore - 48;
         const aspBeta = prevBestScore + 48;
@@ -1302,6 +1330,9 @@ export function searchPosition(fen: string, options: SearchPositionOptions): Sea
         score = -alphaBeta(board, -side, depth - 1, -rootCutoffAlpha - 1, -rootCutoffAlpha, 1, nextHi, nextLo);
         if (!searchAborted && score > rootCutoffAlpha) {
           score = -alphaBeta(board, -side, depth - 1, -30000, -rootCutoffAlpha, 1, nextHi, nextLo);
+        } else {
+          // 空窗 fail-low 仅代表上界 (<= rootCutoffAlpha)，绝不能当作精确分参与平分抽选
+          exact = false;
         }
       }
 
@@ -1312,19 +1343,27 @@ export function searchPosition(fen: string, options: SearchPositionOptions): Sea
         abortedThisDepth = true;
         break;
       }
-      iterResults.push({ move: m, scoreSide: score });
+      iterResults.push({ move: m, scoreSide: score, exact });
 
       if (multiPv === 1) {
-        if (score > rootCutoffAlpha) rootCutoffAlpha = score;
+        if (exact && score > rootCutoffAlpha) rootCutoffAlpha = score;
       } else if (iterResults.length >= multiPv) {
-        // Maintain the K-th highest score as the Multi-PV cutoff bound
-        const topScores = iterResults.map((r) => r.scoreSide).sort((a, b) => b - a);
-        rootCutoffAlpha = topScores[multiPv - 1];
+        // Maintain the K-th highest exact score as the Multi-PV cutoff bound
+        const exactScores = iterResults
+          .filter((r) => r.exact)
+          .map((r) => r.scoreSide)
+          .sort((a, b) => b - a);
+        if (exactScores.length >= multiPv) {
+          rootCutoffAlpha = exactScores[multiPv - 1];
+        }
       }
     }
 
     if (abortedThisDepth) break;
-    iterResults.sort((a, b) => b.scoreSide - a.scoreSide);
+    iterResults.sort((a, b) => {
+      if (a.exact !== b.exact) return a.exact ? -1 : 1;
+      return b.scoreSide - a.scoreSide;
+    });
     rootResults = iterResults;
     completedDepth = depth;
     storeTt(rootHi, rootLo, depth, 0, rootResults[0].scoreSide, 1, rootResults[0].move);
@@ -1338,18 +1377,22 @@ export function searchPosition(fen: string, options: SearchPositionOptions): Sea
   // Estimate opponent's immediate threat (null-move 2-ply look)
   const threatMoveIccs = estimateThreatMoveIccs(board, side);
 
-  const pvs = rootResults.slice(0, multiPv).map((r, idx) => {
+  const wantPvs = Math.min(options.multiPv || 1, rootResults.length);
+  const pvs = rootResults.slice(0, wantPvs).map((r, idx) => {
     const cpRed = side === 1 ? r.scoreSide : -r.scoreSide;
     return {
       rank: idx + 1,
       scoreCp: cpRed,
       winRateRed: scoreToWinRateRed(cpRed),
-      movesIccs: extractPv(board, side, r.move, 5),
+      movesIccs: extractPv(board, side, r.move, 6),
     };
   });
 
   const mateIn =
     Math.abs(topScoreSide) > 25000 ? Math.max(1, Math.ceil((29000 - Math.abs(topScoreSide)) / 2)) : null;
+
+  const exactRanked = rootResults.filter((r) => r.exact);
+  const safeRanked = exactRanked.length > 0 ? exactRanked : [rootResults[0]];
 
   return {
     fen,
@@ -1362,11 +1405,61 @@ export function searchPosition(fen: string, options: SearchPositionOptions): Sea
     threatMoveIccs,
     pvs,
     mateIn,
-    rankedMoves: rootResults.slice(0, 6).map((r) => ({
+    rankedMoves: safeRanked.slice(0, 6).map((r) => ({
       iccs: moveToIccs(r.move),
       scoreSide: r.scoreSide,
     })),
+    engineBackend: 'ts',
   };
+}
+
+export interface DifficultySearchProfile {
+  skill: number;
+  wasmDepth: number;
+  tsDepth: number;
+  timeLimitMs: number;
+  bookProb: number;
+  bookMaxPly: number;
+  randomnessCp: number;
+  rankedCount: number;
+}
+
+/** 精细化 12 级棋力配置：WASM 启用原生 skill_level(0..20) + 时间驱动深搜，高段位单 PV 发挥全算力 */
+export function resolveDifficultySearchProfile(diff: string): DifficultySearchProfile {
+  switch (diff) {
+    case 'am-1':
+    case 'novice':
+      return { skill: 2, wasmDepth: 3, tsDepth: 2, timeLimitMs: 180, bookProb: 0.25, bookMaxPly: 4, randomnessCp: 140, rankedCount: 3 };
+    case 'am-2':
+    case 'beginner':
+      return { skill: 4, wasmDepth: 4, tsDepth: 3, timeLimitMs: 250, bookProb: 0.35, bookMaxPly: 6, randomnessCp: 100, rankedCount: 3 };
+    case 'am-3':
+    case 'casual':
+      return { skill: 7, wasmDepth: 0, tsDepth: 3, timeLimitMs: 320, bookProb: 0.7, bookMaxPly: 6, randomnessCp: 55, rankedCount: 3 };
+    case 'am-4':
+    case 'amateur':
+      return { skill: 9, wasmDepth: 0, tsDepth: 4, timeLimitMs: 420, bookProb: 0.78, bookMaxPly: 8, randomnessCp: 35, rankedCount: 3 };
+    case 'am-5':
+    case 'club':
+      return { skill: 11, wasmDepth: 0, tsDepth: 4, timeLimitMs: 520, bookProb: 0.85, bookMaxPly: 10, randomnessCp: 20, rankedCount: 2 };
+    case 'am-6':
+    case 'advanced':
+      return { skill: 13, wasmDepth: 0, tsDepth: 5, timeLimitMs: 650, bookProb: 1, bookMaxPly: 99, randomnessCp: 10, rankedCount: 1 };
+    case 'am-7':
+      return { skill: 15, wasmDepth: 0, tsDepth: 5, timeLimitMs: 800, bookProb: 1, bookMaxPly: 99, randomnessCp: 8, rankedCount: 1 };
+    case 'am-8':
+    case 'provincial':
+      return { skill: 17, wasmDepth: 0, tsDepth: 5, timeLimitMs: 950, bookProb: 1, bookMaxPly: 99, randomnessCp: 5, rankedCount: 1 };
+    case 'am-9':
+      return { skill: 18, wasmDepth: 0, tsDepth: 6, timeLimitMs: 1100, bookProb: 1, bookMaxPly: 99, randomnessCp: 0, rankedCount: 1 };
+    case 'pro-1':
+      return { skill: 19, wasmDepth: 0, tsDepth: 6, timeLimitMs: 1300, bookProb: 1, bookMaxPly: 99, randomnessCp: 0, rankedCount: 1 };
+    case 'pro-2':
+      return { skill: 20, wasmDepth: 0, tsDepth: 6, timeLimitMs: 1600, bookProb: 1, bookMaxPly: 99, randomnessCp: 0, rankedCount: 1 };
+    case 'pro-3':
+    default:
+      return { skill: 20, wasmDepth: 0, tsDepth: 6, timeLimitMs: 2000, bookProb: 1, bookMaxPly: 99, randomnessCp: 0, rankedCount: 1 };
+  }
 }
 
 export function handleEngineWorkerMessage(
@@ -1381,6 +1474,22 @@ export function handleEngineWorkerMessage(
     return;
   }
 
+  const hadWasmBefore = getNnueBackend() !== null;
+  const notifyIfWasmDropped = () => {
+    if (hadWasmBefore && getNnueBackend() === null) {
+      postMessage({
+        type: 'nnueStatus',
+        requestId: -2,
+        status: {
+          state: 'failed',
+          backend: 'ts',
+          reason: 'wasm-runtime-error',
+          updatedAt: Date.now(),
+        },
+      });
+    }
+  };
+
   if (msg.type === 'analyze') {
     const fen = msg.fen || "";
     const res = searchPosition(fen, {
@@ -1388,17 +1497,11 @@ export function handleEngineWorkerMessage(
       timeLimitMs: msg.timeLimitMs ?? 450,
       multiPv: msg.multiPv ?? 3,
     });
-    postMessage({ type: 'analyzeResult', requestId: msg.requestId, result: res });
+    notifyIfWasmDropped();
+    postMessage({ type: 'analyzeResult', requestId: msg.requestId, result: res, engineBackend: res.engineBackend });
   } else if (msg.type === 'playMove') {
     const diff = msg.difficulty as string;
-    const strength =
-      diff === 'am-1' || diff === 'am-2' || diff === 'novice' || diff === 'beginner'
-        ? 'low'
-        : diff === 'am-3' || diff === 'am-4' || diff === 'am-5' || diff === 'club' || diff === 'amateur' || diff === 'casual'
-          ? 'mid'
-          : diff === 'am-6' || diff === 'am-7' || diff === 'am-8' || diff === 'provincial' || diff === 'advanced'
-            ? 'high'
-            : 'top';
+    const profile = resolveDifficultySearchProfile(diff || 'am-3');
     const recentFens: string[] = Array.isArray(msg.recentFens) ? msg.recentFens : [];
 
     // 优先查紧凑开局库（按棋力决定采用率与覆盖深度）
@@ -1407,11 +1510,7 @@ export function handleEngineWorkerMessage(
     const bookEntry = BOOK_MAP.get(`${bookHi}:${bookLo}`);
     if (bookEntry && bookEntry.moves.length > 0) {
       const allowBook =
-        strength === 'low'
-          ? Math.random() < 0.25
-          : strength === 'mid'
-          ? bookEntry.ply < 4 && Math.random() < 0.72
-          : true;
+        bookEntry.ply < profile.bookMaxPly && (profile.bookProb >= 1 || Math.random() < profile.bookProb);
 
       if (allowBook) {
         const recentKeys = new Set<string>();
@@ -1450,35 +1549,35 @@ export function handleEngineWorkerMessage(
             iccs: picked,
             scoreCp: staticScoreRed,
             fromBook: true,
+            engineBackend: getEngineBackendKind(),
           });
           return;
         }
       }
     }
 
-    const cfg =
-      strength === 'low'
-        ? { maxDepth: 2, timeLimitMs: 100 }
-        : strength === 'mid'
-        ? { maxDepth: 3, timeLimitMs: 300 }
-        : strength === 'high'
-        ? { maxDepth: 4, timeLimitMs: 430 }
-        : { maxDepth: 6, timeLimitMs: 950 };
+    const usingWasm = getNnueBackend() !== null;
+    const cfg = {
+      maxDepth: usingWasm ? profile.wasmDepth : profile.tsDepth,
+      timeLimitMs: profile.timeLimitMs,
+    };
 
     // 主线程兜底路径会传入更小的时间预算，避免阻塞 UI 线程
     if (typeof msg.timeLimitMs === 'number' && msg.timeLimitMs > 0) {
       cfg.timeLimitMs = Math.min(cfg.timeLimitMs, msg.timeLimitMs);
     }
 
-    const res = searchPosition(msg.fen || "", {
+    let res = searchPosition(msg.fen || "", {
       ...cfg,
       multiPv: 1,
-      rankedCount: strength !== 'top' || recentFens.length >= 2 ? 5 : 1,
+      rankedCount: profile.rankedCount,
+      skill: profile.skill,
     });
+    notifyIfWasmDropped();
     let ranked = res.rankedMoves || [];
 
-    // 若近期存在重复局面，评估每个候选着法是否会触发长将/循环判负或丢优势和棋
-    if (recentFens.length >= 2 && ranked.length > 1) {
+    // 若近期存在重复局面：仅当最佳着可能触发重复/长将时，才对候选着做重复罚分或补算避重着
+    if (recentFens.length >= 2) {
       const repCountMap = new Map<string, number>();
       for (const rf of recentFens) {
         const parsedRf = parseFenFast(rf);
@@ -1488,54 +1587,69 @@ export function handleEngineWorkerMessage(
       }
 
       const { board: rootBoard, side: rootSide } = parseFenFast(msg.fen || "");
-      ranked = ranked
-        .map((r) => {
-          const files = 'abcdefghi';
-          const fc = files.indexOf(r.iccs[0]);
-          const fr = 9 - Number(r.iccs[1]);
-          const tc = files.indexOf(r.iccs[2]);
-          const tr = 9 - Number(r.iccs[3]);
-          const fromIdx = fr * 9 + fc;
-          const toIdx = tr * 9 + tc;
-          const moving = rootBoard[fromIdx];
-          const cap = rootBoard[toIdx];
-          rootBoard[toIdx] = moving;
-          rootBoard[fromIdx] = EMPTY;
+      const checkRepOcc = (iccs: string): { occ: number; givesCheck: boolean } => {
+        const files = 'abcdefghi';
+        const fc = files.indexOf(iccs[0]);
+        const fr = 9 - Number(iccs[1]);
+        const tc = files.indexOf(iccs[2]);
+        const tr = 9 - Number(iccs[3]);
+        const fromIdx = fr * 9 + fc;
+        const toIdx = tr * 9 + tc;
+        const moving = rootBoard[fromIdx];
+        const cap = rootBoard[toIdx];
+        rootBoard[toIdx] = moving;
+        rootBoard[fromIdx] = EMPTY;
+        const givesCheck = isInCheck(rootBoard, -rootSide);
+        const [nHi, nLo] = computeHash(rootBoard, -rootSide);
+        const occ = repCountMap.get(`${nHi}:${nLo}`) || 0;
+        rootBoard[fromIdx] = moving;
+        rootBoard[toIdx] = cap;
+        return { occ, givesCheck };
+      };
 
-          const givesCheck = isInCheck(rootBoard, -rootSide);
-          const [nHi, nLo] = computeHash(rootBoard, -rootSide);
-          const occ = repCountMap.get(`${nHi}:${nLo}`) || 0;
-
-          rootBoard[fromIdx] = moving;
-          rootBoard[toIdx] = cap;
-
-          let adjusted = r.scoreSide;
-          if (occ >= 2) {
-            if (givesCheck) adjusted -= 25000;
-            else if (r.scoreSide > 20) adjusted -= 420;
-          } else if (occ === 1 && givesCheck && r.scoreSide > -120) {
-            adjusted -= 95;
+      const topIccs = ranked[0]?.iccs || res.bestMoveIccs;
+      if (topIccs && ranked.length <= 1) {
+        const { occ } = checkRepOcc(topIccs);
+        if (occ >= 1) {
+          // 仅在真的撞上重复局面时补搜前 3 手以避重，平时不浪费算力在 MultiPV 上
+          const altRes = searchPosition(msg.fen || "", {
+            maxDepth: cfg.maxDepth,
+            timeLimitMs: Math.min(450, cfg.timeLimitMs),
+            multiPv: 1,
+            rankedCount: 3,
+            skill: profile.skill,
+          });
+          notifyIfWasmDropped();
+          if (altRes.rankedMoves && altRes.rankedMoves.length > 1) {
+            res = altRes;
+            ranked = altRes.rankedMoves;
           }
-          return { iccs: r.iccs, scoreSide: adjusted };
-        })
-        .sort((a, b) => b.scoreSide - a.scoreSide);
+        }
+      }
+
+      if (ranked.length > 1) {
+        ranked = ranked
+          .map((r) => {
+            const { occ, givesCheck } = checkRepOcc(r.iccs);
+            let adjusted = r.scoreSide;
+            if (occ >= 2) {
+              if (givesCheck) adjusted -= 25000;
+              else if (r.scoreSide > 20) adjusted -= 420;
+            } else if (occ === 1 && givesCheck && r.scoreSide > -120) {
+              adjusted -= 95;
+            }
+            return { iccs: r.iccs, scoreSide: adjusted };
+          })
+          .sort((a, b) => b.scoreSide - a.scoreSide);
+      }
     }
 
     let chosenIccs = ranked[0]?.iccs || res.bestMoveIccs;
 
-    if (ranked.length > 1) {
+    if (ranked.length > 1 && profile.randomnessCp > 0) {
       const best = ranked[0].scoreSide;
-      if (strength === 'low') {
-        const pool = ranked.slice(0, Math.min(5, ranked.length));
-        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (strength === 'mid') {
-        const pool = ranked.filter((r) => best - r.scoreSide <= 95);
-        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else if (strength === 'high') {
-        const pool = ranked.filter((r) => best - r.scoreSide <= 22);
-        chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
-      } else {
-        const pool = ranked.filter((r) => best - r.scoreSide <= 10);
+      const pool = ranked.filter((r) => best - r.scoreSide <= profile.randomnessCp);
+      if (pool.length > 0) {
         chosenIccs = pool[Math.floor(Math.random() * pool.length)].iccs;
       }
     }
@@ -1546,6 +1660,7 @@ export function handleEngineWorkerMessage(
       iccs: chosenIccs,
       scoreCp: res.scoreCp,
       fromBook: false,
+      engineBackend: res.engineBackend || getEngineBackendKind(),
     });
   } else if (msg.type === 'reviewGame') {
     const fens: string[] = msg.fens || [];

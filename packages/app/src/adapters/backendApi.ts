@@ -207,44 +207,149 @@ export function getBackendConnectionInfo(): BackendConnectionInfo {
   };
 }
 
-function parseProblemMessage(status: number, data: unknown, fallback: string): string {
-  if (data && typeof data === 'object') {
-    const pd = data as Partial<ProblemDetails> & { message?: string };
-    const detail = pd.detail?.trim() || pd.message?.trim() || pd.title?.trim();
-    if (detail) {
-      return pd.code ? `[${pd.code}] ${detail}` : detail;
-    }
-  }
-  if (typeof data === 'string' && data.trim()) {
-    return `${fallback}（HTTP ${status}）：${data.trim().slice(0, 120)}`;
-  }
-  return `${fallback}（HTTP ${status || '网络异常'}）`;
+export interface DeviceLimitPayload {
+  limit: number;
+  currentActive: number;
+  devices: DeviceInfo[];
+  evictionToken?: string;
 }
 
-async function tryRefreshTokens(): Promise<string | null> {
-  const refreshToken = getStoredRefreshToken();
-  if (!refreshToken) return null;
-  try {
-    const res = await httpRequestCrossPlatform<TokenPair>({
-      url: buildCloudUrl('/v1/auth/refresh'),
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      data: {
-        refreshToken,
-        deviceId: getOrCreateCloudDeviceId(),
-      },
-    });
-    if (res.ok && res.data?.accessToken && res.data?.refreshToken) {
-      saveTokenPair(res.data);
-      return res.data.accessToken;
+export class ApiProblemError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  readonly detail?: string;
+  readonly deviceLimit?: DeviceLimitPayload;
+
+  constructor(
+    message: string,
+    opts: { status: number; code?: string; detail?: string; deviceLimit?: DeviceLimitPayload }
+  ) {
+    super(message);
+    this.name = 'ApiProblemError';
+    this.status = opts.status;
+    this.code = opts.code;
+    this.detail = opts.detail;
+    this.deviceLimit = opts.deviceLimit;
+  }
+}
+
+type AuthInvalidatedListener = (reason: string) => void;
+const authInvalidatedListeners = new Set<AuthInvalidatedListener>();
+
+export function subscribeAuthInvalidated(listener: AuthInvalidatedListener): () => void {
+  authInvalidatedListeners.add(listener);
+  return () => {
+    authInvalidatedListeners.delete(listener);
+  };
+}
+
+function emitAuthInvalidated(reason: string): void {
+  for (const listener of authInvalidatedListeners) {
+    try {
+      listener(reason);
+    } catch {
+      // ignore subscriber errors
     }
-    if (res.status === 401 || res.status === 403) {
-      clearAuthToken();
+  }
+}
+
+/** 采集更具辨识度的设备名称（小程序优先取具体机型，避免所有手机都只叫「微信小程序端」） */
+export function getEffectiveDeviceName(): string {
+  const fallback = detectCurrentDevice().name;
+  if (!isWeappEnv()) return fallback;
+  try {
+    const info =
+      typeof Taro.getDeviceInfo === 'function'
+        ? Taro.getDeviceInfo()
+        : typeof Taro.getSystemInfoSync === 'function'
+          ? Taro.getSystemInfoSync()
+          : null;
+    const rawModel = (info as { model?: string } | null)?.model?.trim();
+    if (rawModel) {
+      const cleaned = rawModel.replace(/<.*?>/g, '').trim().slice(0, 28);
+      if (cleaned) return `${cleaned} · 微信`;
     }
   } catch {
-    // network error — keep tokens intact
+    // ignore
   }
-  return null;
+  return fallback;
+}
+
+function parseProblemError(status: number, data: unknown, fallback: string): ApiProblemError {
+  if (data && typeof data === 'object') {
+    const pd = data as Partial<ProblemDetails> & {
+      message?: string;
+      limit?: number;
+      currentActive?: number;
+      devices?: DeviceInfo[];
+      evictionToken?: string;
+    };
+    const detail = pd.detail?.trim() || pd.message?.trim() || pd.title?.trim();
+    const message = detail ? (pd.code ? `[${pd.code}] ${detail}` : detail) : `${fallback}（HTTP ${status || '网络异常'}）`;
+    const deviceLimit: DeviceLimitPayload | undefined =
+      pd.code === 'device_limit'
+        ? {
+            limit: typeof pd.limit === 'number' ? pd.limit : 3,
+            currentActive: typeof pd.currentActive === 'number' ? pd.currentActive : 3,
+            devices: Array.isArray(pd.devices) ? pd.devices : [],
+            evictionToken: typeof pd.evictionToken === 'string' ? pd.evictionToken : undefined,
+          }
+        : undefined;
+    return new ApiProblemError(message, {
+      status,
+      code: pd.code,
+      detail,
+      deviceLimit,
+    });
+  }
+  const msg =
+    typeof data === 'string' && data.trim()
+      ? `${fallback}（HTTP ${status}）：${data.trim().slice(0, 120)}`
+      : `${fallback}（HTTP ${status || '网络异常'}）`;
+  return new ApiProblemError(msg, { status });
+}
+
+function parseProblemMessage(status: number, data: unknown, fallback: string): string {
+  return parseProblemError(status, data, fallback).message;
+}
+
+// 并发 refresh 单飞锁：避免多个 401 同时刷新同一 refreshToken 触发服务端 reuse_detected 误杀整条会话链
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function tryRefreshTokens(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) return null;
+
+  refreshInFlight = (async () => {
+    try {
+      const res = await httpRequestCrossPlatform<TokenPair>({
+        url: buildCloudUrl('/v1/auth/refresh'),
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        data: {
+          refreshToken,
+          deviceId: getOrCreateCloudDeviceId(),
+        },
+      });
+      if (res.ok && res.data?.accessToken && res.data?.refreshToken) {
+        saveTokenPair(res.data);
+        return res.data.accessToken;
+      }
+      if (res.status === 401 || res.status === 403) {
+        const err = parseProblemError(res.status, res.data, '登录状态已失效');
+        clearAuthToken();
+        emitAuthInvalidated(err.code || 'session_revoked');
+      }
+    } catch {
+      // network error — keep tokens intact
+    }
+    return null;
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+
+  return refreshInFlight;
 }
 
 async function authorizedJson<R>(options: {
@@ -273,14 +378,22 @@ async function authorizedJson<R>(options: {
   if (res.status === 401) {
     const nextToken = await tryRefreshTokens();
     if (!nextToken) {
-      throw new Error('登录状态已失效，请重新登录');
+      throw new ApiProblemError('登录状态已失效或已在其他设备下线，请重新登录', {
+        status: 401,
+        code: 'session_revoked',
+      });
     }
     token = nextToken;
     res = await exec(token);
   }
 
   if (!res.ok) {
-    throw new Error(parseProblemMessage(res.status, res.data, options.fallbackError));
+    const problem = parseProblemError(res.status, res.data, options.fallbackError);
+    if (res.status === 401 || problem.code === 'session_revoked' || problem.code === 'account_disabled') {
+      clearAuthToken();
+      emitAuthInvalidated(problem.code || 'session_revoked');
+    }
+    throw problem;
   }
   return res.data;
 }
@@ -407,7 +520,6 @@ export async function loginWithWeappCode(params: {
   if (!loginRes?.code) {
     throw new Error('未能获取微信登录凭证（wx.login）');
   }
-  const dev = detectCurrentDevice();
   const res = await httpRequestCrossPlatform<AuthResponse>({
     url: buildCloudUrl('/v1/auth/weapp/login'),
     method: 'POST',
@@ -415,14 +527,40 @@ export async function loginWithWeappCode(params: {
     data: {
       code: loginRes.code,
       deviceId: getOrCreateCloudDeviceId(),
-      deviceName: dev.name,
+      deviceName: getEffectiveDeviceName(),
       appVersion: APP_VERSION,
       nickname: params.nickname?.trim() || undefined,
       agreedLegalVersion: params.agreedLegalVersion,
     },
   });
   if (!res.ok || !res.data?.tokens?.accessToken) {
-    throw new Error(parseProblemMessage(res.status, res.data, '微信授权登录失败'));
+    throw parseProblemError(res.status, res.data, '微信授权登录失败');
+  }
+  saveTokenPair(res.data.tokens, res.data.sessionId);
+  return res.data;
+}
+
+/** 设备超限时使用一次性 evictionToken 下线指定旧设备并完成新设备登录 */
+export async function evictDevicesAndLogin(params: {
+  evictionToken: string;
+  evictSessionIds?: string[];
+  evictAll?: boolean;
+}): Promise<AuthResponse> {
+  const res = await httpRequestCrossPlatform<AuthResponse>({
+    url: buildCloudUrl('/v1/auth/device-evict-login'),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    data: {
+      evictionToken: params.evictionToken,
+      evictSessionIds: params.evictSessionIds || [],
+      evictAll: Boolean(params.evictAll),
+      deviceId: getOrCreateCloudDeviceId(),
+      deviceName: getEffectiveDeviceName(),
+      appVersion: APP_VERSION,
+    },
+  });
+  if (!res.ok || !res.data?.tokens?.accessToken) {
+    throw parseProblemError(res.status, res.data, '下线旧设备并登录失败');
   }
   saveTokenPair(res.data.tokens, res.data.sessionId);
   return res.data;
@@ -636,7 +774,7 @@ export async function confirmQrLoginTicket(
     },
   });
   if (!res.ok) {
-    throw new Error(parseProblemMessage(res.status, res.data, '确认扫码登录失败'));
+    throw parseProblemError(res.status, res.data, '确认扫码登录失败');
   }
   if (res.data?.auth?.tokens?.accessToken) {
     saveTokenPair(res.data.auth.tokens, res.data.auth.sessionId);

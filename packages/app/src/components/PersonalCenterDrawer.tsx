@@ -127,6 +127,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [profileErr, setProfileErr] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [confirmRemoveDeviceId, setConfirmRemoveDeviceId] = useState<string | null>(null);
+  const [confirmRemoveAllOthers, setConfirmRemoveAllOthers] = useState(false);
   const [checkInNotice, setCheckInNotice] = useState<string | null>(null);
   const [ledgerExpanded, setLedgerExpanded] = useState(false);
   const [showRedeem, setShowRedeem] = useState(false);
@@ -1257,12 +1259,48 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <span className="text-xs font-semibold xq-text-primary">
                     已绑定终端 ({session.sync.devices.length})
                   </span>
-                  <span className="text-[11px] xq-text-muted">{platformEnv.label}</span>
+                  {session.isLoggedIn && session.sync.devices.filter((d) => !d.isCurrent).length >= 2 ? (
+                    confirmRemoveAllOthers ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemoveAllOthers(false)}
+                          className="px-2 py-0.5 rounded-md xq-btn-secondary text-[11px] cursor-pointer"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const others = session.sync.devices.filter((d) => !d.isCurrent);
+                            for (const dev of others) onRemoveDevice(dev.id);
+                            setConfirmRemoveAllOthers(false);
+                          }}
+                          className="px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer"
+                          style={{ backgroundColor: 'var(--xq-accent-crimson)', color: '#fff' }}
+                        >
+                          确认全下线
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemoveAllOthers(true)}
+                        className="text-[11px] font-medium cursor-pointer"
+                        style={{ color: 'var(--xq-accent-crimson)' }}
+                      >
+                        下线其他全部
+                      </button>
+                    )
+                  ) : (
+                    <span className="text-[11px] xq-text-muted">{platformEnv.label}</span>
+                  )}
                 </div>
 
                 <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                   {session.sync.devices.map((dev) => {
                     const DevIcon = renderDeviceIcon(dev.platform);
+                    const confirmingThis = confirmRemoveDeviceId === dev.id;
                     return (
                       <div key={dev.id} className="px-4 py-3 flex items-center justify-between gap-3 min-h-[56px]">
                         <div className="flex items-center gap-3 min-w-0">
@@ -1288,14 +1326,37 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         </div>
 
                         {!dev.isCurrent && session.isLoggedIn && (
-                          <button
-                            type="button"
-                            onClick={() => onRemoveDevice(dev.id)}
-                            aria-label={`移除终端 ${dev.name}`}
-                            className="min-w-[42px] min-h-[42px] -mr-1.5 rounded-xl xq-text-muted hover:text-[var(--xq-accent-crimson)] flex items-center justify-center shrink-0 cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          confirmingThis ? (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveDeviceId(null)}
+                                className="min-h-[32px] px-2 rounded-lg xq-btn-secondary text-[11px] cursor-pointer"
+                              >
+                                取消
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmRemoveDeviceId(null);
+                                  onRemoveDevice(dev.id);
+                                }}
+                                className="min-h-[32px] px-2 rounded-lg text-[11px] font-semibold cursor-pointer"
+                                style={{ backgroundColor: 'var(--xq-accent-crimson)', color: '#fff' }}
+                              >
+                                确认下线
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveDeviceId(dev.id)}
+                              aria-label={`移除终端 ${dev.name}`}
+                              className="min-w-[42px] min-h-[42px] -mr-1.5 rounded-xl xq-text-muted hover:text-[var(--xq-accent-crimson)] flex items-center justify-center shrink-0 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )
                         )}
                       </div>
                     );

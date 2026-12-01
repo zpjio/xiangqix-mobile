@@ -933,10 +933,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                             <button
                               type="button"
                               onClick={() => launchMicroPractice(filteredMistakes.map(mistakeToTask), idx)}
-                              className="flex-1 min-w-0 text-left cursor-pointer"
+                              className="flex-1 min-w-0 flex flex-col items-stretch justify-center text-left cursor-pointer overflow-hidden"
                             >
-                              <div className="flex items-center gap-2">
-                                <span className="text-[14px] font-semibold xq-text-primary truncate">
+                              <div className="flex items-center gap-2 min-w-0 w-full">
+                                <span className="text-[14px] font-semibold xq-text-primary truncate min-w-0">
                                   {m.title || `第 ${m.ply} 手漏着`}
                                 </span>
                                 {isDue ? (
@@ -963,7 +963,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <div className="mt-1 text-[12px] xq-text-muted font-mono-tabular truncate">
+                              <div className="mt-1 text-[12px] xq-text-muted font-mono-tabular truncate w-full">
                                 {phase} · 实着 {m.badMoveNotation} → 正着 {m.bestMoveNotation} · 亏{' '}
                                 {(m.lossCp / 100).toFixed(1)} 兵
                               </div>
