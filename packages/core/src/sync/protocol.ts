@@ -194,6 +194,7 @@ export interface PlanFeaturesDto {
   cloudBookChannel: string;
   visionDaily: number;
   snapshotDays: number;
+  linkAutoPlay?: boolean;
 }
 
 export interface UsageDto {
@@ -249,6 +250,65 @@ export interface MetaFeatureFlags {
   cloudBooksEnabled: boolean;
   visionEnabled: boolean;
   loginNudgesEnabled: boolean;
+  billingEnabled?: boolean;
+}
+
+export type BillingChannel = 'alipay' | 'wechat';
+export type BillingOrderStatus =
+  | 'pending'
+  | 'awaiting_approval'
+  | 'paid'
+  | 'expired'
+  | 'rejected'
+  | 'refunded';
+
+export interface BillingSkuDto {
+  code: string;
+  name: string;
+  description: string;
+  planCode: string;
+  durationDays?: number | null;
+  priceCents: number;
+  originalPriceCents?: number | null;
+  badge?: string | null;
+  recommended: boolean;
+  includesLinkAutoPlay: boolean;
+}
+
+export interface BillingSkusResponse {
+  skus: BillingSkuDto[];
+  channels: BillingChannel[];
+}
+
+export interface CreateBillingOrderRequest {
+  skuCode: string;
+  channel: BillingChannel;
+  returnUrl?: string;
+}
+
+export interface BillingOrderDto {
+  orderId: string;
+  outTradeNo: string;
+  skuCode: string;
+  skuName: string;
+  planCode: string;
+  durationDays?: number | null;
+  amountCents: number;
+  amountYuan: string;
+  channel: BillingChannel;
+  status: BillingOrderStatus;
+  remarkCode?: string | null;
+  qrImageUrl?: string | null;
+  cashierUrl?: string | null;
+  expiresAt: number;
+  paidAt?: number | null;
+  createdAt: number;
+}
+
+export interface MarkPaidResponse {
+  orderId: string;
+  status: BillingOrderStatus;
+  message: string;
 }
 
 export interface MetaResponse {

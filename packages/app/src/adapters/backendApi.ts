@@ -3,6 +3,9 @@ import {
   AccountAuthMethod,
   AccountSessionState,
   AuthResponse,
+  BillingChannel,
+  BillingOrderDto,
+  BillingSkusResponse,
   Camp,
   CloudContentPackGamesResponseDto,
   CloudContentPackListDto,
@@ -17,6 +20,7 @@ import {
   generateUuidV4,
   getCoreStorage,
   LinkedDevice,
+  MarkPaidResponse,
   maskIdentifier,
   MetaResponse,
   Mutation,
@@ -504,6 +508,54 @@ export async function redeemMembershipCode(code: string): Promise<RedeemResponse
   });
   await fetchRemoteEntitlements().catch(() => null);
   return res;
+}
+
+export function buildBillingQrImageUrl(channel: BillingChannel): string {
+  return buildCloudUrl(`/v1/billing/qrcode/${channel}`);
+}
+
+export async function fetchBillingSkus(): Promise<BillingSkusResponse> {
+  const res = await httpRequestCrossPlatform<BillingSkusResponse>({
+    url: buildCloudUrl('/v1/billing/skus'),
+    method: 'GET',
+  });
+  if (!res.ok) {
+    throw new Error(parseProblemMessage(res.status, res.data, '获取会员方案失败'));
+  }
+  return res.data;
+}
+
+export async function createBillingOrder(
+  skuCode: string,
+  channel: BillingChannel,
+  returnUrl?: string
+): Promise<BillingOrderDto> {
+  return await authorizedJson<BillingOrderDto>({
+    path: '/v1/billing/orders',
+    method: 'POST',
+    data: { skuCode, channel, ...(returnUrl ? { returnUrl } : {}) },
+    fallbackError: '创建续费订单失败',
+  });
+}
+
+export async function markBillingOrderPaid(orderId: string): Promise<MarkPaidResponse> {
+  return await authorizedJson<MarkPaidResponse>({
+    path: `/v1/billing/orders/${encodeURIComponent(orderId)}/mark-paid`,
+    method: 'POST',
+    fallbackError: '发送核销提醒失败',
+  });
+}
+
+export async function fetchBillingOrderStatus(orderId: string): Promise<BillingOrderDto> {
+  const order = await authorizedJson<BillingOrderDto>({
+    path: `/v1/billing/orders/${encodeURIComponent(orderId)}`,
+    method: 'GET',
+    fallbackError: '查询订单状态失败',
+  });
+  if (order.status === 'paid') {
+    await fetchRemoteEntitlements().catch(() => null);
+  }
+  return order;
 }
 
 export async function pushSyncMutations(mutations: Mutation[]): Promise<PushResponse> {

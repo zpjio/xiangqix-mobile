@@ -46,6 +46,7 @@ import {
 } from '@xiangqix/core';
 import { analyzeMistakeWeaknessProfile } from '@xiangqix/core';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
+import { MembershipSheet } from './MembershipSheet';
 import { ToggleSwitch } from './ui';
 
 export type PersonalCenterSection = 'card' | 'wallet' | 'sync';
@@ -141,6 +142,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [bindError, setBindError] = useState<string | null>(null);
   const [bindSuccess, setBindSuccess] = useState<string | null>(null);
   const [emailBindEnabled, setEmailBindEnabled] = useState<boolean | null>(null);
+  const [billingEnabled, setBillingEnabled] = useState(false);
+  const [showMembershipSheet, setShowMembershipSheet] = useState(false);
 
   const emailBound = Boolean(session.profile?.providers?.includes('email'));
   const showEmailBind = emailBindEnabled !== false;
@@ -212,6 +215,11 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     [progress.mistakeBook]
   );
   const platformEnv = useMemo(() => detectPlatformEnvironment(), []);
+  // Strict compliance guard: WeChat Mini Program (`weapp`) never renders direct payment UI.
+  const canShowH5Billing =
+    process.env.TARO_ENV !== 'weapp' &&
+    !platformEnv.isMiniProgram &&
+    billingEnabled;
 
   const wallet = useMemo(() => normalizePointsWallet(progress.pointsWallet), [progress.pointsWallet]);
   const nextCheckIn = useMemo(() => getNextCheckInReward(wallet), [wallet]);
@@ -236,6 +244,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       void fetchServerMeta().then((m) => {
         if (!m) return;
         setEmailBindEnabled(m.features.emailBindEnabled ?? true);
+        setBillingEnabled(Boolean(m.features.billingEnabled));
       });
     }
   }, [open, initialSection, session.isLoggedIn, onRefreshCloud]);
@@ -959,6 +968,21 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       <RefreshCw className={`w-3.5 h-3.5 ${session.sync.status === 'syncing' ? 'animate-spin' : ''}`} />
                       <span>{session.sync.status === 'syncing' ? '同步中…' : '立即同步'}</span>
                     </button>
+
+                    {canShowH5Billing && (
+                      <button
+                        type="button"
+                        onClick={() => setShowMembershipSheet(true)}
+                        className="w-full min-h-[40px] px-3 rounded-xl border border-[var(--xq-accent-gold)]/50 bg-[var(--xq-accent-gold)]/10 text-xs font-semibold text-[var(--xq-accent-gold)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <Award className="w-3.5 h-3.5" />
+                        <span>
+                          {entitlements?.planCode && entitlements.planCode !== 'free'
+                            ? '续费 / 升级 Pro（双端通用）'
+                            : '升级象棋X Pro（限时5折）'}
+                        </span>
+                      </button>
+                    )}
                   </>
                 ) : (
                   <button
@@ -1332,6 +1356,17 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           )}
         </div>
       </div>
+
+      {canShowH5Billing && (
+        <MembershipSheet
+          open={showMembershipSheet}
+          currentPlanName={entitlements?.planName}
+          onClose={() => setShowMembershipSheet(false)}
+          onPaidSuccess={() => {
+            onRefreshCloud?.();
+          }}
+        />
+      )}
     </div>
   );
 };
