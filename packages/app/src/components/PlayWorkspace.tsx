@@ -896,6 +896,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       setPromotedBanner(null);
       setEvaluation(null);
       setIsBotThinking(false);
+      setHumanCamp(nextHumanCamp);
       setFlipped(nextMode === 'ai' && nextHumanCamp === 'black');
 
       const preset = CLOCK_PRESETS[nextClock];
@@ -3619,7 +3620,12 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
             <button
               type="button"
-              onClick={() => startNewGame()}
+              onClick={() =>
+                startNewGame(
+                  opponentMode,
+                  isRatedExam && opponentMode === 'ai' ? (humanCamp === 'red' ? 'black' : 'red') : humanCamp
+                )
+              }
               className="min-h-[46px] rounded-xl xq-btn-primary flex items-center justify-center gap-1.5 text-xs font-bold whitespace-nowrap cursor-pointer"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
@@ -4018,20 +4024,21 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         onSelectClockPreset={(cid) => onUpdatePrefs({ clockPreset: cid })}
         onStartPromotionTrial={(nextTier) => {
           const recDiff = nextTier.recommendedDifficulty;
+          const trialCamp: Camp = Math.random() < 0.5 ? 'red' : 'black';
           setSetupSheetOpen(false);
           setOpponentMode('ai');
           setSetupDraftMode('ai');
-          setHumanCamp('red');
+          setHumanCamp(trialCamp);
           setHandicap('none');
           setIsPromotionTrial(true);
           onUpdatePrefs({ difficulty: recDiff });
           requestSafeReset(
             `开启「${nextTier.name}」晋级赛`,
-            `本局分先战胜「${AI_PROFILE_MAP[recDiff].name}」电脑即可晋级。`,
+            `本局分先战胜「${AI_PROFILE_MAP[recDiff].name}」电脑即可晋级（本局执${trialCamp === 'red' ? '红先' : '黑后'}）。`,
             '开始晋级赛',
             () => {
               setEscortMode(false);
-              startNewGame('ai', 'red', 'none', prefs.clockPreset, recDiff, true, false, true);
+              startNewGame('ai', trialCamp, 'none', prefs.clockPreset, recDiff, true, false, true);
               showToast('晋级守关赛已开始 · 禁悔棋 / 禁支招');
             }
           );
@@ -4235,7 +4242,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   onClick={() => {
                     setMoreSheetOpen(false);
                     requestSafeReset('重开新局', '当前对局正在进行中，确定清空当前棋盘重新开局吗？', '确认重开', () => {
-                      startNewGame();
+                      startNewGame(
+                        opponentMode,
+                        isRatedExam && opponentMode === 'ai' ? (humanCamp === 'red' ? 'black' : 'red') : humanCamp
+                      );
                     });
                   }}
                   className="col-span-2 min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"

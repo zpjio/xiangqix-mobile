@@ -7,6 +7,7 @@ import {
   AppTheme,
   AuthResponse,
   buildPendingMutations,
+  Camp,
   ChessStyleProfile,
   clearSyncLedger,
   CustomArchiveFolder,
@@ -837,6 +838,8 @@ export function handleApplyQuickAssessment(
   scheduleSaveProgress(nextProgress);
 }
 
+let lastRatedExamCamp: Camp | null = null;
+
 export function handleStartRatedExam(): void {
   const { rankProfile } = state.progress;
   const { promotionReadyTierId } = rankProfile;
@@ -845,6 +848,18 @@ export function handleStartRatedExam(): void {
   const recDiff = tier.recommendedDifficulty;
   const isPromotionTrial = Boolean(promotionReadyTierId && rankInfo.next?.id === promotionReadyTierId);
   const examiner = AI_PROFILE_MAP[recDiff];
+  const humanCamp: Camp =
+    lastRatedExamCamp === null
+      ? Math.random() < 0.5
+        ? 'red'
+        : 'black'
+      : lastRatedExamCamp === 'red'
+      ? 'black'
+      : 'red';
+  lastRatedExamCamp = humanCamp;
+  const examinerName = isPromotionTrial
+    ? `晋级守关 · ${rankInfo.next?.name ?? '冲段'}`
+    : `${tier.name}考官 · ${examiner?.elo ?? 1400}`;
   handleUpdatePrefs({ difficulty: recDiff });
   handleRouteToPlay({
     baseFen: STANDARD_FEN,
@@ -852,13 +867,11 @@ export function handleStartRatedExam(): void {
     opponentMode: 'ai',
     handicap: 'none',
     difficulty: recDiff,
-    humanCamp: 'red',
+    humanCamp,
     isPromotionTrial,
     isRatedExam: true,
-    redName: '我方（红）',
-    blackName: isPromotionTrial
-      ? `晋级守关 · ${rankInfo.next?.name ?? '冲段'}`
-      : `${tier.name}考官 · ${examiner?.elo ?? 1400}`,
+    redName: humanCamp === 'red' ? '我方（红）' : examinerName,
+    blackName: humanCamp === 'black' ? '我方（黑）' : examinerName,
   });
 }
 
