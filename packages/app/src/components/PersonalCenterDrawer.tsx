@@ -236,6 +236,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   };
 
   const digest = useMemo(() => buildLocalArchiveDigest(progress), [progress]);
+  const isCalibrated =
+    progress.rankProfile.rankedGames > 0 ||
+    Boolean(progress.rankProfile.quickAssessmentCompletedAt);
   const rankInfo = useMemo(() => getRankForElo(progress.rankProfile.elo), [progress.rankProfile.elo]);
   const weakness = useMemo(
     () => analyzeMistakeWeaknessProfile(progress.mistakeBook),
@@ -436,7 +439,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const syncScopeItems: { label: string; count: string; detail: string }[] = [
     { label: '收藏棋谱', count: `${digest.savedGamesCount} 局`, detail: '对局与复盘收藏' },
     { label: '错题档案', count: `${digest.mistakeCount} 道`, detail: '实战漏着与复习进度' },
-    { label: '段位战绩', count: `${digest.elo} 分`, detail: '棋力分、历史最高与连胜' },
+    { label: '段位战绩', count: isCalibrated ? `${digest.elo} 分` : '待定级', detail: '棋力分、历史最高与连胜' },
     { label: '专题练习', count: `${digest.solvedPuzzlesCount} 题`, detail: '杀法、残局与开局进度' },
   ];
 
@@ -473,7 +476,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           <div className="min-w-0 flex items-center gap-2.5">
             <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">个人中心</h2>
             <span className="text-[11.5px] xq-text-muted font-mono-tabular whitespace-nowrap">
-              {rankInfo.current.name} · {digest.elo}
+              {isCalibrated ? `${rankInfo.current.name} · ${digest.elo}` : '棋力待定级'}
             </span>
           </div>
           <button
@@ -958,7 +961,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         <span>当前棋力段位</span>
                       </div>
                       <div className="text-xl font-bold font-serif-sc xq-text-primary mt-0.5">
-                        {rankInfo.current.name}
+                        {isCalibrated ? rankInfo.current.name : '棋力待定级'}
                       </div>
                     </div>
                     <div className="text-right font-mono-tabular">
@@ -967,33 +970,39 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         className="text-2xl font-extrabold leading-tight"
                         style={{ color: 'var(--xq-accent-gold)' }}
                       >
-                        {digest.elo}
+                        {isCalibrated ? digest.elo : '--'}
                       </div>
                     </div>
                   </div>
 
-                  <div className="space-y-1">
-                    <div
-                      className="w-full h-1.5 rounded-full overflow-hidden"
-                      style={{ backgroundColor: 'var(--xq-bg-hover)' }}
-                    >
+                  {isCalibrated ? (
+                    <div className="space-y-1">
                       <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{
-                          width: `${rankInfo.progressPct}%`,
-                          backgroundColor: 'var(--xq-accent-gold)',
-                        }}
-                      />
+                        className="w-full h-1.5 rounded-full overflow-hidden"
+                        style={{ backgroundColor: 'var(--xq-bg-hover)' }}
+                      >
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${rankInfo.progressPct}%`,
+                            backgroundColor: 'var(--xq-accent-gold)',
+                          }}
+                        />
+                      </div>
+                      <div className="text-[11.5px] xq-text-secondary flex items-center justify-between font-mono-tabular">
+                        <span>
+                          {rankInfo.next
+                            ? `距「${rankInfo.next.name}」差 ${rankInfo.pointsToNext} 分`
+                            : '已达最高段位'}
+                        </span>
+                        <span>峰值 {progress.rankProfile.peakElo}</span>
+                      </div>
                     </div>
-                    <div className="text-[11.5px] xq-text-secondary flex items-center justify-between font-mono-tabular">
-                      <span>
-                        {rankInfo.next
-                          ? `距「${rankInfo.next.name}」差 ${rankInfo.pointsToNext} 分`
-                          : '已达最高段位'}
-                      </span>
-                      <span>峰值 {progress.rankProfile.peakElo}</span>
+                  ) : (
+                    <div className="text-[11.5px] xq-text-secondary">
+                      完成 3 分钟快测或实战定级后解锁初始棋力段位
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* 单行四列紧凑战绩条（替代厚重 2x2 格） */}
