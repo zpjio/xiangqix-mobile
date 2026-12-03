@@ -32,6 +32,7 @@ interface QuickAssessmentRunnerProps {
 interface AnswerRecord {
   questionId: string;
   correct: boolean;
+  skipped?: boolean;
   playedIccs: string;
   playedNotation: string;
 }
@@ -61,17 +62,21 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   const [answers, setAnswers] = useState<AnswerRecord[]>([]);
   const [currentFeedback, setCurrentFeedback] = useState<{
     correct: boolean;
+    skipped?: boolean;
     playedIccs: string;
     playedNotation: string;
     bestNotation: string;
   } | null>(null);
+  const [tapHint, setTapHint] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<QuickAssessmentOutcome | null>(null);
 
   const question = QUICK_ASSESSMENT_QUESTIONS[currentIdx];
   const baseParsed = useMemo(() => parseFen(question.fen), [question.fen]);
 
   const displayBoard = useMemo(() => {
-    if (!currentFeedback) return baseParsed.board;
+    if (!currentFeedback || currentFeedback.skipped || !currentFeedback.playedIccs) {
+      return baseParsed.board;
+    }
     const coords = iccsToCoords(currentFeedback.playedIccs);
     if (!coords) return baseParsed.board;
     return applyMoveOnBoard(
@@ -107,8 +112,13 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
       const legal = legalMoves.some(
         (m) => m.fromRow === fromRow && m.fromCol === fromCol && m.toRow === toRow && m.toCol === toCol
       );
-      if (!legal) return;
+      if (!legal) {
+        if (prefs.soundEnabled) playInvalidTapSound(true);
+        setTapHint('该落点不符合该棋子的走法规则，请按绿点提示落子。');
+        return;
+      }
 
+      setTapHint(null);
       const playedIccs = coordsToIccs(fromRow, fromCol, toRow, toCol);
       const playedNotation = formatChineseMove(baseParsed.board, fromRow, fromCol, toRow, toCol);
       const bestCoords = iccsToCoords(question.bestMoveIccs);
@@ -168,14 +178,26 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
           submitMove(matched.fromRow, matched.fromCol, matched.toRow, matched.toCol);
           return;
         }
+        if (piece && piece.camp === question.camp) {
+          setSelectedSquare({ row, col });
+          setTapHint(null);
+          return;
+        }
+        if (prefs.soundEnabled) playInvalidTapSound(true);
+        setTapHint('该落点不符合该棋子的走法规则，请按绿点提示落子。');
+        return;
       }
       if (piece && piece.camp === question.camp) {
         setSelectedSquare({ row, col });
+        setTapHint(null);
+      } else if (piece && piece.camp !== question.camp) {
+        if (prefs.soundEnabled) playInvalidTapSound(true);
+        setTapHint(`本题轮到${question.camp === 'red' ? '红方' : '黑方'}走子，请先点选己方棋子。`);
       } else {
         setSelectedSquare(null);
       }
     },
-    [baseParsed.board, currentFeedback, legalMoves, outcome, question.camp, selectedSquare, submitMove]
+    [baseParsed.board, currentFeedback, legalMoves, outcome, prefs.soundEnabled, question.camp, selectedSquare, submitMove]
   );
 
   const handleAdvance = () => {
@@ -183,6 +205,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
       setCurrentIdx((i) => i + 1);
       setSelectedSquare(null);
       setShowHint(false);
+      setTapHint(null);
       setCurrentFeedback(null);
       return;
     }
@@ -205,8 +228,8 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
           fen: q.fen,
           camp: q.camp,
           ply: q.phase === 'opening' ? 8 : q.phase === 'middlegame' ? 28 : 54,
-          badMoveIccs: ans.playedIccs,
-          badMoveNotation: ans.playedNotation,
+          badMoveIccs: ans.skipped ? (q.trapMoveIccs || '') : ans.playedIccs,
+          badMoveNotation: ans.skipped ? '未作答' : ans.playedNotation,
           bestMoveIccs: q.bestMoveIccs,
           bestMoveNotation: bestNotation,
           lossCp: 260,
@@ -225,7 +248,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   const arrows = useMemo<BoardArrow[]>(() => {
     const list: BoardArrow[] = [];
     if (currentFeedback) {
-      if (!currentFeedback.correct) {
+      if (!currentFeedback.correct && !currentFeedback.skipped && currentFeedback.playedIccs) {
         list.push({ iccs: currentFeedback.playedIccs, color: '#C73E3A', dashed: true, label: '实着' });
       }
       list.push({ iccs: question.bestMoveIccs, color: '#1F9E6B', label: '正着' });
@@ -384,7 +407,11 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
             showCoordinates={prefs.showCoordinates}
             selectedSquare={selectedSquare}
             legalTargets={selectedTargets}
-            lastMove={currentFeedback ? iccsToCoords(currentFeedback.playedIccs) : null}
+            lastMove={
+              currentFeedback && !currentFeedback.skipped && currentFeedback.playedIccs
+                ? iccsToCoords(currentFeedback.playedIccs)
+                : null
+            }
             arrows={arrows}
             inkEffectsEnabled={prefs.inkEffectsEnabled}
             inCheckCamp={inCheckCamp}
@@ -393,6 +420,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               legalMoves.filter((m) => m.fromRow === r && m.fromCol === c).map((m) => ({ toRow: m.toRow, toCol: m.toCol }))
             }
             onDropMove={submitMove}
+            onIllegalDrop={submitMove}
             onSquareClick={handleSquareClick}
           />
         </div>
@@ -403,7 +431,22 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           {!currentFeedback ? (
-            <div className="xq-text-primary font-medium">{question.prompt}</div>
+            <div className="space-y-1.5">
+              <div className="xq-text-primary font-medium">{question.prompt}</div>
+              {showHint && (
+                <div
+                  className="text-[12px] font-medium pt-1 border-t lg:hidden"
+                  style={{ borderColor: 'var(--xq-border-subtle)', color: 'var(--xq-accent-jade)' }}
+                >
+                  思路提示：{question.hint}
+                </div>
+              )}
+              {tapHint && (
+                <div className="text-[12px] font-medium" style={{ color: 'var(--xq-accent-crimson)' }}>
+                  {tapHint}
+                </div>
+              )}
+            </div>
           ) : (
             <div className="space-y-1">
               <div
@@ -419,6 +462,8 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
                 )}
                 {currentFeedback.correct
                   ? `判断准确：${currentFeedback.playedNotation}`
+                  : currentFeedback.skipped
+                  ? `已跳过 · 正着应走 ${currentFeedback.bestNotation}`
                   : `实着 ${currentFeedback.playedNotation} · 正着应走 ${currentFeedback.bestNotation}`}
               </div>
               <p className="xq-text-secondary">{question.explanation}</p>
@@ -450,10 +495,13 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
                       bestCoords.toCol
                     )
                   : question.bestMoveIccs;
+                setSelectedSquare(null);
+                setTapHint(null);
                 setCurrentFeedback({
                   correct: false,
-                  playedIccs: question.trapMoveIccs || question.bestMoveIccs,
-                  playedNotation: '暂跳过',
+                  skipped: true,
+                  playedIccs: '',
+                  playedNotation: '未作答',
                   bestNotation,
                 });
                 setAnswers((prev) => [
@@ -461,8 +509,9 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
                   {
                     questionId: question.id,
                     correct: false,
-                    playedIccs: question.trapMoveIccs || question.bestMoveIccs,
-                    playedNotation: '暂跳过',
+                    skipped: true,
+                    playedIccs: '',
+                    playedNotation: '未作答',
                   },
                 ]);
               }}
