@@ -71,6 +71,8 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
   onApplyAndStart,
 }) => {
   const activeProfile = AI_PROFILE_MAP[difficulty] ?? AI_DIFFICULTY_PROFILES[2];
+  const isCalibrated =
+    rankProfile.rankedGames > 0 || Boolean(rankProfile.quickAssessmentCompletedAt);
 
   return (
     <BottomSheetModal
@@ -86,18 +88,24 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
             <div className="flex items-center gap-2">
               <Trophy className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
               <span className="font-serif-sc font-bold text-sm xq-text-primary">
-                {currentRankInfo.current.name}
+                {isCalibrated ? currentRankInfo.current.name : '棋力待定级'}
               </span>
-              <span className="font-mono-tabular text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
-                {rankProfile.elo} 分
-              </span>
+              {isCalibrated && (
+                <span className="font-mono-tabular text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+                  {rankProfile.elo} 分
+                </span>
+              )}
             </div>
             <span className="text-xs font-mono-tabular xq-text-muted">
               {rankProfile.wins}胜 {rankProfile.losses}负 {rankProfile.draws}和
             </span>
           </div>
 
-          {currentRankInfo.next && (
+          {!isCalibrated ? (
+            <div className="text-xs xq-text-muted">
+              完成 3 分钟快测或实战定级后，将按你的真实棋力自动匹配电脑难度
+            </div>
+          ) : currentRankInfo.next && (
             <div>
               <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-bg-hover)' }}>
                 <div
