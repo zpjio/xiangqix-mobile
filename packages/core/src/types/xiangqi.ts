@@ -159,6 +159,8 @@ export interface MistakePuzzleItem {
   reviewBox?: 0 | 1 | 2 | 3;
   lastReviewedAt?: number;
   nextReviewAt?: number;
+  /** 微实战加练难度覆盖：加练被反杀时逐级上调，稳守成功后回落到基线 */
+  sparringDifficulty?: DifficultyLevel;
 }
 
 export interface OpeningNode {

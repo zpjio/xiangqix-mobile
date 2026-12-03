@@ -720,6 +720,54 @@ export function handleClearMasteredMistakes(): void {
   scheduleSaveProgress(nextProgress);
 }
 
+const MISTAKE_SPARRING_LADDER: DifficultyLevel[] = [
+  'am-1',
+  'am-2',
+  'am-3',
+  'am-4',
+  'am-5',
+  'am-6',
+  'am-7',
+  'am-8',
+  'am-9',
+  'pro-1',
+  'pro-2',
+  'pro-3',
+];
+
+/**
+ * 错题微实战「可选加练」结果。
+ * 走出正着时巩固已即时成立（handleReviewMistakeOutcome），此处只负责难度信号：
+ * 加练被反杀 → 难度覆盖逐级上调（下次复测引擎更强）；
+ * 稳守成功 → 清除覆盖，回落到棋力基线难度。
+ */
+export function handleMistakeSparringOutcome(
+  id: string,
+  survived: boolean,
+  usedDifficulty?: DifficultyLevel
+): void {
+  if (!id) return;
+  const cur = state.progress;
+  const nextProgress: UserProgress = {
+    ...cur,
+    mistakeBook: cur.mistakeBook.map((m) => {
+      if (m.id !== id) return m;
+      if (survived) {
+        if (m.sparringDifficulty == null) return m;
+        const { sparringDifficulty: _cleared, ...rest } = m;
+        return rest as MistakePuzzleItem;
+      }
+      const base = usedDifficulty ?? m.sparringDifficulty;
+      if (!base) return m;
+      const idx = MISTAKE_SPARRING_LADDER.indexOf(base);
+      if (idx < 0 || idx >= MISTAKE_SPARRING_LADDER.length - 1) return m;
+      return { ...m, sparringDifficulty: MISTAKE_SPARRING_LADDER[idx + 1] };
+    }),
+  };
+  setState({ progress: nextProgress });
+  scheduleSaveProgress(nextProgress);
+}
+
 export function handleSaveCustomRepertoire(tree: ProRepertoireTree): void {
   const existing = state.progress.customRepertoires || [];
   const filtered = existing.filter((r) => r.id !== tree.id);

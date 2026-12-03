@@ -24,6 +24,7 @@ import {
   handleIncomingDuelUrl,
   handleJumpToRepertoire,
   handleMasterTactic,
+  handleMistakeSparringOutcome,
   handleOpenChallengeShortcut,
   handleOpenOnboarding,
   handleRecordRankedResult,
@@ -112,6 +113,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
           quickShortcut={store.challengeShortcut}
           onConsumeQuickShortcut={handleConsumeChallengeShortcut}
           onReviewMistakeOutcome={handleReviewMistakeOutcome}
+          onMistakeSparringOutcome={handleMistakeSparringOutcome}
           onDeleteMistake={handleDeleteMistake}
           onClearMasteredMistakes={handleClearMasteredMistakes}
           onMasterTactic={handleMasterTactic}

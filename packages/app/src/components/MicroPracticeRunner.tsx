@@ -57,6 +57,8 @@ interface MicroPracticeRunnerProps {
   prefs: UserPreferences;
   onExit: () => void;
   onComplete: (receipt: MicroPracticeReceipt) => void;
+  /** 错题「可选加练」结束后的难度信号回调（正着命中时巩固已即时成立，此处只回报稳守/被反杀） */
+  onBonusSparringOutcome?: (taskId: string, survived: boolean, usedDifficulty?: DifficultyLevel) => void;
   onNextTask?: () => void;
   hasNextTask?: boolean;
 }
@@ -77,9 +79,11 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
   prefs,
   onExit,
   onComplete,
+  onBonusSparringOutcome,
   onNextTask,
   hasNextTask,
 }) => {
+  const isMistakeTask = task.sourceKind === 'mistake';
   const initialParsed = useMemo(() => parseFen(task.fen), [task.fen]);
   const [board, setBoard] = useState(initialParsed.board);
   const [turn, setTurn] = useState<Camp>(initialParsed.turn);
@@ -97,6 +101,11 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
   const [aiThinking, setAiThinking] = useState(false);
   const [liveEvalCp, setLiveEvalCp] = useState<number>(0);
   const [wonByCheckmate, setWonByCheckmate] = useState(false);
+  const [lostByCheckmate, setLostByCheckmate] = useState(false);
+  const [bonusSparring, setBonusSparring] = useState(false);
+  const [sparringOutcome, setSparringOutcome] = useState<
+    'pending' | 'survived' | 'blown' | 'skipped' | null
+  >(null);
   const [receiptSent, setReceiptSent] = useState(false);
   const recentFensRef = useRef<string[]>([task.fen]);
   const timerRef = useRef<number | null>(null);
@@ -120,6 +129,9 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
     setAiThinking(false);
     setLiveEvalCp(0);
     setWonByCheckmate(false);
+    setLostByCheckmate(false);
+    setBonusSparring(false);
+    setSparringOutcome(null);
     setReceiptSent(false);
     setStatusMessage(task.principle);
     recentFensRef.current = [task.fen];
@@ -151,7 +163,14 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
   }, [board]);
 
   const finishWithReceipt = useCallback(
-    async (finalBoard: typeof board, finalTurn: Camp, completedRounds: number, mated: boolean) => {
+    async (
+      finalBoard: typeof board,
+      finalTurn: Camp,
+      completedRounds: number,
+      mated: boolean,
+      fireCallback = true,
+      lostByMate = false
+    ) => {
       let evalCp = task.camp === 'red' ? 320 : -320;
       if (mated) {
         evalCp = task.camp === 'red' ? 9999 : -9999;
@@ -169,8 +188,9 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
       }
       setLiveEvalCp(evalCp);
       setWonByCheckmate(mated);
+      setLostByCheckmate(lostByMate);
       setStage('receipt');
-      if (!receiptSent) {
+      if (fireCallback && !receiptSent) {
         setReceiptSent(true);
         onComplete({
           taskId: task.id,
@@ -183,22 +203,43 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           wonByCheckmate: mated,
         });
       }
+      // 错题可选加练收尾（fireCallback=false）：正着命中时巩固已即时成立，
+      // 这里只回报稳守/被反杀信号，供下次复测调整引擎难度。
+      if (!fireCallback && isMistakeTask) {
+        const rel = task.camp === 'red' ? evalCp : -evalCp;
+        const survived = mated || (!lostByMate && rel >= 150);
+        setSparringOutcome(survived ? 'survived' : 'blown');
+        onBonusSparringOutcome?.(task.id, survived, task.sparringDifficulty);
+      }
     },
-    [attempts, onComplete, receiptSent, showHintArrow, targetRounds, task.camp, task.id, task.sourceKind]
+    [
+      attempts,
+      isMistakeTask,
+      onComplete,
+      onBonusSparringOutcome,
+      receiptSent,
+      showHintArrow,
+      targetRounds,
+      task.camp,
+      task.id,
+      task.sourceKind,
+      task.sparringDifficulty,
+    ]
   );
 
   const runEngineSparringReply = useCallback(
     (nextBoard: typeof board, nextTurn: Camp, completedHumanRounds: number) => {
+      const fire = !bonusSparring;
       const fenNow = serializeFen(nextBoard, nextTurn);
       const status = evaluateBoardEndState(nextBoard, nextTurn, 0);
       if (status) {
         const mated = status.winner === task.camp;
-        void finishWithReceipt(nextBoard, nextTurn, completedHumanRounds, mated);
+        void finishWithReceipt(nextBoard, nextTurn, completedHumanRounds, mated, fire, !mated);
         return;
       }
 
       if (completedHumanRounds >= targetRounds) {
-        void finishWithReceipt(nextBoard, nextTurn, completedHumanRounds, false);
+        void finishWithReceipt(nextBoard, nextTurn, completedHumanRounds, false, fire);
         return;
       }
 
@@ -212,13 +253,13 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           );
           if (!reply?.iccs) {
             setAiThinking(false);
-            void finishWithReceipt(nextBoard, nextTurn, completedHumanRounds, true);
+            void finishWithReceipt(nextBoard, nextTurn, completedHumanRounds, true, fire);
             return;
           }
           const coords = iccsToCoords(reply.iccs);
           if (!coords) {
             setAiThinking(false);
-            void finishWithReceipt(nextBoard, nextTurn, completedHumanRounds, false);
+            void finishWithReceipt(nextBoard, nextTurn, completedHumanRounds, false, fire);
             return;
           }
           const { nextBoard: afterAi, captured } = applyMoveOnBoard(
@@ -257,16 +298,36 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
 
           const postStatus = evaluateBoardEndState(afterAi, afterTurn, 0);
           if (postStatus) {
-            void finishWithReceipt(afterAi, afterTurn, completedHumanRounds, postStatus.winner === task.camp);
+            const mated = postStatus.winner === task.camp;
+            void finishWithReceipt(afterAi, afterTurn, completedHumanRounds, mated, fire, !mated);
           }
         } catch {
           setAiThinking(false);
-          void finishWithReceipt(nextBoard, nextTurn, completedHumanRounds, false);
+          void finishWithReceipt(nextBoard, nextTurn, completedHumanRounds, false, fire);
         }
       }, 320);
     },
-    [finishWithReceipt, prefs.soundEnabled, targetRounds, task.camp, task.sparringDifficulty]
+    [bonusSparring, finishWithReceipt, prefs.soundEnabled, targetRounds, task.camp, task.sparringDifficulty]
   );
+
+  const startBonusSparring = useCallback(() => {
+    setBonusSparring(true);
+    setStage('sparring');
+    setSparringRound(0);
+    setStatusMessage(`加练开始：与引擎实战稳守 ${targetRounds} 回合，守住胜势。`);
+    runEngineSparringReply(board, turn, 0);
+  }, [board, runEngineSparringReply, targetRounds, turn]);
+
+  const endBonusSparringEarly = useCallback(() => {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setAiThinking(false);
+    setSparringOutcome('skipped');
+    setStage('receipt');
+    setStatusMessage('加练已提前结束：巩固保持成立，本次不调整难度。');
+  }, []);
 
   const executeHumanMove = useCallback(
     (fromRow: number, fromCol: number, toRow: number, toCol: number) => {
@@ -360,9 +421,17 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           void finishWithReceipt(nextBoard, nextTurn, 0, false);
           return;
         }
+        if (isMistakeTask) {
+          // 走出正着即巩固成立：立即记录间隔复习（reviewBox +1），
+          // 微实战降级为「可选加练」，只作为优势转化的质量信号。
+          setSparringOutcome('pending');
+          setStatusMessage(`正着「${notation}」命中！本轮巩固已记录，可选加练 ${targetRounds} 回合稳守。`);
+          void finishWithReceipt(nextBoard, nextTurn, 0, false);
+          return;
+        }
         setStage('sparring');
         setSparringRound(0);
-        setStatusMessage(`找到正着「${notation}」！进入 3 回合微实战：稳守胜势。`);
+        setStatusMessage(`找到正着「${notation}」！进入 ${targetRounds} 回合微实战：稳守胜势。`);
         runEngineSparringReply(nextBoard, nextTurn, 0);
         return;
       }
@@ -391,6 +460,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
       aiThinking,
       board,
       finishWithReceipt,
+      isMistakeTask,
       legalMoves,
       prefs.soundEnabled,
       runEngineSparringReply,
@@ -479,7 +549,11 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
               {stage === 'solve'
                 ? '第 1 幕 · 找关键正着'
                 : stage === 'sparring'
-                ? `第 2 幕 · 稳守胜势 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds}`
+                ? bonusSparring
+                  ? `可选加练 · 稳守 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds}`
+                  : `第 2 幕 · 稳守胜势 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds}`
+                : isMistakeTask && sparringOutcome === 'pending'
+                ? '巩固回执 · 加练可选'
                 : '第 3 幕 · 成长回执'}
             </div>
           </div>
@@ -538,7 +612,11 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                 : stage === 'sparring'
                 ? aiThinking
                   ? '引擎思考应对中…'
-                  : `微实战巩固（第 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds} 回合）`
+                  : bonusSparring
+                    ? `可选加练（第 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds} 回合）`
+                    : `微实战巩固（第 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds} 回合）`
+                : isMistakeTask && sparringOutcome === 'pending'
+                ? '本轮巩固已记录'
                 : '本次巩固完成'}
             </span>
             {typeof task.lossCp === 'number' && task.lossCp > 0 && stage === 'solve' && (
@@ -564,15 +642,25 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
               <RotateCcw className="w-4 h-4" />
               重练本局
             </button>
-            <button
-              type="button"
-              disabled={stage !== 'solve'}
-              onClick={() => setShowHintArrow((v) => !v)}
-              className="min-h-[44px] rounded-xl xq-btn-secondary text-[13px] font-semibold disabled:opacity-40 inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <Eye className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} />
-              {showHintArrow ? '隐藏正着' : '看提示'}
-            </button>
+            {stage === 'sparring' && bonusSparring ? (
+              <button
+                type="button"
+                onClick={endBonusSparringEarly}
+                className="min-h-[44px] rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap cursor-pointer"
+              >
+                结束加练
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={stage !== 'solve'}
+                onClick={() => setShowHintArrow((v) => !v)}
+                className="min-h-[44px] rounded-xl xq-btn-secondary text-[13px] font-semibold disabled:opacity-40 inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <Eye className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} />
+                {showHintArrow ? '隐藏正着' : '看提示'}
+              </button>
+            )}
             <button
               type="button"
               onClick={onExit}
@@ -593,7 +681,17 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                   成长回执
                 </div>
                 <div className="text-[16px] font-bold xq-text-primary mt-0.5">
-                  {wonByCheckmate ? '绝杀通关 · 棋感已巩固' : '成功稳守胜势 · 漏着已巩固'}
+                  {wonByCheckmate
+                    ? '绝杀通关 · 棋感已巩固'
+                    : lostByCheckmate
+                    ? isMistakeTask
+                      ? '加练被反杀 · 巩固仍已记录'
+                      : '被对手反杀 · 再接再厉'
+                    : isMistakeTask && sparringOutcome === 'survived'
+                    ? '稳守成功 · 优势转化扎实'
+                    : isMistakeTask
+                    ? '正着命中 · 漏着已巩固'
+                    : '成功稳守胜势 · 训练完成'}
                 </div>
               </div>
               <CheckCircle2 className="w-6 h-6 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
@@ -626,9 +724,28 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                 <>
                   <span className="opacity-40">·</span>
                   <span>间隔复习箱已升级</span>
+                  {sparringOutcome === 'blown' && (
+                    <span style={{ color: 'var(--xq-accent-crimson)' }}>
+                      · 加练被反杀，下次复测引擎将加强
+                    </span>
+                  )}
+                  {sparringOutcome === 'skipped' && (
+                    <span className="xq-text-muted">· 加练未完成，难度未调整</span>
+                  )}
                 </>
               )}
             </div>
+
+            {isMistakeTask && sparringOutcome === 'pending' && (
+              <button
+                type="button"
+                onClick={startBonusSparring}
+                className="min-h-[44px] w-full rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <Swords className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
+                可选加练 · 与引擎稳守 {targetRounds} 回合
+              </button>
+            )}
 
             <div className="grid grid-cols-2 gap-2.5">
               <button
@@ -680,10 +797,13 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
             1. 破招找正着（红/绿箭头对比，无扣血惩罚）
           </div>
           <div className={stage === 'sparring' ? 'xq-text-primary font-semibold' : 'opacity-65'}>
-            2. 连战引擎 {targetRounds} 回合，把优势走稳
+            2. {isMistakeTask ? '（可选加练）连战引擎' : '连战引擎'} {targetRounds} 回合，把优势走稳
           </div>
           <div className={stage === 'receipt' ? 'font-semibold' : 'opacity-65'} style={stage === 'receipt' ? { color: 'var(--xq-accent-jade)' } : undefined}>
-            3. 生成分值扭转回执并更新间隔复习
+            3.{' '}
+            {isMistakeTask
+              ? '正着命中即巩固，加练生成转化回执'
+              : '生成分值扭转回执并更新间隔复习'}
           </div>
         </div>
 

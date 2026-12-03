@@ -15,6 +15,7 @@ import {
   handleGoToPlayTab,
   handleIncomingDuelUrl,
   handleMasterTactic,
+  handleMistakeSparringOutcome,
   handleReviewMistakeOutcome,
   handleStartRatedExam,
   syncActiveTabFromRoute,
@@ -52,6 +53,7 @@ const WeappChallengePage: React.FC = () => {
         quickShortcut={slice.challengeShortcut}
         onConsumeQuickShortcut={handleConsumeChallengeShortcut}
         onReviewMistakeOutcome={handleReviewMistakeOutcome}
+        onMistakeSparringOutcome={handleMistakeSparringOutcome}
         onDeleteMistake={handleDeleteMistake}
         onClearMasteredMistakes={handleClearMasteredMistakes}
         onMasterTactic={handleMasterTactic}

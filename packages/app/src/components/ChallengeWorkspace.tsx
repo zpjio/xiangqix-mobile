@@ -27,7 +27,7 @@ import {
   UserPreferences,
   UserProgress,
 } from '@xiangqix/core';
-import { analyzeMistakeWeaknessProfile } from '@xiangqix/core';
+import { analyzeMistakeWeaknessProfile, DifficultyLevel } from '@xiangqix/core';
 import { BlindfoldTrainView } from './BlindfoldTrainView';
 import { MicroPracticeReceipt, MicroPracticeRunner, MicroPracticeTask } from './MicroPracticeRunner';
 import { OnboardingStage } from './OnboardingStage';
@@ -40,6 +40,7 @@ interface ChallengeWorkspaceProps {
   quickShortcut?: { id: number; target: 'daily' | 'mistakes' | 'onboarding' | 'path' | 'repertoire' } | null;
   onConsumeQuickShortcut?: () => void;
   onReviewMistakeOutcome: (id: string, success: boolean) => void;
+  onMistakeSparringOutcome?: (id: string, survived: boolean, usedDifficulty?: DifficultyLevel) => void;
   onDeleteMistake: (id: string) => void;
   onClearMasteredMistakes?: () => void;
   onMasterTactic: (tacticId: string, attempts: number) => void;
@@ -75,6 +76,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   quickShortcut,
   onConsumeQuickShortcut,
   onReviewMistakeOutcome,
+  onMistakeSparringOutcome,
   onDeleteMistake,
   onClearMasteredMistakes,
   onMasterTactic,
@@ -193,9 +195,9 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     lossCp: m.lossCp,
     principle:
       m.coachComment ||
-      `原战局走了「${m.badMoveNotation}」导致亏损 ${(m.lossCp / 100).toFixed(1)} 兵，先走出正着「${m.bestMoveNotation}」，再稳守 3 回合巩固棋感。`,
+      `原战局走了「${m.badMoveNotation}」导致亏损 ${(m.lossCp / 100).toFixed(1)} 兵。走出正着「${m.bestMoveNotation}」即完成巩固；可选加练 3 回合稳守，检验优势转化。`,
     sparringRounds: 3,
-    sparringDifficulty: examDifficulty,
+    sparringDifficulty: m.sparringDifficulty ?? examDifficulty,
   });
 
   const antiTrapToTask = (item: (typeof ANTI_TRAP_SCENARIOS)[number]): MicroPracticeTask => ({
@@ -311,6 +313,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         prefs={prefs}
         onExit={() => setSubView('hub')}
         onComplete={handleCompleteMicroPractice}
+        onBonusSparringOutcome={onMistakeSparringOutcome}
         hasNextTask={queueIndex + 1 < activeQueue.length}
         onNextTask={() => setQueueIndex((i) => Math.min(activeQueue.length - 1, i + 1))}
       />

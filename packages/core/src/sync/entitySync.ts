@@ -5,6 +5,7 @@ import { migrateFontScheme, migrateThemeId } from '../state/craftWorkshop';
 import { mergePointsWallets, normalizePointsWallet } from '../state/pointsLedger';
 import {
   Camp,
+  DifficultyLevel,
   MistakePuzzleItem,
   PointsWalletState,
   SavedGameItem,
@@ -248,6 +249,7 @@ export function mistakePuzzleToPayload(item: MistakePuzzleItem): MistakeCardPayl
       camp: item.camp,
       ply: item.ply,
       solved: item.solved,
+      ...(item.sparringDifficulty ? { sparringDifficulty: item.sparringDifficulty } : {}),
     },
   };
 }
@@ -271,6 +273,10 @@ export function payloadToMistakePuzzle(
       ? 1
       : 0;
   const solved = Boolean(payload.review?.mastered || extra.solved);
+  const sparringDifficulty =
+    typeof extra.sparringDifficulty === 'string' && /^(am-[1-9]|pro-[1-3])$/.test(extra.sparringDifficulty)
+      ? (extra.sparringDifficulty as DifficultyLevel)
+      : undefined;
 
   return {
     id: entityId,
@@ -289,6 +295,7 @@ export function payloadToMistakePuzzle(
     reviewBox,
     lastReviewedAt: payload.review?.lastReviewedAt,
     nextReviewAt: payload.review?.nextReviewAt,
+    sparringDifficulty,
   };
 }
 
