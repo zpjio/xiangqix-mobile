@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Taro from '@tarojs/taro';
 import { Canvas, Image, Text, View } from '@tarojs/components';
 import { FontScheme, iccsToCoords, XiangqiThemeId } from '@xiangqix/core';
+import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
 import { useAppStoreSelector } from '@/store/appStore';
 import { compositeXiangqiFrame } from '@/xiangqi-kit/raster/atlasCompositor';
 import { hitTestBoardIntersection } from '@/xiangqi-kit/raster/atlasLoader';
@@ -47,7 +48,7 @@ function pctAt(row: number, col: number, showCoordinates: boolean): { left: stri
 /**
  * Weapp-only atlas host. Must NOT import craft React DOM boards (div/canvas → wx://not-found).
  */
-export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = (props) => {
+export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props) => {
   const {
     board,
     flipped,
@@ -288,7 +289,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = (props) => {
       )}
     </View>
   );
-};
+});
 
 interface WeappAtlasCanvasProps {
   atlasKey: {
@@ -558,9 +559,16 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       }
     };
 
+    // 持续态呼吸动画（选子/将军）在无撞击特效时智能降帧，显著降低微信 Canvas 2D 持续重绘开销与机身发热
+    const idleIntervalMs = getTaroSystemSafeInsets().isLowEndDevice ? 66 : 42;
+    let lastDrawAt = Date.now();
     const tick = () => {
       if (!active) return;
-      draw();
+      const now = Date.now();
+      if (hasOneShotAnim || now - lastDrawAt >= idleIntervalMs) {
+        lastDrawAt = now;
+        draw();
+      }
       scheduleNext(tick);
     };
     scheduleNext(tick);
@@ -592,59 +600,130 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     flipped,
   ]);
 
-  const boardBoxRef = useRef<{ width: number; height: number } | null>(null);
+  const boardBoxRef = useRef<{
+    absLeft: number;
+    absTop: number;
+    width: number;
+    height: number;
+    measuredAt: number;
+  } | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const hitId = `${canvasId}-hit`;
+
+  const measureBoardBox = () => {
+    Taro.createSelectorQuery()
+      .select(`#${hitId}`)
+      .boundingClientRect()
+      .selectViewport()
+      .scrollOffset()
+      .exec((res) => {
+        const box = res?.[0] as { left?: number; top?: number; width?: number; height?: number } | null;
+        const scroll = res?.[1] as { scrollLeft?: number; scrollTop?: number } | null;
+        if (box?.width && box?.height && typeof box.left === 'number' && typeof box.top === 'number') {
+          boardBoxRef.current = {
+            absLeft: box.left + (scroll?.scrollLeft || 0),
+            absTop: box.top + (scroll?.scrollTop || 0),
+            width: box.width,
+            height: box.height,
+            measuredAt: Date.now(),
+          };
+        }
+      });
+  };
 
   useEffect(() => {
     if (!ready) return;
-    Taro.createSelectorQuery()
-      .select(`#${hitId}`)
-      .boundingClientRect((rect) => {
-        const box = rect as { width?: number; height?: number } | null;
-        if (box?.width && box?.height) {
-          boardBoxRef.current = { width: box.width, height: box.height };
-        }
-      })
-      .exec();
+    measureBoardBox();
   }, [ready, hitId, viewH]);
+
+  const onTouchStart = (e: unknown) => {
+    const ev = e as {
+      touches?: Array<{ pageX?: number; pageY?: number; clientX?: number; clientY?: number }>;
+    };
+    const t = ev.touches?.[0];
+    const x = t?.pageX ?? t?.clientX;
+    const y = t?.pageY ?? t?.clientY;
+    if (typeof x === 'number' && typeof y === 'number') {
+      touchStartRef.current = { x, y };
+    }
+  };
 
   const onTouch = (e: unknown) => {
     const ev = e as {
       detail?: { x?: number; y?: number };
-      touches?: Array<{ x?: number; y?: number; clientX?: number; clientY?: number }>;
-      changedTouches?: Array<{ x?: number; y?: number; clientX?: number; clientY?: number }>;
+      touches?: Array<{ x?: number; y?: number; clientX?: number; clientY?: number; pageX?: number; pageY?: number }>;
+      changedTouches?: Array<{ x?: number; y?: number; clientX?: number; clientY?: number; pageX?: number; pageY?: number }>;
     };
     const touch = ev.changedTouches?.[0] || ev.touches?.[0];
+    const pageX = touch?.pageX;
+    const pageY = touch?.pageY;
     const clientX = touch?.clientX;
     const clientY = touch?.clientY;
     const fallbackX = touch?.x ?? ev.detail?.x;
     const fallbackY = touch?.y ?? ev.detail?.y;
+
+    // 过滤页面滑动手势，防止小屏滚动时误触落子
+    if (touchStartRef.current) {
+      const endX = pageX ?? clientX;
+      const endY = pageY ?? clientY;
+      if (typeof endX === 'number' && typeof endY === 'number') {
+        const moved = Math.hypot(endX - touchStartRef.current.x, endY - touchStartRef.current.y);
+        if (moved > 18) {
+          touchStartRef.current = null;
+          return;
+        }
+      }
+      touchStartRef.current = null;
+    }
+
+    const hasPage = typeof pageX === 'number' && typeof pageY === 'number';
     const hasClient = typeof clientX === 'number' && typeof clientY === 'number';
-    if (!hasClient && (typeof fallbackX !== 'number' || typeof fallbackY !== 'number')) return;
+    if (!hasPage && !hasClient && (typeof fallbackX !== 'number' || typeof fallbackY !== 'number')) return;
 
     const applyHit = (localX: number, localY: number, width: number, height: number) => {
       const hit = hitTestBoardIntersection(localX, localY, width, height, showCoordinates);
       if (hit) onSelect(hit.row, hit.col);
     };
 
-    if (!hasClient && boardBoxRef.current) {
-      applyHit(fallbackX!, fallbackY!, boardBoxRef.current.width, boardBoxRef.current.height);
+    // 优先使用缓存的页面绝对坐标 0ms 同步命中，避免每次点击都等待跨线程 SelectorQuery IPC
+    const cached = boardBoxRef.current;
+    if (cached && hasPage) {
+      applyHit(pageX - cached.absLeft, pageY - cached.absTop, cached.width, cached.height);
+      if (Date.now() - cached.measuredAt > 3000) {
+        measureBoardBox();
+      }
+      return;
+    }
+
+    if (!hasClient && cached) {
+      applyHit(fallbackX!, fallbackY!, cached.width, cached.height);
       return;
     }
 
     Taro.createSelectorQuery()
       .select(`#${hitId}`)
-      .boundingClientRect((rect) => {
-        const box = rect as { left?: number; top?: number; width?: number; height?: number } | null;
+      .boundingClientRect()
+      .selectViewport()
+      .scrollOffset()
+      .exec((res) => {
+        const box = res?.[0] as { left?: number; top?: number; width?: number; height?: number } | null;
+        const scroll = res?.[1] as { scrollLeft?: number; scrollTop?: number } | null;
         if (!box?.width || !box?.height) return;
-        boardBoxRef.current = { width: box.width, height: box.height };
+        if (typeof box.left === 'number' && typeof box.top === 'number') {
+          boardBoxRef.current = {
+            absLeft: box.left + (scroll?.scrollLeft || 0),
+            absTop: box.top + (scroll?.scrollTop || 0),
+            width: box.width,
+            height: box.height,
+            measuredAt: Date.now(),
+          };
+        }
         if (hasClient && typeof box.left === 'number' && typeof box.top === 'number') {
           applyHit(clientX - box.left, clientY - box.top, box.width, box.height);
         } else if (typeof fallbackX === 'number' && typeof fallbackY === 'number') {
           applyHit(fallbackX, fallbackY, box.width, box.height);
         }
-      })
-      .exec();
+      });
   };
 
   return (
@@ -653,6 +732,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
         id={hitId}
         className="relative w-full overflow-hidden rounded"
         style={{ aspectRatio: `${BOARD_VIEW_W} / ${viewH}`, backgroundColor: '#2A1F18' }}
+        onTouchStart={onTouchStart}
         onTouchEnd={onTouch}
       >
         <Canvas
