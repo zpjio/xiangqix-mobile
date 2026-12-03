@@ -24,7 +24,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className="relative inline-flex h-[26px] w-[46px] shrink-0 items-center rounded-full border transition-colors duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+      className="relative inline-flex h-[26px] w-[46px] shrink-0 items-center rounded-full border transition-colors duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed before:content-[''] before:absolute before:-inset-2"
       style={{
         backgroundColor: checked ? 'var(--xq-accent-primary)' : 'var(--xq-bg-hover)',
         borderColor: checked ? 'var(--xq-accent-primary)' : 'var(--xq-border-strong)',
@@ -32,7 +32,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none inline-block h-[20px] w-[20px] rounded-full shadow-xs transition-transform duration-150 ease-out"
+        className="pointer-events-none inline-block h-[20px] w-[20px] rounded-full shadow-xs transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
         style={{
           backgroundColor: checked ? 'var(--xq-btn-primary-text)' : 'var(--xq-text-secondary)',
           transform: checked ? 'translateX(22px)' : 'translateX(2px)',

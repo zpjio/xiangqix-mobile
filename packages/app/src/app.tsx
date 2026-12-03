@@ -1,7 +1,7 @@
 import './app.css';
 import { PropsWithChildren, useEffect } from 'react';
 import Taro, { useDidHide, useDidShow, useLaunch } from '@tarojs/taro';
-import { initTaroPlatformAdapter } from '@/adapters/taroAdapter';
+import { getTaroSystemSafeInsets, initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import { engineClient } from '@/adapters/engineClient';
 import {
   checkWelcomeToastOnce,
@@ -52,6 +52,11 @@ export default function App({ children }: PropsWithChildren) {
     setTimeout(() => {
       checkWelcomeToastOnce();
     }, 260);
+
+    // 中低端设备自动启用轻量渲染档位（关闭高开销毛玻璃与持续光晕循环）
+    if (typeof document !== 'undefined' && getTaroSystemSafeInsets().isLowEndDevice) {
+      document.documentElement?.setAttribute?.('data-perf-tier', 'low');
+    }
 
     // 打开小程序后首屏渲染完毕即在后台预热 Worker 与 4.0 引擎，避免进入对弈/复盘时再等待
     setTimeout(() => {

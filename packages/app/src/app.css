@@ -596,11 +596,22 @@ html[data-theme="dark"],
   padding-top: max(env(safe-area-inset-top, 0px), var(--xq-status-bar-top, 0px));
 }
 
-/* 中低端安卓/微信 WebView 合成层减负：关闭高开销毛玻璃模糊，改用高不透明度实色表面 */
+/* 中低端安卓/微信 WebView 合成层减负：关闭高开销毛玻璃模糊与无限循环光晕动画 */
 html[data-perf-tier="low"] .backdrop-blur-md,
-html[data-perf-tier="low"] .backdrop-blur-sm {
+html[data-perf-tier="low"] .backdrop-blur-sm,
+html[data-perf-tier="low"] .backdrop-blur-\[2px\] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+html[data-perf-tier="low"] .xq-piece-selected-float,
+html[data-perf-tier="low"] .xq-piece-selected-shadow,
+html[data-perf-tier="low"] .xq-piece-selected-halo {
+  animation: none !important;
+}
+
+.overflow-y-auto,
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
 }
 
 @keyframes capturedGhostFade {
@@ -1048,4 +1059,3 @@ html[data-perf-tier="low"] .backdrop-blur-sm {
     transform: translate3d(0, -6px, 0) scale(1.08);
   }
 }
-
