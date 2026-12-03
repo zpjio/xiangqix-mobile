@@ -293,7 +293,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
     <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 items-start">
       <div className="w-full lg:col-span-7 flex flex-col gap-2.5 sm:gap-3">
         <BoardStageHeader
-          backLabel="返回特训中心"
+          backLabel="返回棋力评测"
           onBack={onExitToLibrary}
           title={`第 ${lesson.stepNumber}/${ONBOARDING_LESSONS.length} 关 · ${lesson.title}`}
           subtitle={`破冰进度 ${completedTotal}/${ONBOARDING_LESSONS.length}`}
