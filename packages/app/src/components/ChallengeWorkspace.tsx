@@ -51,6 +51,7 @@ interface ChallengeWorkspaceProps {
   onSendToAnalysis: (payload: { baseFen: string; movesIccs: string[]; title?: string }) => void;
   onGoToPlay: () => void;
   onStartRatedExam?: () => void;
+  onStartEscortMatch?: () => void;
   onApplyQuickAssessment?: (outcome: QuickAssessmentOutcome, missedMistakes: MistakePuzzleItem[]) => void;
 }
 
@@ -87,6 +88,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onSendToAnalysis,
   onGoToPlay,
   onStartRatedExam,
+  onStartEscortMatch,
   onApplyQuickAssessment,
 }) => {
   const [topicTab, setTopicTab] = useState<TopicTab>(() =>
@@ -294,6 +296,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         onExit={() => setSubView('hub')}
         onApplyResult={(outcome, missed) => {
           onApplyQuickAssessment?.(outcome, missed);
+          if (missed.length > 0) {
+            setTopicTab('mistakes');
+            setTopicFilter('due');
+          }
         }}
         onStartRatedExam={() => {
           setSubView('hub');
@@ -340,26 +346,24 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     );
   }
 
-  // 次级入口：入门基础走法
+  // 次级入口：入门基础走法（OnboardingStage 内部自带 BoardStageHeader 返回栏，避免双重返回按钮）
   if (subView === 'onboarding') {
     return (
-      <div className="space-y-3">
-        <button
-          type="button"
-          onClick={() => setSubView('hub')}
-          className="min-h-[40px] px-3 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
-        >
-          ← 返回棋力评测
-        </button>
-        <OnboardingStage
-          prefs={prefs}
-          progress={progress}
-          onCompleteLesson={onCompleteOnboarding}
-          onExitToLibrary={() => setSubView('hub')}
-          onGoToPlay={onGoToPlay}
-          onStartGraduationMatch={handleStartExam}
-        />
-      </div>
+      <OnboardingStage
+        prefs={prefs}
+        progress={progress}
+        onCompleteLesson={onCompleteOnboarding}
+        onExitToLibrary={() => setSubView('hub')}
+        onGoToPlay={onGoToPlay}
+        onStartGraduationMatch={() => {
+          setSubView('hub');
+          if (onStartEscortMatch) {
+            onStartEscortMatch();
+          } else {
+            onGoToPlay();
+          }
+        }}
+      />
     );
   }
 
@@ -436,6 +440,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             <p className="text-[12.5px] sm:text-[13px] xq-text-secondary leading-relaxed">
               先用 5 道阶梯实战题校准初始段位，自动生成开中残薄弱诊断；完成后快测将自动收拢至底部。
             </p>
+            <button
+              type="button"
+              onClick={() => setSubView('onboarding')}
+              className="inline-flex items-center gap-1 pt-0.5 text-[12px] font-medium xq-text-muted hover:text-[var(--xq-text-primary)] transition-colors cursor-pointer"
+            >
+              <GraduationCap className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+              <span>刚接触象棋？先学 12 关零基础走法入门</span>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+            </button>
           </div>
 
           <div className="grid grid-cols-[1.45fr_1fr] gap-2.5 shrink-0 lg:min-w-[310px]">
