@@ -19,14 +19,12 @@ import {
   handleClearMasteredMistakes,
   handleDeleteMistake,
   handleDeleteSavedGame,
-  handleDismissFirstRunBanner,
   handleGoToPlayTab,
   handleIncomingDuelUrl,
   handleJumpToRepertoire,
   handleMasterTactic,
   handleMistakeSparringOutcome,
   handleOpenChallengeShortcut,
-  handleOpenOnboarding,
   handleRecordRankedResult,
   handleRenameSavedGame,
   handleReviewMistakeOutcome,
@@ -153,8 +151,6 @@ export const H5WorkspaceSwitcher: React.FC = () => {
               prefs={store.prefs}
               rankProfile={store.progress.rankProfile}
               styleProfile={store.progress.styleProfile}
-              onboardingCompletedCount={Object.keys(store.progress.onboardingCompleted || {}).length}
-              firstRunBannerDismissed={store.progress.firstRunBannerDismissed}
               externalLoad={store.externalLoad}
               savedMistakeBook={store.progress.mistakeBook}
               customRepertoires={store.progress.customRepertoires}
@@ -167,9 +163,6 @@ export const H5WorkspaceSwitcher: React.FC = () => {
               onRecordRankedResult={handleRecordRankedResult}
               onUpdatePrefs={handleUpdatePrefs}
               onUpdateStyleProfile={handleUpdateStyleProfile}
-              onDismissFirstRunBanner={handleDismissFirstRunBanner}
-              onOpenOnboarding={handleOpenOnboarding}
-              onStartEscortMatch={handleStartEscortMatch}
               onSaveGame={handleSaveGame}
               onTransferToStudy={handleTransferToStudy}
               onOpenMistakeBook={openMistakeBookShortcut}
