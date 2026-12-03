@@ -64,7 +64,6 @@ import {
   UserPreferences,
 } from '@xiangqix/core';
 import { engineClient, extractMistakeCandidates } from '@/adapters/engineClient';
-import { EngineStatusBadge } from './EngineStatusBadge';
 import { detectGameHighlights } from '@xiangqix/core';
 import {
   formatGameFingerprint,
@@ -2918,14 +2917,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 {clockPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
               </button>
             )}
-            {isTopSeat && opponentMode === 'ai' && !isZenMode && (
-              <EngineStatusBadge
-                variant="pill"
-                lastDepth={activeHint?.evaluation.depth ?? evaluation?.depth}
-                lastNodes={activeHint?.evaluation.nodes ?? evaluation?.nodes}
-                lastBackend={activeHint?.evaluation.engineBackend ?? evaluation?.engineBackend}
-              />
-            )}
             {isTopSeat && !isRatedExam && (
               <button
                 type="button"
@@ -4005,6 +3996,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         clockPresetLabels={CLOCK_PRESETS}
         rankProfile={rankProfile}
         currentRankInfo={currentRankInfo}
+        engineLastDepth={activeHint?.evaluation.depth ?? evaluation?.depth}
+        engineLastNodes={activeHint?.evaluation.nodes ?? evaluation?.nodes}
+        engineLastBackend={activeHint?.evaluation.engineBackend ?? evaluation?.engineBackend}
         onSelectOpponentMode={setSetupDraftMode}
         onSelectHumanCamp={setHumanCamp}
         onSelectDifficulty={(diff) => {
