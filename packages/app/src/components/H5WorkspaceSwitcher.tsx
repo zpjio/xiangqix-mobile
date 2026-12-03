@@ -44,7 +44,7 @@ import {
   handleUpdateStyleProfile,
   setHandoffPayload,
   setLoginModalOpen,
-  useAppStore,
+  useAppStoreSelector,
 } from '@/store/appStore';
 import { ChallengeWorkspace } from './ChallengeWorkspace';
 import { TabPageShell } from './TabPageShell';
@@ -78,8 +78,24 @@ const TabActivityBoundary: React.FC<TabActivityBoundaryProps> = ({ active, child
   </div>
 );
 
+const openMistakeBookShortcut = () => handleOpenChallengeShortcut('mistakes');
+const openRepertoireLibraryShortcut = () => handleOpenChallengeShortcut('repertoire');
+const openLoginModal = () => setLoginModalOpen(true);
+
 export const H5WorkspaceSwitcher: React.FC = () => {
-  const store = useAppStore();
+  // 精细化订阅工作区所需状态，避免开关设置/个人中心/登录弹窗或云端权益刷新触发 4 大工作区全量重渲染
+  const store = useAppStoreSelector((s) => ({
+    activeTab: s.activeTab,
+    visitedTabs: s.visitedTabs,
+    prefs: s.prefs,
+    progress: s.progress,
+    accountSession: s.accountSession,
+    isOnline: s.isOnline,
+    challengeShortcut: s.challengeShortcut,
+    studioShortcut: s.studioShortcut,
+    externalLoad: s.externalLoad,
+    studyLoad: s.studyLoad,
+  }));
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -156,7 +172,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
               onStartEscortMatch={handleStartEscortMatch}
               onSaveGame={handleSaveGame}
               onTransferToStudy={handleTransferToStudy}
-              onOpenMistakeBook={() => handleOpenChallengeShortcut('mistakes')}
+              onOpenMistakeBook={openMistakeBookShortcut}
             />
           </Suspense>
         </TabActivityBoundary>
@@ -174,7 +190,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
               studyLoad={store.studyLoad}
               onConsumeStudyLoad={handleConsumeStudyLoad}
               onJumpToRepertoire={handleJumpToRepertoire}
-              onOpenRepertoireLibrary={() => handleOpenChallengeShortcut('repertoire')}
+              onOpenRepertoireLibrary={openRepertoireLibraryShortcut}
               onAddMistakes={handleAddMistakes}
               onSaveGame={handleSaveGame}
               onToggleStarSavedGame={handleToggleStarSavedGame}
@@ -184,7 +200,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
               onDeleteFolder={handleDeleteArchiveFolder}
               onAssignGameFolder={handleAssignGameFolder}
               onTriggerSync={handleTriggerSync}
-              onOpenLogin={() => setLoginModalOpen(true)}
+              onOpenLogin={openLoginModal}
               onSendToPlay={handleRouteToPlay}
               onOpenDesktopHandoff={setHandoffPayload}
               onSyncHandoffProvider={handleSyncStudyHandoff}
@@ -215,7 +231,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
               onDeleteFolder={handleDeleteArchiveFolder}
               onAssignGameFolder={handleAssignGameFolder}
               onTriggerSync={handleTriggerSync}
-              onOpenLogin={() => setLoginModalOpen(true)}
+              onOpenLogin={openLoginModal}
               onOpenDesktopHandoff={setHandoffPayload}
               onSyncHandoffProvider={handleSyncStudioHandoff}
             />

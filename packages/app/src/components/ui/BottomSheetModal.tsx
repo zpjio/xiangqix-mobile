@@ -1,6 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
+
+const IS_WEAPP = process.env.TARO_ENV === 'weapp';
 
 interface BottomSheetModalProps {
   open: boolean;
@@ -29,14 +31,26 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   alignMobileCenter = false,
   children,
 }) => {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartYRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setDragOffsetY(0);
+      setIsDragging(false);
+      dragStartYRef.current = null;
+      return;
+    }
     incrementOpenModalCount();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
 
@@ -53,7 +67,35 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
         window.removeEventListener('keydown', handleKeyDown);
       }
     };
-  }, [open, onClose]);
+  }, [open]);
+
+  const handleSheetTouchStart = (e: React.TouchEvent) => {
+    if (alignMobileCenter) return;
+    const y = e.touches?.[0]?.clientY;
+    if (typeof y === 'number') {
+      dragStartYRef.current = y;
+      setIsDragging(true);
+    }
+  };
+
+  const handleSheetTouchMove = (e: React.TouchEvent) => {
+    if (dragStartYRef.current === null) return;
+    const y = e.touches?.[0]?.clientY;
+    if (typeof y !== 'number') return;
+    const delta = Math.max(0, y - dragStartYRef.current);
+    setDragOffsetY(delta);
+  };
+
+  const handleSheetTouchEnd = () => {
+    if (dragStartYRef.current === null) return;
+    const shouldClose = dragOffsetY >= 72;
+    dragStartYRef.current = null;
+    setIsDragging(false);
+    setDragOffsetY(0);
+    if (shouldClose) {
+      onCloseRef.current();
+    }
+  };
 
   if (!open) return null;
 
@@ -64,7 +106,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       aria-label={title}
       className={`${mobileOnly ? 'lg:hidden ' : ''}fixed inset-0 z-50 flex ${
         alignMobileCenter ? 'items-center p-4' : 'items-end sm:items-center p-0 sm:p-4'
-      } justify-center animate-backdrop-fade backdrop-blur-[2px]`}
+      } justify-center animate-backdrop-fade ${IS_WEAPP ? '' : 'backdrop-blur-[2px]'}`}
       style={{ backgroundColor: 'var(--xq-bg-backdrop)' }}
       onClick={onClose}
     >
@@ -72,11 +114,25 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
         className={`w-full ${maxWidthClass} ${
           alignMobileCenter ? 'rounded-2xl' : 'rounded-t-3xl sm:rounded-2xl'
         } max-h-[90dvh] flex flex-col xq-float animate-sheet-up overflow-hidden`}
+        style={
+          dragOffsetY > 0 || isDragging
+            ? {
+                transform: `translate3d(0, ${dragOffsetY}px, 0)`,
+                transition: isDragging ? 'none' : 'transform 200ms cubic-bezier(0.16, 1, 0.3, 1)',
+              }
+            : undefined
+        }
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 顶部抓取条（移动端底部抽屉） */}
+        {/* 顶部抓取条（移动端底部抽屉支持跟手下滑关闭） */}
         {!alignMobileCenter && (
-          <div className="pt-2.5 pb-1 flex justify-center sm:hidden shrink-0">
+          <div
+            className="pt-2.5 pb-1 flex justify-center sm:hidden shrink-0 touch-none"
+            onTouchStart={handleSheetTouchStart}
+            onTouchMove={handleSheetTouchMove}
+            onTouchEnd={handleSheetTouchEnd}
+            onTouchCancel={handleSheetTouchEnd}
+          >
             <div
               className="w-9 h-1 rounded-full opacity-75"
               style={{ backgroundColor: 'var(--xq-border-strong)' }}
@@ -84,10 +140,14 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
           </div>
         )}
 
-        {/* 粘性标题栏 */}
+        {/* 粘性标题栏（移动端同样支持下滑关闭） */}
         <div
           className="px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-3 shrink-0"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
+          onTouchStart={handleSheetTouchStart}
+          onTouchMove={handleSheetTouchMove}
+          onTouchEnd={handleSheetTouchEnd}
+          onTouchCancel={handleSheetTouchEnd}
         >
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0">
@@ -109,8 +169,8 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
           </button>
         </div>
 
-        {/* 内容滚动区 + 全面屏安全区底部留白 */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-5 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5">
+        {/* 内容滚动区 + 全面屏安全区底部留白（兼容安卓微信 --xq-safe-bottom） */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-5 pt-4 pb-[calc(1.25rem+max(env(safe-area-inset-bottom,0px),var(--xq-safe-bottom,0px)))] sm:pb-5">
           {children}
         </div>
       </div>
