@@ -136,8 +136,6 @@ interface PlayWorkspaceProps {
   prefs: UserPreferences;
   rankProfile: RankProfile;
   styleProfile: ChessStyleProfile;
-  onboardingCompletedCount?: number;
-  firstRunBannerDismissed?: boolean;
   externalLoad: ExternalLoadPayload | null;
   savedMistakeBook?: MistakePuzzleItem[];
   customRepertoires?: ProRepertoireTree[];
@@ -164,9 +162,6 @@ interface PlayWorkspaceProps {
   ) => { delta: number; promotedTo: RankTier | null };
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   onUpdateStyleProfile?: (next: ChessStyleProfile) => void;
-  onDismissFirstRunBanner?: () => void;
-  onOpenOnboarding?: () => void;
-  onStartEscortMatch?: () => void;
   onSaveGame: (payload: {
     title: string;
     baseFen: string;
@@ -209,8 +204,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   prefs,
   rankProfile,
   styleProfile,
-  onboardingCompletedCount = 0,
-  firstRunBannerDismissed = false,
   externalLoad,
   savedMistakeBook = [],
   customRepertoires = [],
@@ -223,9 +216,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   onRecordRankedResult,
   onUpdatePrefs,
   onUpdateStyleProfile,
-  onDismissFirstRunBanner,
-  onOpenOnboarding,
-  onStartEscortMatch,
   onSaveGame,
   onTransferToStudy,
   onOpenMistakeBook,
@@ -976,7 +966,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const isExploringVariation = sandboxBranch !== null || activePly < moves.length;
   const guidedActive = !!guidedReplay?.active;
   const currentGuidedNode = guidedActive ? guidedReplay.nodes[guidedReplay.currentIndex] ?? null : null;
-  const isZenMode = false;
 
   // 合法落点计算
   const legalTargets = useMemo(() => {
@@ -995,13 +984,12 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
   // 危险雷达计算（受攻子力、送子陷阱、白吃/赚子高亮）
   const tacticalOverlay = useMemo(() => {
-    if (guidedActive || isZenMode) return null;
+    if (guidedActive) return null;
     if (!radarEnabled || (endState && !isExploringVariation) || isBotThinking) return null;
     if (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation) return null;
     return analyzeBoardTactics(currentPosition.board, currentPosition.turn, selectedSquare, legalTargets);
   }, [
     guidedActive,
-    isZenMode,
     radarEnabled,
     endState,
     isExploringVariation,
@@ -2767,12 +2755,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     const lowTime = showClock && clockMs <= 30000;
     const isHumanSeat = opponentMode === 'ai' && camp === humanCamp;
     const isOpponentThinking = opponentMode === 'ai' && camp !== humanCamp && isActiveTurn && isBotThinking;
-    const showEmbeddedEval = isTopSeat && !isZenMode && analysisEnabled;
+    const showEmbeddedEval = isTopSeat && analysisEnabled;
 
-    // 精简赛场风：静心模式无计时且未将军时隐藏顶栏；人机无限时对弈且未将军时移除己方底栏，直连底部4键
-    if (isTopSeat && isZenMode && !showClock && !isChecked) {
-      return null;
-    }
+    // 精简赛场风：人机无限时对弈且未将军时移除己方底栏，直连底部4键
     if (!isTopSeat && !showClock && opponentMode !== 'local-pvp' && !isChecked && !(isHumanSeat && isPromotionTrial)) {
       return null;
     }
@@ -2976,7 +2961,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       {/* 左侧主舞台：棋盘中心主义紧凑一屏 */}
       <div className="min-w-0 flex flex-col gap-1 sm:gap-2">
         {/* 自动断点续盘横幅（检测到未完结实战存档时提供一键续弈） */}
-        {!isZenMode && resumeDraft && moves.length === 0 && (
+        {resumeDraft && moves.length === 0 && (
           <div
             className="xq-board-stage px-3.5 py-2.5 rounded-2xl xq-card flex items-center justify-between gap-2 text-xs"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
@@ -3080,7 +3065,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
         {/* 按需事件提示条：仅在真正触发棋规禁手或受攻预警时显现，常规行棋保持棋盘零冗余噪音 */}
         {(() => {
-          const threats = !isZenMode && !isRatedExam && !guidedActive && radarEnabled && tacticalOverlay
+          const threats = !isRatedExam && !guidedActive && radarEnabled && tacticalOverlay
             ? tacticalOverlay.threatenedSquares
             : [];
           if (turnFoulRisk) {
@@ -3385,7 +3370,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         )}
 
         {/* 晋级大吉贺卡 */}
-        {!isZenMode && promotedBanner && (
+        {promotedBanner && (
           <div
             className="xq-board-stage p-3 rounded-xl border xq-elevated flex items-center justify-between gap-2"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
@@ -3593,21 +3578,19 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setMobileSheetOpen(true)}
-              className={`${isZenMode ? 'flex' : 'flex lg:hidden'} min-h-[46px] rounded-xl xq-btn-secondary items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer`}
+              className="flex lg:hidden min-h-[46px] rounded-xl xq-btn-secondary items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
             >
               <ListOrdered className="w-4 h-4 shrink-0" />
               <span>{moves.length > 0 ? `棋谱 ${moves.length}` : '查看棋谱'}</span>
             </button>
-            {!isZenMode && (
-              <button
-                type="button"
-                onClick={handleSaveToArchive}
-                className="hidden lg:flex min-h-[46px] rounded-xl xq-btn-secondary items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
-              >
-                <BookmarkPlus className="w-4 h-4 shrink-0" />
-                <span>收藏本局</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleSaveToArchive}
+              className="hidden lg:flex min-h-[46px] rounded-xl xq-btn-secondary items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
+            >
+              <BookmarkPlus className="w-4 h-4 shrink-0" />
+              <span>收藏本局</span>
+            </button>
 
             <button
               type="button"
@@ -3678,166 +3661,164 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         )}
       </div>
 
-      {/* 桌面端右侧纯净着法棋谱与拆棋衔接栏 (>=1024px，静心模式隐藏) */}
-      {!isZenMode && (
-        <aside className="hidden lg:flex flex-col gap-3 rounded-2xl p-4 xq-card">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <h2 className="text-sm font-bold font-serif-sc xq-text-primary whitespace-nowrap">着法棋谱</h2>
-              <span className="text-xs font-mono-tabular xq-text-muted whitespace-nowrap">
-                {activePly}/{moves.length}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                aria-label="上一步"
-                disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)}
-                onClick={() => {
-                  setPendingTapTarget(null);
-                  if (sandboxBranch) {
-                    setSandboxBranch((sb) => (sb ? { ...sb, activePly: Math.max(0, sb.activePly - 1) } : null));
-                  } else {
-                    setActivePly((p) => Math.max(0, p - 1));
-                  }
-                }}
-                className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:pointer-events-none"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                aria-label="下一步"
-                disabled={
-                  guidedActive ||
-                  (sandboxBranch
-                    ? sandboxBranch.activePly >= sandboxBranch.moves.length
-                    : activePly >= moves.length)
-                }
-                onClick={() => {
-                  setPendingTapTarget(null);
-                  if (sandboxBranch) {
-                    setSandboxBranch((sb) =>
-                      sb ? { ...sb, activePly: Math.min(sb.moves.length, sb.activePly + 1) } : null
-                    );
-                  } else {
-                    setActivePly((p) => Math.min(moves.length, p + 1));
-                  }
-                }}
-                className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:pointer-events-none"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
+      {/* 桌面端右侧纯净着法棋谱与拆棋衔接栏 (>=1024px) */}
+      <aside className="hidden lg:flex flex-col gap-3 rounded-2xl p-4 xq-card">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="text-sm font-bold font-serif-sc xq-text-primary whitespace-nowrap">着法棋谱</h2>
+            <span className="text-xs font-mono-tabular xq-text-muted whitespace-nowrap">
+              {activePly}/{moves.length}
+            </span>
           </div>
-
-          <div
-            className="min-h-[290px] max-h-[410px] overflow-y-auto rounded-xl border p-2.5 xq-elevated"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
-          >
-            {moves.length === 0 ? (
-              <div className="h-[250px] flex flex-col items-center justify-center text-center px-4 gap-1">
-                <span className="text-xs font-medium xq-text-muted">落子后自动记录着法</span>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-1">
-                {Array.from({ length: Math.ceil(moves.length / 2) }, (_, roundIdx) => {
-                  const redMove = moves[roundIdx * 2];
-                  const blackMove = moves[roundIdx * 2 + 1];
-                  return (
-                    <div
-                      key={roundIdx}
-                      className="grid grid-cols-[36px_1fr_1fr] items-center gap-1.5 text-[13px] py-0.5"
-                    >
-                      <span className="font-mono-tabular text-xs xq-text-muted text-right pr-1">
-                        {roundIdx + 1}.
-                      </span>
-                      {redMove && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSandboxBranch(null);
-                            setPendingTapTarget(null);
-                            setActivePly(redMove.ply);
-                          }}
-                          className={`min-h-[36px] px-2.5 rounded-lg text-left font-serif-sc transition-colors cursor-pointer whitespace-nowrap ${
-                            activePly === redMove.ply ? 'xq-ribbon-active font-bold' : 'hover:bg-[var(--xq-bg-hover)] xq-text-primary'
-                          }`}
-                        >
-                          {redMove.notation}
-                        </button>
-                      )}
-                      {blackMove ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSandboxBranch(null);
-                            setPendingTapTarget(null);
-                            setActivePly(blackMove.ply);
-                          }}
-                          className={`min-h-[36px] px-2.5 rounded-lg text-left font-serif-sc transition-colors cursor-pointer whitespace-nowrap ${
-                            activePly === blackMove.ply ? 'xq-ribbon-active font-bold' : 'hover:bg-[var(--xq-bg-hover)] xq-text-primary'
-                          }`}
-                        >
-                          {blackMove.notation}
-                        </button>
-                      ) : (
-                        <span />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {onTransferToStudy && (
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={() =>
-                onTransferToStudy({
-                  baseFen,
-                  movesIccs: moves.map((m) => m.iccs),
-                  currentPly: activePly,
-                  flipped,
-                  title: openingMatch?.name ? `实战复盘 · ${openingMatch.name}` : '实战复盘',
-                  redName,
-                  blackName,
-                  autoRunReview: moves.length >= 2,
-                })
-              }
-              className="w-full min-h-[44px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              aria-label="上一步"
+              disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)}
+              onClick={() => {
+                setPendingTapTarget(null);
+                if (sandboxBranch) {
+                  setSandboxBranch((sb) => (sb ? { ...sb, activePly: Math.max(0, sb.activePly - 1) } : null));
+                } else {
+                  setActivePly((p) => Math.max(0, p - 1));
+                }
+              }}
+              className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:pointer-events-none"
             >
-              <BookOpen className="w-4 h-4 shrink-0" />
-              <span>复盘本局</span>
+              <ChevronLeft className="w-4 h-4" />
             </button>
-          )}
+            <button
+              type="button"
+              aria-label="下一步"
+              disabled={
+                guidedActive ||
+                (sandboxBranch
+                  ? sandboxBranch.activePly >= sandboxBranch.moves.length
+                  : activePly >= moves.length)
+              }
+              onClick={() => {
+                setPendingTapTarget(null);
+                if (sandboxBranch) {
+                  setSandboxBranch((sb) =>
+                    sb ? { ...sb, activePly: Math.min(sb.moves.length, sb.activePly + 1) } : null
+                  );
+                } else {
+                  setActivePly((p) => Math.min(moves.length, p + 1));
+                }
+              }}
+              className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:pointer-events-none"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
 
-          {moves.length > 0 && (
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={isExportingReport}
-                onClick={handleExportReport}
-                className="min-h-[40px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
-              >
-                <ImageDown className="w-3.5 h-3.5 shrink-0" />
-                <span>{isExportingReport ? '生成中…' : '分享战报图'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCopyNotation()}
-                className="min-h-[40px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Copy className="w-3.5 h-3.5 shrink-0" />
-                <span>复制棋谱</span>
-              </button>
+        <div
+          className="min-h-[290px] max-h-[410px] overflow-y-auto rounded-xl border p-2.5 xq-elevated"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          {moves.length === 0 ? (
+            <div className="h-[250px] flex flex-col items-center justify-center text-center px-4 gap-1">
+              <span className="text-xs font-medium xq-text-muted">落子后自动记录着法</span>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              {Array.from({ length: Math.ceil(moves.length / 2) }, (_, roundIdx) => {
+                const redMove = moves[roundIdx * 2];
+                const blackMove = moves[roundIdx * 2 + 1];
+                return (
+                  <div
+                    key={roundIdx}
+                    className="grid grid-cols-[36px_1fr_1fr] items-center gap-1.5 text-[13px] py-0.5"
+                  >
+                    <span className="font-mono-tabular text-xs xq-text-muted text-right pr-1">
+                      {roundIdx + 1}.
+                    </span>
+                    {redMove && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSandboxBranch(null);
+                          setPendingTapTarget(null);
+                          setActivePly(redMove.ply);
+                        }}
+                        className={`min-h-[36px] px-2.5 rounded-lg text-left font-serif-sc transition-colors cursor-pointer whitespace-nowrap ${
+                          activePly === redMove.ply ? 'xq-ribbon-active font-bold' : 'hover:bg-[var(--xq-bg-hover)] xq-text-primary'
+                        }`}
+                      >
+                        {redMove.notation}
+                      </button>
+                    )}
+                    {blackMove ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSandboxBranch(null);
+                          setPendingTapTarget(null);
+                          setActivePly(blackMove.ply);
+                        }}
+                        className={`min-h-[36px] px-2.5 rounded-lg text-left font-serif-sc transition-colors cursor-pointer whitespace-nowrap ${
+                          activePly === blackMove.ply ? 'xq-ribbon-active font-bold' : 'hover:bg-[var(--xq-bg-hover)] xq-text-primary'
+                        }`}
+                      >
+                        {blackMove.notation}
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
-        </aside>
-      )}
+        </div>
 
-      {/* 移动端 / 静心模式上拉抽屉：着法棋谱与步进回看 */}
+        {onTransferToStudy && (
+          <button
+            type="button"
+            onClick={() =>
+              onTransferToStudy({
+                baseFen,
+                movesIccs: moves.map((m) => m.iccs),
+                currentPly: activePly,
+                flipped,
+                title: openingMatch?.name ? `实战复盘 · ${openingMatch.name}` : '实战复盘',
+                redName,
+                blackName,
+                autoRunReview: moves.length >= 2,
+              })
+            }
+            className="w-full min-h-[44px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <BookOpen className="w-4 h-4 shrink-0" />
+            <span>复盘本局</span>
+          </button>
+        )}
+
+        {moves.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={isExportingReport}
+              onClick={handleExportReport}
+              className="min-h-[40px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+            >
+              <ImageDown className="w-3.5 h-3.5 shrink-0" />
+              <span>{isExportingReport ? '生成中…' : '分享战报图'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyNotation()}
+              className="min-h-[40px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Copy className="w-3.5 h-3.5 shrink-0" />
+              <span>复制棋谱</span>
+            </button>
+          </div>
+        )}
+      </aside>
+
+      {/* 移动端上拉抽屉：着法棋谱与步进回看 */}
       <BottomSheetModal
         open={mobileSheetOpen}
         onClose={() => setMobileSheetOpen(false)}
