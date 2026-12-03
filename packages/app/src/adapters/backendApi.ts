@@ -7,16 +7,12 @@ import {
   BillingOrderDto,
   BillingSkusResponse,
   Camp,
-  CloudContentPackGamesResponseDto,
   CloudContentPackListDto,
-  CloudDailyPuzzleDto,
-  CloudDailyPuzzleResponseDto,
   DEFAULT_PULL_LIMIT,
   detectCurrentDevice,
   DeviceInfo,
   DevicePlatform,
   EntitlementsResponse,
-  GamePayloadV1,
   generateUuidV4,
   getCoreStorage,
   InboxListResponse,
@@ -27,7 +23,6 @@ import {
   MetaResponse,
   Mutation,
   OtpSendResponse,
-  payloadToSavedGame,
   ProblemDetails,
   PullMode,
   PullResponse,
@@ -35,7 +30,6 @@ import {
   QrTicketPollResponse,
   QrTicketPreviewResponse,
   RedeemResponse,
-  SavedGameItem,
   TokenPair,
   UnreadCountResponse,
   UserProfile,
@@ -775,26 +769,6 @@ export async function pullSyncRecords(
   });
 }
 
-export async function fetchFullSyncedGame(entityId: string): Promise<SavedGameItem> {
-  const rec = await authorizedJson<{
-    entityType: string;
-    entityId: string;
-    clientUpdatedAt: number;
-    payload?: GamePayloadV1;
-  }>({
-    path: `/v1/sync/records/game/${encodeURIComponent(entityId)}`,
-    method: 'GET',
-    fallbackError: '获取完整云端棋谱失败',
-  });
-  if (!rec.payload) {
-    throw new Error('云端棋谱内容为空');
-  }
-  return payloadToSavedGame(rec.entityId, rec.payload, {
-    isSummary: false,
-    fallbackTimestamp: rec.clientUpdatedAt,
-  });
-}
-
 export async function previewQrLoginTicket(ticketId: string): Promise<QrTicketPreviewResponse> {
   const res = await httpRequestCrossPlatform<QrTicketPreviewResponse>({
     url: buildCloudUrl(`/v1/auth/qr/tickets/${encodeURIComponent(ticketId)}/preview`),
@@ -884,24 +858,6 @@ async function optionalAuthGetJson<R>(path: string, fallbackError: string): Prom
   return res.data;
 }
 
-export async function fetchCloudDailyPuzzle(
-  dateKey?: string
-): Promise<CloudDailyPuzzleDto | null> {
-  try {
-    const qs = dateKey ? `?date=${encodeURIComponent(dateKey)}` : '';
-    const res = await httpRequestCrossPlatform<CloudDailyPuzzleResponseDto>({
-      url: buildCloudUrl(`/v1/content/daily-puzzle${qs}`),
-      method: 'GET',
-    });
-    if (!res.ok || !res.data?.puzzle) {
-      return null;
-    }
-    return res.data.puzzle;
-  } catch {
-    return null;
-  }
-}
-
 export async function fetchCloudContentPacks(): Promise<CloudContentPackListDto> {
   return await optionalAuthGetJson<CloudContentPackListDto>(
     '/v1/content/packs',
@@ -922,13 +878,4 @@ export async function fetchCloudLibraryCatalog(): Promise<{
     // Offline or unsigned catalog falls back to the built-in trees.
   }
   return { items: ALL_BUILTIN_REPERTOIRE_TREES, fromCloud: false };
-}
-
-export async function fetchCloudContentPackGames(
-  packKey: string
-): Promise<CloudContentPackGamesResponseDto> {
-  return await optionalAuthGetJson<CloudContentPackGamesResponseDto>(
-    `/v1/content/packs/${encodeURIComponent(packKey)}/games`,
-    '拉取云端谱包对局失败'
-  );
 }

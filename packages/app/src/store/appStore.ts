@@ -223,10 +223,6 @@ export function subscribeAppStore(listener: () => void): () => void {
   };
 }
 
-export function useAppStore(): AppStoreState {
-  return useSyncExternalStore(subscribeAppStore, getAppStoreSnapshot, getAppStoreSnapshot);
-}
-
 export function shallowEqual<T>(a: T, b: T): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return false;
@@ -347,10 +343,6 @@ export function refreshDayKey(): void {
   if (next !== state.dayKey) {
     setState({ dayKey: next });
   }
-}
-
-export function checkWelcomeToastOnce(): void {
-  /* 积分欢迎提示已下线 */
 }
 
 /** 防止叠跳导致 DevTools routeDone webviewId 竞态（仅 weapp 底栏切页） */
@@ -921,19 +913,6 @@ export function handleStartRatedExam(): void {
     redName: humanCamp === 'red' ? '我方（红）' : examinerName,
     blackName: humanCamp === 'black' ? '我方（黑）' : examinerName,
   });
-}
-
-export function handleDismissFirstRunBanner(): void {
-  const nextProgress: UserProgress = {
-    ...state.progress,
-    firstRunBannerDismissed: true,
-  };
-  setState({ progress: nextProgress });
-  scheduleSaveProgress(nextProgress);
-}
-
-export function handleOpenOnboarding(): void {
-  handleOpenChallengeShortcut('onboarding');
 }
 
 export function handleStartEscortMatch(): void {

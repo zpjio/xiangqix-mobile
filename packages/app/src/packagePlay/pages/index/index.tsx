@@ -5,14 +5,11 @@ import {
   handleAddMistakes,
   handleCompletePlayMatch,
   handleConsumeFeature,
-  handleDismissFirstRunBanner,
   handleJumpToRepertoire,
   handleOpenChallengeShortcut,
-  handleOpenOnboarding,
   handleRecordRankedResult,
   handleSaveCustomRepertoire,
   handleSaveGame,
-  handleStartEscortMatch,
   handleTransferToStudy,
   handleUpdatePrefs,
   handleUpdateStyleProfile,
@@ -25,8 +22,6 @@ export default function PackagePlayPage() {
     prefs: s.prefs,
     rankProfile: s.progress.rankProfile,
     styleProfile: s.progress.styleProfile,
-    onboardingCompletedCount: Object.keys(s.progress.onboardingCompleted || {}).length,
-    firstRunBannerDismissed: s.progress.firstRunBannerDismissed,
     externalLoad: s.externalLoad,
     mistakeBook: s.progress.mistakeBook,
     customRepertoires: s.progress.customRepertoires,
@@ -49,8 +44,6 @@ export default function PackagePlayPage() {
         prefs={slice.prefs}
         rankProfile={slice.rankProfile}
         styleProfile={slice.styleProfile}
-        onboardingCompletedCount={slice.onboardingCompletedCount}
-        firstRunBannerDismissed={slice.firstRunBannerDismissed}
         externalLoad={slice.externalLoad}
         savedMistakeBook={slice.mistakeBook}
         customRepertoires={slice.customRepertoires}
@@ -63,9 +56,6 @@ export default function PackagePlayPage() {
         onRecordRankedResult={handleRecordRankedResult}
         onUpdatePrefs={handleUpdatePrefs}
         onUpdateStyleProfile={handleUpdateStyleProfile}
-        onDismissFirstRunBanner={handleDismissFirstRunBanner}
-        onOpenOnboarding={handleOpenOnboarding}
-        onStartEscortMatch={handleStartEscortMatch}
         onSaveGame={handleSaveGame}
         onTransferToStudy={handleTransferToStudy}
         onOpenMistakeBook={() => handleOpenChallengeShortcut('mistakes')}

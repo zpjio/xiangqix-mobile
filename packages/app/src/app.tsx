@@ -4,7 +4,6 @@ import Taro, { useDidHide, useDidShow, useLaunch } from '@tarojs/taro';
 import { getTaroSystemSafeInsets, initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import { engineClient } from '@/adapters/engineClient';
 import {
-  checkWelcomeToastOnce,
   flushStorePersistence,
   getAppStoreSnapshot,
   handleIncomingDuelUrl,
@@ -48,10 +47,6 @@ export default function App({ children }: PropsWithChildren) {
         setStoreOnlineState(res.isConnected);
       });
     }
-
-    setTimeout(() => {
-      checkWelcomeToastOnce();
-    }, 260);
 
     // 中低端设备自动启用轻量渲染档位（关闭高开销毛玻璃与持续光晕循环）
     if (typeof document !== 'undefined' && getTaroSystemSafeInsets().isLowEndDevice) {
