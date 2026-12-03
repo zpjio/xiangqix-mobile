@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Sparkles,
   Swords,
+  XCircle,
 } from 'lucide-react';
 import { Camp, DifficultyLevel, UserPreferences } from '@xiangqix/core';
 import { engineClient } from '@/adapters/engineClient';
@@ -174,6 +175,8 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
       let evalCp = task.camp === 'red' ? 320 : -320;
       if (mated) {
         evalCp = task.camp === 'red' ? 9999 : -9999;
+      } else if (lostByMate) {
+        evalCp = task.camp === 'red' ? -9999 : 9999;
       } else {
         try {
           const evalRes = await engineClient.analyze(serializeFen(finalBoard, finalTurn), {
@@ -190,7 +193,8 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
       setWonByCheckmate(mated);
       setLostByCheckmate(lostByMate);
       setStage('receipt');
-      if (fireCallback && !receiptSent) {
+      const shouldCommitClear = fireCallback && !receiptSent && (!lostByMate || isMistakeTask);
+      if (shouldCommitClear) {
         setReceiptSent(true);
         onComplete({
           taskId: task.id,
@@ -629,6 +633,21 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
             )}
           </div>
           <p className="text-[12.5px] xq-text-secondary">{statusMessage}</p>
+          {stage === 'solve' && (task.badMoveLabel || (showHintArrow && task.bestMoveLabel)) && (
+            <div
+              className="lg:hidden mt-2 pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px]"
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              {task.badMoveLabel && (
+                <span style={{ color: 'var(--xq-accent-crimson)' }}>原着/陷阱：{task.badMoveLabel}</span>
+              )}
+              {showHintArrow && task.bestMoveLabel && (
+                <span className="font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
+                  正着参考：{task.bestMoveLabel}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 底部拇指操作栏 */}
@@ -673,12 +692,21 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           /* 第 3 幕：真实定量成长回执 */
           <div
             className="rounded-xl border xq-elevated p-4 space-y-3"
-            style={{ borderColor: 'var(--xq-accent-jade)' }}
+            style={{
+              borderColor:
+                lostByCheckmate && !isMistakeTask ? 'var(--xq-accent-crimson)' : 'var(--xq-accent-jade)',
+            }}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-[11.5px] font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
-                  成长回执
+                <div
+                  className="text-[11.5px] font-semibold"
+                  style={{
+                    color:
+                      lostByCheckmate && !isMistakeTask ? 'var(--xq-accent-crimson)' : 'var(--xq-accent-jade)',
+                  }}
+                >
+                  {lostByCheckmate && !isMistakeTask ? '实战未通过' : '成长回执'}
                 </div>
                 <div className="text-[16px] font-bold xq-text-primary mt-0.5">
                   {wonByCheckmate
@@ -686,7 +714,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                     : lostByCheckmate
                     ? isMistakeTask
                       ? '加练被反杀 · 巩固仍已记录'
-                      : '被对手反杀 · 再接再厉'
+                      : '对练被反杀 · 本关暂未通关'
                     : isMistakeTask && sparringOutcome === 'survived'
                     ? '稳守成功 · 优势转化扎实'
                     : isMistakeTask
@@ -694,7 +722,11 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                     : '成功稳守胜势 · 训练完成'}
                 </div>
               </div>
-              <CheckCircle2 className="w-6 h-6 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+              {lostByCheckmate && !isMistakeTask ? (
+                <XCircle className="w-6 h-6 shrink-0" style={{ color: 'var(--xq-accent-crimson)' }} />
+              ) : (
+                <CheckCircle2 className="w-6 h-6 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+              )}
             </div>
 
             <div
@@ -715,8 +747,13 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                     关键正着：{attempts === 0 && !showHintArrow ? '一次命中' : `尝试 ${attempts + 1} 次`}
                   </span>
                   <span className="opacity-40">·</span>
-                  <span className="font-bold" style={{ color: 'var(--xq-accent-jade)' }}>
-                    终局评估 {wonByCheckmate ? '绝杀' : formatPawnScore(liveEvalCp, task.camp)}
+                  <span
+                    className="font-bold"
+                    style={{
+                      color: lostByCheckmate ? 'var(--xq-accent-crimson)' : 'var(--xq-accent-jade)',
+                    }}
+                  >
+                    终局评估 {wonByCheckmate ? '绝杀' : lostByCheckmate ? '被反杀' : formatPawnScore(liveEvalCp, task.camp)}
                   </span>
                 </>
               )}
@@ -751,7 +788,9 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
               <button
                 type="button"
                 onClick={resetRunner}
-                className="min-h-[44px] rounded-xl xq-btn-secondary text-[13px] font-semibold whitespace-nowrap cursor-pointer"
+                className={`min-h-[44px] rounded-xl text-[13px] whitespace-nowrap cursor-pointer ${
+                  lostByCheckmate && !isMistakeTask ? 'xq-btn-primary font-bold' : 'xq-btn-secondary font-semibold'
+                }`}
               >
                 再练一遍
               </button>
@@ -759,7 +798,9 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                 <button
                   type="button"
                   onClick={onNextTask}
-                  className="min-h-[44px] rounded-xl xq-btn-primary text-[13px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  className={`min-h-[44px] rounded-xl text-[13px] inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
+                    lostByCheckmate && !isMistakeTask ? 'xq-btn-secondary font-semibold' : 'xq-btn-primary font-bold'
+                  }`}
                 >
                   下一题微实战
                   <ArrowRight className="w-4 h-4" />
@@ -768,7 +809,9 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                 <button
                   type="button"
                   onClick={onExit}
-                  className="min-h-[44px] rounded-xl xq-btn-primary text-[13px] font-bold whitespace-nowrap cursor-pointer"
+                  className={`min-h-[44px] rounded-xl text-[13px] whitespace-nowrap cursor-pointer ${
+                    lostByCheckmate && !isMistakeTask ? 'xq-btn-secondary font-semibold' : 'xq-btn-primary font-bold'
+                  }`}
                 >
                   返回棋力评测
                 </button>
