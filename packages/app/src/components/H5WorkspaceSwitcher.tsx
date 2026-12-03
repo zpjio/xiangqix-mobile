@@ -124,6 +124,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
           onSendToAnalysis={handleChallengeSendToAnalysis}
           onGoToPlay={handleGoToPlayTab}
           onStartRatedExam={handleStartRatedExam}
+          onStartEscortMatch={handleStartEscortMatch}
           onApplyQuickAssessment={handleApplyQuickAssessment}
         />
       </TabActivityBoundary>

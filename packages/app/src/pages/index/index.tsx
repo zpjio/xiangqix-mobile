@@ -17,6 +17,7 @@ import {
   handleMasterTactic,
   handleMistakeSparringOutcome,
   handleReviewMistakeOutcome,
+  handleStartEscortMatch,
   handleStartRatedExam,
   syncActiveTabFromRoute,
   useAppStoreSelector,
@@ -64,6 +65,7 @@ const WeappChallengePage: React.FC = () => {
         onSendToAnalysis={handleChallengeSendToAnalysis}
         onGoToPlay={handleGoToPlayTab}
         onStartRatedExam={handleStartRatedExam}
+        onStartEscortMatch={handleStartEscortMatch}
         onApplyQuickAssessment={handleApplyQuickAssessment}
       />
     </TabPageShell>

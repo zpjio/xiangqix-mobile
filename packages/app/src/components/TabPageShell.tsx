@@ -35,6 +35,9 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
     nickname: s.accountSession.profile?.nickname,
     sealChar: s.accountSession.profile?.sealChar,
     elo: s.progress.rankProfile.elo,
+    isCalibrated:
+      s.progress.rankProfile.rankedGames > 0 ||
+      Boolean(s.progress.rankProfile.quickAssessmentCompletedAt),
     syncStatus: s.accountSession.sync.status,
     pointsWallet: s.progress.pointsWallet,
     dayKey: s.dayKey,
@@ -71,7 +74,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         isLoggedIn={shell.isLoggedIn}
         nickname={shell.nickname}
         sealChar={shell.sealChar}
-        rankShortName={getRankForElo(shell.elo).current.shortName}
+        rankShortName={shell.isCalibrated ? getRankForElo(shell.elo).current.shortName : '待定级'}
         syncStatus={shell.syncStatus}
         showCheckInDot={showCheckInDot}
         topContextLabel={TAB_LABEL[tab]}
