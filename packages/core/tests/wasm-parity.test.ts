@@ -20,6 +20,7 @@ interface WasmMemoryLike {
 
 interface XqWasmExports {
   memory: WasmMemoryLike;
+  xq_wasm_abi_version: () => number;
   xq_wasm_alloc: (len: number) => number;
   xq_wasm_dealloc: (ptr: number, len: number) => void;
   xq_wasm_call: (opPtr: number, opLen: number, reqPtr: number, reqLen: number) => bigint;
@@ -70,8 +71,15 @@ describe('Rust xq_wasm.wasm Golden Oracle 对拍校验', () => {
     expect(wasmPath).toBeTruthy();
     const bytes = fs.readFileSync(wasmPath!);
     const wasmApi = (globalThis as unknown as { WebAssembly: WasmGlobalLike }).WebAssembly;
-    const { instance } = await wasmApi.instantiate(bytes, {});
+    // ABI 4 的 xq_wasm 内嵌 xiangqix-engine wasm ABI 4，搜索循环会轮询宿主时钟，
+    // 缺少 env.xiangqix_now_ms 会导致实例化直接失败。
+    const { instance } = await wasmApi.instantiate(bytes, {
+      env: { xiangqix_now_ms: () => performance.now() },
+    });
     wasmExports = instance.exports as unknown as XqWasmExports;
+    // 门禁：陈旧产物（ABI 3 及更早）没有该导出或版本不符时立刻失败，
+    // 否则对拍会在错误的接口面上“通过”。
+    expect(wasmExports.xq_wasm_abi_version()).toBe(4);
   });
 
   const TEST_FENS = [
