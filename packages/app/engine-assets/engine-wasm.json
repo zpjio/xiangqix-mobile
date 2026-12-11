@@ -1,10 +1,15 @@
 {
-  "engineCommit": "97775ba222a46832ab9c85c79d935e22af559000",
-  "wasmBytes": 472859,
-  "wasmSha256": "fa2f5e414cfe6b50ebb2a0be01e28a697d20bc58f2f5600aa2d7ceefdc318d91",
-  "brotliBytes": 97019,
-  "abi": "xq_alloc/xq_free/xq_init/xq_load_nnue/xq_analyze (see xiangqix-engine/src/wasm_api.rs)",
+  "engineRef": "v7.1.0",
+  "provenance": "local-build",
+  "variant": "scalar",
+  "source": "local:xiangqix_engine.wasm",
+  "abiVersion": 4,
+  "wasmBytes": 528029,
+  "wasmSha256": "de7874b8c8d7dcf9bfbdd0c647356039f63ba131715c09ce4d3e236a44d1cf04",
+  "brotliBytes": 115135,
+  "brotliSha256": "b4628027ce6203363acd20ca5c2b44ccc65ff41480e691e62a29ed82b3c89cee",
   "imports": [
-    "env.xq_now_ms"
-  ]
+    "env.xiangqix_now_ms"
+  ],
+  "abi": "4 (see xiangqix-engine docs/wasm-abi.md)"
 }

@@ -4,13 +4,13 @@ import {
   installNnueBackend,
   NNUE_NET_MANIFEST,
   NnueWasmBackend,
+  nnueWasmImports,
   sha256Hex,
-  xqWasmImports,
   type NnueBackendStatus,
-  type XqWasmExports,
+  type NnueWasmExports,
 } from '@xiangqix/core/engine';
 
-const CACHE_NAME = 'xiangqix-nnue-v1';
+const CACHE_NAME = 'xiangqix-nnue-abi4-v1';
 const WASM_URL = '/engine/xiangqix_engine.wasm';
 
 function weightsUrl(): string {
@@ -60,8 +60,8 @@ async function ensureWasmBackend(): Promise<NnueWasmBackend> {
   if (cachedWasmBackend && cachedWasmBackend.isReady) return cachedWasmBackend;
   const wasmResp = await fetch(WASM_URL);
   if (!wasmResp.ok) throw new Error(`wasm http ${wasmResp.status}`);
-  const { instance } = await WebAssembly.instantiate(await wasmResp.arrayBuffer(), xqWasmImports());
-  cachedWasmBackend = new NnueWasmBackend(instance.exports as unknown as XqWasmExports, 16);
+  const { instance } = await WebAssembly.instantiate(await wasmResp.arrayBuffer(), nnueWasmImports());
+  cachedWasmBackend = new NnueWasmBackend(instance.exports as unknown as NnueWasmExports, 16);
   return cachedWasmBackend;
 }
 

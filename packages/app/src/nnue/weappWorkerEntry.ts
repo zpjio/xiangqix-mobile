@@ -5,12 +5,12 @@ import {
   installNnueBackend,
   NNUE_NET_MANIFEST,
   NnueWasmBackend,
+  nnueWasmImports,
   sha256Hex,
-  xqWasmImports,
   type EngineWorkerInboundMessage,
   type EngineWorkerOutboundMessage,
   type NnueBackendStatus,
-  type XqWasmExports,
+  type NnueWasmExports,
 } from '@xiangqix/core/engine';
 
 declare const WXWebAssembly: {
@@ -58,9 +58,9 @@ function ensureWeappWasm(wasmPath: string): Promise<NnueWasmBackend> {
   if (typeof WXWebAssembly === 'undefined') {
     return Promise.reject(new Error('WXWebAssembly unavailable'));
   }
-  wasmInitPromise = WXWebAssembly.instantiate(wasmPath, xqWasmImports())
+  wasmInitPromise = WXWebAssembly.instantiate(wasmPath, nnueWasmImports())
     .then(({ instance }) => {
-      cachedBackend = new NnueWasmBackend(instance.exports as XqWasmExports, 16);
+      cachedBackend = new NnueWasmBackend(instance.exports as NnueWasmExports, 16);
       installNnueBackend(cachedBackend);
       return cachedBackend;
     })

@@ -1,0 +1,57 @@
+{
+  "$comment": "钉扎的 xiangqix-engine wasm 产物与权重。产物由引擎仓 CI 编译发布，本仓只消费；改动请用 pnpm --filter @xiangqix/app engine:sync，不要手改 sha256。",
+  "engineRef": "v7.1.0",
+  "provenance": "local-build",
+  "abiVersion": 4,
+  "variant": "scalar",
+  "wasm": {
+    "file": "xiangqix_engine.wasm",
+    "bytes": 528029,
+    "sha256": "de7874b8c8d7dcf9bfbdd0c647356039f63ba131715c09ce4d3e236a44d1cf04"
+  },
+  "wasmBr": {
+    "file": "xiangqix_engine.wasm.br",
+    "bytes": 115135,
+    "sha256": "b4628027ce6203363acd20ca5c2b44ccc65ff41480e691e62a29ed82b3c89cee"
+  },
+  "imports": [
+    {
+      "module": "env",
+      "name": "xiangqix_now_ms"
+    }
+  ],
+  "exports": [
+    "xiangqix_wasm_abi_version",
+    "xiangqix_wasm_alloc",
+    "xiangqix_wasm_dealloc",
+    "xiangqix_wasm_set_clock_ms",
+    "xiangqix_wasm_nnue_state",
+    "xiangqix_wasm_new_game",
+    "xiangqix_wasm_last_error_json",
+    "xiangqix_wasm_request_stop",
+    "xiangqix_wasm_set_hash_mb",
+    "xiangqix_wasm_set_limit_strength",
+    "xiangqix_wasm_load_nnue_bytes",
+    "xiangqix_wasm_load_book_bytes",
+    "xiangqix_wasm_load_pack_bytes",
+    "xiangqix_wasm_search_json",
+    "xiangqix_wasm_explain_json",
+    "xiangqix_wasm_review_move_json"
+  ],
+  "nets": {
+    "default": {
+      "file": "xiangqix_v6_0_small.xqnn",
+      "bytes": 2074060,
+      "sha256": "95cdd76f07c04d04777da08e558321f11e9da517e5e7648b59a79617d1e82172",
+      "url": "https://dl.xiangqix.com/xqnn/v6_0_small/xiangqix_v6_0_small.xqnn",
+      "role": "web-and-miniprogram-default"
+    },
+    "deep": {
+      "file": "xiangqix_v7_0.xqnn",
+      "bytes": 7930060,
+      "sha256": "668065445f8c3ec21bc7c40cfc349a5717a114a4e8840d6e3fb168a6039b94c6",
+      "url": "https://dl.xiangqix.com/xqnn/v7_0/xiangqix_v7_0.xqnn",
+      "role": "deep-analysis-tier"
+    }
+  }
+}

@@ -5,10 +5,10 @@ import {
   getEngineBackendKind,
   installNnueBackend,
   NnueWasmBackend,
+  nnueWasmImports,
   resolveDifficultySearchProfile,
   searchPosition,
-  xqWasmImports,
-  type XqWasmExports,
+  type NnueWasmExports,
 } from '../src/engine/xiangqiEngineCore';
 import { explainBestMove, pickReviewLandingPly } from '../src/radar';
 import type { EngineEvaluation, MoveRecord } from '../src/types/xiangqi';
@@ -47,8 +47,8 @@ describe('Engine strength & 3-tier fallback', () => {
         instantiate(bytes: Uint8Array, imports: object): Promise<{ instance: { exports: unknown } }>;
       };
     }).WebAssembly;
-    const { instance } = await wa.instantiate(fs.readFileSync(wasmPath), xqWasmImports());
-    const backend = new NnueWasmBackend(instance.exports as XqWasmExports, 8);
+    const { instance } = await wa.instantiate(fs.readFileSync(wasmPath), nnueWasmImports());
+    const backend = new NnueWasmBackend(instance.exports as NnueWasmExports, 8);
     expect(backend.isReady).toBe(true);
     expect(backend.nnueActive).toBe(false);
 
