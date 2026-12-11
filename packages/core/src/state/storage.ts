@@ -1,4 +1,4 @@
-import { ChessStyleProfile, DifficultyLevel, MistakePuzzleItem, UserPreferences, UserProgress } from '../types/xiangqi';
+import { AppTheme, ChessStyleProfile, DifficultyLevel, MistakePuzzleItem, UserPreferences, UserProgress } from '../types/xiangqi';
 import { DEFAULT_RANK_PROFILE, normalizeDifficulty } from '../data/rankSystem';
 import { resolveFontScheme, resolveXiangqiThemeId, themeIdToLegacyCraft } from '../data/xiangqiThemes';
 import { getCoreStorage } from '../adapter/PlatformAdapter';
@@ -92,6 +92,13 @@ function normalizeMistakeItem(m: MistakePuzzleItem): MistakePuzzleItem {
   };
 }
 
+/** 明暗归一：旧版「温润护眼 eyecare」「清朗浅色 light」统一为日间；未知值回退默认。 */
+export function normalizeAppTheme(raw: unknown): AppTheme {
+  if (raw === 'dark') return 'dark';
+  if (raw === 'light' || raw === 'eyecare') return 'light';
+  return DEFAULT_PREFS.theme;
+}
+
 export function loadPreferences(): UserPreferences {
   try {
     const raw = getCoreStorage().getItem(PREFS_KEY);
@@ -107,6 +114,7 @@ export function loadPreferences(): UserPreferences {
     return {
       ...DEFAULT_PREFS,
       ...parsed,
+      theme: normalizeAppTheme(parsed.theme),
       boardThemeId,
       themeId: boardThemeId,
       fontScheme,

@@ -795,7 +795,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             >
               {PIECE_LABELS[camp][type]}
             </span>
-            <span className={`text-[10px] font-mono-tabular mt-0.5 ${active ? 'font-semibold' : 'xq-text-muted'}`}>
+            <span className={`text-[11px] font-mono-tabular mt-0.5 ${active ? 'font-semibold' : 'xq-text-muted'}`}>
               余 {remaining}
             </span>
           </button>
@@ -831,7 +831,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             >
               {PIECE_LABELS[camp][type]}
             </span>
-            <span className={`text-[9.5px] font-mono-tabular mt-0.5 leading-none ${active ? 'font-semibold' : 'xq-text-muted'}`}>
+            <span className={`text-[11px] font-mono-tabular mt-0.5 leading-none ${active ? 'font-semibold' : 'xq-text-muted'}`}>
               {remaining}
             </span>
           </button>
@@ -849,7 +849,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           style={selectedTool !== 'eraser' ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
         >
           <Eraser className="w-3.5 h-3.5" />
-          <span className="text-[9.5px] mt-0.5 leading-none">删</span>
+          <span className="text-[11px] mt-0.5 leading-none">删</span>
         </button>
       ) : (
         <button
@@ -866,7 +866,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           >
             {setupTurn === 'red' ? '红先' : '黑先'}
           </span>
-          <span className="text-[9.5px] xq-text-muted mt-0.5 leading-none">⇄</span>
+          <span className="text-[11px] xq-text-muted mt-0.5 leading-none">⇄</span>
         </button>
       )}
     </div>

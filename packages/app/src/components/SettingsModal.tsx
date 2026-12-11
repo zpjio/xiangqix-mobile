@@ -11,9 +11,9 @@ import {
   themeIdToLegacyCraft,
   XIANGQI_THEME_LIST,
 } from '@xiangqix/core/data/xiangqiThemes';
+import { APPEARANCE_MODES, getPaletteSwatch, resolveMode } from '@/styles/appearance';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
-  AppTheme,
   Piece,
   UserPreferences,
   XiangqiThemeId,
@@ -37,11 +37,6 @@ const PREVIEW_PIECES: { id: string; piece: Piece }[] = [
   { id: 'b-roo', piece: { id: 'p-b-r', camp: 'black', type: 'rook', row: 0, col: 0 } },
 ];
 
-const THEMES: { id: AppTheme; label: string; desc: string; bgChip: string; accentChip: string }[] = [
-  { id: 'dark', label: '深墨夜案', desc: '深色护眼', bgChip: '#1C1A18', accentChip: '#D4A148' },
-  { id: 'eyecare', label: '温润熟宣', desc: '暖纸柔和', bgChip: '#E7E0CD', accentChip: '#9A6316' },
-  { id: 'light', label: '清朗素瓷', desc: '明亮清晰', bgChip: '#F8F9F6', accentChip: '#1D7858' },
-];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
@@ -136,7 +131,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* 一、外观与雅集棋具 */}
         <section className="flex flex-col gap-3.5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold xq-text-secondary">外观与雅集棋具</h3>
+            <h3 className="text-xs font-semibold xq-text-secondary">外观</h3>
             <span className="text-[11px] xq-text-muted">{activeTheme.name}</span>
           </div>
 
@@ -199,40 +194,58 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          {/* 3 套雅集套系（熟宣紫檀 / 宫廷大漆 / 宋韵汝窑） */}
+          {/* 棋具套系：决定整套界面的色温与强调色（Design Spec v2 · 套系定色相） */}
           <div>
-            <div className="text-xs font-medium xq-text-muted mb-2">棋具雅集</div>
+            <div className="flex items-baseline justify-between gap-2 mb-2">
+              <span className="text-xs font-medium xq-text-muted">棋具套系</span>
+              <span className="text-[11px] xq-text-muted">界面色调随套系自动配套</span>
+            </div>
             <div className="grid grid-cols-3 gap-2">
               {XIANGQI_THEME_LIST.map((suite) => {
                 const active = activeThemeId === suite.id;
+                const pageSwatch = getPaletteSwatch(prefs.theme, suite.id);
                 return (
                   <button
                     key={suite.id}
                     type="button"
                     aria-pressed={active}
                     onClick={() => handleSelectThemeSuite(suite.id)}
-                    className={`min-h-[60px] px-2.5 py-2 rounded-xl text-left flex flex-col justify-between cursor-pointer transition-colors ${
+                    className={`p-1.5 rounded-xl text-left flex flex-col gap-1.5 cursor-pointer transition-colors ${
                       active ? 'xq-option-selected' : 'xq-btn-secondary'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1 w-full">
-                      <span className="text-[13px] font-semibold whitespace-nowrap">{suite.name}</span>
+                    {/* 缩略「案台 + 棋盘 + 棋子」：一眼看出页面与棋具的配套关系 */}
+                    <span
+                      aria-hidden="true"
+                      className="relative w-full h-11 rounded-lg overflow-hidden flex items-center justify-center"
+                      style={{ backgroundColor: pageSwatch.canvas }}
+                    >
                       <span
-                        className="w-4 h-4 rounded-full border shrink-0 flex items-center justify-center"
+                        className="w-[62%] h-7 rounded-[5px] flex items-center justify-center gap-1.5"
                         style={{
                           backgroundColor: suite.preview.boardSwatch,
-                          borderColor: active ? 'var(--xq-selection-border)' : suite.preview.frameSwatch,
+                          border: `2px solid ${suite.preview.frameSwatch}`,
                         }}
-                        aria-hidden="true"
                       >
                         <span
-                          className="w-2 h-2 rounded-full border border-black/15"
-                          style={{ backgroundColor: suite.preview.redPieceSwatch }}
+                          className="w-3 h-3 rounded-full"
+                          style={{ backgroundColor: suite.preview.redPieceSwatch, boxShadow: `inset 0 0 0 1.5px ${suite.piece.redRingColor}` }}
+                        />
+                        <span
+                          className="w-3 h-3 rounded-full"
+                          style={{ backgroundColor: suite.preview.blackPieceSwatch, boxShadow: `inset 0 0 0 1.5px ${suite.piece.blackRingColor}` }}
                         />
                       </span>
-                    </div>
-                    <span className={`text-[10.5px] leading-tight truncate ${active ? 'opacity-85' : 'xq-text-muted'}`}>
-                      {suite.pieceLabel.split(' · ')[0]}
+                      <span
+                        className="absolute right-1 bottom-1 w-1.5 h-1.5 rounded-full"
+                        style={{ backgroundColor: pageSwatch.accent }}
+                      />
+                    </span>
+                    <span className="px-1 pb-0.5 flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[13px] font-semibold whitespace-nowrap">{suite.name}</span>
+                      <span className={`text-[11px] leading-tight truncate ${active ? 'opacity-85' : 'xq-text-muted'}`}>
+                        {suite.pieceLabel.split(' · ')[0]}
+                      </span>
                     </span>
                   </button>
                 );
@@ -240,40 +253,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          {/* 界面主题 */}
+          {/* 明暗：只决定亮度，色相交给套系 */}
           <div>
-            <div className="text-xs font-medium xq-text-muted mb-2">界面主题</div>
-            <div className="grid grid-cols-3 gap-2">
-              {THEMES.map((t) => {
-                const active = prefs.theme === t.id;
+            <div className="text-xs font-medium xq-text-muted mb-2">明暗</div>
+            <div className="grid grid-cols-2 gap-2">
+              {APPEARANCE_MODES.map((m) => {
+                const active = resolveMode(prefs.theme) === m.id;
+                const swatch = getPaletteSwatch(m.id, activeThemeId);
                 return (
                   <button
-                    key={t.id}
+                    key={m.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => onUpdatePrefs({ theme: t.id })}
-                    className={`min-h-[56px] px-2.5 py-2 rounded-xl text-left flex flex-col justify-between cursor-pointer transition-colors ${
+                    onClick={() => onUpdatePrefs({ theme: m.id })}
+                    className={`min-h-[52px] px-3 py-2 rounded-xl text-left flex items-center gap-2.5 cursor-pointer transition-colors ${
                       active ? 'xq-option-selected' : 'xq-btn-secondary'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1.5 w-full">
-                      <span className="text-[13px] font-semibold whitespace-nowrap">{t.label}</span>
-                      <span
-                        className="w-3.5 h-3.5 rounded-full border shrink-0 flex items-center justify-center"
-                        style={{
-                          backgroundColor: t.bgChip,
-                          borderColor: active ? 'var(--xq-selection-border)' : 'var(--xq-border-strong)',
-                        }}
-                        aria-hidden="true"
-                      >
-                        <span
-                          className="w-1.5 h-1.5 rounded-full"
-                          style={{ backgroundColor: t.accentChip }}
-                        />
-                      </span>
-                    </div>
-                    <span className={`text-[11px] whitespace-nowrap ${active ? 'opacity-85' : 'xq-text-muted'}`}>
-                      {t.desc}
+                    <span
+                      aria-hidden="true"
+                      className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center"
+                      style={{ backgroundColor: swatch.canvas, boxShadow: 'inset 0 0 0 1px var(--xq-border-strong)' }}
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: swatch.accent }} />
+                    </span>
+                    <span className="flex flex-col min-w-0">
+                      <span className="text-[13px] font-semibold whitespace-nowrap">{m.label}</span>
+                      <span className={`text-[11px] truncate ${active ? 'opacity-85' : 'xq-text-muted'}`}>{m.desc}</span>
                     </span>
                   </button>
                 );

@@ -36,6 +36,7 @@ import {
   SyncRecord,
   trimSyncedCollectionsForMobile,
   UserPreferences,
+  XiangqiThemeId,
   UserProgress,
 } from '@xiangqix/core';
 import { getLocalDateKey } from '@xiangqix/core/data/dailyPuzzles';
@@ -43,6 +44,7 @@ import { AI_PROFILE_MAP, applyRankedMatchOutcome, getRankForElo } from '@xiangqi
 import type { QuickAssessmentOutcome } from '@xiangqix/core/data/assessmentPack';
 import { grantIdempotentReward, normalizePointsWallet, performDailyCheckIn, POINTS_CONFIG } from '@xiangqix/core';
 import { initTaroPlatformAdapter } from '@/adapters/taroAdapter';
+import { getPaletteKey, getPaletteSwatch, resolveMode } from '@/styles/appearance';
 import {
   bindEmail,
   buildAccountSessionFromAuth,
@@ -70,11 +72,6 @@ import type { DesktopHandoffPayload } from '@/components/DesktopHandoffModal';
 
 initTaroPlatformAdapter();
 
-export const THEME_COLOR_MAP: Record<AppTheme, string> = {
-  eyecare: '#E7E0CD',
-  light: '#EFF1ED',
-  dark: '#141312',
-};
 
 const TAB_ROUTES: Record<MobileTab, string> = {
   challenge: '/pages/index/index',
@@ -261,10 +258,11 @@ export function useAppStoreSelector<T>(
   return useSyncExternalStore(subscribeAppStore, getSelectedSnapshot, getSelectedSnapshot);
 }
 
-export function syncThemeToWeapp(theme: AppTheme): void {
+export function syncThemeToWeapp(theme: AppTheme, suite?: XiangqiThemeId | null): void {
   if (process.env.TARO_ENV !== 'weapp') return;
-  const bg = THEME_COLOR_MAP[theme];
-  const front = theme === 'dark' ? '#ffffff' : '#000000';
+  const mode = resolveMode(theme);
+  const bg = getPaletteSwatch(mode, suite).canvas;
+  const front = mode === 'dark' ? '#ffffff' : '#000000';
   try {
     Taro.setBackgroundColor({
       backgroundColor: bg,
@@ -280,23 +278,26 @@ export function syncThemeToWeapp(theme: AppTheme): void {
   }
 }
 
-function syncThemeToDom(theme: AppTheme): void {
+function syncThemeToDom(prefs: Pick<UserPreferences, 'theme' | 'boardThemeId' | 'themeId'>): void {
+  const suite = prefs.boardThemeId || prefs.themeId;
   if (process.env.TARO_ENV === 'weapp') {
-    syncThemeToWeapp(theme);
+    syncThemeToWeapp(prefs.theme, suite);
     return;
   }
   if (typeof document === 'undefined') return;
+  const mode = resolveMode(prefs.theme);
   const root = document.documentElement;
-  root?.setAttribute?.('data-theme', theme);
-  root?.classList?.toggle?.('dark', theme === 'dark');
+  root?.setAttribute?.('data-theme', mode);
+  root?.setAttribute?.('data-palette', getPaletteKey(mode, suite));
+  root?.classList?.toggle?.('dark', mode === 'dark');
   const meta = document.querySelector?.('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute('content', THEME_COLOR_MAP[theme]);
+    meta.setAttribute('content', getPaletteSwatch(mode, suite).canvas);
   }
 }
 
 function scheduleSavePrefs(nextPrefs: UserPreferences): void {
-  syncThemeToDom(nextPrefs.theme);
+  syncThemeToDom(nextPrefs);
   if (prefsSaveTimer) clearTimeout(prefsSaveTimer);
   prefsSaveTimer = setTimeout(() => savePreferences(nextPrefs), 80);
 }
@@ -1297,7 +1298,7 @@ async function runRealCloudSync(): Promise<void> {
     }
     if (pulledPrefsChanged) {
       scheduleSavePrefs(curPrefs);
-      syncThemeToDom(curPrefs.theme);
+      syncThemeToDom(curPrefs);
     }
 
     const [ent, devs] = await Promise.all([
@@ -1541,4 +1542,4 @@ export function handleLogout(): void {
   scheduleSaveSession(nextSession);
 }
 
-syncThemeToDom(initialPrefs.theme);
+syncThemeToDom(initialPrefs);

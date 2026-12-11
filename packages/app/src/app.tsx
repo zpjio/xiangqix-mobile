@@ -62,7 +62,7 @@ export default function App({ children }: PropsWithChildren) {
   useDidShow(() => {
     refreshDayKey();
     const snap = getAppStoreSnapshot();
-    syncThemeToWeapp(snap.prefs.theme);
+    syncThemeToWeapp(snap.prefs.theme, snap.prefs.boardThemeId || snap.prefs.themeId);
     if (
       snap.accountSession.isLoggedIn &&
       Date.now() - (snap.accountSession.sync.lastSyncedAt || 0) > 30_000

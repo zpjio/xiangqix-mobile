@@ -215,7 +215,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                     >
                       <div className="text-[13px] leading-tight whitespace-nowrap">{profile.shortName}</div>
                       <div
-                        className={`text-[10.5px] mt-0.5 font-mono-tabular whitespace-nowrap ${
+                        className={`text-[11px] mt-0.5 font-mono-tabular whitespace-nowrap ${
                           active ? 'opacity-90' : 'xq-text-muted'
                         }`}
                       >

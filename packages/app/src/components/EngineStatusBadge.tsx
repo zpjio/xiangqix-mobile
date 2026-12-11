@@ -133,7 +133,7 @@ export const EngineStatusBadge: React.FC<EngineStatusBadgeProps> = ({
         </div>
 
         {status.url && (
-          <div className="text-[10px] xq-text-muted break-all">
+          <div className="text-[11px] xq-text-muted break-all">
             权重源：{status.url}
           </div>
         )}
@@ -153,7 +153,7 @@ export const EngineStatusBadge: React.FC<EngineStatusBadgeProps> = ({
         type="button"
         onClick={() => setExpanded((v) => !v)}
         title={meta.fullTitle}
-        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-medium whitespace-nowrap cursor-pointer transition-opacity hover:opacity-90"
+        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-medium whitespace-nowrap cursor-pointer transition-opacity hover:opacity-90"
         style={{
           color: meta.textColor,
           borderColor: meta.borderColor,
@@ -203,7 +203,7 @@ export const EngineStatusBadge: React.FC<EngineStatusBadgeProps> = ({
               {status.state === 'ready' ? ' · 校验通过' : ''}
             </div>
             {status.url && (
-              <div className="text-[10px] xq-text-muted break-all">
+              <div className="text-[11px] xq-text-muted break-all">
                 来源：{status.url}
               </div>
             )}

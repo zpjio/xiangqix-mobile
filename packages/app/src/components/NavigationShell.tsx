@@ -8,12 +8,14 @@ import {
   Swords,
   User,
 } from 'lucide-react';
-import { AppTheme, MobileTab, SyncStatus } from '@xiangqix/core';
+import { AppTheme, MobileTab, SyncStatus, XiangqiThemeId } from '@xiangqix/core';
 import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
+import { getAppearanceClassName } from '@/styles/appearance';
 
 interface NavigationShellProps {
   activeTab: MobileTab;
   theme: AppTheme;
+  suite?: XiangqiThemeId;
   isOnline: boolean;
   isLoggedIn: boolean;
   nickname?: string;
@@ -33,12 +35,13 @@ interface NavigationShellProps {
 const TABS: {
   id: MobileTab;
   label: string;
+  shortLabel: string;
   icon: React.ComponentType<{ className?: string; strokeWidth?: string | number }>;
 }[] = [
-  { id: 'challenge', label: '棋力评测', icon: Award },
-  { id: 'play', label: '实战对弈', icon: Swords },
-  { id: 'opening', label: '拆棋复盘', icon: BookOpen },
-  { id: 'studio', label: '局面编辑', icon: PenTool },
+  { id: 'challenge', label: '棋力评测', shortLabel: '练棋', icon: Award },
+  { id: 'play', label: '实战对弈', shortLabel: '对弈', icon: Swords },
+  { id: 'opening', label: '拆棋复盘', shortLabel: '复盘', icon: BookOpen },
+  { id: 'studio', label: '局面编辑', shortLabel: '摆谱', icon: PenTool },
 ];
 
 const IS_WEAPP = process.env.TARO_ENV === 'weapp';
@@ -46,6 +49,7 @@ const IS_WEAPP = process.env.TARO_ENV === 'weapp';
 export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   activeTab,
   theme,
+  suite,
   isOnline,
   isLoggedIn,
   nickname,
@@ -64,9 +68,9 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   const insets = getTaroSystemSafeInsets();
   return (
     <div
-      className={`xq-root xq-theme-${theme} min-h-dvh flex flex-col xq-canvas ${
+      className={`xq-root ${getAppearanceClassName(theme, suite)} min-h-dvh flex flex-col xq-canvas ${
         IS_WEAPP ? 'w-full max-w-full' : 'overflow-x-clip'
-      } ${theme === 'dark' ? 'dark' : ''}`}
+      }`}
       style={{
         ['--xq-capsule-right-inset' as string]: `${insets.capsuleRightInsetPx}px`,
         ['--xq-status-bar-top' as string]: `${insets.statusBarTopPx}px`,
@@ -266,16 +270,9 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
                 className="relative flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-[color,transform] duration-150 active:scale-[0.95]"
                 style={{ color: active ? 'var(--xq-accent-gold)' : 'var(--xq-text-muted)' }}
               >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-0 w-6 h-[2px] rounded-b-full"
-                    style={{ backgroundColor: 'var(--xq-accent-gold)' }}
-                  />
-                )}
                 <Icon className="w-[19px] h-[19px]" strokeWidth={active ? 2.2 : 1.75} />
-                <span className={`text-[10.5px] leading-none whitespace-nowrap ${active ? 'font-semibold' : 'font-medium'}`}>
-                  {t.label}
+                <span className={`text-[11px] leading-none whitespace-nowrap ${active ? 'font-semibold' : 'font-medium'}`}>
+                  {t.shortLabel}
                 </span>
               </button>
             );

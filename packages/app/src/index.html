@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>象棋X · 一方雅案，千变棋理</title>
     <meta name="description" content="承袭象棋X东方造物美学的移动端中国象棋与引擎分析工作台，内置本地象棋引擎实时胜率分析与复盘、古谱残局闯关、开局定式训练与FEN/PGN导入。" />
-    <meta name="theme-color" content="#141312" />
+    <meta name="theme-color" content="#15110E" />
     <meta name="format-detection" content="telephone=no, email=no, address=no" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -24,10 +24,21 @@
         try {
           var raw = localStorage.getItem('xiangqix_mobile_prefs_v1');
           if (!raw) return;
-          var theme = (JSON.parse(raw) || {}).theme;
-          if (theme !== 'dark' && theme !== 'light' && theme !== 'eyecare') return;
-          var canvas = theme === 'dark' ? '#141312' : theme === 'light' ? '#EFF1ED' : '#E7E0CD';
+          var prefs = JSON.parse(raw) || {};
+          var theme = prefs.theme === 'dark' ? 'dark' : prefs.theme === 'light' || prefs.theme === 'eyecare' ? 'light' : '';
+          if (!theme) return;
+          var suite = prefs.boardThemeId || prefs.themeId;
+          if (suite !== 'imperial-lacquer' && suite !== 'song-celadon') suite = 'xuan-rosewood';
+          /* 与 src/styles/appearance.ts PALETTE_SWATCHES.canvas 保持一致 */
+          var CANVAS = {
+            'light-xuan-rosewood': '#ECE5D6', 'dark-xuan-rosewood': '#15110E',
+            'light-imperial-lacquer': '#EBE6DF', 'dark-imperial-lacquer': '#0F0A09',
+            'light-song-celadon': '#E5EAE5', 'dark-song-celadon': '#0E1312'
+          };
+          var palette = theme + '-' + suite;
+          var canvas = CANVAS[palette];
           document.documentElement.setAttribute('data-theme', theme);
+          document.documentElement.setAttribute('data-palette', palette);
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', canvas);
           var statusBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');

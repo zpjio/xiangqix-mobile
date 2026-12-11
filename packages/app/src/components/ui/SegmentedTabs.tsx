@@ -38,7 +38,7 @@ export function SegmentedTabs<T extends string>({
           : 'inline-flex min-w-0 max-w-full overflow-x-auto no-scrollbar'
       } p-1 rounded-xl border gap-1`}
       style={{
-        backgroundColor: 'var(--xq-bg-canvas)',
+        backgroundColor: 'var(--xq-bg-surface)',
         borderColor: 'var(--xq-border-subtle)',
         gridTemplateColumns: fullWidth ? `repeat(${items.length}, minmax(0, 1fr))` : undefined,
       }}
@@ -52,7 +52,7 @@ export function SegmentedTabs<T extends string>({
             type="button"
             aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`${btnHeight} rounded-[8px] font-medium whitespace-nowrap ${
+            className={`${btnHeight} rounded-lg font-medium whitespace-nowrap ${
               fullWidth ? 'min-w-0' : 'shrink-0'
             } flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer transition-[background-color,color,transform,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] ${
               active

@@ -17,7 +17,12 @@ export interface Piece {
   col: number; // 0 (left) .. 8 (right)
 }
 
-export type AppTheme = 'eyecare' | 'light' | 'dark';
+/**
+ * 界面明暗（日间 / 夜间）。色相与材质由棋具套系 (XiangqiThemeId) 决定，
+ * 二者组合为 6 套配色 palette = `${AppTheme}-${XiangqiThemeId}`。
+ * 历史值 'eyecare' 在 loadPreferences 中迁移为 'light'。
+ */
+export type AppTheme = 'light' | 'dark';
 export type PieceCraftStyle = 'boxwood-ebony' | 'ebony-gilt' | 'jade-white';
 export type BoardMaterial = 'xuanpaper' | 'nanmu' | 'qinghua';
 export type XiangqiThemeId = 'xuan-rosewood' | 'imperial-lacquer' | 'song-celadon';

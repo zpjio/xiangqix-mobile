@@ -161,7 +161,7 @@ export const DeviceLimitPanel: React.FC<DeviceLimitPanelProps> = ({
                       <span>{dev.deviceName || platformLabel(dev.platform)}</span>
                       {idx === 0 && (
                         <span
-                          className="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0"
+                          className="text-[11px] px-1.5 py-0.5 rounded font-medium shrink-0"
                           style={{
                             backgroundColor: 'rgba(196, 134, 42, 0.14)',
                             color: 'var(--xq-accent-gold)',

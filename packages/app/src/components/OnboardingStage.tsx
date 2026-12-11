@@ -326,7 +326,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
                     : undefined
                 }
               >
-                <span className="font-mono-tabular text-[10px] opacity-75">{item.stepNumber}</span>
+                <span className="font-mono-tabular text-[11px] opacity-75">{item.stepNumber}</span>
                 <span>{item.pieceBadge}</span>
                 {done && (
                   <span

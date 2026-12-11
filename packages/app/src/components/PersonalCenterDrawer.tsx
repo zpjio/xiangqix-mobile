@@ -697,7 +697,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         >
                           <div className="min-w-0">
                             <div className="xq-text-primary truncate">{tx.title}</div>
-                            <div className="text-[10.5px] xq-text-muted font-mono-tabular">
+                            <div className="text-[11px] xq-text-muted font-mono-tabular">
                               {formatLedgerDate(tx.createdAt)}
                             </div>
                           </div>
@@ -747,7 +747,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 >
                   <span>{tab.label}</span>
                   {tab.badge > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[var(--xq-accent-crimson)] text-white leading-none">
+                    <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--xq-accent-crimson)] text-white leading-none">
                       {tab.badge > 9 ? '9+' : tab.badge}
                     </span>
                   )}
@@ -880,7 +880,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                                     style={{ backgroundColor: 'var(--xq-accent-gold)' }}
                                   />
                                 )}
-                                <span className="px-1.5 py-0.5 rounded text-[10px] xq-elevated xq-text-secondary shrink-0">
+                                <span className="px-1.5 py-0.5 rounded text-[11px] xq-elevated xq-text-secondary shrink-0">
                                   {catLabel[msg.category] || '系统'}
                                 </span>
                                 <span className="text-xs font-semibold xq-text-primary truncate">
@@ -888,7 +888,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                                 </span>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                                <span className="text-[10px] xq-text-muted font-mono-tabular">
+                                <span className="text-[11px] xq-text-muted font-mono-tabular">
                                   {formatLedgerDate(msg.createdAt)}
                                 </span>
                                 <button
@@ -1011,23 +1011,23 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div className="py-2.5 px-1">
-                    <div className="text-[10.5px] xq-text-muted">评测局</div>
+                    <div className="text-[11px] xq-text-muted">评测局</div>
                     <div className="text-[13.5px] font-bold xq-text-primary mt-0.5">{digest.rankedGames}</div>
                   </div>
                   <div className="py-2.5 px-1">
-                    <div className="text-[10.5px] xq-text-muted">胜率</div>
+                    <div className="text-[11px] xq-text-muted">胜率</div>
                     <div className="text-[13.5px] font-bold xq-text-primary mt-0.5">
                       {digest.rankedGames > 0 ? `${digest.winRatePct}%` : '--'}
                     </div>
                   </div>
                   <div className="py-2.5 px-1">
-                    <div className="text-[10.5px] xq-text-muted">连胜</div>
+                    <div className="text-[11px] xq-text-muted">连胜</div>
                     <div className="text-[13.5px] font-bold xq-text-primary mt-0.5">
                       {progress.rankProfile.winStreak}
                     </div>
                   </div>
                   <div className="py-2.5 px-1">
-                    <div className="text-[10.5px] xq-text-muted">待修错题</div>
+                    <div className="text-[11px] xq-text-muted">待修错题</div>
                     <div
                       className="text-[13.5px] font-bold mt-0.5"
                       style={{
@@ -1192,7 +1192,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="font-semibold xq-text-primary whitespace-nowrap">{entitlements.planName}</span>
                             {entitlements.planCode !== 'free' && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded-full xq-elevated xq-text-secondary whitespace-nowrap">
+                              <span className="text-[11px] px-1.5 py-0.5 rounded-full xq-elevated xq-text-secondary whitespace-nowrap">
                                 {entitlements.expiresAt ? `${formatExpiryDate(entitlements.expiresAt)} 到期` : '永久有效'}
                               </span>
                             )}
@@ -1218,7 +1218,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             }}
                           />
                         </div>
-                        <div className="flex items-center justify-between text-[10.5px]">
+                        <div className="flex items-center justify-between text-[11px]">
                           <span className="xq-text-muted">双端账号权益实时互通</span>
                           <button
                             type="button"

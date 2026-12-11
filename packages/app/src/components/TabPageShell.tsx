@@ -30,6 +30,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
   const shell = useAppStoreSelector((s) => ({
     activeTab: s.activeTab,
     theme: s.prefs.theme,
+    suite: s.prefs.boardThemeId || s.prefs.themeId,
     isOnline: s.isOnline,
     isLoggedIn: s.accountSession.isLoggedIn,
     nickname: s.accountSession.profile?.nickname,
@@ -70,6 +71,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
       <NavigationShell
         activeTab={tab}
         theme={shell.theme}
+        suite={shell.suite}
         isOnline={shell.isOnline}
         isLoggedIn={shell.isLoggedIn}
         nickname={shell.nickname}

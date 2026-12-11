@@ -28,6 +28,7 @@ import { LoginModal } from './LoginModal';
 import { PersonalCenterDrawer } from './PersonalCenterDrawer';
 import { SettingsModal } from './SettingsModal';
 import { PosterPreviewModal } from './ui/PosterPreviewModal';
+import { getAppearanceClassName } from '@/styles/appearance';
 
 const closeSettingsModal = () => setSettingsOpen(false);
 const closeAccountDrawer = () => setAccountDrawerOpen(false);
@@ -39,6 +40,7 @@ const closeHandoffModal = () => setHandoffPayload(null);
 export const GlobalOverlays: React.FC = React.memo(() => {
   const overlay = useAppStoreSelector((s) => ({
     theme: s.prefs.theme,
+    suite: s.prefs.boardThemeId || s.prefs.themeId,
     isOnline: s.isOnline,
     settingsOpen: s.settingsOpen,
     accountDrawerOpen: s.accountDrawerOpen,
@@ -61,7 +63,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
 
   return (
     <div
-      className={`xq-root xq-overlay-root xq-theme-${overlay.theme} ${overlay.theme === 'dark' ? 'dark' : ''}`}
+      className={`xq-root xq-overlay-root ${getAppearanceClassName(overlay.theme, overlay.suite)}`}
       style={safeStyle}
     >
       {overlay.settingsOpen && (

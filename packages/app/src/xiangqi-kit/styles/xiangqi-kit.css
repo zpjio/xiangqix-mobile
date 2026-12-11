@@ -44,8 +44,7 @@ button.xq-board-piece-hit {
 }
 
 /* 棋子与盘面专用书法字体族（离线子集优先，系统宋体/楷体兜底） */
-.xq-font-serif,
-.font-serif-sc {
+.xq-font-serif {
   font-family: "XiangqiSerifSubset", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
 }
 

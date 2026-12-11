@@ -14,6 +14,7 @@ import {
   isCampInCheck,
   isThemeUnlocked,
   mergeProgressBackup,
+  normalizeAppTheme,
   normalizePointsWallet,
   parseBranchedPgn,
   parseFen,
@@ -279,5 +280,12 @@ describe('@xiangqix/core handoff suites (0 DOM dependencies)', () => {
     });
     expect(rewardDup.granted).toBe(false);
     expect(rewardDup.nextWallet.balance).toBe(reward.nextWallet.balance);
+  });
+
+  it('10. 明暗主题兼容迁移：eyecare → light，未知值回退默认', () => {
+    expect(normalizeAppTheme('eyecare')).toBe('light');
+    expect(normalizeAppTheme('light')).toBe('light');
+    expect(normalizeAppTheme('dark')).toBe('dark');
+    expect(normalizeAppTheme('unknown')).toBe(DEFAULT_PREFS.theme);
   });
 });

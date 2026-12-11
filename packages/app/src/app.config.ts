@@ -28,7 +28,7 @@ export default defineAppConfig({
   workers: 'workers',
   window: {
     navigationStyle: 'custom',
-    backgroundColor: '#141312',
+    backgroundColor: '#15110E',
     backgroundTextStyle: 'light',
   },
 });

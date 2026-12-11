@@ -51,7 +51,7 @@ export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = React.memo(({
             {PIECE_LABELS[p.camp][p.type]}
           </span>
         ))}
-        {overflow > 0 && <span className="text-[10px] font-mono-tabular xq-text-muted">+{overflow}</span>}
+        {overflow > 0 && <span className="text-[11px] font-mono-tabular xq-text-muted">+{overflow}</span>}
       </span>
     );
   };

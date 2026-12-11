@@ -3414,7 +3414,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 {activeHint.explanation?.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold"
+                    className="px-1.5 py-0.5 rounded-md text-[11px] font-semibold"
                     style={{
                       backgroundColor: 'rgba(42, 112, 83, 0.14)',
                       color: 'var(--xq-accent-jade)',
@@ -3423,7 +3423,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     {tag}
                   </span>
                 ))}
-                <span className="text-[10px] font-mono-tabular xq-text-muted">
+                <span className="text-[11px] font-mono-tabular xq-text-muted">
                   D{activeHint.evaluation.depth}
                 </span>
               </div>

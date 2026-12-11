@@ -254,7 +254,7 @@ const MembershipSheetBody: React.FC<{
 
             <div className="p-2.5 rounded-xl border xq-border xq-elevated flex items-center justify-between gap-2">
               <div>
-                <div className="text-[10px] xq-text-muted">转账请备注 6 位口令</div>
+                <div className="text-[11px] xq-text-muted">转账请备注 6 位口令</div>
                 <div className="font-mono text-lg font-bold tracking-widest text-[var(--xq-accent-gold)]">
                   {order.remarkCode || '------'}
                 </div>
@@ -330,7 +330,7 @@ const MembershipSheetBody: React.FC<{
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-xs font-bold xq-text-primary">{sku.name}</span>
                         {sku.badge && (
-                          <span className="text-[9px] px-1 py-0.5 rounded bg-[var(--xq-accent-gold)]/20 text-[var(--xq-accent-gold)] whitespace-nowrap">
+                          <span className="text-[11px] px-1 py-0.5 rounded bg-[var(--xq-accent-gold)]/20 text-[var(--xq-accent-gold)] whitespace-nowrap">
                             {sku.badge}
                           </span>
                         )}
@@ -340,12 +340,12 @@ const MembershipSheetBody: React.FC<{
                           ¥{formatYuan(sku.priceCents)}
                         </span>
                         {sku.originalPriceCents && sku.originalPriceCents > sku.priceCents && (
-                          <span className="text-[10px] line-through xq-text-muted">
+                          <span className="text-[11px] line-through xq-text-muted">
                             ¥{formatYuan(sku.originalPriceCents)}
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 text-[10px] xq-text-muted leading-snug">
+                      <div className="mt-1 text-[11px] xq-text-muted leading-snug">
                         {sku.description}
                       </div>
                     </button>

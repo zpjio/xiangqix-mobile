@@ -185,7 +185,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                             color: QUALITY_TEXT[pair.red.quality].color,
                             borderColor: QUALITY_TEXT[pair.red.quality].color,
                           }}
-                          className="inline-flex items-center justify-center w-[17px] h-[17px] rounded-[3px] border text-[10px] font-serif-sc font-bold leading-none"
+                          className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[3px] border text-[11px] font-serif-sc font-bold leading-none"
                         >
                           {QUALITY_TEXT[pair.red.quality].label}
                         </span>
@@ -222,7 +222,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                             color: QUALITY_TEXT[pair.black.quality].color,
                             borderColor: QUALITY_TEXT[pair.black.quality].color,
                           }}
-                          className="inline-flex items-center justify-center w-[17px] h-[17px] rounded-[3px] border text-[10px] font-serif-sc font-bold leading-none"
+                          className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[3px] border text-[11px] font-serif-sc font-bold leading-none"
                         >
                           {QUALITY_TEXT[pair.black.quality].label}
                         </span>
@@ -315,7 +315,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                       {bestMoveExplanation.tags.map((tag) => (
                         <span
                           key={tag}
-                          className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold"
+                          className="px-1.5 py-0.5 rounded-md text-[11px] font-semibold"
                           style={{
                             backgroundColor: 'rgba(42, 112, 83, 0.14)',
                             color: 'var(--xq-accent-jade)',
@@ -557,19 +557,19 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div>
-                    <div className="text-[10px] xq-text-muted">开局精准度</div>
+                    <div className="text-[11px] xq-text-muted">开局精准度</div>
                     <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
                       {reviewStats.phases.opening !== null ? `${reviewStats.phases.opening}%` : '--'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] xq-text-muted">中局精准度</div>
+                    <div className="text-[11px] xq-text-muted">中局精准度</div>
                     <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
                       {reviewStats.phases.middlegame !== null ? `${reviewStats.phases.middlegame}%` : '--'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] xq-text-muted">残局精准度</div>
+                    <div className="text-[11px] xq-text-muted">残局精准度</div>
                     <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
                       {reviewStats.phases.endgame !== null ? `${reviewStats.phases.endgame}%` : '--'}
                     </div>
@@ -586,7 +586,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                     </span>
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <div
-                        className="inline-flex items-center rounded-lg p-0.5 border text-[10.5px]"
+                        className="inline-flex items-center rounded-lg p-0.5 border text-[11px]"
                         style={{ borderColor: 'var(--xq-border-subtle)' }}
                       >
                         {(
@@ -649,7 +649,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                         >
                           <div className="text-xs flex items-center flex-wrap gap-1.5">
                             <span
-                              className="px-1 py-0.5 rounded text-[10px] font-semibold leading-none"
+                              className="px-1 py-0.5 rounded text-[11px] font-semibold leading-none"
                               style={{
                                 backgroundColor:
                                   m.camp === 'red' ? 'rgba(166, 46, 40, 0.14)' : 'rgba(120, 120, 128, 0.16)',
@@ -661,7 +661,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                             <span className="font-mono-tabular xq-text-muted">第{m.ply}手</span>
                             <span className="font-serif-sc font-semibold xq-text-primary">{m.notation}</span>
                             <span
-                              className="inline-flex items-center justify-center w-[17px] h-[17px] rounded-[3px] border text-[10px] font-serif-sc font-bold leading-none"
+                              className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[3px] border text-[11px] font-serif-sc font-bold leading-none"
                               style={{
                                 color: QUALITY_TEXT[m.quality!].color,
                                 borderColor: QUALITY_TEXT[m.quality!].color,

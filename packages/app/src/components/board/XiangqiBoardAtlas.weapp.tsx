@@ -179,7 +179,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
               className="absolute -translate-x-1/2 -translate-y-1/2"
               style={{ left: pct.left, top: pct.top }}
             >
-              <Text className="text-[10px] font-bold text-[#C8372D]">
+              <Text className="text-[11px] font-bold text-[#C8372D]">
                 {info.level === 'loss' ? '禁' : '危'}
               </Text>
             </View>

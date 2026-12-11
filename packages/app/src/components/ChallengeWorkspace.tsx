@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Award,
   BookOpen,
   CheckCircle2,
@@ -8,8 +9,12 @@ import {
   EyeOff,
   Flame,
   GraduationCap,
+  Flag,
   Play,
+  RotateCcw,
+  ShieldCheck,
   Swords,
+  Target,
   Trash2,
 } from 'lucide-react';
 import {
@@ -56,7 +61,7 @@ interface ChallengeWorkspaceProps {
 }
 
 type TopicTab = 'mistakes' | 'antitrap' | 'tactics' | 'endgame';
-type SubView = 'hub' | 'quick-test' | 'micro-practice' | 'blindfold' | 'onboarding';
+type SubView = 'hub' | 'topics' | 'quick-test' | 'micro-practice' | 'blindfold' | 'onboarding';
 
 function getMistakePhase(ply: number): 'opening' | 'middlegame' | 'endgame' {
   if (ply <= 14) return 'opening';
@@ -99,10 +104,11 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   );
   const [confirmClearMastered, setConfirmClearMastered] = useState(false);
   const [subView, setSubView] = useState<SubView>('hub');
+  /** 微实战结束后回到发起它的那一层（首页 / 专题列表） */
+  const [practiceOrigin, setPracticeOrigin] = useState<'hub' | 'topics'>('hub');
   const [activeQueue, setActiveQueue] = useState<MicroPracticeTask[]>([]);
   const [queueIndex, setQueueIndex] = useState(0);
   const [localClearedAntiTrapIds, setLocalClearedAntiTrapIds] = useState<Record<string, boolean>>({});
-  const topicsSectionRef = useRef<HTMLElement | null>(null);
 
   const handleSelectTopicTab = (nextTab: TopicTab) => {
     setTopicTab(nextTab);
@@ -113,14 +119,14 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   useEffect(() => {
     if (!quickShortcut) return;
     if (quickShortcut.target === 'mistakes') {
-      setSubView('hub');
+      setSubView('topics');
       setTopicTab('mistakes');
       setTopicFilter('due');
       setConfirmClearMastered(false);
     } else if (quickShortcut.target === 'onboarding') {
       setSubView('onboarding');
     } else if (quickShortcut.target === 'repertoire') {
-      setSubView('hub');
+      setSubView('topics');
       setTopicTab('antitrap');
       setTopicFilter('all');
     } else {
@@ -248,6 +254,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     if (tasks.length === 0) return;
     setActiveQueue(tasks);
     setQueueIndex(startIdx);
+    setPracticeOrigin(subView === 'topics' ? 'topics' : 'hub');
     setSubView('micro-practice');
   };
 
@@ -317,7 +324,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         key={`${activeTask.id}-${queueIndex}`}
         task={activeTask}
         prefs={prefs}
-        onExit={() => setSubView('hub')}
+        onExit={() => setSubView(practiceOrigin)}
         onComplete={handleCompleteMicroPractice}
         onBonusSparringOutcome={onMistakeSparringOutcome}
         hasNextTask={queueIndex + 1 < activeQueue.length}
@@ -382,7 +389,12 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     } else {
       setTopicFilter('all');
     }
-    topicsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    setSubView('topics');
+  };
+
+  const openTopic = (tab: TopicTab) => {
+    handleSelectTopicTab(tab);
+    setSubView('topics');
   };
 
   // 已定级态动态计算唯一主推荐动作；仅在存在待巩固错题时展示次按钮，避免与下方专题重复
@@ -419,221 +431,72 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
   const PrimaryActionIcon = primaryAction.icon;
 
-  return (
-    <div className="w-full max-w-5xl mx-auto flex flex-col gap-3 sm:gap-4 pb-4">
-      {/* 1. 棋力中枢单卡（新老分态 + 段位与诊断合并 + 唯一焦点主按钮，释放移动端首屏空间给实用专题） */}
-      {!isCalibrated ? (
-        <section
-          className="rounded-2xl xq-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 lg:gap-6"
-        >
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex items-center justify-between lg:justify-start gap-2.5 text-[11.5px] font-semibold xq-text-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <Award className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>棋力定级中枢</span>
-              </span>
-              <span className="font-mono-tabular">5 题 · 约 3 分钟</span>
-            </div>
-            <h1 className="text-[22px] sm:text-[24px] font-bold font-serif-sc xq-text-primary leading-tight">
-              棋力待定级
-            </h1>
-            <p className="text-[12.5px] sm:text-[13px] xq-text-secondary leading-relaxed">
-              先用 5 道阶梯实战题校准初始段位，自动生成开中残薄弱诊断；完成后快测将自动收拢至底部。
-            </p>
-            <button
-              type="button"
-              onClick={() => setSubView('onboarding')}
-              className="inline-flex items-center gap-1 pt-0.5 text-[12px] font-medium xq-text-muted hover:text-[var(--xq-text-primary)] transition-colors cursor-pointer"
-            >
-              <GraduationCap className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>刚接触象棋？先学 12 关零基础走法入门</span>
-              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-            </button>
-          </div>
+  // 首页 2×2 专项训练入口所需的进度摘要
+  const hubAntiTrapCleared = ANTI_TRAP_SCENARIOS.filter(
+    (item) => Boolean(progress.antiTrapClears?.[item.id] || localClearedAntiTrapIds[item.id])
+  ).length;
+  const hubTacticsMastered = TACTIC_ENCYCLOPEDIA.filter((t) => Boolean(progress.masteredTactics?.[t.id])).length;
+  const hubEndgameCleared = ENDGAME_THEORY_LIST.filter((e) => Boolean(progress.endgameClears?.[e.id])).length;
+  const trainingTiles: {
+    id: TopicTab;
+    title: string;
+    meta: string;
+    pct: number;
+    icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
+    alert?: boolean;
+  }[] = [
+    {
+      id: 'mistakes',
+      title: '错题档案',
+      meta:
+        sortedMistakes.length === 0
+          ? '对局漏着自动收录'
+          : dueMistakes.length > 0
+          ? `待巩固 ${dueMistakes.length} 题`
+          : `已巩固 ${archivedMistakes.length} 题`,
+      pct: sortedMistakes.length === 0 ? 0 : Math.round((archivedMistakes.length / sortedMistakes.length) * 100),
+      icon: RotateCcw,
+      alert: dueMistakes.length > 0,
+    },
+    {
+      id: 'antitrap',
+      title: '防飞刀',
+      meta: `前 8 手避坑 · ${hubAntiTrapCleared}/${ANTI_TRAP_SCENARIOS.length}`,
+      pct: Math.round((hubAntiTrapCleared / Math.max(1, ANTI_TRAP_SCENARIOS.length)) * 100),
+      icon: ShieldCheck,
+    },
+    {
+      id: 'tactics',
+      title: '杀法直觉',
+      meta: `经典杀势 · ${hubTacticsMastered}/${TACTIC_ENCYCLOPEDIA.length}`,
+      pct: Math.round((hubTacticsMastered / Math.max(1, TACTIC_ENCYCLOPEDIA.length)) * 100),
+      icon: Target,
+    },
+    {
+      id: 'endgame',
+      title: '残局赢棋',
+      meta: `实用残局 · ${hubEndgameCleared}/${ENDGAME_THEORY_LIST.length}`,
+      pct: Math.round((hubEndgameCleared / Math.max(1, ENDGAME_THEORY_LIST.length)) * 100),
+      icon: Flag,
+    },
+  ];
 
-          <div className="grid grid-cols-[1.45fr_1fr] gap-2.5 shrink-0 lg:min-w-[310px]">
-            <button
-              type="button"
-              onClick={() => setSubView('quick-test')}
-              className="min-h-[46px] px-3.5 rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <Compass className="w-4 h-4 shrink-0" />
-              <span>开始 3 分钟快测</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleStartExam}
-              className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5 shrink-0" />
-              <span>实战定级</span>
-            </button>
-          </div>
-        </section>
-      ) : (
-        <section
-          className="rounded-2xl xq-card p-4 sm:p-5 flex flex-col lg:grid lg:grid-cols-[1.15fr_1fr] lg:items-center gap-3 lg:gap-6"
-        >
-          {/* 左/上：段位坐标 + 进度条 + 无边框单行战绩 */}
-          <div className="space-y-2.5 min-w-0">
-            <div className="flex items-baseline justify-between gap-3">
-              <div className="flex items-baseline gap-2 min-w-0">
-                <h1 className="text-[22px] sm:text-[25px] font-bold font-serif-sc xq-text-primary leading-tight truncate">
-                  {rankInfo.current.name}
-                </h1>
-                {rankProfile.lastDelta !== null && rankProfile.lastDelta !== 0 && (
-                  <span
-                    className="text-[12px] font-bold font-mono-tabular shrink-0"
-                    style={{
-                      color:
-                        rankProfile.lastDelta > 0
-                          ? 'var(--xq-accent-jade)'
-                          : 'var(--xq-accent-crimson)',
-                    }}
-                  >
-                    {rankProfile.lastDelta > 0 ? `+${rankProfile.lastDelta}` : rankProfile.lastDelta}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-baseline gap-1 font-mono-tabular shrink-0">
-                <span
-                  className="text-[22px] sm:text-[25px] font-extrabold leading-none"
-                  style={{ color: 'var(--xq-accent-gold)' }}
-                >
-                  {rankProfile.elo}
-                </span>
-                <span className="text-[11px] xq-text-muted">分</span>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2 text-[11.5px] sm:text-[12px] xq-text-secondary font-mono-tabular">
-                <span className="truncate">
-                  {promotionTarget ? (
-                    <span className="font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
-                      已解锁「{promotionTarget.name}」晋级守关赛
-                    </span>
-                  ) : rankInfo.next ? (
-                    `距 ${rankInfo.next.name} 差 ${rankInfo.pointsToNext} 分`
-                  ) : (
-                    '已达最高棋力段位'
-                  )}
-                </span>
-                <span className="shrink-0">考官：{examOpponent.name}</span>
-              </div>
-              <div
-                className="w-full h-1.5 rounded-full overflow-hidden"
-                style={{ backgroundColor: 'var(--xq-border-subtle)' }}
-              >
-                <div
-                  className="h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${promotionTarget ? 100 : rankInfo.progressPct}%`,
-                    backgroundColor: 'var(--xq-accent-gold)',
-                  }}
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] sm:text-[12px] xq-text-muted font-mono-tabular">
-                {rankProfile.rankedGames > 0 ? (
-                  <>
-                    <span>评测 {rankProfile.rankedGames} 局</span>
-                    <span className="opacity-45">·</span>
-                    <span>胜率 {winRatePct}%</span>
-                    <span className="opacity-45">·</span>
-                    <span>连胜 {rankProfile.winStreak}</span>
-                    <span className="opacity-45">·</span>
-                    <span>峰值 {rankProfile.peakElo}</span>
-                  </>
-                ) : (
-                  <>
-                    <span>快测已定级</span>
-                    <span className="opacity-45">·</span>
-                    <span>峰值 {rankProfile.peakElo}</span>
-                    <span className="opacity-45">·</span>
-                    <span>待实战评测校验</span>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* 右/下：仅在存在待巩固漏着时展示紧凑诊断条，清零后自动收起释放首屏空间 */}
-          <div
-            className={`lg:border-l lg:pl-6 flex flex-col gap-3 ${
-              dueMistakes.length > 0 && weakness && weakness.totalMistakes > 0
-                ? 'border-t pt-3 lg:border-t-0 lg:pt-0'
-                : 'pt-0.5 lg:pt-0'
-            }`}
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
+  // 二级页：专题列表（原首页题库整体下沉，功能不变）
+  if (subView === 'topics') {
+    return (
+      <div className="w-full max-w-5xl mx-auto flex flex-col gap-3 sm:gap-4 pb-4">
+        <div className="flex items-center gap-2 -ml-1">
+          <button
+            type="button"
+            onClick={() => setSubView('hub')}
+            aria-label="返回练棋首页"
+            className="min-w-[40px] min-h-[40px] rounded-xl inline-flex items-center justify-center xq-text-secondary hover:bg-[var(--xq-bg-hover)] cursor-pointer"
           >
-            {dueMistakes.length > 0 && weakness && weakness.totalMistakes > 0 && (
-              <button
-                type="button"
-                onClick={handleJumpToDiagnosisMistakes}
-                className="w-full min-h-[44px] -mx-1.5 px-1.5 py-1 rounded-xl text-left hover:bg-[var(--xq-bg-hover)] transition-colors flex items-center justify-between gap-2 cursor-pointer"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-[12.5px]">
-                    <span className="font-semibold xq-text-primary truncate">
-                      薄弱：{phaseLabels[weakness.weakestPhase]}
-                    </span>
-                    <span
-                      className="font-mono-tabular font-semibold shrink-0"
-                      style={{ color: 'var(--xq-accent-crimson)' }}
-                    >
-                      均损 {weakness.avgLossPawns} 兵
-                    </span>
-                  </div>
-                  <div className="mt-0.5 text-[11.5px] xq-text-muted font-mono-tabular truncate">
-                    开 {weakness.phaseCounts.opening} / 中 {weakness.phaseCounts.middlegame} / 残{' '}
-                    {weakness.phaseCounts.endgame}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <span
-                    className="text-[11.5px] font-semibold font-mono-tabular whitespace-nowrap"
-                    style={{ color: 'var(--xq-accent-crimson)' }}
-                  >
-                    待巩固 {dueMistakes.length}
-                  </span>
-                  <ChevronRight className="w-4 h-4 xq-text-muted" />
-                </div>
-              </button>
-            )}
-
-            {secondaryAction ? (
-              <div className="grid grid-cols-[1.45fr_1fr] gap-2.5">
-                <button
-                  type="button"
-                  onClick={primaryAction.onClick}
-                  className="min-h-[46px] px-3.5 rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                >
-                  <PrimaryActionIcon className="w-4 h-4 shrink-0" />
-                  <span>{primaryAction.label}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={secondaryAction.onClick}
-                  className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap cursor-pointer"
-                >
-                  <span>{secondaryAction.label}</span>
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={primaryAction.onClick}
-                className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-[14px] font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
-              >
-                <PrimaryActionIcon className="w-4 h-4 shrink-0" />
-                <span>{primaryAction.label}</span>
-              </button>
-            )}
-          </div>
-        </section>
-      )}
-
-      {/* 3. 实用专题：进度摘要 + 分类筛选 + 响应式双列紧凑卡片 */}
+            <ArrowLeft className="w-[18px] h-[18px]" />
+          </button>
+          <h2 className="text-[20px] font-bold font-serif-sc xq-text-primary leading-tight">专项训练</h2>
+        </div>
+      {/* 专题列表（二级页）：分类 Tab + 进度摘要 + 筛选 + 双列卡片 */}
       {(() => {
         const isAntiTrapCleared = (id: string) =>
           Boolean(progress.antiTrapClears?.[id] || localClearedAntiTrapIds[id]);
@@ -740,14 +603,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               };
 
         return (
-          <section ref={topicsSectionRef} className="space-y-2.5">
+          <section className="space-y-2.5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div className="flex items-center justify-between sm:justify-start gap-2.5">
-                <h2 className="text-[15px] font-bold xq-text-primary">实用专题</h2>
-                <span className="sm:hidden text-[11.5px] font-medium xq-text-muted font-mono-tabular whitespace-nowrap">
-                  {progressSummary.label}
-                </span>
-              </div>
               <SegmentedTabs<TopicTab>
                 value={topicTab}
                 onChange={handleSelectTopicTab}
@@ -768,7 +625,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
             {/* 紧凑进度摘要 + 语义分类筛选条（无嵌套重边框，筛选激活态克制不抢主 CTA） */}
             <div className="px-0.5 py-1 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-              <div className="hidden sm:flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <span className="text-xs font-semibold xq-text-primary font-mono-tabular whitespace-nowrap">
                   {progressSummary.label}
                 </span>
@@ -820,7 +677,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 {sortedMistakes.length === 0 ? (
                   <div className="rounded-2xl xq-card p-6 text-center space-y-3">
                     <div className="text-[14px] font-semibold xq-text-primary">暂无错题记录</div>
-                    <p className="text-[12.5px] xq-text-muted max-w-md mx-auto">
+                    <p className="text-[13px] xq-text-muted max-w-md mx-auto">
                       快测或复盘中发现的关键失误将自动收入这里。
                     </p>
                     <div className="flex items-center justify-center gap-2.5 pt-1">
@@ -849,7 +706,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span>今日错题已全部巩固</span>
                     </div>
-                    <p className="text-[12.5px] xq-text-muted max-w-md mx-auto font-mono-tabular">
+                    <p className="text-[13px] xq-text-muted max-w-md mx-auto font-mono-tabular">
                       {coolingMistakesCount > 0 && masteredMistakes.length > 0
                         ? `${coolingMistakesCount} 题已进入间隔复习，${masteredMistakes.length} 题满阶已掌握并归档。`
                         : masteredMistakes.length > 0
@@ -1180,6 +1037,240 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </section>
         );
       })()}
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full max-w-5xl mx-auto flex flex-col gap-3 sm:gap-4 pb-4">
+      {/* 1. 棋力中枢单卡（新老分态 + 段位与诊断合并 + 唯一焦点主按钮，释放移动端首屏空间给实用专题） */}
+      {!isCalibrated ? (
+        <section
+          className="rounded-2xl xq-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 lg:gap-6"
+        >
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center justify-between lg:justify-start gap-2.5 text-[12px] font-semibold xq-text-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <Award className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span>棋力定级中枢</span>
+              </span>
+              <span className="font-mono-tabular">5 题 · 约 3 分钟</span>
+            </div>
+            <h1 className="text-[24px] font-bold font-serif-sc xq-text-primary leading-tight">
+              棋力待定级
+            </h1>
+            <p className="text-[13px] xq-text-secondary leading-relaxed">
+              5 道阶梯实战题校准初始段位，自动生成开中残薄弱诊断。
+            </p>
+          </div>
+
+          <div className="grid grid-cols-[1.45fr_1fr] gap-2.5 shrink-0 lg:min-w-[310px]">
+            <button
+              type="button"
+              onClick={() => setSubView('quick-test')}
+              className="min-h-[46px] px-3.5 rounded-xl xq-btn-primary text-[14px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Compass className="w-4 h-4 shrink-0" />
+              <span>开始 3 分钟快测</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleStartExam}
+              className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 shrink-0" />
+              <span>实战定级</span>
+            </button>
+          </div>
+        </section>
+      ) : (
+        <section
+          className="rounded-2xl xq-card p-4 sm:p-5 flex flex-col lg:grid lg:grid-cols-[1.15fr_1fr] lg:items-center gap-3 lg:gap-6"
+        >
+          {/* 左/上：段位坐标 + 进度条 + 单行精简战绩 */}
+          <div className="space-y-2.5 min-w-0">
+            <div className="flex items-baseline justify-between gap-3">
+              <div className="flex items-baseline gap-2 min-w-0">
+                <h1 className="text-[24px] font-bold font-serif-sc xq-text-primary leading-tight truncate">
+                  {rankInfo.current.name}
+                </h1>
+                {rankProfile.lastDelta !== null && rankProfile.lastDelta !== 0 && (
+                  <span
+                    className="text-[12px] font-bold font-mono-tabular shrink-0"
+                    style={{
+                      color:
+                        rankProfile.lastDelta > 0
+                          ? 'var(--xq-accent-jade)'
+                          : 'var(--xq-accent-crimson)',
+                    }}
+                  >
+                    {rankProfile.lastDelta > 0 ? `+${rankProfile.lastDelta}` : rankProfile.lastDelta}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-baseline gap-1 font-mono-tabular shrink-0">
+                <span
+                  className="text-[24px] font-extrabold leading-none"
+                  style={{ color: 'var(--xq-accent-gold)' }}
+                >
+                  {rankProfile.elo}
+                </span>
+                <span className="text-[11px] xq-text-muted">分</span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div
+                className="w-full h-1.5 rounded-full overflow-hidden"
+                style={{ backgroundColor: 'var(--xq-border-subtle)' }}
+              >
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${promotionTarget ? 100 : rankInfo.progressPct}%`,
+                    backgroundColor: 'var(--xq-accent-gold)',
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[12px] xq-text-secondary font-mono-tabular">
+                <span className="truncate">
+                  {promotionTarget ? (
+                    <span className="font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+                      已解锁「{promotionTarget.name}」晋级守关赛
+                    </span>
+                  ) : rankInfo.next ? (
+                    `距 ${rankInfo.next.name} 差 ${rankInfo.pointsToNext} 分`
+                  ) : (
+                    '已达最高棋力段位'
+                  )}
+                </span>
+                <span className="shrink-0 xq-text-muted">
+                  {rankProfile.rankedGames > 0
+                    ? `胜率 ${winRatePct}% · ${rankProfile.rankedGames} 局`
+                    : `考官：${examOpponent.name}`}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* 右/下：仅在存在待巩固漏着时展示紧凑诊断条，清零后自动收起释放首屏空间 */}
+          <div
+            className={`lg:border-l lg:pl-6 flex flex-col gap-3 ${
+              dueMistakes.length > 0 && weakness && weakness.totalMistakes > 0
+                ? 'border-t pt-3 lg:border-t-0 lg:pt-0'
+                : 'pt-0.5 lg:pt-0'
+            }`}
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            {dueMistakes.length > 0 && weakness && weakness.totalMistakes > 0 && (
+              <button
+                type="button"
+                onClick={handleJumpToDiagnosisMistakes}
+                className="w-full min-h-[40px] -mx-1.5 px-1.5 py-1 rounded-xl text-left hover:bg-[var(--xq-bg-hover)] transition-colors flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="text-[12px] xq-text-primary font-medium truncate">
+                  薄弱：{phaseLabels[weakness.weakestPhase]} ·{' '}
+                  <span className="font-mono-tabular" style={{ color: 'var(--xq-accent-crimson)' }}>
+                    均损 {weakness.avgLossPawns} 兵
+                  </span>
+                </span>
+                <span className="flex items-center gap-1 shrink-0">
+                  <span
+                    className="text-[12px] font-semibold font-mono-tabular whitespace-nowrap"
+                    style={{ color: 'var(--xq-accent-crimson)' }}
+                  >
+                    待巩固 {dueMistakes.length}
+                  </span>
+                  <ChevronRight className="w-4 h-4 xq-text-muted" />
+                </span>
+              </button>
+            )}
+
+            {secondaryAction ? (
+              <div className="grid grid-cols-[1.45fr_1fr] gap-2.5">
+                <button
+                  type="button"
+                  onClick={primaryAction.onClick}
+                  className="min-h-[46px] px-3.5 rounded-xl xq-btn-primary text-[14px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <PrimaryActionIcon className="w-4 h-4 shrink-0" />
+                  <span>{primaryAction.label}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={secondaryAction.onClick}
+                  className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap cursor-pointer"
+                >
+                  <span>{secondaryAction.label}</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={primaryAction.onClick}
+                className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-[14px] font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+              >
+                <PrimaryActionIcon className="w-4 h-4 shrink-0" />
+                <span>{primaryAction.label}</span>
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 2. 专项训练 2×2：首页只给入口与进度，列表下沉到二级页 */}
+      <section className="flex flex-col gap-2.5">
+        <div className="flex items-baseline justify-between gap-2 px-0.5">
+          <h2 className="text-[15px] font-semibold xq-text-primary">专项训练</h2>
+          <span className="text-[11px] xq-text-muted">每题约 3 分钟</span>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {trainingTiles.map((tile) => {
+            const TileIcon = tile.icon;
+            return (
+              <button
+                key={tile.id}
+                type="button"
+                onClick={() => openTopic(tile.id)}
+                className="relative rounded-2xl xq-card p-3.5 min-h-[104px] flex flex-col items-stretch justify-between gap-2.5 text-left hover:border-[var(--xq-border-strong)] active:scale-[0.98] transition-[border-color,transform] duration-150 cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: 'var(--xq-selection-bg)' }}
+                  >
+                    <TileIcon className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
+                  </span>
+                  {tile.alert ? (
+                    <span
+                      aria-label="有待巩固错题"
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: 'var(--xq-accent-crimson)' }}
+                    />
+                  ) : (
+                    <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
+                  )}
+                </div>
+                <div className="min-w-0 flex flex-col gap-1">
+                  <span className="text-[14px] font-semibold xq-text-primary truncate">{tile.title}</span>
+                  <span
+                    className="text-[11px] font-mono-tabular truncate"
+                    style={{ color: tile.alert ? 'var(--xq-accent-crimson)' : 'var(--xq-text-muted)' }}
+                  >
+                    {tile.meta}
+                  </span>
+                </div>
+                <div className="w-full h-[3px] rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-border-subtle)' }}>
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{ width: `${tile.pct}%`, backgroundColor: 'var(--xq-accent-jade)' }}
+                  />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* 次级安静入口：定级完成后收拢的「棋力快测复测」 / 盲棋心算 / 入门走法 */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px] xq-text-muted">
