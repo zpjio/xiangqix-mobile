@@ -1,13 +1,13 @@
 {
   "engineRef": "v7.1.0",
-  "provenance": "local-build",
+  "provenance": "release",
   "variant": "scalar",
-  "source": "local:xiangqix_engine.wasm",
+  "source": "https://github.com/zpjio/xiangqix-engine/releases/download/v7.1.0",
   "abiVersion": 4,
   "wasmBytes": 528029,
-  "wasmSha256": "de7874b8c8d7dcf9bfbdd0c647356039f63ba131715c09ce4d3e236a44d1cf04",
-  "brotliBytes": 115135,
-  "brotliSha256": "b4628027ce6203363acd20ca5c2b44ccc65ff41480e691e62a29ed82b3c89cee",
+  "wasmSha256": "78cbcce19f82dfb8ebb2f76c0bf1f22cfb759e724aec84eaf54c9de5f5843f52",
+  "brotliBytes": 115168,
+  "brotliSha256": "76c30a3928e9637829b12f42ab848f6a43479044784223f969e1285c88660713",
   "imports": [
     "env.xiangqix_now_ms"
   ],
