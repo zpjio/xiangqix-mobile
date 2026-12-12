@@ -2891,17 +2891,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 {formatClock(clockMs)}
               </span>
             )}
-            {isTopSeat && !isRatedExam && showClock && clockRunning && !endState && (
-              <button
-                type="button"
-                onClick={() => setClockPaused((p) => !p)}
-                aria-label={clockPaused ? '继续计时' : '暂停计时'}
-                title={clockPaused ? '继续计时' : '暂停计时'}
-                className="min-w-[36px] min-h-[36px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer shrink-0"
-              >
-                {clockPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-              </button>
-            )}
             {isTopSeat && !isRatedExam && (
               <button
                 type="button"
