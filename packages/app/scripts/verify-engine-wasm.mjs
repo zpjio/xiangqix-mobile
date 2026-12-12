@@ -10,6 +10,7 @@
  *   3. 产物 import / export 清单 == lock
  *   4. netManifest.ts 中钉扎的权重 sha256 / 体积 == lock.nets（防止代码与 lock 漂移）
  *   5. engine-assets/engine-wasm.json 与 lock 同源
+ *   6. 微信小程序 wasm 布局（源码层）：运行时正本在 worker 目录外，且 workers/ 有同源校验副本
  *
  * 接入 `pnpm check`：任何一项不通过就阻断构建，避免“声称 vX、实为别的东西”。
  */
@@ -35,6 +36,47 @@ const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
 const wasmPath = path.join(assetsDir, lock.wasm.file);
 const brPath = path.join(assetsDir, lock.wasmBr.file);
+
+// 微信硬规则：Worker 内用 WXWebAssembly 时，运行时 .wasm 必须在 worker 目录**之外**，
+// 因为 workers/ 只会打包 .js，非 .js 文件会被静默剔除 —— 线上表现就是 `load wasm failed!`
+// 然后降级到基础引擎。另需在 workers/ 放一份同源副本：微信开发者工具上传发行包时会去
+// worker 目录读该 wasm 做校验，缺失即 ENOENT 上传失败（但它不会被打进包，仅工具校验用途）。
+// 这里在源码层把运行时路径钉死；实际 dist 字节与两份副本一致性由 build:weapp 末尾的
+// verify-weapp-wasm-layout.mjs 校验。
+const weappSource = fs.readFileSync(
+  path.join(appRoot, 'src/nnue/weappWeightsProvider.ts'),
+  'utf8'
+);
+const configSource = fs.readFileSync(path.join(appRoot, 'config/index.ts'), 'utf8');
+const runtimeWasmPath = weappSource.match(/WEAPP_WASM_PATH\s*=\s*['"]([^'"]+)['"]/)?.[1];
+const copyTargets = [
+  ...configSource.matchAll(
+    /from:\s*['"]engine-assets\/xiangqix_engine\.wasm\.br['"],\s*to:\s*['"]([^'"]+)['"]/g
+  ),
+].map((m) => m[1]);
+const inWorkerDir = (p) => p.split('/').includes('workers');
+const runtimeCopyTarget = copyTargets.find((p) => !inWorkerDir(p));
+const uploadProbeTarget = 'dist/weapp/workers/xiangqix_engine.wasm.br';
+
+check(Boolean(runtimeWasmPath), 'weappWeightsProvider.ts 缺少 WEAPP_WASM_PATH');
+check(
+  !runtimeWasmPath || !inWorkerDir(runtimeWasmPath),
+  `运行时 wasm 路径 "${runtimeWasmPath}" 位于 workers/ 内（微信打包会剔除该 wasm）`
+);
+check(Boolean(runtimeCopyTarget), 'config/index.ts 缺少 worker 目录外的 wasm 正本 copy pattern');
+check(
+  copyTargets.length === 2,
+  `config/index.ts 应有且仅有 2 条 wasm.br copy pattern（正本 + workers 校验副本），实际 ${copyTargets.length} 条`
+);
+check(
+  Boolean(runtimeWasmPath && runtimeCopyTarget) &&
+    runtimeCopyTarget === `dist/weapp/${runtimeWasmPath}`,
+  `wasm 路径不一致：正本 copy 到 "${runtimeCopyTarget}"，运行时读 "${runtimeWasmPath}"`
+);
+check(
+  copyTargets.includes(uploadProbeTarget),
+  `config/index.ts 缺少 ${uploadProbeTarget} 的校验副本 copy pattern（开发者工具上传会 ENOENT）`
+);
 
 // 小程序只能用 scalar 变体；lock 里必须是它，防止误锁 simd128 产物。
 check(lock.variant === 'scalar', `variant ${lock.variant} != scalar（小程序 WXWebAssembly 只支持 scalar）`);
@@ -108,7 +150,8 @@ if (problems.length === 0) {
 if (problems.length > 0) {
   console.error(`[engine:verify] ${problems.length} problem(s):`);
   for (const p of problems) console.error(`  - ${p}`);
-  console.error('[engine:verify] 修复：pnpm --filter @xiangqix/app engine:sync --from-release');
+  console.error('[engine:verify] 产物漂移修复：pnpm --filter @xiangqix/app engine:sync --from-release');
+  console.error('[engine:verify] wasm 路径问题：正本在 dist/weapp/engine/ 且 WEAPP_WASM_PATH 指向它，workers/ 下留同源校验副本');
   process.exit(1);
 }
 

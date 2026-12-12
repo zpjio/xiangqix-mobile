@@ -46,7 +46,16 @@ export default defineConfig<'webpack5'>(async (merge) => {
         ...(process.env.TARO_ENV === 'weapp'
           ? [
               { from: 'src/workers/xiangqiEngine.js', to: 'dist/weapp/workers/xiangqiEngine.js' },
-              // xiangqix-engine wasm（Brotli，~95KB）；WXWebAssembly 只能加载代码包内文件
+              // xiangqix-engine wasm（Brotli，~115KB）。微信硬规则：Worker 内用 WXWebAssembly
+              // 时 .wasm 必须放在 worker 目录之外（workers/ 只打包 .js，非 .js 会被剔除），
+              // 因此运行时正本拷到 dist/weapp/engine/，WEAPP_WASM_PATH 指向它。改路径须同步。
+              {
+                from: 'engine-assets/xiangqix_engine.wasm.br',
+                to: 'dist/weapp/engine/xiangqix_engine.wasm.br',
+              },
+              // 微信开发者工具上传发行包时会去 workers/ 读同名 wasm 做校验（缺了就 ENOENT
+              // 上传失败），但打包时又会剔除 worker 目录的非 .js 文件。故额外放一份同源
+              // 副本仅供工具校验；线上读的始终是 engine/ 正本，两份字节必须一致。
               {
                 from: 'engine-assets/xiangqix_engine.wasm.br',
                 to: 'dist/weapp/workers/xiangqix_engine.wasm.br',

@@ -4,7 +4,7 @@ import { NNUE_NET_MANIFEST } from '@xiangqix/core/engine';
 
 const DIR = 'xqnn';
 
-export const WEAPP_WASM_PATH = 'workers/xiangqix_engine.wasm.br';
+export const WEAPP_WASM_PATH = 'engine/xiangqix_engine.wasm.br';
 
 export function getWeappWeightsUrl(): string {
   return process.env.TARO_APP_NNUE_URL || NNUE_NET_MANIFEST.url;
