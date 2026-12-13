@@ -203,6 +203,8 @@ class XiangqiEngineClient {
   private statusListeners = new Set<(status: NnueBackendStatus) => void>();
   private weappWorkerRef: { postMessage: (m: Record<string, unknown>) => void } | null = null;
   private webWorkerRef: Worker | null = null;
+  private weappRespawnCount = 0;
+  private usingExperimentalWorker = false;
 
   /** xiangqix-engine(wasm)+NNUE 加载状态；支持 NNUE → WASM-HCE → TS 三层渐进降级 */
   nnueStatus: NnueBackendStatus = {
@@ -357,8 +359,20 @@ class XiangqiEngineClient {
 
   private createWeappWorkerTransport(): EngineTransport | null {
     try {
-      const wxWorker = Taro.createWorker('workers/xiangqiEngine.js');
+      const createWithOpts = Taro.createWorker as unknown as (
+        path: string,
+        opts?: { useExperimentalWorker?: boolean }
+      ) => Taro.Worker;
+      let wxWorker: Taro.Worker;
+      try {
+        wxWorker = createWithOpts('workers/xiangqiEngine.js', { useExperimentalWorker: true });
+        this.usingExperimentalWorker = true;
+      } catch {
+        wxWorker = Taro.createWorker('workers/xiangqiEngine.js');
+        this.usingExperimentalWorker = false;
+      }
       const workerAny = wxWorker as unknown as {
+        terminate?: () => void;
         onError?: (cb: (err: unknown) => void) => void;
         onProcessKilled?: (cb: () => void) => void;
       };
@@ -366,16 +380,58 @@ class XiangqiEngineClient {
       let ready = false;
       let disabled = false;
 
-      const disable = () => {
+      const disable = (reason?: string) => {
         if (disabled) return;
         disabled = true;
+        clearTimeout(readyWatchdog);
+        try {
+          workerAny.terminate?.();
+        } catch {
+          // ignore
+        }
+        if (this.weappWorkerRef === (wxWorker as unknown)) {
+          this.weappWorkerRef = null;
+        }
         this.useInlineTransport();
+        if (reason) {
+          this.setNnueStatus({
+            state: 'failed',
+            backend: 'ts',
+            reason: `${reason}${this.usingExperimentalWorker ? '(exp)' : '(std)'}`,
+          });
+        }
         const buffered = queue.splice(0);
         const transport = this.ensureTransport();
         for (const m of buffered) transport.postMessage(m);
       };
 
-      const readyWatchdog = setTimeout(disable, WORKER_READY_TIMEOUT_MS);
+      const respawnOrDisable = () => {
+        if (disabled) return;
+        if (this.weappRespawnCount < 2) {
+          disabled = true;
+          clearTimeout(readyWatchdog);
+          this.weappRespawnCount += 1;
+          try {
+            workerAny.terminate?.();
+          } catch {
+            // ignore
+          }
+          if (this.weappWorkerRef === (wxWorker as unknown)) {
+            this.weappWorkerRef = null;
+          }
+          this.transport = null;
+          const next = this.createWeappWorkerTransport();
+          if (next) {
+            this.transport = next;
+            const buffered = queue.splice(0);
+            for (const m of buffered) next.postMessage(m);
+            return;
+          }
+        }
+        disable('worker-process-killed');
+      };
+
+      const readyWatchdog = setTimeout(() => disable('worker-ready-timeout'), WORKER_READY_TIMEOUT_MS);
 
       wxWorker.onMessage((res: unknown) => {
         const msg = normalizeInboundMessage(res);
@@ -400,8 +456,8 @@ class XiangqiEngineClient {
         this.handleInboundResponse(msg);
       });
 
-      if (typeof workerAny.onError === 'function') workerAny.onError(() => disable());
-      if (typeof workerAny.onProcessKilled === 'function') workerAny.onProcessKilled(() => disable());
+      if (typeof workerAny.onError === 'function') workerAny.onError(() => disable('worker-error'));
+      if (typeof workerAny.onProcessKilled === 'function') workerAny.onProcessKilled(() => respawnOrDisable());
 
       // 握手探针：确认 Worker 脚本已加载并注册 onMessage，避免首条落子请求被丢弃
       wxWorker.postMessage({ type: 'ping', requestId: -1 });

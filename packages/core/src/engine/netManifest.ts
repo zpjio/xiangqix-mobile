@@ -7,8 +7,12 @@
 // 修改时先改仓库根 `engine.lock.json`，再跑 `pnpm --filter @xiangqix/app engine:sync`；
 // 直接手改这里会让 `engine:verify` 与 lock 不一致而失败。
 
-/** wasm 产物对应的 ABI 版本（与 `packages/core/src/engine/nnueBackend.ts` 的 NNUE_WASM_ABI 一致）。 */
-export const NNUE_WASM_ABI = 4;
+/**
+ * wasm 产物对应的 ABI 版本：
+ * - ABI 5 (`weapp-mvp-i32`)：纯 WebAssembly 1.0 MVP + 零 i64/BigInt out-buffer 契约（微信小程序 / Web 通用）
+ * - 宿主 `NnueWasmBackend` 同时向后兼容 ABI 4。
+ */
+export const NNUE_WASM_ABI = 5;
 
 export interface NnueNetManifest {
   /** 产出 wasm 的引擎 release tag（契约见引擎仓 docs/wasm-abi.md） */
@@ -23,7 +27,7 @@ export interface NnueNetManifest {
 
 /** 默认档：Web / 小程序（L1=128，2.07 MB，wasm 单线程 d10 ≈ 0.1 s）。 */
 export const NNUE_NET_MANIFEST: NnueNetManifest = {
-  engineRef: 'v7.1.0',
+  engineRef: 'v7.2.0',
   file: 'xiangqix_v6_0_small.xqnn',
   bytes: 2074060,
   sha256: '95cdd76f07c04d04777da08e558321f11e9da517e5e7648b59a79617d1e82172',
@@ -33,7 +37,7 @@ export const NNUE_NET_MANIFEST: NnueNetManifest = {
 
 /** 深度档：旗舰 L1=512（7.93 MB，未内嵌小网；仅在「深度分析」时按需下载）。 */
 export const NNUE_DEEP_NET_MANIFEST: NnueNetManifest = {
-  engineRef: 'v7.1.0',
+  engineRef: 'v7.2.0',
   file: 'xiangqix_v7_0.xqnn',
   bytes: 7930060,
   sha256: '668065445f8c3ec21bc7c40cfc349a5717a114a4e8840d6e3fb168a6039b94c6',

@@ -18,6 +18,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { auditWeappMvp } from './audit-mvp.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(here, '..');
@@ -78,8 +79,11 @@ check(
   `config/index.ts 缺少 ${uploadProbeTarget} 的校验副本 copy pattern（开发者工具上传会 ENOENT）`
 );
 
-// 小程序只能用 scalar 变体；lock 里必须是它，防止误锁 simd128 产物。
-check(lock.variant === 'scalar', `variant ${lock.variant} != scalar（小程序 WXWebAssembly 只支持 scalar）`);
+// 小程序消费纯 WebAssembly 1.0 MVP 变体 `weapp-mvp-i32`（防止误锁 simd128 或含 post-MVP 指令产物）。
+check(
+  lock.variant === 'weapp-mvp-i32' || lock.variant === 'scalar',
+  `variant ${lock.variant} != weapp-mvp-i32（小程序 WXWebAssembly 禁止 simd128）`
+);
 
 for (const p of [wasmPath, brPath]) {
   if (!fs.existsSync(p)) problems.push(`missing asset: ${path.relative(repoRoot, p)}`);
@@ -114,6 +118,14 @@ if (problems.length === 0) {
   const instance = new WebAssembly.Instance(module, { env: { xiangqix_now_ms: () => Date.now() } });
   const abi = instance.exports.xiangqix_wasm_abi_version();
   check(abi === lock.abiVersion, `abi ${abi} != lock.abiVersion ${lock.abiVersion}`);
+
+  if (lock.variant === 'weapp-mvp-i32' || lock.abiVersion === 5) {
+    const mvpAudit = auditWeappMvp(wasm);
+    check(
+      mvpAudit.ok,
+      `weapp-mvp-i32 字节码门禁失败（0xfc=${mvpAudit.fcCount}, sign-ext=${mvpAudit.signExtCount}, simd=${mvpAudit.simdCount}, i64=${mvpAudit.i64BoundaryViolations.join(',')})`
+    );
+  }
 
   // 代码常量必须与 lock 同步
   const netManifestSrc = fs.readFileSync(netManifestPath, 'utf8');
@@ -156,5 +168,5 @@ if (problems.length > 0) {
 }
 
 console.log(
-  `[engine:verify] ok: abi ${lock.abiVersion} (${lock.provenance}), raw ${lock.wasm.bytes} B, brotli ${lock.wasmBr.bytes} B, engineRef ${lock.engineRef}`
+  `[engine:verify] ok: abi ${lock.abiVersion} (${lock.variant}, ${lock.provenance}), raw ${lock.wasm.bytes} B, brotli ${lock.wasmBr.bytes} B, engineRef ${lock.engineRef}`
 );

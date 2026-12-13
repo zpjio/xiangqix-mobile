@@ -59,10 +59,17 @@ function ensureWeappWasm(wasmPath: string): Promise<NnueWasmBackend> {
     return Promise.reject(new Error('WXWebAssembly unavailable'));
   }
   wasmInitPromise = WXWebAssembly.instantiate(wasmPath, nnueWasmImports())
+    .catch((err) => {
+      throw new Error(`wasm-instantiate:${String((err as Error)?.message ?? err)}`);
+    })
     .then(({ instance }) => {
-      cachedBackend = new NnueWasmBackend(instance.exports as NnueWasmExports, 16);
-      installNnueBackend(cachedBackend);
-      return cachedBackend;
+      try {
+        cachedBackend = new NnueWasmBackend(instance.exports as NnueWasmExports, 8);
+        installNnueBackend(cachedBackend);
+        return cachedBackend;
+      } catch (err) {
+        throw new Error(`wasm-init:${String((err as Error)?.message ?? err)}`);
+      }
     })
     .catch((err) => {
       wasmInitPromise = null;

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Cpu, RefreshCw, ShieldCheck, AlertTriangle, Loader2 } from 'lucide-react';
-import type { NnueBackendStatus } from '@xiangqix/core/engine';
+import { NNUE_NET_MANIFEST, type NnueBackendStatus } from '@xiangqix/core/engine';
 import { engineClient } from '@/adapters/engineClient';
 import { BottomSheetModal } from './ui';
 
@@ -27,7 +27,7 @@ function getStatusMeta(status: NnueBackendStatus, lastBackend?: 'nnue' | 'wasm-h
     return {
       label: `引擎 ${ver}`,
       fullTitle: `象棋X ${verNum} 引擎已就绪`,
-      backendLabel: '4.0 神经网络引擎',
+      backendLabel: 'NNUE 神经网络引擎',
       dotColor: '#2A7053',
       textColor: 'var(--xq-accent-jade)',
       borderColor: 'rgba(42, 112, 83, 0.32)',
@@ -116,7 +116,7 @@ export const EngineStatusBadge: React.FC<EngineStatusBadgeProps> = ({
             <div className="min-w-0">
               <div className="text-xs font-semibold xq-text-primary truncate">{meta.fullTitle}</div>
               <div className="text-[11px] xq-text-secondary truncate">
-                模式：{meta.backendLabel} · 棋力包：{status.net || 'xiangqix_v4_0.xqnn'}
+                模式：{meta.backendLabel} · 棋力包：{status.net || NNUE_NET_MANIFEST.file}
                 {status.state === 'ready' ? ' · 校验通过' : ''}
               </div>
             </div>
@@ -199,7 +199,7 @@ export const EngineStatusBadge: React.FC<EngineStatusBadgeProps> = ({
               {typeof lastNodes === 'number' && lastNodes > 0 ? ` · ${lastNodes.toLocaleString()} 节点` : ''}
             </div>
             <div className="text-[11px] xq-text-muted">
-              棋力包：{status.net || 'xiangqix_v4_0.xqnn'}
+              棋力包：{status.net || NNUE_NET_MANIFEST.file}
               {status.state === 'ready' ? ' · 校验通过' : ''}
             </div>
             {status.url && (
@@ -222,7 +222,7 @@ export const EngineStatusBadge: React.FC<EngineStatusBadgeProps> = ({
             className="min-h-[42px] w-full rounded-xl xq-btn-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${meta.isLoading ? 'animate-spin' : ''}`} />
-            <span>{status.state === 'ready' ? '重新校验 4.0 棋力包' : '重试加载 4.0 棋力包'}</span>
+            <span>{status.state === 'ready' ? '重新校验棋力包' : '重试加载棋力包'}</span>
           </button>
         </div>
       </BottomSheetModal>

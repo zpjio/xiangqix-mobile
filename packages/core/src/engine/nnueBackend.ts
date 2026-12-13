@@ -1,30 +1,44 @@
-// xiangqix-engine (Rust → wasm32) + .xqnn NNUE 权重的 TypeScript 宿主桥（wasm ABI 4）。
+// xiangqix-engine (Rust → wasm32) + .xqnn NNUE 权重的 TypeScript 宿主桥（ABI v5 `weapp-mvp-i32` 主线，兼容 ABI v4）。
 // 本文件保持 DOM-free / 无 WebAssembly 全局依赖：宿主（H5 Worker / 小程序 Worker / Node 测试）
 // 负责实例化 wasm 并把 exports 交进来；权重字节由宿主读取（fetch / 文件系统）。
 //
-// ABI 契约见引擎仓 `docs/wasm-abi.md`：唯一 import 是 `env.xiangqix_now_ms`（实时毫秒时钟，
-// 搜索循环每 256 节点轮询一次——静态时钟会让 movetime 永不生效），所有 `*-json` 返回
-// `(ptr << 32) | len` 打包值（JS 侧要求 i64↔BigInt 支持）。
+// ABI 契约见引擎仓 `docs/wasm-abi-weapp.json` 与 `docs/wasm-abi.md`：唯一 import 是 `env.xiangqix_now_ms`
+// （实时毫秒时钟，搜索循环每 256 节点轮询一次——静态时钟会让 movetime 永不生效）。
+// ABI 5 全程使用纯 i32 + 调用方复用输出缓冲区 (`*_into`)，零 i64 / 零 BigInt，兼容微信 WXWebAssembly。
 
 import { NNUE_WASM_ABI } from './netManifest';
 
-/** 本宿主实现所针对的 ABI 版本；与产物不一致时立即失败，绝不静默降级。 */
-const EXPECTED_ABI = NNUE_WASM_ABI;
+/** 当前钉扎的 ABI 版本，供锁与校验参考。 */
+export const EXPECTED_NNUE_WASM_ABI = NNUE_WASM_ABI;
 
 export interface NnueWasmExports {
   memory: { buffer: ArrayBufferLike };
   xiangqix_wasm_abi_version(): number;
   xiangqix_wasm_alloc(len: number): number;
   xiangqix_wasm_dealloc(ptr: number, len: number): void;
-  xiangqix_wasm_set_clock_ms(nowMs: bigint): void;
+  xiangqix_wasm_set_clock_ms?(nowMs: number | bigint): void;
   xiangqix_wasm_nnue_state(): number;
   xiangqix_wasm_new_game(): void;
-  xiangqix_wasm_last_error_json(): bigint;
   xiangqix_wasm_request_stop(): void;
   xiangqix_wasm_set_hash_mb(mb: number): number;
   xiangqix_wasm_set_limit_strength(enabled: number, elo: number): number;
   xiangqix_wasm_load_nnue_bytes(ptr: number, len: number): number;
-  xiangqix_wasm_search_json(
+  // ABI 5 (`weapp-mvp-i32`, pure i32 out-buffer)
+  xiangqix_wasm_last_error_into?(outPtr: number, outCap: number): number;
+  xiangqix_wasm_search_into?(
+    fenPtr: number,
+    fenLen: number,
+    depth: number,
+    movetimeMs: number,
+    nodes: number,
+    multipv: number,
+    skill: number,
+    outPtr: number,
+    outCap: number
+  ): number;
+  // ABI 4 (`scalar`, packed u64)
+  xiangqix_wasm_last_error_json?(): bigint;
+  xiangqix_wasm_search_json?(
     fenPtr: number,
     fenLen: number,
     depth: number,
@@ -89,29 +103,97 @@ interface NnueErrorEnvelope {
   message: string;
 }
 
-function readAscii(mem: Uint8Array, ptr: number, len: number): string {
+/** 零 DOM 纯 JS UTF-8 解码（带 ASCII 快路径，兼容无 TextDecoder 的小程序 Worker）。 */
+function decodeUtf8(mem: Uint8Array, ptr: number, len: number): string {
+  let ascii = true;
+  for (let i = 0; i < len; i++) {
+    if (mem[ptr + i] >= 0x80) {
+      ascii = false;
+      break;
+    }
+  }
+  if (ascii) {
+    let out = '';
+    for (let i = 0; i < len; i++) out += String.fromCharCode(mem[ptr + i]);
+    return out;
+  }
   let out = '';
-  for (let i = 0; i < len; i++) out += String.fromCharCode(mem[ptr + i]);
+  let i = 0;
+  while (i < len) {
+    const b0 = mem[ptr + i];
+    if (b0 < 0x80) {
+      out += String.fromCharCode(b0);
+      i += 1;
+    } else if ((b0 & 0xe0) === 0xc0 && i + 1 < len) {
+      const cp = ((b0 & 0x1f) << 6) | (mem[ptr + i + 1] & 0x3f);
+      out += String.fromCharCode(cp);
+      i += 2;
+    } else if ((b0 & 0xf0) === 0xe0 && i + 2 < len) {
+      const cp =
+        ((b0 & 0x0f) << 12) |
+        ((mem[ptr + i + 1] & 0x3f) << 6) |
+        (mem[ptr + i + 2] & 0x3f);
+      out += String.fromCharCode(cp);
+      i += 3;
+    } else if ((b0 & 0xf8) === 0xf0 && i + 3 < len) {
+      const cp =
+        ((b0 & 0x07) << 18) |
+        ((mem[ptr + i + 1] & 0x3f) << 12) |
+        ((mem[ptr + i + 2] & 0x3f) << 6) |
+        (mem[ptr + i + 3] & 0x3f);
+      if (cp > 0xffff) {
+        const u = cp - 0x10000;
+        out += String.fromCharCode(0xd800 + (u >> 10), 0xdc00 + (u & 0x3ff));
+      } else {
+        out += String.fromCharCode(cp);
+      }
+      i += 4;
+    } else {
+      out += '\ufffd';
+      i += 1;
+    }
+  }
   return out;
 }
 
 export class NnueWasmBackend {
   private ready = false;
+  private readonly abi: 4 | 5;
+  private outPtr = 0;
+  private outCap = 0;
 
   constructor(
     private readonly x: NnueWasmExports,
     hashMb = 16
   ) {
     const abi = x.xiangqix_wasm_abi_version();
-    if (abi !== EXPECTED_ABI) {
-      throw new Error(`wasm ABI ${abi} != expected ${EXPECTED_ABI}`);
-    }
-    // i64 ↔ BigInt 是 ABI 4 的硬依赖；老引擎缺失时这里就显式失败，
-    // 而不是等到搜索阶段抛出难以定位的 TypeError。
-    try {
-      this.unpack(x.xiangqix_wasm_last_error_json());
-    } catch {
-      throw new Error('wasm-i64-unsupported');
+    if (
+      abi === 5 &&
+      typeof x.xiangqix_wasm_search_into === 'function' &&
+      typeof x.xiangqix_wasm_last_error_into === 'function'
+    ) {
+      this.abi = 5;
+      this.outCap = 65536;
+      this.outPtr = x.xiangqix_wasm_alloc(this.outCap);
+      const errProbe = this.lastError();
+      if (!errProbe || typeof errProbe.code !== 'number') {
+        throw new Error('wasm-abi5-probe-failed');
+      }
+    } else if (
+      abi === 4 &&
+      typeof x.xiangqix_wasm_search_json === 'function' &&
+      typeof x.xiangqix_wasm_last_error_json === 'function'
+    ) {
+      this.abi = 4;
+      // i64 ↔ BigInt 是 ABI 4 的硬依赖；老引擎缺失时这里就显式失败，
+      // 而不是等到搜索阶段抛出难以定位的 TypeError。
+      try {
+        this.unpack(x.xiangqix_wasm_last_error_json());
+      } catch {
+        throw new Error('wasm-i64-unsupported');
+      }
+    } else {
+      throw new Error(`wasm ABI ${abi} unsupported`);
     }
     const rc = x.xiangqix_wasm_set_hash_mb(hashMb);
     if (rc !== 0) throw new Error(`set_hash_mb failed (${rc})`);
@@ -123,19 +205,42 @@ export class NnueWasmBackend {
     return new Uint8Array(this.x.memory.buffer);
   }
 
+  private callInto(invoke: (outPtr: number, outCap: number) => number): unknown {
+    let n = invoke(this.outPtr, this.outCap);
+    if (n < 0) {
+      const needed = -n;
+      this.x.xiangqix_wasm_dealloc(this.outPtr, this.outCap);
+      this.outCap = Math.max(needed + 4096, this.outCap * 2);
+      this.outPtr = this.x.xiangqix_wasm_alloc(this.outCap);
+      n = invoke(this.outPtr, this.outCap);
+    }
+    if (n < 0) {
+      throw new Error(`wasm out buffer error (${n})`);
+    }
+    return JSON.parse(decodeUtf8(this.bytes(), this.outPtr, n));
+  }
+
   private unpack(packed: bigint): unknown {
     const ptr = Number(packed >> 32n);
     const len = Number(packed & 0xffff_ffffn);
     try {
-      return JSON.parse(readAscii(this.bytes(), ptr, len));
+      return JSON.parse(decodeUtf8(this.bytes(), ptr, len));
     } finally {
       this.x.xiangqix_wasm_dealloc(ptr, len);
     }
   }
 
-  /** 最近一次失败（ABI 4 结构化错误） */
+  /** 最近一次失败（结构化错误） */
   lastError(): { code: number; message: string } {
-    return this.unpack(this.x.xiangqix_wasm_last_error_json()) as { code: number; message: string };
+    if (this.abi === 5) {
+      return this.callInto((op, oc) =>
+        this.x.xiangqix_wasm_last_error_into!(op, oc)
+      ) as { code: number; message: string };
+    }
+    return this.unpack(this.x.xiangqix_wasm_last_error_json!()) as {
+      code: number;
+      message: string;
+    };
   }
 
   /** 载入 .xqnn 权重；失败抛错并保持 HCE 评估 */
@@ -184,23 +289,45 @@ export class NnueWasmBackend {
     // 兜底：movetime 依赖宿主时钟递增。若宿主退化成常量时钟（或老引擎 i64 时钟异常），
     // 纯时间预算会变成无限搜索；用一个远高于真实 NPS 的节点上限把最坏情况钉死。
     const nodesBackstop = opts.movetimeMs > 0 ? Math.floor(opts.movetimeMs) * 2000 : 0;
-    let packed: bigint;
+    const depth = Math.max(0, Math.floor(opts.depth));
+    const movetime = Math.max(0, Math.floor(opts.movetimeMs));
+    const multipv = Math.max(1, Math.min(10, Math.floor(opts.multiPv)));
+    const skill = Math.max(0, Math.min(20, Math.floor(opts.skill ?? 20)));
+    let res: (NnueSearchResult & { ok: true }) | NnueErrorEnvelope;
     try {
       const mem = this.bytes();
       for (let i = 0; i < len; i++) mem[ptr + i] = fen.charCodeAt(i) & 0x7f;
-      packed = this.x.xiangqix_wasm_search_json(
-        ptr,
-        len,
-        Math.max(0, Math.floor(opts.depth)),
-        BigInt(Math.max(0, Math.floor(opts.movetimeMs))),
-        BigInt(nodesBackstop),
-        Math.max(1, Math.min(10, Math.floor(opts.multiPv))),
-        Math.max(0, Math.min(20, Math.floor(opts.skill ?? 20)))
-      );
+      if (this.abi === 5) {
+        const movetimeU32 = Math.min(0xffff_ffff, movetime);
+        const nodesU32 = Math.min(0xffff_ffff, nodesBackstop);
+        res = this.callInto((op, oc) =>
+          this.x.xiangqix_wasm_search_into!(
+            ptr,
+            len,
+            depth,
+            movetimeU32,
+            nodesU32,
+            multipv,
+            skill,
+            op,
+            oc
+          )
+        ) as (NnueSearchResult & { ok: true }) | NnueErrorEnvelope;
+      } else {
+        const packed = this.x.xiangqix_wasm_search_json!(
+          ptr,
+          len,
+          depth,
+          BigInt(movetime),
+          BigInt(nodesBackstop),
+          multipv,
+          skill
+        );
+        res = this.unpack(packed) as (NnueSearchResult & { ok: true }) | NnueErrorEnvelope;
+      }
     } finally {
       this.x.xiangqix_wasm_dealloc(ptr, len);
     }
-    const res = this.unpack(packed) as (NnueSearchResult & { ok: true }) | NnueErrorEnvelope;
     if (res.ok === false) throw new Error(`search failed: ${res.message} (code ${res.code})`);
     const { ok: _ok, ...rest } = res as NnueSearchResult & { ok: true };
     return rest as NnueSearchResult;

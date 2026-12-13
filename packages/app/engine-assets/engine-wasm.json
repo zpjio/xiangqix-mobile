@@ -1,15 +1,15 @@
 {
-  "engineRef": "v7.1.0",
+  "engineRef": "v7.2.0",
   "provenance": "release",
-  "variant": "scalar",
-  "source": "https://github.com/zpjio/xiangqix-engine/releases/download/v7.1.0",
-  "abiVersion": 4,
-  "wasmBytes": 528029,
-  "wasmSha256": "78cbcce19f82dfb8ebb2f76c0bf1f22cfb759e724aec84eaf54c9de5f5843f52",
-  "brotliBytes": 115168,
-  "brotliSha256": "76c30a3928e9637829b12f42ab848f6a43479044784223f969e1285c88660713",
+  "variant": "weapp-mvp-i32",
+  "source": "https://github.com/zpjio/xiangqix-engine/releases/download/v7.2.0",
+  "abiVersion": 5,
+  "wasmBytes": 541017,
+  "wasmSha256": "ffdc96aef041f49432149c7406e672bed153c39127b621f22cab73a59bc1fb83",
+  "brotliBytes": 117220,
+  "brotliSha256": "2eeb4dac821ccc0cc576c7cf1f5c52a83a307a9a7215545063f39d63be8b67c2",
   "imports": [
     "env.xiangqix_now_ms"
   ],
-  "abi": "4 (see xiangqix-engine docs/wasm-abi.md)"
+  "abi": "5 (see xiangqix-engine docs/wasm-abi.md)"
 }
