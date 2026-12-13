@@ -9,6 +9,7 @@ import {
   Camp,
   CloudContentPackListDto,
   DEFAULT_PULL_LIMIT,
+  DeleteAccountResponse,
   detectCurrentDevice,
   DeviceInfo,
   DevicePlatform,
@@ -23,6 +24,7 @@ import {
   MetaResponse,
   Mutation,
   OtpSendResponse,
+  Platform,
   ProblemDetails,
   PullMode,
   PullResponse,
@@ -35,6 +37,7 @@ import {
   UserProfile,
 } from '@xiangqix/core';
 import { ALL_BUILTIN_REPERTOIRE_TREES, type ProRepertoireTree } from '@xiangqix/core/data/proRepertoires';
+import { detectPlatformEnvironment } from './platformBridge';
 import { httpRequestCrossPlatform } from './taroAdapter';
 
 export const DEFAULT_CLOUD_API_BASE = 'https://api.xiangqix.com';
@@ -180,12 +183,29 @@ function setCachedEntitlements(ent: EntitlementsResponse | null): void {
   }
 }
 
+export function getClientPlatform(): Platform {
+  if (isWeappEnv()) return 'weapp';
+  const env = detectPlatformEnvironment();
+  if (env.isIosNative) return 'ios';
+  if (env.isAndroidNative) return 'android';
+  // 后端 Platform 枚举暂不含 harmonyos，鸿蒙壳上报 h5 并在 deviceName 标注
+  return 'h5';
+}
+
 export function getOrCreateCloudDeviceId(): string {
   try {
     const s = getCoreStorage();
     const existing = s.getItem(CLOUD_DEVICE_ID_KEY);
     if (existing && existing.trim().length > 0) return existing.trim();
-    const prefix = isWeappEnv() ? 'wx' : 'h5';
+    const platform = getClientPlatform();
+    const prefix =
+      platform === 'weapp'
+        ? 'wx'
+        : platform === 'ios'
+        ? 'ios'
+        : platform === 'android'
+        ? 'and'
+        : 'h5';
     const created = `${prefix}_${generateUuidV4().replace(/-/g, '').slice(0, 20)}`;
     s.setItem(CLOUD_DEVICE_ID_KEY, created);
     return created;
@@ -250,10 +270,23 @@ function emitAuthInvalidated(reason: string): void {
   }
 }
 
-/** 采集更具辨识度的设备名称（小程序优先取具体机型，避免所有手机都只叫「微信小程序端」） */
+/** 采集更具辨识度的设备名称（小程序优先取具体机型，原生壳区分 iOS/Android/鸿蒙） */
 export function getEffectiveDeviceName(): string {
   const fallback = detectCurrentDevice().name;
-  if (!isWeappEnv()) return fallback;
+  if (!isWeappEnv()) {
+    const env = detectPlatformEnvironment();
+    if (env.isIosNative) {
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+      return /iPad/i.test(ua) ? 'iPad · 象棋X App' : 'iPhone · 象棋X App';
+    }
+    if (env.isAndroidNative) {
+      return 'Android · 象棋X App';
+    }
+    if (env.nativeOs === 'harmonyos') {
+      return 'HarmonyOS · 象棋X App';
+    }
+    return fallback;
+  }
   try {
     const info =
       typeof Taro.getDeviceInfo === 'function'
@@ -357,7 +390,13 @@ async function authorizedJson<R>(options: {
 }): Promise<R> {
   let token = getStoredAccessToken();
   if (!token) {
-    throw new Error('尚未登录云端账号');
+    token = await tryRefreshTokens();
+  }
+  if (!token) {
+    throw new ApiProblemError('尚未登录云端账号或登录状态已失效，请重新登录', {
+      status: 401,
+      code: 'missing_token',
+    });
   }
 
   const exec = (bearer: string) =>
@@ -395,6 +434,27 @@ async function authorizedJson<R>(options: {
   return res.data;
 }
 
+function formatRemotePlatformLabel(platform: Platform): string {
+  switch (platform) {
+    case 'weapp':
+      return '微信小程序';
+    case 'ios':
+      return 'iOS App';
+    case 'android':
+      return 'Android App';
+    case 'h5':
+      return 'H5 网页端';
+    case 'desktop-mac':
+      return 'macOS 桌面端';
+    case 'desktop-win':
+      return 'Windows 桌面端';
+    case 'desktop-linux':
+      return 'Linux 桌面端';
+    default:
+      return platform;
+  }
+}
+
 export function mapRemoteDeviceToLinkedDevice(dev: DeviceInfo): LinkedDevice {
   const platform: DevicePlatform =
     dev.platform === 'desktop-mac'
@@ -409,7 +469,7 @@ export function mapRemoteDeviceToLinkedDevice(dev: DeviceInfo): LinkedDevice {
     id: dev.sessionId || dev.deviceId,
     name: dev.deviceName,
     platform,
-    appLabel: `${dev.platform} · v${dev.appVersion}`,
+    appLabel: `${formatRemotePlatformLabel(dev.platform)} · v${dev.appVersion}`,
     lastActiveAt: dev.lastSeenAt || Date.now(),
     isCurrent: Boolean(dev.isCurrent),
     locationHint: dev.isCurrent ? '当前设备' : '云端在线终端',
@@ -478,8 +538,34 @@ export async function sendEmailOtp(
     data: { email: cleanEmail, purpose },
   });
   if (!res.ok) {
-    throw new Error(parseProblemMessage(res.status, res.data, '发送邮箱验证码失败'));
+    throw parseProblemError(res.status, res.data, '发送邮箱验证码失败');
   }
+  return res.data;
+}
+
+export async function verifyEmailOtp(params: {
+  email: string;
+  code: string;
+  agreedLegalVersion?: string;
+}): Promise<AuthResponse> {
+  const res = await httpRequestCrossPlatform<AuthResponse>({
+    url: buildCloudUrl('/v1/auth/email/verify'),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    data: {
+      email: params.email.trim(),
+      code: params.code.trim(),
+      deviceId: getOrCreateCloudDeviceId(),
+      deviceName: getEffectiveDeviceName(),
+      platform: getClientPlatform(),
+      appVersion: APP_VERSION,
+      agreedLegalVersion: params.agreedLegalVersion,
+    },
+  });
+  if (!res.ok || !res.data?.tokens?.accessToken) {
+    throw parseProblemError(res.status, res.data, '邮箱验证码登录失败');
+  }
+  saveTokenPair(res.data.tokens, res.data.sessionId);
   return res.data;
 }
 
@@ -605,6 +691,16 @@ export async function updateRemoteProfile(patch: {
     data: patch,
     fallbackError: '更新个人资料失败',
   });
+}
+
+export async function deleteRemoteAccount(): Promise<DeleteAccountResponse> {
+  const res = await authorizedJson<DeleteAccountResponse>({
+    path: '/v1/me',
+    method: 'DELETE',
+    fallbackError: '注销云端账号失败',
+  });
+  clearAuthToken();
+  return res && typeof res === 'object' ? res : { deleted: true };
 }
 
 export async function fetchRemoteEntitlements(): Promise<EntitlementsResponse> {

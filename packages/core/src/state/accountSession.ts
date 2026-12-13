@@ -152,6 +152,76 @@ export function maskIdentifier(method: AccountAuthMethod, raw: string): string {
   return '桌面端扫码授权';
 }
 
+const EMAIL_ADDRESS_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_OTP_CODE_RE = /^\d{4,8}$/;
+
+export function isValidEmailAddress(email: string): boolean {
+  return EMAIL_ADDRESS_RE.test(email.trim());
+}
+
+export function isValidEmailOtpCode(code: string): boolean {
+  return EMAIL_OTP_CODE_RE.test(code.trim());
+}
+
+export function mapEmailAuthErrorCode(code?: string, status?: number): string | null {
+  const normalized = (code || '').trim().toLowerCase();
+  switch (normalized) {
+    case 'otp_invalid':
+    case 'invalid_otp':
+      return '验证码不正确，请核对邮件中的数字';
+    case 'otp_expired_or_missing':
+    case 'otp_expired':
+      return '验证码已过期或不存在，请重新获取';
+    case 'rate_limited':
+    case 'otp_cooldown':
+    case 'too_many_requests':
+      return '发送或尝试过于频繁，请稍后再试';
+    case 'invalid_email':
+      return '请输入有效的邮箱地址';
+    case 'email_login_disabled':
+      return '当前服务器暂未开放邮箱登录，请稍后再试或切换同步网关';
+    case 'email_not_bound':
+    case 'user_not_found':
+      return '该邮箱尚未关联云端账号，请核对邮箱地址或先在微信小程序绑定该邮箱';
+    case 'email_already_bound':
+    case 'identity_conflict':
+      return '该邮箱已绑定其他账号，请更换邮箱或直接使用该邮箱登录';
+    default:
+      if (status === 429) {
+        return '发送或尝试过于频繁，请稍后再试';
+      }
+      return null;
+  }
+}
+
+export function mapDeleteAccountErrorCode(code?: string, status?: number): string | null {
+  const normalized = (code || '').trim().toLowerCase();
+  if (status === 404 || status === 405) {
+    return '当前同步网关暂未启用自助注销接口（DELETE /v1/me），请待服务端升级后再试';
+  }
+  switch (normalized) {
+    case 'session_revoked':
+    case 'invalid_token':
+    case 'missing_token':
+      return '当前登录状态已失效，请重新登录后再执行注销';
+    case 'rate_limited':
+    case 'too_many_requests':
+      return '操作过于频繁，请稍后再试';
+    case 'account_disabled':
+      return '该账号当前状态异常，请联系客服协助处理';
+    case 'active_subscription_blocked':
+      return '当前账号存在未取消的订阅，请先取消订阅后再尝试注销';
+    default:
+      if (status === 401) {
+        return '当前登录状态已失效，请重新登录后再执行注销';
+      }
+      if (status === 429) {
+        return '操作过于频繁，请稍后再试';
+      }
+      return null;
+  }
+}
+
 export function deriveSealChar(nickname: string): string {
   const chars = Array.from(nickname.trim());
   if (chars.length === 0) return '棋';

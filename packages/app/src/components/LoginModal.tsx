@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
+  KeyRound,
+  Mail,
   ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -12,12 +15,17 @@ import {
   getBackendConnectionInfo,
   getCloudApiBase,
   loginWithWeappCode,
+  sendEmailOtp,
   setCloudApiBaseOverride,
+  verifyEmailOtp,
 } from '@/adapters/backendApi';
 import {
   AccountAuthMethod,
   AuthResponse,
   buildLocalArchiveDigest,
+  isValidEmailAddress,
+  isValidEmailOtpCode,
+  mapEmailAuthErrorCode,
   MetaResponse,
   UserProgress,
 } from '@xiangqix/core';
@@ -38,6 +46,16 @@ interface LoginModalProps {
   }) => void;
 }
 
+function formatEmailAuthError(err: unknown, fallback: string): string {
+  if (err instanceof ApiProblemError) {
+    return mapEmailAuthErrorCode(err.code, err.status) || err.detail || err.message || fallback;
+  }
+  if (err instanceof Error) {
+    return err.message || fallback;
+  }
+  return fallback;
+}
+
 export const LoginModal: React.FC<LoginModalProps> = ({
   open,
   progress,
@@ -46,9 +64,19 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 }) => {
   const isWeapp = process.env.TARO_ENV === 'weapp';
   const [agreed, setAgreed] = useState(false);
-  const [deviceLimit, setDeviceLimit] = useState<DeviceLimitPayload | null>(null);
+  const [deviceLimitContext, setDeviceLimitContext] = useState<{
+    payload: DeviceLimitPayload;
+    authMethod: AccountAuthMethod;
+    rawIdentifier: string;
+  } | null>(null);
   const [agreeShake, setAgreeShake] = useState(false);
   const [policyDoc, setPolicyDoc] = useState<'terms' | 'privacy' | null>(null);
+
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
 
   const [meta, setMeta] = useState<MetaResponse | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -56,10 +84,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   const [showAdvancedServer, setShowAdvancedServer] = useState(false);
   const [apiBaseInput, setApiBaseInput] = useState(() => getCloudApiBase());
+  const [endpointLabel, setEndpointLabel] = useState(() => getBackendConnectionInfo().endpointLabel);
   const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const digest = useMemo(() => buildLocalArchiveDigest(progress), [progress]);
-  const connInfo = useMemo(() => getBackendConnectionInfo(), []);
   const isCalibrated =
     progress.rankProfile.rankedGames > 0 ||
     Boolean(progress.rankProfile.quickAssessmentCompletedAt);
@@ -68,8 +96,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     if (!open) {
       setErrorText(null);
       setIsSubmitting(false);
+      setSendingOtp(false);
       setAgreeShake(false);
       setPolicyDoc(null);
+      setDeviceLimitContext(null);
+      setOtp('');
+      setOtpNotice(null);
       if (shakeTimerRef.current) {
         clearTimeout(shakeTimerRef.current);
         shakeTimerRef.current = null;
@@ -77,10 +109,17 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       return;
     }
     setApiBaseInput(getCloudApiBase());
+    setEndpointLabel(getBackendConnectionInfo().endpointLabel);
     void fetchServerMeta().then((m) => {
       if (m) setMeta(m);
     });
   }, [open]);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = setTimeout(() => setOtpCooldown((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [otpCooldown]);
 
   useEffect(() => {
     return () => {
@@ -113,10 +152,79 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       });
     } catch (err) {
       if (err instanceof ApiProblemError && err.code === 'device_limit' && err.deviceLimit) {
-        setDeviceLimit(err.deviceLimit);
+        setDeviceLimitContext({
+          payload: err.deviceLimit,
+          authMethod: 'weapp',
+          rawIdentifier: '',
+        });
         setErrorText(null);
       } else {
         setErrorText(err instanceof Error ? err.message : '微信登录失败，请稍后重试');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSendEmailOtp = async () => {
+    if (sendingOtp || isSubmitting || otpCooldown > 0) return;
+    const cleanEmail = email.trim();
+    if (!isValidEmailAddress(cleanEmail)) {
+      setErrorText('请输入有效的邮箱地址');
+      return;
+    }
+    setErrorText(null);
+    setOtpNotice(null);
+    setSendingOtp(true);
+    try {
+      const res = await sendEmailOtp(cleanEmail, 'login');
+      const ttlMin = Math.max(1, Math.round((res.expiresInSec || 300) / 60));
+      setOtpCooldown(res.cooldownSec || 60);
+      setOtpNotice(`验证码已发送至 ${cleanEmail}（约 ${ttlMin} 分钟内有效，如未收到请留意垃圾邮件箱）`);
+    } catch (err) {
+      setErrorText(formatEmailAuthError(err, '发送验证码失败，请稍后重试'));
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    if (!ensureAgreed()) return;
+    const cleanEmail = email.trim();
+    const cleanOtp = otp.trim();
+    if (!isValidEmailAddress(cleanEmail)) {
+      setErrorText('请输入有效的邮箱地址');
+      return;
+    }
+    if (!isValidEmailOtpCode(cleanOtp)) {
+      setErrorText('请输入邮箱收到的 4～8 位数字验证码');
+      return;
+    }
+    setErrorText(null);
+    setIsSubmitting(true);
+    try {
+      const auth = await verifyEmailOtp({
+        email: cleanEmail,
+        code: cleanOtp,
+        agreedLegalVersion: LEGAL_VERSION,
+      });
+      onLoginSuccess({
+        authMethod: 'email',
+        rawIdentifier: cleanEmail,
+        auth,
+      });
+    } catch (err) {
+      if (err instanceof ApiProblemError && err.code === 'device_limit' && err.deviceLimit) {
+        setDeviceLimitContext({
+          payload: err.deviceLimit,
+          authMethod: 'email',
+          rawIdentifier: cleanEmail,
+        });
+        setErrorText(null);
+      } else {
+        setErrorText(formatEmailAuthError(err, '邮箱登录失败，请稍后重试'));
       }
     } finally {
       setIsSubmitting(false);
@@ -128,6 +236,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     try {
       const saved = setCloudApiBaseOverride(apiBaseInput);
       setApiBaseInput(saved);
+      setEndpointLabel(getBackendConnectionInfo().endpointLabel);
       setShowAdvancedServer(false);
       void fetchServerMeta().then((m) => {
         if (m) setMeta(m);
@@ -138,6 +247,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   };
 
   const weappLoginAllowed = isWeapp && (meta?.features.weappLoginEnabled ?? true);
+  const emailLoginAllowed = !isWeapp && (meta?.features.emailLoginEnabled ?? true);
 
   return (
     <BottomSheetModal
@@ -169,18 +279,19 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </div>
         </div>
 
-        {deviceLimit ? (
+        {deviceLimitContext ? (
           <DeviceLimitPanel
-            payload={deviceLimit}
+            payload={deviceLimitContext.payload}
             onResolved={(auth) => {
-              setDeviceLimit(null);
+              const ctx = deviceLimitContext;
+              setDeviceLimitContext(null);
               onLoginSuccess({
-                authMethod: 'weapp',
-                rawIdentifier: '',
+                authMethod: ctx.authMethod,
+                rawIdentifier: ctx.rawIdentifier,
                 auth,
               });
             }}
-            onCancel={() => setDeviceLimit(null)}
+            onCancel={() => setDeviceLimitContext(null)}
           />
         ) : weappLoginAllowed ? (
           <>
@@ -196,19 +307,124 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </button>
 
             <p className="text-xs xq-text-secondary leading-relaxed">
-              登录后可在「个人中心 → 多端同步」绑定常用邮箱，换设备或微信变动时可用邮箱验证码找回云端棋谱。
+              登录后可在「个人中心 → 多端同步」绑定常用邮箱，换设备、iOS/Android App 或网页端均可使用邮箱验证码找回并互通棋谱。
             </p>
           </>
+        ) : emailLoginAllowed ? (
+          <form onSubmit={(e) => void handleEmailLogin(e)} className="flex flex-col gap-3">
+            {/* 防账号分裂引导卡 */}
+            <div
+              className="rounded-2xl border px-3.5 py-2.5 flex items-start gap-2.5 text-xs leading-relaxed"
+              style={{
+                borderColor: 'rgba(196, 134, 42, 0.36)',
+                backgroundColor: 'rgba(196, 134, 42, 0.08)',
+              }}
+            >
+              <Mail
+                className="w-4 h-4 shrink-0 mt-0.5"
+                style={{ color: 'var(--xq-accent-gold)' }}
+              />
+              <div className="min-w-0 xq-text-secondary">
+                <span className="font-semibold xq-text-primary">已在微信小程序用过？</span>
+                请先在小程序「个人中心 → 多端同步」绑定邮箱，再用
+                <span className="font-semibold xq-text-primary">同一邮箱</span>
+                登录即可自动互通棋谱与权益；未绑定过的新邮箱将直接创建云端账号。
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="xqx-login-email"
+                className="text-xs font-medium xq-text-secondary block mb-1.5"
+              >
+                邮箱地址
+              </label>
+              <input
+                id="xqx-login-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (otpNotice) setOtpNotice(null);
+                  if (errorText) setErrorText(null);
+                }}
+                placeholder="name@example.com"
+                className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
+                style={{ borderColor: 'var(--xq-border-strong)' }}
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="xqx-login-otp"
+                className="text-xs font-medium xq-text-secondary block mb-1.5"
+              >
+                邮箱验证码
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="xqx-login-otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={8}
+                  value={otp}
+                  onChange={(e) => {
+                    setOtp(e.target.value);
+                    if (errorText) setErrorText(null);
+                  }}
+                  placeholder="输入 6 位验证码"
+                  className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
+                  style={{ borderColor: 'var(--xq-border-strong)' }}
+                />
+                <button
+                  type="button"
+                  disabled={sendingOtp || isSubmitting || otpCooldown > 0 || !email.trim()}
+                  onClick={() => void handleSendEmailOtp()}
+                  className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {otpCooldown > 0
+                    ? `${otpCooldown}s 后重发`
+                    : sendingOtp
+                    ? '发送中…'
+                    : '获取验证码'}
+                </button>
+              </div>
+              {otpNotice && (
+                <div
+                  className="mt-1.5 text-[11.5px] flex items-start gap-1.5 leading-relaxed"
+                  style={{ color: 'var(--xq-accent-jade)' }}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{otpNotice}</span>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full min-h-[48px] mt-0.5 px-4 rounded-2xl xq-btn-primary text-[14.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 shadow-sm"
+            >
+              <KeyRound className="w-4 h-4 shrink-0" />
+              <span>{isSubmitting ? '正在验证并同步…' : '登录并启用云同步'}</span>
+            </button>
+          </form>
         ) : (
           <div
             className="p-3.5 rounded-2xl xq-surface border text-xs leading-relaxed xq-text-secondary"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
-            当前环境不支持微信登录。请打开「象棋X」微信小程序完成登录；登录后可在个人中心绑定邮箱作为找回凭证。邮箱验证码不再用于新建账号登录。
+            {isWeapp
+              ? '当前同步网关暂未开放微信登录。请稍后重试，或点击下方「同步网关」切换为已开放登录的服务地址。'
+              : '当前同步网关暂未开放邮箱登录。请稍后重试，或点击下方「同步网关」切换为已开放登录的服务地址。'}
           </div>
         )}
 
         {/* 自定义主题适配协议勾选行 */}
+        {!deviceLimitContext && (
         <div className="flex flex-col gap-2">
           <div
             className="flex items-start gap-2.5 rounded-xl px-1 py-0.5 transition-colors"
@@ -312,6 +528,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </div>
           )}
         </div>
+        )}
 
         <button
           type="button"
@@ -332,7 +549,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             className="flex items-center gap-1.5 xq-text-muted hover:text-[var(--xq-text-primary)] mx-auto cursor-pointer transition-colors"
           >
             <SlidersHorizontal className="w-3 h-3 shrink-0" />
-            <span>同步网关：{connInfo.endpointLabel}</span>
+            <span>同步网关：{endpointLabel}</span>
           </button>
           {showAdvancedServer && (
             <div className="flex items-center gap-2 pt-1">

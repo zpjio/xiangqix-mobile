@@ -3,6 +3,7 @@ import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
 import {
   handleBindEmail,
   handleCheckIn,
+  handleDeleteAccount,
   handleLoginSuccess,
   handleLogout,
   handleOpenChallengeShortcut,
@@ -97,6 +98,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           onResolveConflict={handleResolveConflict}
           onRemoveDevice={handleRemoveDevice}
           onLogout={handleLogout}
+          onDeleteAccount={handleDeleteAccount}
           entitlements={overlay.cloudEntitlements}
           cloudSyncError={overlay.cloudSyncError}
           onOpenSettings={openSettingsModal}

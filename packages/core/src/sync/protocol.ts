@@ -167,6 +167,11 @@ export interface UserProfile {
   createdAt: number;
 }
 
+export interface DeleteAccountResponse {
+  deleted?: boolean;
+  deletedAt?: number;
+}
+
 export interface AuthResponse {
   user: UserProfile;
   tokens: TokenPair;

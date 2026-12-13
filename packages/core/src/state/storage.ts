@@ -3,6 +3,7 @@ import { DEFAULT_RANK_PROFILE, normalizeDifficulty } from '../data/rankSystem';
 import { resolveFontScheme, resolveXiangqiThemeId, themeIdToLegacyCraft } from '../data/xiangqiThemes';
 import { getCoreStorage } from '../adapter/PlatformAdapter';
 import { createDefaultPointsWallet, mergePointsWallets, normalizePointsWallet } from './pointsLedger';
+import { clearActiveMatchDraft } from './liveMatchDraft';
 
 const PREFS_KEY = 'xiangqix_mobile_prefs_v1';
 const PROGRESS_KEY = 'xiangqix_mobile_progress_v1';
@@ -45,33 +46,50 @@ export const DEFAULT_PREFS: UserPreferences = {
   clockPreset: 'rapid-10-5',
 };
 
-export const DEFAULT_PROGRESS: UserProgress = {
-  solvedPuzzles: {},
-  openingDrills: {},
-  onboardingCompleted: {},
-  masteredTactics: {},
-  endgameClears: {},
-  antiTrapClears: {},
-  blindfoldCleared: {},
-  repertoireMastery: {},
-  customRepertoires: [],
-  customArchiveFolders: [],
-  savedGames: [],
-  mistakeBook: [],
-  rankProfile: DEFAULT_RANK_PROFILE,
-  dailyChallenge: {
-    solvedDates: {},
-    currentStreak: 0,
-    bestStreak: 0,
-  },
-  styleProfile: DEFAULT_STYLE_PROFILE,
-  pointsWallet: createDefaultPointsWallet(true),
-  firstRunBannerDismissed: false,
-  onboardingTriageCompleted: false,
-  puzzleStreakBest: 0,
-  lastStreakScore: 0,
-  reviewCompletedCount: 0,
-};
+export function createFreshDefaultProgress(): UserProgress {
+  return {
+    solvedPuzzles: {},
+    openingDrills: {},
+    onboardingCompleted: {},
+    masteredTactics: {},
+    endgameClears: {},
+    antiTrapClears: {},
+    blindfoldCleared: {},
+    repertoireMastery: {},
+    customRepertoires: [],
+    customArchiveFolders: [],
+    savedGames: [],
+    mistakeBook: [],
+    rankProfile: { ...DEFAULT_RANK_PROFILE },
+    dailyChallenge: {
+      solvedDates: {},
+      currentStreak: 0,
+      bestStreak: 0,
+    },
+    styleProfile: {
+      ...DEFAULT_STYLE_PROFILE,
+      axes: { ...DEFAULT_STYLE_PROFILE.axes },
+    },
+    pointsWallet: createDefaultPointsWallet(true),
+    firstRunBannerDismissed: false,
+    onboardingTriageCompleted: false,
+    puzzleStreakBest: 0,
+    lastStreakScore: 0,
+    reviewCompletedCount: 0,
+  };
+}
+
+export function clearLocalProgress(): UserProgress {
+  try {
+    getCoreStorage().removeItem(PROGRESS_KEY);
+  } catch {
+    // ignore storage removal errors
+  }
+  clearActiveMatchDraft();
+  return createFreshDefaultProgress();
+}
+
+export const DEFAULT_PROGRESS: UserProgress = createFreshDefaultProgress();
 
 function migrateDifficulty(raw: unknown): DifficultyLevel {
   return normalizeDifficulty(raw);

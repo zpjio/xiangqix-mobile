@@ -9,7 +9,9 @@ import {
   buildPendingMutations,
   Camp,
   ChessStyleProfile,
+  clearLocalProgress,
   clearSyncLedger,
+  createDefaultAccountSession,
   CustomArchiveFolder,
   detectCurrentDevice,
   DifficultyLevel,
@@ -20,6 +22,7 @@ import {
   loadProgress,
   loadSyncLedger,
   isMasteredMistake,
+  maskIdentifier,
   mergePulledRecords,
   MistakePuzzleItem,
   MobileTab,
@@ -49,6 +52,7 @@ import {
   bindEmail,
   buildAccountSessionFromAuth,
   clearAuthToken,
+  deleteRemoteAccount,
   fetchRemoteDevices,
   fetchRemoteEntitlements,
   fetchRemoteMe,
@@ -186,6 +190,7 @@ let syncTimer: ReturnType<typeof setTimeout> | null = null;
 let autoSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let syncInFlight = false;
 let syncRescheduleNeeded = false;
+let authEpoch = 0;
 let onlineState = state.isOnline;
 
 export function setStoreOnlineState(online: boolean): void {
@@ -1044,6 +1049,7 @@ export function handleLoginSuccess(payload: {
   auth: AuthResponse;
   nickname?: string;
 }): void {
+  authEpoch += 1;
   const prevLedger = loadSyncLedger();
   if (prevLedger.userId && prevLedger.userId !== payload.auth.user.userId) {
     clearSyncLedger();
@@ -1098,6 +1104,9 @@ export async function handleBindEmail(email: string, code: string): Promise<void
         identifierMask: '',
         createdAt: profile.createdAt || Date.now(),
       }),
+      ...(prev.profile?.authMethod === 'email'
+        ? { identifierMask: maskIdentifier('email', email) }
+        : {}),
       providers: nextProviders,
     },
   };
@@ -1126,12 +1135,14 @@ export function handleUpdateAccountProfile(patch: { nickname: string; sealChar: 
 
 export async function handleRefreshCloudState(): Promise<void> {
   if (!onlineState || !getStoredAccessToken() || !state.accountSession.isLoggedIn) return;
+  const reqEpoch = authEpoch;
   try {
     const [entRes, devsRes, meRes] = await Promise.allSettled([
       fetchRemoteEntitlements(),
       fetchRemoteDevices(),
       fetchRemoteMe(),
     ]);
+    if (reqEpoch !== authEpoch || !state.accountSession.isLoggedIn) return;
     const nextEntitlements = entRes.status === 'fulfilled' ? entRes.value : state.cloudEntitlements;
     let nextSession = state.accountSession;
     if (devsRes.status === 'fulfilled') {
@@ -1195,6 +1206,7 @@ async function runRealCloudSync(): Promise<void> {
   }
 
   syncInFlight = true;
+  const syncEpoch = authEpoch;
   try {
     let ledger = loadSyncLedger();
     if (state.accountSession.profile?.uid && ledger.userId !== state.accountSession.profile.uid) {
@@ -1228,6 +1240,7 @@ async function runRealCloudSync(): Promise<void> {
       lastBatchSig = batchSig;
 
       const pushResp = await pushSyncMutations(filteredMutations);
+      if (syncEpoch !== authEpoch) return;
       const pushOut = applyPushResults({
         ledger,
         results: pushResp.results,
@@ -1269,6 +1282,7 @@ async function runRealCloudSync(): Promise<void> {
     for (let page = 0; page < 6; page++) {
       const prevCursor = ledger.cursor;
       const pullResp = await pullSyncRecords(prevCursor, 25, 'full');
+      if (syncEpoch !== authEpoch) return;
       const pulled = mergePulledRecords({
         ledger,
         records: pullResp.records,
@@ -1305,6 +1319,7 @@ async function runRealCloudSync(): Promise<void> {
       fetchRemoteEntitlements().catch(() => state.cloudEntitlements),
       fetchRemoteDevices().catch(() => []),
     ]);
+    if (syncEpoch !== authEpoch) return;
 
     const finalProgress = pulledProgressChanged ? curProgress : state.progress;
     const finalPrefs = pulledPrefsChanged ? curPrefs : state.prefs;
@@ -1346,6 +1361,7 @@ async function runRealCloudSync(): Promise<void> {
     });
     scheduleSaveSession(nextSession);
   } catch (err) {
+    if (syncEpoch !== authEpoch) return;
     const msg = err instanceof Error ? err.message : '云同步失败，请稍后重试';
     const nextSession: AccountSessionState = {
       ...state.accountSession,
@@ -1363,7 +1379,9 @@ async function runRealCloudSync(): Promise<void> {
     syncInFlight = false;
     if (syncRescheduleNeeded) {
       syncRescheduleNeeded = false;
-      scheduleAutoCloudSync(600);
+      if (syncEpoch === authEpoch && state.accountSession.isLoggedIn) {
+        scheduleAutoCloudSync(600);
+      }
     }
   }
 }
@@ -1442,6 +1460,7 @@ export function handleResolveConflict(strategy: 'merge' | 'cloud-override'): voi
 
 // 全局监听云端会话失效（如被其他设备顶号下线 / 会话被撤销），彻底消除“僵尸伪登录态”
 subscribeAuthInvalidated((reason) => {
+  authEpoch += 1;
   if (!state.accountSession.isLoggedIn) return;
   if (syncTimer) {
     clearTimeout(syncTimer);
@@ -1509,6 +1528,7 @@ export async function handleRedeemCode(code: string): Promise<RedeemResponse> {
 }
 
 export function handleLogout(): void {
+  authEpoch += 1;
   if (syncTimer) {
     clearTimeout(syncTimer);
     syncTimer = null;
@@ -1540,6 +1560,51 @@ export function handleLogout(): void {
     cloudSyncError: null,
   });
   scheduleSaveSession(nextSession);
+}
+
+export async function handleDeleteAccount(options?: {
+  clearLocalData?: boolean;
+}): Promise<void> {
+  if (!state.accountSession.isLoggedIn || (!getStoredAccessToken() && !getStoredRefreshToken())) {
+    throw new Error('当前未登录云端账号');
+  }
+
+  authEpoch += 1;
+  if (syncTimer) {
+    clearTimeout(syncTimer);
+    syncTimer = null;
+  }
+  if (autoSyncTimer) {
+    clearTimeout(autoSyncTimer);
+    autoSyncTimer = null;
+  }
+  syncRescheduleNeeded = false;
+
+  await deleteRemoteAccount();
+  authEpoch += 1;
+
+  if (progressSaveTimer) {
+    clearTimeout(progressSaveTimer);
+    progressSaveTimer = null;
+  }
+  if (sessionSaveTimer) {
+    clearTimeout(sessionSaveTimer);
+    sessionSaveTimer = null;
+  }
+
+  clearAuthToken();
+  clearSyncLedger();
+
+  const nextSession = createDefaultAccountSession();
+  saveAccountSession(nextSession);
+  const nextProgress = options?.clearLocalData ? clearLocalProgress() : undefined;
+
+  setState({
+    ...(nextProgress ? { progress: nextProgress } : {}),
+    accountSession: nextSession,
+    cloudEntitlements: null,
+    cloudSyncError: null,
+  });
 }
 
 syncThemeToDom(initialPrefs);

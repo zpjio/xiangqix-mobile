@@ -11,12 +11,17 @@ export type RuntimeContainerType =
   | 'standalone-pwa'
   | 'browser';
 
+export type NativePlatformOs = 'ios' | 'android' | 'harmonyos' | null;
+
 export interface PlatformEnvironmentInfo {
   container: RuntimeContainerType;
   label: string;
   isWeChat: boolean;
   isMiniProgram: boolean;
   isNativeApp: boolean;
+  nativeOs: NativePlatformOs;
+  isIosNative: boolean;
+  isAndroidNative: boolean;
   isStandalonePwa: boolean;
   isMobileTouch: boolean;
   isLowEndDevice: boolean;
@@ -61,6 +66,9 @@ export function detectPlatformEnvironment(): PlatformEnvironmentInfo {
       isWeChat: true,
       isMiniProgram: true,
       isNativeApp: false,
+      nativeOs: null,
+      isIosNative: false,
+      isAndroidNative: false,
       isStandalonePwa: false,
       isMobileTouch: true,
       isLowEndDevice: insets.isLowEndDevice,
@@ -78,6 +86,9 @@ export function detectPlatformEnvironment(): PlatformEnvironmentInfo {
       isWeChat: false,
       isMiniProgram: false,
       isNativeApp: false,
+      nativeOs: null,
+      isIosNative: false,
+      isAndroidNative: false,
       isStandalonePwa: false,
       isMobileTouch: false,
       isLowEndDevice: false,
@@ -93,16 +104,51 @@ export function detectPlatformEnvironment(): PlatformEnvironmentInfo {
     __wxjs_environment?: string;
     XiangqiNativeBridge?: unknown;
     ReactNativeWebView?: unknown;
+    Capacitor?: {
+      isNativePlatform?: () => boolean;
+      getPlatform?: () => string;
+    };
   };
   const isWeChatUa = /MicroMessenger/i.test(ua);
   const isMiniProgramUa =
     /miniProgram/i.test(ua) ||
     w.__wxjs_environment === 'miniprogram' ||
     searchParams.get('mp') === '1';
+
+  let isCapacitorNative = false;
+  let capPlatform = '';
+  try {
+    const cap = w.Capacitor;
+    isCapacitorNative = Boolean(cap?.isNativePlatform?.());
+    capPlatform = String(cap?.getPlatform?.() || '').toLowerCase();
+  } catch {
+    // ignore runtime Capacitor probe errors
+  }
+
+  const isHarmonyShell = window.location.origin === 'https://appassets.xiangqix.local';
   const isNativeApp =
+    isCapacitorNative ||
+    isHarmonyShell ||
     Boolean(w.XiangqiNativeBridge) ||
     Boolean(w.ReactNativeWebView) ||
     searchParams.get('app') === '1';
+
+  let nativeOs: NativePlatformOs = null;
+  if (capPlatform === 'ios') {
+    nativeOs = 'ios';
+  } else if (capPlatform === 'android') {
+    nativeOs = 'android';
+  } else if (isHarmonyShell) {
+    nativeOs = 'harmonyos';
+  } else if (isNativeApp) {
+    if (/iPhone|iPad|iPod/i.test(ua)) nativeOs = 'ios';
+    else if (/HarmonyOS|OpenHarmony/i.test(ua)) nativeOs = 'harmonyos';
+    else if (/Android/i.test(ua)) nativeOs = 'android';
+  }
+
+  const isIosNative = isNativeApp && nativeOs === 'ios';
+  const isAndroidNative = isNativeApp && nativeOs === 'android';
+
   const isStandalonePwa =
     window.matchMedia?.('(display-mode: standalone)').matches === true ||
     (navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -120,7 +166,14 @@ export function detectPlatformEnvironment(): PlatformEnvironmentInfo {
     label = '微信内置浏览器';
   } else if (isNativeApp) {
     container = 'native-app';
-    label = '象棋X 原生 App 容器';
+    label =
+      nativeOs === 'ios'
+        ? '象棋X iOS App'
+        : nativeOs === 'android'
+        ? '象棋X Android App'
+        : nativeOs === 'harmonyos'
+        ? '象棋X 鸿蒙 App'
+        : '象棋X 原生 App 容器';
   } else if (isStandalonePwa) {
     container = 'standalone-pwa';
     label = '独立安装应用 (PWA)';
@@ -132,6 +185,9 @@ export function detectPlatformEnvironment(): PlatformEnvironmentInfo {
     isWeChat: isWeChatUa || isMiniProgramUa,
     isMiniProgram: isMiniProgramUa,
     isNativeApp,
+    nativeOs,
+    isIosNative,
+    isAndroidNative,
     isStandalonePwa,
     isMobileTouch,
     isLowEndDevice: insets.isLowEndDevice,

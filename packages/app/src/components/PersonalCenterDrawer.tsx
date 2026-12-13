@@ -36,6 +36,7 @@ import {
   UserProgress,
 } from '@xiangqix/core';
 import {
+  ApiProblemError,
   deleteInboxMessage,
   fetchInboxMessages,
   fetchInboxUnreadCount,
@@ -45,6 +46,9 @@ import {
 import {
   buildLocalArchiveDigest,
   formatSyncRelativeTime,
+  isValidEmailAddress,
+  isValidEmailOtpCode,
+  mapEmailAuthErrorCode,
 } from '@xiangqix/core';
 import { detectPlatformEnvironment } from '@/adapters/platformBridge';
 import {
@@ -55,6 +59,7 @@ import {
 import { analyzeMistakeWeaknessProfile } from '@xiangqix/core';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
+import { DeleteAccountModal } from './DeleteAccountModal';
 import { MembershipSheet } from './MembershipSheet';
 import { ToggleSwitch } from './ui';
 import { OFFICIAL_WEBSITE_URL, WeappContactButton } from './WeappContactButton';
@@ -82,6 +87,7 @@ interface PersonalCenterDrawerProps {
   onResolveConflict: (strategy: 'merge' | 'cloud-override') => void;
   onRemoveDevice: (deviceId: string) => void;
   onLogout: () => void;
+  onDeleteAccount?: (options: { clearLocalData: boolean }) => Promise<void>;
   entitlements?: EntitlementsResponse | null;
   cloudSyncError?: string | null;
   onOpenSettings: () => void;
@@ -110,6 +116,16 @@ function formatExpiryDate(ts: number): string {
   return `${y}-${m}-${d}`;
 }
 
+function formatBindEmailError(err: unknown, fallback: string): string {
+  if (err instanceof ApiProblemError) {
+    return mapEmailAuthErrorCode(err.code, err.status) || err.detail || err.message || fallback;
+  }
+  if (err instanceof Error) {
+    return err.message || fallback;
+  }
+  return fallback;
+}
+
 export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   open,
   isOnline,
@@ -129,6 +145,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onResolveConflict,
   onRemoveDevice,
   onLogout,
+  onDeleteAccount,
   entitlements,
   cloudSyncError,
   onNavigateTab,
@@ -165,6 +182,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [redeemUiEnabled, setRedeemUiEnabled] = useState<boolean>(() => process.env.TARO_ENV !== 'weapp');
   const [billingEnabled, setBillingEnabled] = useState(false);
   const [showMembershipSheet, setShowMembershipSheet] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deleteCompletedNotice, setDeleteCompletedNotice] = useState<string | null>(null);
   const [showEntitlementDetails, setShowEntitlementDetails] = useState(false);
   const [copiedDesktopUrl, setCopiedDesktopUrl] = useState(false);
   const [inboxMessages, setInboxMessages] = useState<InboxMessageDto[]>([]);
@@ -184,7 +203,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const handleSendBindCodeClick = async () => {
     if (!onSendBindCode || bindSending || bindCooldown > 0) return;
     const clean = bindEmailInput.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+    if (!isValidEmailAddress(clean)) {
       setBindError('请输入有效的邮箱地址');
       return;
     }
@@ -195,7 +214,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       const cooldown = await onSendBindCode(clean);
       setBindCooldown(cooldown || 60);
     } catch (err) {
-      setBindError(err instanceof Error ? err.message : '发送验证码失败');
+      setBindError(formatBindEmailError(err, '发送验证码失败'));
     } finally {
       setBindSending(false);
     }
@@ -205,11 +224,11 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     e.preventDefault();
     if (!onBindEmail) return;
     const clean = bindEmailInput.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+    if (!isValidEmailAddress(clean)) {
       setBindError('请输入有效的邮箱地址');
       return;
     }
-    if (!/^\d{4,8}$/.test(bindCode.trim())) {
+    if (!isValidEmailOtpCode(bindCode)) {
       setBindError('请输入邮箱收到的验证码');
       return;
     }
@@ -225,11 +244,11 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       setShowBindEmail(false);
       setBindSuccess(
         wasBound
-          ? `已将找回邮箱更换为 ${clean}，旧邮箱不再关联当前账号。`
+          ? `已将关联邮箱更换为 ${clean}，旧邮箱不再关联当前账号。`
           : '已绑定，今后换设备或微信变动都能用邮箱验证码找回账号。',
       );
     } catch (err) {
-      setBindError(err instanceof Error ? err.message : '绑定失败');
+      setBindError(formatBindEmailError(err, '绑定失败'));
     } finally {
       setBindSubmitting(false);
     }
@@ -245,10 +264,12 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     [progress.mistakeBook]
   );
   const platformEnv = useMemo(() => detectPlatformEnvironment(), []);
-  // Strict compliance guard: WeChat Mini Program (`weapp`) never renders direct payment UI.
+  // Strict compliance guard: WeChat Mini Program (`weapp`) and iOS native App (App Store 3.1.1)
+  // never render external H5 QR payment UI.
   const canShowH5Billing =
     process.env.TARO_ENV !== 'weapp' &&
     !platformEnv.isMiniProgram &&
+    !platformEnv.isIosNative &&
     billingEnabled;
 
   const wallet = useMemo(() => normalizePointsWallet(progress.pointsWallet), [progress.pointsWallet]);
@@ -266,10 +287,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       setLedgerExpanded(false);
       setRedeemError(null);
       setBindError(null);
+      setShowDeleteAccount(false);
+      setDeleteCompletedNotice(null);
       return;
     }
     setActivePane(initialSection === 'sync' ? 'sync' : 'card');
     if (session.isLoggedIn) {
+      setDeleteCompletedNotice(null);
       onRefreshCloud?.();
       void fetchServerMeta().then((m) => {
         if (!m) return;
@@ -312,7 +336,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (suppressEscape) return;
+      if (suppressEscape || showDeleteAccount || showMembershipSheet) return;
       if (e.key === 'Escape') {
         e.stopPropagation();
         onCloseRef.current();
@@ -331,7 +355,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         window.removeEventListener('keydown', handleKeyDown);
       }
     };
-  }, [open, suppressEscape]);
+  }, [open, suppressEscape, showDeleteAccount, showMembershipSheet]);
 
   if (!open) return null;
 
@@ -499,31 +523,45 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             {/* 身份行 */}
             <div className="p-3.5 sm:p-4">
               {!session.isLoggedIn || !profile ? (
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="w-11 h-11 rounded-xl border flex items-center justify-center font-serif-sc text-base font-bold shrink-0 xq-text-secondary"
-                      style={{
-                        borderColor: 'var(--xq-border-strong)',
-                        backgroundColor: 'var(--xq-bg-elevated)',
-                      }}
-                    >
-                      客
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold xq-text-primary truncate">游客棋友</div>
-                      <div className="text-[11.5px] xq-text-muted mt-0.5 truncate">
-                        本机积分与收藏已保存 · 登录后跨端同步
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="w-11 h-11 rounded-xl border flex items-center justify-center font-serif-sc text-base font-bold shrink-0 xq-text-secondary"
+                        style={{
+                          borderColor: 'var(--xq-border-strong)',
+                          backgroundColor: 'var(--xq-bg-elevated)',
+                        }}
+                      >
+                        客
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold xq-text-primary truncate">游客棋友</div>
+                        <div className="text-[11.5px] xq-text-muted mt-0.5 truncate">
+                          本机积分与收藏已保存 · 登录后跨端同步
+                        </div>
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={onOpenLogin}
+                      className="min-h-[40px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      登录同步
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={onOpenLogin}
-                    className="min-h-[40px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    登录同步
-                  </button>
+                  {deleteCompletedNotice && (
+                    <div
+                      className="rounded-xl px-3 py-2 text-[11.5px] flex items-center gap-1.5"
+                      style={{
+                        backgroundColor: 'rgba(31, 157, 107, 0.12)',
+                        color: 'var(--xq-accent-jade)',
+                      }}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{deleteCompletedNotice}</span>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="flex flex-col gap-3">
@@ -1403,9 +1441,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         className="w-full flex items-center justify-between gap-3 text-left cursor-pointer min-h-[44px]"
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-medium xq-text-primary">找回邮箱</div>
+                          <div className="text-xs font-medium xq-text-primary">
+                            {profile?.authMethod === 'email' ? '登录邮箱' : '找回邮箱'}
+                          </div>
                           <div className="text-[11px] xq-text-muted mt-0.5">
-                            {emailBound
+                            {profile?.authMethod === 'email'
+                              ? `已关联 ${profile.identifierMask} · 可随时换绑新邮箱`
+                              : emailBound
                               ? '已绑定 · 换设备或微信变动时可换绑新邮箱'
                               : '可选绑定常用邮箱，换设备或微信变动时找回云端棋谱'}
                           </div>
@@ -1646,6 +1688,33 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 </div>
               </div>
 
+              {/* 账号安全：永久注销入口 */}
+              {session.isLoggedIn && onDeleteAccount && (
+                <div
+                  className="rounded-2xl xq-surface border overflow-hidden"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteAccount(true)}
+                    className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[52px]"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium xq-text-primary">注销云端账号</div>
+                      <div className="text-[11px] xq-text-muted mt-0.5">
+                        永久删除云端棋谱、关联身份与所有设备会话
+                      </div>
+                    </div>
+                    <span
+                      className="text-[11px] font-medium whitespace-nowrap shrink-0"
+                      style={{ color: 'var(--xq-accent-crimson)' }}
+                    >
+                      去注销
+                    </span>
+                  </button>
+                </div>
+              )}
+
               {/* 象棋X 电脑桌面端协同 & 官方客服入口（纯功能协同展示） */}
               <div
                 className="rounded-2xl border xq-surface p-4 space-y-3"
@@ -1656,7 +1725,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <div className="min-w-0">
                     <div className="text-xs font-semibold xq-text-primary">象棋X 电脑桌面版（Win / macOS / Linux）</div>
                     <div className="text-[11px] xq-text-secondary mt-0.5 leading-relaxed">
-                      支持多路专业引擎深算、整局复盘分析与棋盘自动连线；同一微信扫码登录，手机与电脑棋谱实时互通。
+                      支持多路专业引擎深算、整局复盘分析与棋盘自动连线；使用同一账号（微信或已绑定邮箱）登录，手机与电脑棋谱实时互通。
                     </div>
                   </div>
                 </div>
@@ -1717,14 +1786,25 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               </div>
             </>
           ) : session.isLoggedIn ? (
-            <button
-              type="button"
-              onClick={() => setConfirmLogout(true)}
-              className="w-full min-h-[42px] px-3 rounded-xl xq-btn-secondary hover:text-[var(--xq-accent-crimson)] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <LogOut className="w-3.5 h-3.5 shrink-0" />
-              <span>退出登录</span>
-            </button>
+            <div className="w-full flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmLogout(true)}
+                className="flex-1 min-h-[42px] px-3 rounded-xl xq-btn-secondary hover:text-[var(--xq-accent-crimson)] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                <span>退出登录</span>
+              </button>
+              {onDeleteAccount && (
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteAccount(true)}
+                  className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-text-muted hover:text-[var(--xq-accent-crimson)] cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  注销账号
+                </button>
+              )}
+            </div>
           ) : (
             <button
               type="button"
@@ -1745,6 +1825,24 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           onClose={() => setShowMembershipSheet(false)}
           onPaidSuccess={() => {
             onRefreshCloud?.();
+          }}
+        />
+      )}
+
+      {onDeleteAccount && (
+        <DeleteAccountModal
+          open={showDeleteAccount}
+          profile={profile}
+          entitlements={entitlements}
+          onClose={() => setShowDeleteAccount(false)}
+          onConfirmDelete={onDeleteAccount}
+          onDeleted={(clearedLocalData) => {
+            setDeleteCompletedNotice(
+              clearedLocalData
+                ? '云端账号已永久注销，本机离线数据已一并清空。'
+                : '云端账号已永久注销，本机离线棋谱与段位已安全保留。'
+            );
+            setActivePane('card');
           }}
         />
       )}

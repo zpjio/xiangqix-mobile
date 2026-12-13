@@ -8,6 +8,7 @@ import {
   fetchBillingSkus,
   markBillingOrderPaid,
 } from '@/adapters/backendApi';
+import { detectPlatformEnvironment } from '@/adapters/platformBridge';
 
 export interface MembershipSheetProps {
   open: boolean;
@@ -31,7 +32,11 @@ export const MembershipSheet: React.FC<MembershipSheetProps> = ({
   onClose,
   onPaidSuccess,
 }) => {
-  if (process.env.TARO_ENV === 'weapp' || !open) {
+  if (
+    process.env.TARO_ENV === 'weapp' ||
+    !open ||
+    detectPlatformEnvironment().isIosNative
+  ) {
     return null;
   }
 
