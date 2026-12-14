@@ -192,6 +192,11 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [inboxError, setInboxError] = useState<string | null>(null);
 
   const emailBound = Boolean(session.profile?.providers?.includes('email'));
+  // 已绑定邮箱的掩码地址：邮箱登录时用 identifierMask，微信登录时用服务端回填的 maskedEmail。
+  const boundEmailMask =
+    session.profile?.authMethod === 'email'
+      ? session.profile.identifierMask
+      : session.profile?.maskedEmail || null;
   const showEmailBind = emailBindEnabled !== false;
 
   useEffect(() => {
@@ -1448,7 +1453,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             {profile?.authMethod === 'email'
                               ? `已关联 ${profile.identifierMask} · 可随时换绑新邮箱`
                               : emailBound
-                              ? '已绑定 · 换设备或微信变动时可换绑新邮箱'
+                              ? `${boundEmailMask ? `已绑定 ${boundEmailMask} · ` : '已绑定 · '}换设备或微信变动时可换绑新邮箱`
                               : '可选绑定常用邮箱，换设备或微信变动时找回云端棋谱'}
                           </div>
                         </div>

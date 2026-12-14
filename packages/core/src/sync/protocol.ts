@@ -163,6 +163,7 @@ export interface UserProfile {
   nickname: string;
   avatarUrl?: string;
   providers: string[];
+  maskedEmail?: string | null;
   syncSeq: number;
   createdAt: number;
 }

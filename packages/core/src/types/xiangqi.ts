@@ -515,6 +515,7 @@ export interface AccountProfile {
   authMethod: AccountAuthMethod;
   identifierMask: string;
   providers?: string[];
+  maskedEmail?: string | null;
   createdAt: number;
 }
 

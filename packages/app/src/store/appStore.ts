@@ -1108,6 +1108,8 @@ export async function handleBindEmail(email: string, code: string): Promise<void
         ? { identifierMask: maskIdentifier('email', email) }
         : {}),
       providers: nextProviders,
+      // 绑定/换绑成功后，用服务端返回的权威掩码邮箱回填，供「找回邮箱」卡片直接展示。
+      maskedEmail: profile.maskedEmail || maskIdentifier('email', email),
     },
   };
   setState({ accountSession: nextSession });
@@ -1160,6 +1162,8 @@ export async function handleRefreshCloudState(): Promise<void> {
       // providers 决定「邮箱绑定」卡片的已绑定/去绑定状态，换设备登录后必须从云端回填，
       // 否则旧设备绑过邮箱的用户在新设备上永远看到「去绑定」。
       const remoteProviders = meRes.value.providers;
+      // maskedEmail 让「已绑定」状态也能直接显示具体邮箱号（而非仅「已绑定」）。
+      const remoteMaskedEmail = meRes.value.maskedEmail;
       nextSession = {
         ...nextSession,
         profile: {
@@ -1167,6 +1171,10 @@ export async function handleRefreshCloudState(): Promise<void> {
           nickname: nick,
           // 云端返回数组时始终覆盖（含 []），避免本地残留过期的「已绑定」状态。
           ...(Array.isArray(remoteProviders) ? { providers: remoteProviders } : {}),
+          // 云端明确返回（含 null，表示未绑定）时覆盖，避免残留旧邮箱号。
+          ...(remoteMaskedEmail !== undefined
+            ? { maskedEmail: remoteMaskedEmail }
+            : {}),
         },
       };
     }

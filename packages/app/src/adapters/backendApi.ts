@@ -499,6 +499,7 @@ export function buildAccountSessionFromAuth(
       authMethod,
       identifierMask: maskIdentifier(authMethod, rawIdentifier),
       providers: auth.user.providers,
+      maskedEmail: auth.user.maskedEmail,
       createdAt: auth.user.createdAt || Date.now(),
     },
     sync: {
