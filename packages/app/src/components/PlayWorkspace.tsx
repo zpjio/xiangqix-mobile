@@ -1878,60 +1878,78 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     commitMove,
   ]);
 
-  // 棋钟倒计时（仅在整秒变化或归零时触发状态更新，减少 75% 无效重渲染）
   const lastWarnSecRef = useRef<{ red: number; black: number }>({ red: -1, black: -1 });
+
+  // 开局未落子时切换棋钟档位，立即同步双方初始时间显示
+  useEffect(() => {
+    if (clockRunning || moves.length > 0 || endState) return;
+    const initMs = CLOCK_PRESETS[prefs.clockPreset].initialMs;
+    setRedClockMs(initMs);
+    setBlackClockMs(initMs);
+    clockMsRef.current = { red: initMs, black: initMs };
+    lastWarnSecRef.current = { red: -1, black: -1 };
+  }, [prefs.clockPreset, clockRunning, moves.length, endState]);
+
+  // 棋钟倒计时（在本地毫秒累加器中扣减时间，仅整秒变化或归零时触发 React 状态更新，避免丢弃不足 1 秒的 dt）
   useEffect(() => {
     if (prefs.clockPreset === 'none' || !clockRunning || clockPaused || endState || setupSheetOpen || sandboxBranch) return;
+    const activeCamp = currentPosition.turn;
+    let remainingMs = activeCamp === 'red' ? clockMsRef.current.red : clockMsRef.current.black;
+    let lastRenderedSec = Math.ceil(remainingMs / 1000);
     let lastTick = Date.now();
+
     const interval = setInterval(() => {
       const now = Date.now();
       const dt = Math.max(0, Math.round(now - lastTick));
       lastTick = now;
-      if (currentPosition.turn === 'red') {
-        setRedClockMs((prev) => {
-          const next = Math.max(0, prev - dt);
-          const prevSec = Math.ceil(prev / 1000);
-          const nextSec = Math.ceil(next / 1000);
-          if (nextSec <= 10 && nextSec > 0 && nextSec !== lastWarnSecRef.current.red) {
-            lastWarnSecRef.current.red = nextSec;
-            playClockWarningTickSound(prefs.soundEnabled);
-          }
-          if (next === 0) {
-            setClockRunning(false);
-            setEndState({
-              winner: 'black',
-              reason: 'timeout',
-              label: '黑方胜',
-              detail: '红方超时判负',
-            });
-            return 0;
-          }
-          return nextSec !== prevSec ? next : prev;
-        });
-      } else {
-        setBlackClockMs((prev) => {
-          const next = Math.max(0, prev - dt);
-          const prevSec = Math.ceil(prev / 1000);
-          const nextSec = Math.ceil(next / 1000);
-          if (nextSec <= 10 && nextSec > 0 && nextSec !== lastWarnSecRef.current.black) {
-            lastWarnSecRef.current.black = nextSec;
-            playClockWarningTickSound(prefs.soundEnabled);
-          }
-          if (next === 0) {
-            setClockRunning(false);
-            setEndState({
-              winner: 'red',
-              reason: 'timeout',
-              label: '红方胜',
-              detail: '黑方超时判负',
-            });
-            return 0;
-          }
-          return nextSec !== prevSec ? next : prev;
-        });
+      if (dt === 0) return;
+
+      remainingMs = Math.max(0, remainingMs - dt);
+      clockMsRef.current[activeCamp] = remainingMs;
+      const nextSec = Math.ceil(remainingMs / 1000);
+
+      if (nextSec <= 10 && nextSec > 0 && nextSec !== lastWarnSecRef.current[activeCamp]) {
+        lastWarnSecRef.current[activeCamp] = nextSec;
+        playClockWarningTickSound(prefs.soundEnabled);
+      }
+
+      if (remainingMs === 0) {
+        clearInterval(interval);
+        if (activeCamp === 'red') {
+          setRedClockMs(0);
+          setClockRunning(false);
+          setEndState({
+            winner: 'black',
+            reason: 'timeout',
+            label: '黑方胜',
+            detail: '红方超时判负',
+          });
+        } else {
+          setBlackClockMs(0);
+          setClockRunning(false);
+          setEndState({
+            winner: 'red',
+            reason: 'timeout',
+            label: '红方胜',
+            detail: '黑方超时判负',
+          });
+        }
+        return;
+      }
+
+      if (nextSec !== lastRenderedSec) {
+        lastRenderedSec = nextSec;
+        if (activeCamp === 'red') {
+          setRedClockMs(remainingMs);
+        } else {
+          setBlackClockMs(remainingMs);
+        }
       }
     }, 250);
-    return () => clearInterval(interval);
+
+    return () => {
+      clearInterval(interval);
+    };
   }, [prefs.clockPreset, prefs.soundEnabled, clockRunning, clockPaused, endState, setupSheetOpen, sandboxBranch, currentPosition.turn]);
 
   // 实时本地引擎分析（顺便为白话教练提供局面胜率波动 deltaCp）
