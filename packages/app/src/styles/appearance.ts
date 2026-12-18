@@ -1,53 +1,26 @@
-import type { ThemeMode, XiangqiThemeId } from '@xiangqix/core';
+import type { AppTheme, XiangqiThemeId } from '@xiangqix/core';
 
 /**
- * 象棋X 移动端「套系 × 明暗」色彩架构
+ * 外观单一事实来源（Design Spec v2 · 套系定色相，明暗定亮度）
  *
- * 设计原则（Design Spec v2）：
- *   1. 「套系定色相、明暗定亮度」—— 页面画布与强调色随棋具套系自动配套，
- *      用户只需选「明暗（暗色 / 日间）」和「棋具套系（熟宣紫檀 / 宫廷大漆 / 宋韵汝窑）」。
- *   2. 历史 `eyecare` 主题归一化为 `light`（日间本身即护眼低眩光茶案纸色），避免明暗选项冗余。
- *   3. 全部通过根容器单类 `.xq-theme-{mode}` + `.xq-palette-{mode}-{suite}` 驱动 CSS 变量，
- *      与小程序 WXSS 100% 兼容。
+ * palette = `${mode}-${suite}`，与 app.css 中的 `.xq-palette-*` / `html[data-palette]` 一一对应。
+ * 本文件只承载 TS 侧必须知道的少量色值（状态栏/回弹区底色、设置页色卡）；
+ * 完整令牌在 app.css。index.html 首屏引导脚本内联了 canvas 色值，修改时需同步。
  */
 
-export type AppearanceMode = 'dark' | 'light';
+export type PaletteKey = `${AppTheme}-${XiangqiThemeId}`;
 
-export const APPEARANCE_MODES: ReadonlyArray<{
-  id: AppearanceMode;
-  label: string;
-  desc: string;
-}> = [
-  { id: 'dark', label: '暗色', desc: '柔光暗案' },
-  { id: 'light', label: '日间', desc: '低眩光茶案' },
-];
-
-export function resolveMode(theme: ThemeMode | string | undefined): AppearanceMode {
-  return theme === 'light' || theme === 'eyecare' ? 'light' : 'dark';
+export interface PaletteSwatch {
+  /** 页面底色（60%） */
+  canvas: string;
+  /** 卡片/浮层（30%） */
+  surface: string;
+  /** 强调色（10%） */
+  accent: string;
 }
 
-export function resolveSuite(suite: XiangqiThemeId | string | undefined): XiangqiThemeId {
-  if (suite === 'imperial-lacquer' || suite === 'song-celadon') return suite;
-  return 'xuan-rosewood';
-}
-
-export function getPaletteKey(theme: ThemeMode | string | undefined, suite: XiangqiThemeId | string | undefined): string {
-  return `${resolveMode(theme)}-${resolveSuite(suite)}`;
-}
-
-export function getAppearanceClasses(theme: ThemeMode | string | undefined, suite: XiangqiThemeId | string | undefined): string {
-  const mode = resolveMode(theme);
-  const s = resolveSuite(suite);
-  return `xq-theme-${mode} xq-palette-${mode}-${s}`;
-}
-
-/**
- * 与 app.css 中 6 套色板完全同步，用于：
- *   - 设置页「明暗 / 棋具套系」缩略色板预览
- *   - H5 meta[name="theme-color"] 与原生状态栏底色同步
- *   - index.html 首屏防闪屏脚本需保持相同 canvas 色值
- */
-export const PALETTE_SWATCHES: Record<string, { canvas: string; surface: string; accent: string }> = {
+/** 与 app.css 6 套色板同步；日间色板已下沉明度，避免背景亮于棋盘。 */
+export const PALETTE_SWATCHES: Record<PaletteKey, PaletteSwatch> = {
   'light-xuan-rosewood': { canvas: '#DFD4C0', surface: '#F2EBE0', accent: '#8A5A1C' },
   'dark-xuan-rosewood': { canvas: '#15110E', surface: '#27201A', accent: '#D8B26C' },
   'light-imperial-lacquer': { canvas: '#DDD6CA', surface: '#F0EBE2', accent: '#7C5B1D' },
@@ -56,6 +29,31 @@ export const PALETTE_SWATCHES: Record<string, { canvas: string; surface: string;
   'dark-song-celadon': { canvas: '#0E1312', surface: '#1C2423', accent: '#7FB3B5' },
 };
 
-export function getPaletteSwatch(theme: ThemeMode | string | undefined, suite: XiangqiThemeId | string | undefined) {
-  return PALETTE_SWATCHES[getPaletteKey(theme, suite)] || PALETTE_SWATCHES['dark-xuan-rosewood'];
+export const APPEARANCE_MODES: { id: AppTheme; label: string; desc: string }[] = [
+  { id: 'dark', label: '暗色', desc: '柔光暗案' },
+  { id: 'light', label: '日间', desc: '低眩光茶案' },
+];
+
+const SUITES: readonly XiangqiThemeId[] = ['xuan-rosewood', 'imperial-lacquer', 'song-celadon'];
+
+export function resolveSuite(suite?: string | null): XiangqiThemeId {
+  return (SUITES as readonly string[]).includes(suite || '') ? (suite as XiangqiThemeId) : 'xuan-rosewood';
+}
+
+export function resolveMode(theme?: string | null): AppTheme {
+  return theme === 'dark' ? 'dark' : 'light';
+}
+
+export function getPaletteKey(theme?: string | null, suite?: string | null): PaletteKey {
+  return `${resolveMode(theme)}-${resolveSuite(suite)}`;
+}
+
+export function getPaletteSwatch(theme?: string | null, suite?: string | null): PaletteSwatch {
+  return PALETTE_SWATCHES[getPaletteKey(theme, suite)];
+}
+
+/** 根容器类名：明暗语义层 + 套系配色层（均为单类选择器，兼容 WXSS）。 */
+export function getAppearanceClassName(theme?: string | null, suite?: string | null): string {
+  const mode = resolveMode(theme);
+  return `xq-theme-${mode} xq-palette-${getPaletteKey(mode, suite)}${mode === 'dark' ? ' dark' : ''}`;
 }

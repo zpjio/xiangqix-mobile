@@ -51,6 +51,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
   }, [shell.pointsWallet, shell.dayKey]);
 
   const tab = pageTab ?? shell.activeTab;
+  const immersive = tab === 'play' || tab === 'opening' || tab === 'studio';
   const topActionSlot = useMemo(() => {
     if (tab !== 'opening' && tab !== 'studio') return null;
     return (
@@ -58,7 +59,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         type="button"
         onClick={handleTriggerTopDesktopHandoff}
         title="扫码或复制链接，在电脑端无缝继续拆解"
-        className="min-h-[36px] px-2.5 rounded-xl xq-btn-secondary text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+        className="hidden lg:inline-flex min-h-[38px] px-2.5 rounded-xl xq-btn-secondary text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
       >
         <Monitor className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
         <span>电脑续拆</span>
@@ -70,6 +71,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
     <>
       <NavigationShell
         activeTab={tab}
+        immersive={immersive}
         theme={shell.theme}
         suite={shell.suite}
         isOnline={shell.isOnline}

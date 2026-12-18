@@ -795,7 +795,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             >
               {PIECE_LABELS[camp][type]}
             </span>
-            <span className={`text-[11px] font-mono-tabular mt-0.5 ${active ? 'font-semibold' : 'xq-text-muted'}`}>
+            <span className={`text-xs font-mono-tabular mt-0.5 ${active ? 'font-semibold' : 'xq-text-muted'}`}>
               余 {remaining}
             </span>
           </button>
@@ -805,7 +805,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   );
 
   const renderCompactMobileTray = (camp: Camp, extraAction: 'eraser' | 'turn') => (
-    <div className="lg:hidden xq-board-stage grid grid-cols-8 gap-1">
+    <div className="lg:hidden xq-board-stage px-1 sm:px-0 grid grid-cols-8 gap-1">
       {PIECE_ORDER.map((type) => {
         const count = pieceCounts[camp][type];
         const limit = PIECE_LIMITS[type];
@@ -831,7 +831,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             >
               {PIECE_LABELS[camp][type]}
             </span>
-            <span className={`text-[11px] font-mono-tabular mt-0.5 leading-none ${active ? 'font-semibold' : 'xq-text-muted'}`}>
+            <span className={`text-xs font-mono-tabular mt-0.5 leading-none ${active ? 'font-semibold' : 'xq-text-muted'}`}>
               {remaining}
             </span>
           </button>
@@ -849,7 +849,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           style={selectedTool !== 'eraser' ? { borderColor: 'var(--xq-border-subtle)' } : undefined}
         >
           <Eraser className="w-3.5 h-3.5" />
-          <span className="text-[11px] mt-0.5 leading-none">删</span>
+          <span className="text-xs mt-0.5 leading-none">删</span>
         </button>
       ) : (
         <button
@@ -861,19 +861,19 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           <span
-            className="text-[11px] font-bold leading-none"
+            className="text-xs font-bold leading-none"
             style={{ color: setupTurn === 'red' ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)' }}
           >
             {setupTurn === 'red' ? '红先' : '黑先'}
           </span>
-          <span className="text-[11px] xq-text-muted mt-0.5 leading-none">⇄</span>
+          <span className="text-xs xq-text-muted mt-0.5 leading-none">⇄</span>
         </button>
       )}
     </div>
   );
 
   return (
-    <div className="w-full min-w-0 flex flex-col gap-2.5 sm:gap-3.5 max-w-6xl mx-auto">
+    <div className="xq-stage-compact w-full flex-1 min-w-0 flex flex-col gap-2 sm:gap-3.5 max-w-6xl mx-auto">
       <input
         ref={visionInputRef}
         type="file"
@@ -883,7 +883,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       />
 
       {/* 顶部单行子导航 + 外显「拍照识谱」入口 */}
-      <div className="flex items-center justify-between gap-2 min-w-0">
+      <div className="px-2.5 sm:px-0 flex items-center justify-between gap-2 min-w-0">
         <div className="min-w-0 flex-1 overflow-x-auto no-scrollbar">
           <SegmentedTabs
             ariaLabel="局面编辑标签切换"
@@ -922,6 +922,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           <div className="w-full min-w-0 lg:col-span-7 flex flex-col gap-1.5">
             {/* 拍照识谱结果提示条 */}
             {visionStatus && (
+              <div className="px-2.5 sm:px-0">
               <div
                 className="xq-board-stage px-3 py-1.5 rounded-xl border xq-elevated text-xs flex items-center justify-between gap-2"
                 style={{
@@ -935,10 +936,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setVisionStatus(null)}
-                  className="text-[11px] xq-text-muted shrink-0 cursor-pointer"
+                  className="text-xs xq-text-muted shrink-0 cursor-pointer"
                 >
                   收起
                 </button>
+              </div>
               </div>
             )}
 
@@ -966,8 +968,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             {/* 移动端下盘托盘（红方 7 子 + 红/黑先走切换） */}
             {renderCompactMobileTray(flipped ? 'black' : 'red', 'turn')}
 
-            {/* 移动端单行合法性状态 + 快捷副操作（续战AI / 收藏 / FEN） */}
-            <div className="lg:hidden xq-board-stage flex items-center justify-between gap-2 px-1 text-[11.5px]">
+            {/* 移动端单行合法性状态 + 达标 36px 快捷副操作（续战AI / 收藏 / FEN） */}
+            <div className="lg:hidden xq-board-stage px-2.5 sm:px-0 flex items-center justify-between gap-2 text-xs">
               <span
                 className="truncate font-medium"
                 style={{
@@ -994,7 +996,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       opponentMode: 'ai',
                     })
                   }
-                  className="h-[30px] px-2 rounded-lg xq-btn-secondary text-[11px] font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 >
                   续战AI
                 </button>
@@ -1012,14 +1014,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     });
                     setSetupHint('已存入收藏谱库');
                   }}
-                  className="h-[30px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 >
                   收藏
                 </button>
                 <button
                   type="button"
                   onClick={() => copyText('setup-fen', setupFen)}
-                  className="h-[30px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                  className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
                 >
                   {copiedKey === 'setup-fen' ? '已复制' : 'FEN'}
                 </button>
@@ -1027,7 +1029,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             </div>
 
             {/* 移动端底部 4 键主操作栏（仅留将帅 · 还原初始 · 左右镜像 · 去拆棋复盘） */}
-            <div className="lg:hidden xq-board-stage grid grid-cols-4 gap-1.5">
+            <div className="lg:hidden xq-board-stage px-2.5 sm:px-0 grid grid-cols-4 gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -1096,7 +1098,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               </button>
             </div>
 
-            <div className="hidden lg:block text-[11px] xq-text-muted text-center">
+            <div className="hidden lg:block text-xs xq-text-muted text-center">
               提示：选择右侧棋子后点击棋盘高亮位置放置；点击棋盘上已有棋子可直接移除；按 Ctrl+V 可直接粘贴截图识谱。
             </div>
           </div>
@@ -1119,14 +1121,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               </div>
 
               <div>
-                <div className="text-[11px] font-medium mb-1" style={{ color: 'var(--xq-eval-red)' }}>
+                <div className="text-xs font-medium mb-1" style={{ color: 'var(--xq-eval-red)' }}>
                   红方棋子
                 </div>
                 {renderPaletteRow('red')}
               </div>
 
               <div>
-                <div className="text-[11px] font-medium xq-text-secondary mb-1">黑方棋子</div>
+                <div className="text-xs font-medium xq-text-secondary mb-1">黑方棋子</div>
                 {renderPaletteRow('black')}
               </div>
 
@@ -1207,7 +1209,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               )}
 
               <div className="flex items-center gap-2 p-2.5 rounded-xl xq-elevated">
-                <code className="flex-1 text-[11px] font-mono-tech xq-text-secondary break-all select-all">{setupFen}</code>
+                <code className="flex-1 text-xs font-mono-tech xq-text-secondary break-all select-all">{setupFen}</code>
                 <button
                   type="button"
                   onClick={() => copyText('setup-fen', setupFen)}
@@ -1418,7 +1420,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 {/* 单行变着分支切换栏（仅在存在多分支节点出现） */}
                 {currentStudyView.variationOptions.length > 1 && (
                   <div className="xq-board-stage flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                    <span className="text-[11px] font-semibold xq-text-muted shrink-0 whitespace-nowrap">
+                    <span className="text-xs font-semibold xq-text-muted shrink-0 whitespace-nowrap">
                       变着切换：
                     </span>
                     {currentStudyView.variationOptions.map((opt) => (
@@ -1573,11 +1575,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               />
 
               {pasteNotice && (
-                <div className="text-[11.5px] xq-text-secondary">{pasteNotice}</div>
+                <div className="text-xs xq-text-secondary">{pasteNotice}</div>
               )}
 
               {!importInput.trim() && (
-                <div className="text-[11.5px] xq-text-muted leading-relaxed">
+                <div className="text-xs xq-text-muted leading-relaxed">
                   支持 .pgn / .fen / .txt 文件、跨端分享链接及含分支讲评棋谱；拍照识别棋盘请点右上角「拍照识谱」。
                 </div>
               )}
@@ -1741,7 +1743,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 </button>
               </div>
               <pre
-                className={`p-3 rounded-xl xq-elevated text-[11px] font-mono-tech xq-text-primary whitespace-pre-wrap break-all max-h-56 overflow-y-auto ${
+                className={`p-3 rounded-xl xq-elevated text-xs font-mono-tech xq-text-primary whitespace-pre-wrap break-all max-h-56 overflow-y-auto ${
                   importPreview?.ok ? 'block' : 'hidden lg:block'
                 }`}
               >

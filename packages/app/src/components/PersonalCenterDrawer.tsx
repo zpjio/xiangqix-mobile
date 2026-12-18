@@ -498,18 +498,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full lg:w-[440px] lg:max-w-[92vw] max-h-[92dvh] lg:max-h-none lg:h-full rounded-t-3xl lg:rounded-none border-t lg:border-t-0 lg:border-l shadow-2xl flex flex-col xq-elevated animate-sheet-up lg:animate-drawer-right overflow-hidden"
+        className="w-full h-[100dvh] lg:w-[440px] lg:max-w-[92vw] lg:h-full rounded-none lg:border-l shadow-2xl flex flex-col xq-elevated animate-sheet-up lg:animate-drawer-right overflow-hidden"
         style={{ borderColor: 'var(--xq-border-strong)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 移动端顶部抓取条 */}
-        <div className="pt-2.5 pb-0.5 flex justify-center lg:hidden shrink-0">
-          <div className="w-10 h-1 rounded-full" style={{ backgroundColor: 'var(--xq-border-strong)' }} />
-        </div>
-
-        {/* 抽屉顶部栏（支持二级子页返回） */}
+        {/* 顶部栏（移动端独立全屏页适配安全区，支持二级子页返回） */}
         <div
-          className="px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-3 shrink-0"
+          className="px-4 sm:px-5 py-3 pt-[max(0.75rem,var(--xq-status-bar-top,0px))] lg:pt-3 border-b flex items-center justify-between gap-3 shrink-0"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           <div className="min-w-0 flex items-center gap-2">
@@ -519,7 +514,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   type="button"
                   onClick={() => setActivePane('home')}
                   aria-label="返回个人中心"
-                  className="min-h-[40px] -ml-1.5 px-2 rounded-xl xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center gap-1 text-xs font-medium cursor-pointer shrink-0"
+                  className="min-h-[44px] -ml-1.5 px-2 rounded-xl xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center gap-1 text-xs font-medium cursor-pointer shrink-0"
                 >
                   <ChevronLeft className="w-4 h-4 shrink-0" />
                   <span>返回</span>
@@ -541,14 +536,14 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="关闭个人中心"
-            className="min-w-[40px] min-h-[40px] -mr-1.5 rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+            className="min-w-[44px] min-h-[44px] -mr-1.5 rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* 主体滚动区（使用块级流式排布 + min-h-0，防止小屏手机弹性压扁裁切顶部签到区） */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3.5 pb-5 space-y-3.5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3.5 pb-[calc(1.25rem+max(env(safe-area-inset-bottom,0px),var(--xq-safe-bottom,0px)))] space-y-3.5">
           {/* 首页总览：身份卡 + iOS 分组导航清单 */}
           {activePane === 'home' && (
             <div className="flex flex-col gap-3.5">
@@ -861,7 +856,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="text-xs xq-text-muted whitespace-nowrap">
-                        {session.isLoggedIn ? `${session.devices.length || 1} 台设备` : '未登录'}
+                        {session.isLoggedIn ? `${session.sync.devices.length || 1} 台设备` : '未登录'}
                       </span>
                       <ChevronRight className="w-4 h-4 xq-text-muted" />
                     </div>
@@ -1229,7 +1224,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           if (onOpenChallengeShortcut) onOpenChallengeShortcut('mistakes');
                           else onNavigateTab('challenge');
                         }}
-                        className="min-h-[34px] px-3 rounded-lg xq-btn-engine-on text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                        className="min-h-[36px] px-3 rounded-lg xq-btn-engine-on text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <span>去巩固</span>
                         <ArrowRight className="w-3 h-3" />

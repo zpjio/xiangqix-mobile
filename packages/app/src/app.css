@@ -557,25 +557,26 @@ html[data-palette="dark-song-celadon"],
 /* 响应式棋盘动态视口尺度（兼容微信小程序紧凑 WebView、全面屏 App 与 1440px 宽屏一屏完整呈现） */
 .xq-board-stage {
   width: 100%;
-  max-width: clamp(272px, min(100%, calc((100vh - 236px - var(--xq-status-bar-top, 0px)) * 0.9)), 540px);
-  max-width: clamp(272px, min(100%, calc((100dvh - 236px - var(--xq-status-bar-top, 0px)) * 0.9)), 540px);
+  --xq-safe-v: calc(var(--xq-status-bar-top, 0px) + max(env(safe-area-inset-bottom, 0px), var(--xq-safe-bottom, 0px)));
+  max-width: clamp(276px, min(100%, calc((100vh - 196px - var(--xq-safe-v)) * 0.9)), 540px);
+  max-width: clamp(276px, min(100%, calc((100dvh - 196px - var(--xq-safe-v)) * 0.9)), 540px);
   margin-inline: auto;
 }
 
 .xq-stage-compact .xq-board-stage {
-  max-width: clamp(256px, min(100%, calc((100vh - 284px - var(--xq-status-bar-top, 0px)) * 0.9)), 520px);
-  max-width: clamp(256px, min(100%, calc((100dvh - 284px - var(--xq-status-bar-top, 0px)) * 0.9)), 520px);
+  max-width: clamp(260px, min(100%, calc((100vh - 244px - var(--xq-safe-v)) * 0.9)), 520px);
+  max-width: clamp(260px, min(100%, calc((100dvh - 244px - var(--xq-safe-v)) * 0.9)), 520px);
 }
 
 @media (max-height: 700px) and (max-width: 639px) {
-  /* 针对微信小程序顶栏+底栏压缩后的紧凑视口或小屏手机（如 iPhone SE / 紧凑安卓屏）自动收敛棋盘高度 */
+  /* 针对微信小程序顶栏压缩后的紧凑视口或小屏手机（如 iPhone SE / 紧凑安卓屏）自动收敛棋盘高度，严格计入状态栏与安全区 */
   .xq-board-stage {
-    max-width: clamp(256px, min(100%, calc((100vh - 216px) * 0.89)), 420px);
-    max-width: clamp(256px, min(100%, calc((100dvh - 216px) * 0.89)), 420px);
+    max-width: clamp(256px, min(100%, calc((100vh - 188px - var(--xq-safe-v)) * 0.89)), 420px);
+    max-width: clamp(256px, min(100%, calc((100dvh - 188px - var(--xq-safe-v)) * 0.89)), 420px);
   }
   .xq-stage-compact .xq-board-stage {
-    max-width: clamp(244px, min(100%, calc((100vh - 262px) * 0.89)), 390px);
-    max-width: clamp(244px, min(100%, calc((100dvh - 262px) * 0.89)), 390px);
+    max-width: clamp(244px, min(100%, calc((100vh - 282px - var(--xq-safe-v)) * 0.89)), 390px);
+    max-width: clamp(244px, min(100%, calc((100dvh - 282px - var(--xq-safe-v)) * 0.89)), 390px);
   }
 }
 
