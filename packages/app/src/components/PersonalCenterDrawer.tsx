@@ -67,6 +67,8 @@ import { MembershipSheet } from './MembershipSheet';
 import { ToggleSwitch } from './ui';
 import { OFFICIAL_WEBSITE_URL, WeappContactButton } from './WeappContactButton';
 
+const IS_WEAPP = process.env.TARO_ENV === 'weapp';
+
 export type PersonalCenterSection = 'card' | 'wallet' | 'sync';
 
 interface PersonalCenterDrawerProps {
@@ -505,7 +507,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         {/* 顶部栏（移动端独立全屏页适配安全区，支持二级子页返回） */}
         <div
           className="px-4 sm:px-5 py-3 pt-[max(0.75rem,var(--xq-status-bar-top,0px))] lg:pt-3 border-b flex items-center justify-between gap-3 shrink-0"
-          style={{ borderColor: 'var(--xq-border-subtle)' }}
+          style={{
+            borderColor: 'var(--xq-border-subtle)',
+            // 小程序原生胶囊固定在右上角，顶栏右侧为其预留宽度，避免关闭按钮被遮挡。
+            paddingRight: IS_WEAPP
+              ? 'max(1rem, calc(0.5rem + var(--xq-capsule-right-inset, 0px)))'
+              : undefined,
+          }}
         >
           <div className="min-w-0 flex items-center gap-2">
             {activePane !== 'home' ? (
@@ -536,7 +544,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="关闭个人中心"
-            className="min-w-[44px] min-h-[44px] -mr-1.5 rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+            className={`min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer ${IS_WEAPP ? '' : '-mr-1.5'}`}
           >
             <X className="w-4 h-4" />
           </button>
