@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ChevronUp,
   Cloud,
@@ -15,10 +16,12 @@ import {
   Coins,
   Laptop,
   LogOut,
+  Mail,
   Monitor,
   Pencil,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Trash2,
   UserCheck,
@@ -97,7 +100,14 @@ interface PersonalCenterDrawerProps {
   onCheckIn?: () => { awarded: number; consecutiveDays: number; alreadyCheckedIn: boolean };
 }
 
-type ActivePane = 'card' | 'messages' | 'sync';
+type ActivePane = 'home' | 'card' | 'messages' | 'sync' | 'security';
+
+const PANE_TITLES: Record<Exclude<ActivePane, 'home'>, string> = {
+  card: '棋力档案与资产',
+  messages: '站内消息',
+  sync: '云同步与设备',
+  security: '账号安全与帮助',
+};
 
 function formatLedgerDate(ts: number): string {
   const dt = new Date(ts);
@@ -154,7 +164,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onCheckIn,
 }) => {
   const [activePane, setActivePane] = useState<ActivePane>(
-    initialSection === 'sync' ? 'sync' : 'card'
+    initialSection === 'sync' ? 'sync' : 'home'
   );
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [draftNickname, setDraftNickname] = useState('');
@@ -296,7 +306,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       setDeleteCompletedNotice(null);
       return;
     }
-    setActivePane(initialSection === 'sync' ? 'sync' : 'card');
+    setActivePane(initialSection === 'sync' ? 'sync' : 'home');
     if (session.isLoggedIn) {
       setDeleteCompletedNotice(null);
       onRefreshCloud?.();
@@ -492,16 +502,35 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         style={{ borderColor: 'var(--xq-border-strong)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 顶部栏（移动端独立全屏页适配安全区，避免巨型抽屉与软键盘/手势冲突） */}
+        {/* 顶部栏（移动端独立全屏页适配安全区，支持二级子页返回） */}
         <div
           className="px-4 sm:px-5 py-3 pt-[max(0.75rem,var(--xq-status-bar-top,0px))] lg:pt-3 border-b flex items-center justify-between gap-3 shrink-0"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
-          <div className="min-w-0 flex items-center gap-2.5">
-            <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">个人中心</h2>
-            <span className="text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
-              {isCalibrated ? `${rankInfo.current.name} · ${digest.elo}` : '棋力待定级'}
-            </span>
+          <div className="min-w-0 flex items-center gap-2">
+            {activePane !== 'home' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActivePane('home')}
+                  aria-label="返回个人中心"
+                  className="min-h-[44px] -ml-1.5 px-2 rounded-xl xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center gap-1 text-xs font-medium cursor-pointer shrink-0"
+                >
+                  <ChevronLeft className="w-4 h-4 shrink-0" />
+                  <span>返回</span>
+                </button>
+                <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">
+                  {PANE_TITLES[activePane]}
+                </h2>
+              </>
+            ) : (
+              <>
+                <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">个人中心</h2>
+                <span className="text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
+                  {isCalibrated ? `${rankInfo.current.name} · ${digest.elo}` : '棋力待定级'}
+                </span>
+              </>
+            )}
           </div>
           <button
             type="button"
@@ -515,6 +544,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
         {/* 主体滚动区（使用块级流式排布 + min-h-0，防止小屏手机弹性压扁裁切顶部签到区） */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3.5 pb-[calc(1.25rem+max(env(safe-area-inset-bottom,0px),var(--xq-safe-bottom,0px)))] space-y-3.5">
+          {/* 首页总览：身份卡 + iOS 分组导航清单 */}
+          {activePane === 'home' && (
+            <div className="flex flex-col gap-3.5">
           {/* 1. 顶部身份 + 每日签到集成卡片（单层海拔，细线分隔） */}
           <div
             className="rounded-2xl xq-surface border overflow-hidden"
@@ -759,40 +791,95 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             </div>
           </div>
 
-          {/* 2. 三段切换：棋力档案 | 消息 | 多端同步 */}
-          <div
-            className="grid grid-cols-3 gap-1 p-1 rounded-xl xq-surface border shrink-0"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
-            role="tablist"
-            aria-label="个人中心板块切换"
-          >
-            {[
-              { id: 'card' as const, label: '棋力档案', badge: 0 },
-              { id: 'messages' as const, label: '消息', badge: session.isLoggedIn ? inboxUnreadCount : 0 },
-              { id: 'sync' as const, label: '多端同步', badge: 0 },
-            ].map((tab) => {
-              const active = activePane === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActivePane(tab.id)}
-                  className={`min-h-[40px] px-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer transition-colors flex items-center justify-center gap-1 ${
-                    active ? 'xq-btn-primary font-semibold' : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'
-                  }`}
+              {/* 2. iOS 分组导航清单：我的棋艺 */}
+              <div className="flex flex-col gap-1.5">
+                <div className="px-1 text-xs font-semibold xq-text-secondary">我的棋艺</div>
+                <div
+                  className="rounded-2xl xq-surface border overflow-hidden divide-y"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
-                  <span>{tab.label}</span>
-                  {tab.badge > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full text-xs font-bold bg-[var(--xq-accent-crimson)] text-white leading-none">
-                      {tab.badge > 9 ? '9+' : tab.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+                  <button
+                    type="button"
+                    onClick={() => setActivePane('card')}
+                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Award className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                      <span className="text-sm font-medium xq-text-primary truncate">棋力档案与资产</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
+                        {isCalibrated ? `${rankInfo.current.name} · ${digest.elo}` : '待定级'}
+                      </span>
+                      <ChevronRight className="w-4 h-4 xq-text-muted" />
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActivePane('messages')}
+                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Mail className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-azure)' }} />
+                      <span className="text-sm font-medium xq-text-primary truncate">站内消息</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {session.isLoggedIn && inboxUnreadCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[var(--xq-accent-crimson)] text-white leading-none">
+                          {inboxUnreadCount > 9 ? '9+' : inboxUnreadCount}
+                        </span>
+                      ) : (
+                        <span className="text-xs xq-text-muted">全部已读</span>
+                      )}
+                      <ChevronRight className="w-4 h-4 xq-text-muted" />
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* 3. iOS 分组导航清单：云端与账号 */}
+              <div className="flex flex-col gap-1.5">
+                <div className="px-1 text-xs font-semibold xq-text-secondary">云端与账号</div>
+                <div
+                  className="rounded-2xl xq-surface border overflow-hidden divide-y"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActivePane('sync')}
+                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Cloud className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                      <span className="text-sm font-medium xq-text-primary truncate">云同步与设备</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-xs xq-text-muted whitespace-nowrap">
+                        {session.isLoggedIn ? `${session.sync.devices.length || 1} 台设备` : '未登录'}
+                      </span>
+                      <ChevronRight className="w-4 h-4 xq-text-muted" />
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActivePane('security')}
+                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                      <span className="text-sm font-medium xq-text-primary truncate">账号安全、兑换与帮助</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-xs xq-text-muted whitespace-nowrap">邮箱 · 客服</span>
+                      <ChevronRight className="w-4 h-4 xq-text-muted" />
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* 板块：站内信消息中心 */}
           {activePane === 'messages' && (
@@ -1423,6 +1510,129 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 </div>
               </div>
 
+              {/* 已绑定终端列表 */}
+              <div
+                className="rounded-2xl xq-surface border overflow-hidden"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <div
+                  className="px-4 py-3 border-b flex items-center justify-between gap-2"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <span className="text-xs font-semibold xq-text-primary">
+                    已绑定终端 ({session.sync.devices.length})
+                  </span>
+                  {session.isLoggedIn && session.sync.devices.filter((d) => !d.isCurrent).length >= 2 ? (
+                    confirmRemoveAllOthers ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemoveAllOthers(false)}
+                          className="px-2 py-0.5 rounded-md xq-btn-secondary text-xs cursor-pointer"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const others = session.sync.devices.filter((d) => !d.isCurrent);
+                            for (const dev of others) onRemoveDevice(dev.id);
+                            setConfirmRemoveAllOthers(false);
+                          }}
+                          className="px-2 py-0.5 rounded-md text-xs font-semibold cursor-pointer"
+                          style={{ backgroundColor: 'var(--xq-accent-crimson)', color: '#fff' }}
+                        >
+                          确认全下线
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemoveAllOthers(true)}
+                        className="text-xs font-medium cursor-pointer"
+                        style={{ color: 'var(--xq-accent-crimson)' }}
+                      >
+                        下线其他全部
+                      </button>
+                    )
+                  ) : (
+                    <span className="text-xs xq-text-muted">{platformEnv.label}</span>
+                  )}
+                </div>
+
+                <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                  {session.sync.devices.map((dev) => {
+                    const DevIcon = renderDeviceIcon(dev.platform);
+                    const confirmingThis = confirmRemoveDeviceId === dev.id;
+                    return (
+                      <div key={dev.id} className="px-4 py-3 flex items-center justify-between gap-3 min-h-[56px]">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className="w-9 h-9 rounded-xl xq-elevated border flex items-center justify-center shrink-0"
+                            style={{ borderColor: 'var(--xq-border-subtle)' }}
+                          >
+                            <DevIcon className="w-4 h-4 xq-text-secondary" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold xq-text-primary truncate">
+                              {dev.name}
+                              {dev.isCurrent && (
+                                <span className="font-normal ml-1.5" style={{ color: 'var(--xq-accent-jade)' }}>
+                                  · 本机
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs xq-text-muted truncate font-mono-tabular">
+                              {dev.appLabel} · {dev.isCurrent ? dev.locationHint : formatSyncRelativeTime(dev.lastActiveAt)}
+                            </div>
+                          </div>
+                        </div>
+
+                        {!dev.isCurrent && session.isLoggedIn && (
+                          confirmingThis ? (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveDeviceId(null)}
+                                className="min-h-[32px] px-2 rounded-lg xq-btn-secondary text-xs cursor-pointer"
+                              >
+                                取消
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmRemoveDeviceId(null);
+                                  onRemoveDevice(dev.id);
+                                }}
+                                className="min-h-[32px] px-2 rounded-lg text-xs font-semibold cursor-pointer"
+                                style={{ backgroundColor: 'var(--xq-accent-crimson)', color: '#fff' }}
+                              >
+                                确认下线
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveDeviceId(dev.id)}
+                              aria-label={`移除终端 ${dev.name}`}
+                              className="min-w-[42px] min-h-[42px] -mr-1.5 rounded-xl xq-text-muted hover:text-[var(--xq-accent-crimson)] flex items-center justify-center shrink-0 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+            </div>
+          )}
+
+          {/* 板块三：账号安全、激活码兑换与桌面端协同 */}
+          {activePane === 'security' && (
+            <div className="flex flex-col gap-3.5">
               {/* 找回邮箱绑定 & 激活码兑换 */}
               {session.isLoggedIn && ((onBindEmail && showEmailBind) || onRedeemCode) && (
                 <div
@@ -1570,123 +1780,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   )}
                 </div>
               )}
-
-              {/* 已绑定终端列表 */}
-              <div
-                className="rounded-2xl xq-surface border overflow-hidden"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div
-                  className="px-4 py-3 border-b flex items-center justify-between gap-2"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <span className="text-xs font-semibold xq-text-primary">
-                    已绑定终端 ({session.sync.devices.length})
-                  </span>
-                  {session.isLoggedIn && session.sync.devices.filter((d) => !d.isCurrent).length >= 2 ? (
-                    confirmRemoveAllOthers ? (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmRemoveAllOthers(false)}
-                          className="px-2 py-0.5 rounded-md xq-btn-secondary text-xs cursor-pointer"
-                        >
-                          取消
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const others = session.sync.devices.filter((d) => !d.isCurrent);
-                            for (const dev of others) onRemoveDevice(dev.id);
-                            setConfirmRemoveAllOthers(false);
-                          }}
-                          className="px-2 py-0.5 rounded-md text-xs font-semibold cursor-pointer"
-                          style={{ backgroundColor: 'var(--xq-accent-crimson)', color: '#fff' }}
-                        >
-                          确认全下线
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmRemoveAllOthers(true)}
-                        className="text-xs font-medium cursor-pointer"
-                        style={{ color: 'var(--xq-accent-crimson)' }}
-                      >
-                        下线其他全部
-                      </button>
-                    )
-                  ) : (
-                    <span className="text-xs xq-text-muted">{platformEnv.label}</span>
-                  )}
-                </div>
-
-                <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  {session.sync.devices.map((dev) => {
-                    const DevIcon = renderDeviceIcon(dev.platform);
-                    const confirmingThis = confirmRemoveDeviceId === dev.id;
-                    return (
-                      <div key={dev.id} className="px-4 py-3 flex items-center justify-between gap-3 min-h-[56px]">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className="w-9 h-9 rounded-xl xq-elevated border flex items-center justify-center shrink-0"
-                            style={{ borderColor: 'var(--xq-border-subtle)' }}
-                          >
-                            <DevIcon className="w-4 h-4 xq-text-secondary" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold xq-text-primary truncate">
-                              {dev.name}
-                              {dev.isCurrent && (
-                                <span className="font-normal ml-1.5" style={{ color: 'var(--xq-accent-jade)' }}>
-                                  · 本机
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-xs xq-text-muted truncate font-mono-tabular">
-                              {dev.appLabel} · {dev.isCurrent ? dev.locationHint : formatSyncRelativeTime(dev.lastActiveAt)}
-                            </div>
-                          </div>
-                        </div>
-
-                        {!dev.isCurrent && session.isLoggedIn && (
-                          confirmingThis ? (
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setConfirmRemoveDeviceId(null)}
-                                className="min-h-[36px] px-2 rounded-lg xq-btn-secondary text-xs cursor-pointer"
-                              >
-                                取消
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setConfirmRemoveDeviceId(null);
-                                  onRemoveDevice(dev.id);
-                                }}
-                                className="min-h-[36px] px-2 rounded-lg text-xs font-semibold cursor-pointer"
-                                style={{ backgroundColor: 'var(--xq-accent-crimson)', color: '#fff' }}
-                              >
-                                确认下线
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmRemoveDeviceId(dev.id)}
-                              aria-label={`移除终端 ${dev.name}`}
-                              className="min-w-[42px] min-h-[42px] -mr-1.5 rounded-xl xq-text-muted hover:text-[var(--xq-accent-crimson)] flex items-center justify-center shrink-0 cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
 
               {/* 账号安全：永久注销入口 */}
               {session.isLoggedIn && onDeleteAccount && (
@@ -1842,7 +1935,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 ? '云端账号已永久注销，本机离线数据已一并清空。'
                 : '云端账号已永久注销，本机离线棋谱与段位已安全保留。'
             );
-            setActivePane('card');
+            setActivePane('home');
           }}
         />
       )}

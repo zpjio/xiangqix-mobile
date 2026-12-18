@@ -727,11 +727,11 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   };
 
   return (
-    <View className="relative w-full rounded-lg border border-[#3A2A22]" style={{ padding: '6px' }}>
+    <View className="relative w-full box-border rounded-xl xq-board-shell" style={{ padding: '5px' }}>
       <View
         id={hitId}
-        className="relative w-full overflow-hidden rounded"
-        style={{ aspectRatio: `${BOARD_VIEW_W} / ${viewH}`, backgroundColor: '#2A1F18' }}
+        className="relative w-full overflow-hidden rounded-lg"
+        style={{ aspectRatio: `${BOARD_VIEW_W} / ${viewH}`, backgroundColor: 'var(--xq-board-shell-bg)' }}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouch}
       >
@@ -750,6 +750,10 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
             display: suppressNativeCanvas ? 'none' : 'block',
           }}
         />
+        {/* 暗色主题下轻度柔化盘面高光，避免黑屏中央过亮造成瞳孔疲劳 */}
+        {!suppressNativeCanvas && (
+          <View className="absolute inset-0 z-[5] xq-board-night-veil" style={{ pointerEvents: 'none' }} />
+        )}
         {/* Decorative overlays only — parent View owns hit testing. */}
         {!suppressNativeCanvas && (
           <View className="absolute inset-0 z-10" style={{ pointerEvents: 'none' }}>

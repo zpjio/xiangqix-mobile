@@ -228,7 +228,7 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
               className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
               style={{ left: pct.left, top: pct.top }}
             >
-              <Text className="text-[11px] font-bold text-[#C8372D]">
+              <Text className="text-xs font-bold text-[#C8372D]">
                 {info.level === 'loss' ? '禁' : '危'}
               </Text>
             </View>
@@ -274,7 +274,8 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
   );
 
   return (
-    <View className="relative w-full">
+    <View className="relative w-full box-border rounded-xl xq-board-shell overflow-hidden" style={{ padding: '5px' }}>
+      <View className="relative w-full overflow-hidden rounded-lg">
       <CraftXiangqiBoard
         pieces={pieces}
         selectedPieceId={selectedPieceId}
@@ -291,6 +292,7 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
         frameless
         onSelectIntersection={handleSelect}
       />
+      <View className="absolute inset-0 pointer-events-none z-10 xq-board-night-veil" />
       <View className="absolute inset-0 pointer-events-none z-20">
         <View className="relative w-full h-full" style={{ aspectRatio: `${BOARD_VIEW_W} / ${viewH}` }}>
           {overlay}
@@ -302,7 +304,7 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
           className="absolute z-30 left-1/2 bottom-3 -translate-x-1/2 px-3 py-1.5 rounded-lg pointer-events-none"
           style={{ backgroundColor: 'rgba(38, 32, 24, 0.92)' }}
         >
-          <Text className="text-[11px] font-medium text-[#FAF6EE]">{blockedHintSquare.label}</Text>
+          <Text className="text-xs font-medium text-[#FAF6EE]">{blockedHintSquare.label}</Text>
         </View>
       )}
 
@@ -342,6 +344,7 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
       {sealStamp?.variant === 'mate' && (
         <View onClick={onDismissSeal} className="absolute inset-0 z-40" />
       )}
+      </View>
     </View>
   );
 });

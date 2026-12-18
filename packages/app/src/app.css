@@ -121,20 +121,24 @@ image {
 html[data-theme="light"],
 .xq-theme-light {
   color-scheme: light;
-  --xq-bg-canvas: #ECE5D6;
-  --xq-bg-surface: #F4EFE4;
-  --xq-bg-elevated: #FAF7F0;
-  --xq-bg-glass: rgba(244, 239, 228, 0.88);
-  --xq-bg-hover: #E4DCCB;
-  --xq-bg-active: #D9CFBA;
-  --xq-bg-backdrop: rgba(32, 26, 18, 0.42);
-  --xq-text-primary: #2A231C;
-  --xq-text-secondary: #554A3E;
-  --xq-text-muted: #73685A;
-  --xq-text-inverse: #FAF7F0;
-  --xq-text-on-accent: #FAF7F0;
-  --xq-border-subtle: rgba(42, 35, 28, 0.08);
-  --xq-border-strong: rgba(42, 35, 28, 0.16);
+  --xq-bg-canvas: #DFD4C0;
+  --xq-bg-surface: #E9DFCE;
+  --xq-bg-elevated: #F2EBE0;
+  --xq-bg-glass: rgba(233, 223, 206, 0.90);
+  --xq-bg-hover: #D4C7B0;
+  --xq-bg-active: #C8B99E;
+  --xq-bg-backdrop: rgba(32, 26, 18, 0.44);
+  --xq-text-primary: #241D16;
+  --xq-text-secondary: #4E4236;
+  --xq-text-muted: #6C5F50;
+  --xq-text-inverse: #F6F1E7;
+  --xq-text-on-accent: #F6F1E7;
+  --xq-border-subtle: rgba(54, 40, 24, 0.10);
+  --xq-border-strong: rgba(54, 40, 24, 0.18);
+  --xq-board-shell-bg: #D5C6AE;
+  --xq-board-shell-border: rgba(108, 82, 50, 0.34);
+  --xq-board-shell-shadow: 0 4px 16px -4px rgba(42, 30, 16, 0.16), 0 1px 3px rgba(42, 30, 16, 0.08);
+  --xq-board-night-veil: transparent;
   --xq-shadow-card: 0 1px 2px rgba(38, 30, 18, 0.04), 0 6px 20px -8px rgba(38, 30, 18, 0.08);
   --xq-shadow-float: 0 8px 28px -6px rgba(32, 24, 14, 0.16), 0 2px 6px rgba(32, 24, 14, 0.06);
   --xq-shadow-segment: 0 1px 3px rgba(38, 30, 18, 0.09), 0 0.5px 1px rgba(38, 30, 18, 0.06);
@@ -155,10 +159,10 @@ html[data-theme="light"],
   --xq-btn-primary-hover: #744A14;
   --xq-btn-primary-text: #FAF7F0;
   --xq-btn-primary-border: #744A14;
-  --xq-btn-secondary-bg: #EFE9DC;
-  --xq-btn-secondary-hover: #E5DECC;
-  --xq-btn-secondary-text: #2A231C;
-  --xq-btn-secondary-border: rgba(42, 35, 28, 0.11);
+  --xq-btn-secondary-bg: #EBE2D1;
+  --xq-btn-secondary-hover: #DFD4C0;
+  --xq-btn-secondary-text: #241D16;
+  --xq-btn-secondary-border: rgba(54, 40, 24, 0.16);
   --xq-btn-engine-bg: #1F7052;
   --xq-btn-engine-hover: #185A41;
   --xq-btn-engine-text: #FAF7F0;
@@ -190,6 +194,10 @@ html[data-theme="dark"],
   --xq-status-bar-top: 0px;
   --xq-safe-bottom: 0px;
   --xq-bg-canvas: #15110E;
+  --xq-board-shell-bg: #1F1813;
+  --xq-board-shell-border: rgba(216, 178, 108, 0.18);
+  --xq-board-shell-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.45);
+  --xq-board-night-veil: rgba(18, 13, 9, 0.12);
   --xq-bg-surface: #1D1814;
   --xq-bg-elevated: #26201B;
   --xq-bg-glass: rgba(29, 24, 20, 0.88);
@@ -251,19 +259,25 @@ html[data-theme="dark"],
 /* ---------- 配色层：宫廷大漆 · 日「绢本 · 漆黑描金」 ---------- */
 html[data-palette="light-imperial-lacquer"],
 .xq-palette-light-imperial-lacquer {
-  --xq-bg-canvas: #EBE6DF;
-  --xq-bg-surface: #F4F0EA;
-  --xq-bg-elevated: #FBF9F6;
-  --xq-bg-glass: rgba(244, 240, 234, 0.88);
-  --xq-bg-hover: #E2DCD3;
-  --xq-bg-active: #D7CFC4;
-  --xq-text-primary: #231A17;
-  --xq-text-secondary: #4F4440;
-  --xq-text-muted: #706460;
-  --xq-border-subtle: rgba(35, 26, 23, 0.08);
-  --xq-border-strong: rgba(35, 26, 23, 0.16);
-  --xq-accent-primary: #8C6A24;
-  --xq-accent-gold: #8C6A24;
+  --xq-bg-canvas: #DDD6CA;
+  --xq-bg-surface: #E7E1D6;
+  --xq-bg-elevated: #F0EBE2;
+  --xq-bg-glass: rgba(231, 225, 214, 0.90);
+  --xq-bg-hover: #D2C9BA;
+  --xq-bg-active: #C6BCA9;
+  --xq-text-primary: #201815;
+  --xq-text-secondary: #4B403C;
+  --xq-text-muted: #6A5E59;
+  --xq-border-subtle: rgba(35, 26, 23, 0.10);
+  --xq-border-strong: rgba(35, 26, 23, 0.18);
+  --xq-btn-secondary-bg: #E9E3D8;
+  --xq-btn-secondary-hover: #DDD6CA;
+  --xq-btn-secondary-border: rgba(35, 26, 23, 0.16);
+  --xq-board-shell-bg: #D2C8B8;
+  --xq-board-shell-border: rgba(96, 74, 52, 0.34);
+  --xq-board-shell-shadow: 0 4px 16px -4px rgba(35, 24, 18, 0.16), 0 1px 3px rgba(35, 24, 18, 0.08);
+  --xq-accent-primary: #7C5B1D;
+  --xq-accent-gold: #7C5B1D;
   --xq-btn-primary-bg: #1E1614;
   --xq-btn-primary-hover: #2E2320;
   --xq-btn-primary-text: #E3C27A;
@@ -283,21 +297,27 @@ html[data-palette="light-imperial-lacquer"],
 /* ---------- 配色层：宋韵汝窑 · 日「天青瓷 · 松烟墨」 ---------- */
 html[data-palette="light-song-celadon"],
 .xq-palette-light-song-celadon {
-  --xq-bg-canvas: #E5EAE5;
-  --xq-bg-surface: #EFF3EF;
-  --xq-bg-elevated: #F9FBF8;
-  --xq-bg-glass: rgba(239, 243, 239, 0.88);
-  --xq-bg-hover: #DCE3DD;
-  --xq-bg-active: #CFD8D1;
-  --xq-bg-backdrop: rgba(18, 26, 22, 0.40);
-  --xq-text-primary: #1F2823;
-  --xq-text-secondary: #46524B;
-  --xq-text-muted: #66726B;
-  --xq-border-subtle: rgba(31, 40, 35, 0.08);
-  --xq-border-strong: rgba(31, 40, 35, 0.16);
-  --xq-shadow-card: 0 1px 2px rgba(18, 28, 24, 0.04), 0 6px 20px -8px rgba(18, 28, 24, 0.08);
-  --xq-accent-primary: #2F6670;
-  --xq-accent-gold: #2F6670;
+  --xq-bg-canvas: #D4DDD5;
+  --xq-bg-surface: #DFE7E0;
+  --xq-bg-elevated: #EAF0EB;
+  --xq-bg-glass: rgba(223, 231, 224, 0.90);
+  --xq-bg-hover: #C8D3C9;
+  --xq-bg-active: #BAC8BC;
+  --xq-bg-backdrop: rgba(18, 26, 22, 0.42);
+  --xq-text-primary: #1B241F;
+  --xq-text-secondary: #414E46;
+  --xq-text-muted: #5E6B64;
+  --xq-border-subtle: rgba(31, 40, 35, 0.10);
+  --xq-border-strong: rgba(31, 40, 35, 0.18);
+  --xq-btn-secondary-bg: #E2EAE3;
+  --xq-btn-secondary-hover: #D4DDD5;
+  --xq-btn-secondary-border: rgba(31, 40, 35, 0.15);
+  --xq-board-shell-bg: #C5D1C7;
+  --xq-board-shell-border: rgba(74, 100, 88, 0.34);
+  --xq-board-shell-shadow: 0 4px 16px -4px rgba(20, 34, 28, 0.15), 0 1px 3px rgba(20, 34, 28, 0.07);
+  --xq-shadow-card: 0 1px 2px rgba(18, 28, 24, 0.05), 0 6px 20px -8px rgba(18, 28, 24, 0.10);
+  --xq-accent-primary: #23555E;
+  --xq-accent-gold: #23555E;
   --xq-accent-jade: #2E7A4F;
   --xq-btn-primary-bg: #2F6670;
   --xq-btn-primary-hover: #25535B;
@@ -1159,4 +1179,15 @@ html[data-perf-tier="low"] .xq-piece-selected-halo {
   .xq-piece-selected-float {
     transform: translate3d(0, -6px, 0) scale(1.08);
   }
+}
+
+/* ---------- 棋盘温润托框与暗色态自动柔光（WXSS 单类兼容） ---------- */
+.xq-board-shell {
+  background-color: var(--xq-board-shell-bg, #1F1813);
+  border: 1px solid var(--xq-board-shell-border, rgba(216, 178, 108, 0.18));
+  box-shadow: var(--xq-board-shell-shadow, none);
+}
+
+.xq-board-night-veil {
+  background-color: var(--xq-board-night-veil, transparent);
 }
