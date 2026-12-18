@@ -1293,17 +1293,18 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => setNoticeText(null)}
-            className="text-[11px] xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer shrink-0"
+            className="text-xs xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer shrink-0"
           >
             收起
           </button>
         </div>
       )}
 
-      {/* 拆棋与复盘报告（移动端棋盘一屏到底，桌面端双栏常驻） */}
-      <div className="w-full min-w-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-4 items-start">
+      {/* 拆棋与复盘报告（移动端启用紧凑视口尺度 + 全宽棋盘，桌面端双栏常驻） */}
+      <div className="xq-stage-compact w-full flex-1 min-w-0 flex flex-col lg:grid lg:grid-cols-12 gap-3.5 lg:gap-4 lg:items-start">
         {/* 左侧棋盘舞台（7 列） */}
-        <div className="lg:col-span-7 min-w-0 flex flex-col gap-1.5 sm:gap-2.5">
+        <div className="lg:col-span-7 min-w-0 flex-1 flex flex-col justify-between lg:justify-start gap-1.5 sm:gap-2.5">
+          <div className="flex flex-col gap-1.5 sm:gap-2">
             {/* 桌面端紧凑顶栏（电脑续拆已由全局顶栏统一承接，消除重复按钮） */}
             <div className="hidden lg:flex xq-board-stage px-3.5 py-2 rounded-2xl xq-card items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
@@ -1315,7 +1316,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     </span>
                   )}
                 </div>
-                <div className="text-[11px] xq-text-muted font-mono-tabular truncate">
+                <div className="text-xs xq-text-muted font-mono-tabular truncate">
                   {redName} vs {blackName} · 第 {activePly}/{moves.length} 手 ·{' '}
                   {currentPosition.turn === 'red' ? '红先' : '黑先'}
                 </div>
@@ -1365,66 +1366,74 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               </div>
             </div>
 
-            {/* 移动端紧凑引擎胜率条 + 顶部一键打开棋谱库 */}
-            <div className="lg:hidden xq-board-stage flex items-center gap-1.5 min-h-[32px]">
-              <button
-                type="button"
-                onClick={() => setAnalysisEnabled((v) => !v)}
-                className={`h-[30px] px-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer ${
-                  analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
-                }`}
-              >
-                <Cpu className="w-3.5 h-3.5 shrink-0" />
-                <span>{analysisEnabled ? '引擎开' : '引擎关'}</span>
-              </button>
-              {analysisEnabled ? (
+            {/* 移动端紧凑控制条（36px 达标热区）+ 贴边 4px 胜率细线 */}
+            <div className="lg:hidden xq-board-stage px-2.5 sm:px-0 flex flex-col gap-1">
+              <div className="flex items-center gap-1.5 min-h-[36px]">
+                <button
+                  type="button"
+                  onClick={() => setAnalysisEnabled((v) => !v)}
+                  className={`min-h-[36px] px-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer ${
+                    analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
+                  }`}
+                >
+                  <Cpu className="w-3.5 h-3.5 shrink-0" />
+                  <span>{analysisEnabled ? '引擎开' : '引擎关'}</span>
+                </button>
                 <div className="flex-1 min-w-0 flex items-center gap-1.5">
-                  <span
-                    className="text-xs font-bold font-mono-tabular shrink-0"
-                    style={{
-                      color:
-                        (evaluation?.scoreCp ?? 0) >= 0 ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
-                    }}
-                  >
-                    {evaluation?.mateIn
-                      ? `杀${Math.abs(evaluation.mateIn)}`
-                      : `${(evaluation?.scoreCp ?? 0) >= 0 ? '+' : ''}${((evaluation?.scoreCp ?? 0) / 100).toFixed(1)}`}
-                  </span>
-                  <div
-                    className="flex-1 h-2 rounded-full overflow-hidden flex"
-                    style={{ backgroundColor: 'var(--xq-eval-black)' }}
-                  >
-                    <div
-                      className="h-full transition-all duration-300"
-                      style={{
-                        width: `${Math.max(4, Math.min(96, evaluation?.winRateRed ?? 50))}%`,
-                        backgroundColor: 'var(--xq-eval-red)',
-                      }}
-                    />
-                  </div>
-                  <span className="text-[11px] font-mono-tabular xq-text-muted shrink-0">
-                    红{Math.round(evaluation?.winRateRed ?? 50)}%
-                  </span>
+                  {analysisEnabled ? (
+                    <>
+                      <span
+                        className="text-xs font-bold font-mono-tabular shrink-0"
+                        style={{
+                          color:
+                            (evaluation?.scoreCp ?? 0) >= 0 ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
+                        }}
+                      >
+                        {evaluation?.mateIn
+                          ? `杀${Math.abs(evaluation.mateIn)}`
+                          : `${(evaluation?.scoreCp ?? 0) >= 0 ? '+' : ''}${((evaluation?.scoreCp ?? 0) / 100).toFixed(1)}`}
+                      </span>
+                      <span className="text-xs font-mono-tabular xq-text-muted truncate">
+                        红{Math.round(evaluation?.winRateRed ?? 50)}% · {bookLookup.currentOpening?.name || `${activePly}/${moves.length}手`}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-xs xq-text-muted truncate">
+                      {bookLookup.currentOpening?.name || studyTitle} · {activePly}/{moves.length}手
+                    </span>
+                  )}
                 </div>
-              ) : (
-                <span className="flex-1 min-w-0 text-xs xq-text-muted truncate">
-                  {bookLookup.currentOpening?.name || studyTitle} · {activePly}/{moves.length}手
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setLibraryModal({ open: true, tab: 'all' })}
+                  className="min-h-[36px] px-2.5 rounded-xl xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
+                >
+                  <BookMarked className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>棋谱库</span>
+                </button>
+              </div>
+              {analysisEnabled && (
+                <div
+                  className="w-full h-1 rounded-full overflow-hidden flex"
+                  style={{ backgroundColor: 'var(--xq-eval-black)' }}
+                  aria-hidden="true"
+                >
+                  <div
+                    className="h-full transition-all duration-300"
+                    style={{
+                      width: `${Math.max(4, Math.min(96, evaluation?.winRateRed ?? 50))}%`,
+                      backgroundColor: 'var(--xq-eval-red)',
+                    }}
+                  />
+                </div>
               )}
-              <button
-                type="button"
-                onClick={() => setLibraryModal({ open: true, tab: 'all' })}
-                className="h-[30px] px-2 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
-              >
-                <BookMarked className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>棋谱库</span>
-              </button>
             </div>
 
-            {/* 单行可横滑着法时间轴（轻高亮当前手，绝不使用实心主色块避免仿按钮误导） */}
+            {/* 单行可横滑着法时间轴（40px 行高 / 34px 芯片热区，轻高亮当前手） */}
+            <div className="px-2.5 sm:px-0">
             <div
               ref={ribbonRef}
-              className="xq-board-stage flex items-center gap-1 overflow-x-auto no-scrollbar h-[34px] px-1 rounded-xl border xq-surface"
+              className="xq-board-stage flex items-center gap-1 overflow-x-auto no-scrollbar h-[40px] px-1 rounded-xl border xq-surface"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
               aria-label="着法进度条"
             >
@@ -1436,7 +1445,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   setSelectedSquare(null);
                   setActivePly(0);
                 }}
-                className={`h-[26px] px-2 rounded-lg text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                className={`h-[34px] px-2.5 rounded-lg text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   activePly === 0
                     ? 'xq-ribbon-active font-semibold'
                     : 'xq-text-muted hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)]'
@@ -1474,21 +1483,21 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                         setSelectedSquare(null);
                         setActivePly(m.ply);
                       }}
-                      className={`h-[26px] px-2 rounded-lg text-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                      className={`h-[34px] px-2.5 rounded-lg text-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer transition-colors ${
                         isCur
                           ? 'xq-ribbon-active font-bold'
                           : 'xq-text-secondary hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)]'
                       }`}
                     >
                       {m.camp === 'red' && (
-                        <span className="text-[11px] font-mono-tabular xq-text-muted">
+                        <span className="text-xs font-mono-tabular xq-text-muted">
                           {roundNo}.
                         </span>
                       )}
                       <span className="font-serif-sc">{m.notation}</span>
                       {mark && (
                         <span
-                          className="text-[11px] font-bold"
+                          className="text-xs font-bold"
                           style={{ color: mark.color }}
                         >
                           {mark.ch}
@@ -1498,6 +1507,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   );
                 })
               )}
+            </div>
             </div>
 
             {/* 桌面端胜率条 */}
@@ -1537,6 +1547,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               onSwipeStep={handleBoardSwipeStep}
             />
 
+            <div className="px-2.5 sm:px-0 flex flex-col gap-1.5 sm:gap-2">
             {/* 败着「在此手重练」交互提示条（置于棋盘下方，不挤动棋盘，文字自然换行完整展示） */}
             {retryMistake && (
               <div
@@ -1552,7 +1563,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     <span className="truncate">失着即练 · 第 {retryMistake.ply} 手</span>
                     {retryMistake.playedNotation && (
                       <span
-                        className="px-1.5 py-0.5 rounded text-[11px] font-semibold shrink-0 whitespace-nowrap"
+                        className="px-1.5 py-0.5 rounded text-xs font-semibold shrink-0 whitespace-nowrap"
                         style={{
                           backgroundColor: 'rgba(166, 46, 40, 0.14)',
                           color: 'var(--xq-badge-blunder)',
@@ -1567,7 +1578,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                       <button
                         type="button"
                         onClick={() => executeMoveIccs(retryMistake.bestMoveIccs)}
-                        className="min-h-[32px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                        className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
                       >
                         看正着
                       </button>
@@ -1575,7 +1586,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => setRetryMistake(null)}
-                      className="min-h-[32px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
                     >
                       {retryMistake.status === 'solved' ? '完成' : '退出'}
                     </button>
@@ -1606,7 +1617,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 undefined
               );
               return (
-                <div className="xq-board-stage flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-[11px]">
+                <div className="xq-board-stage flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs">
                   <span className="xq-text-muted shrink-0">定位：</span>
                   <button
                     type="button"
@@ -1614,7 +1625,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                       setSelectedSquare(null);
                       setActivePly(0);
                     }}
-                    className={`min-h-[28px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
+                    className={`min-h-[36px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
                       activePly === 0 ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
                     }`}
                   >
@@ -1627,7 +1638,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                         setSelectedSquare(null);
                         setActivePly(Math.max(0, firstMistake.ply - 1));
                       }}
-                      className={`min-h-[28px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
+                      className={`min-h-[36px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
                         activePly === Math.max(0, firstMistake.ply - 1)
                           ? 'xq-option-selected font-semibold'
                           : 'xq-btn-secondary'
@@ -1643,7 +1654,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                         setSelectedSquare(null);
                         setActivePly(Math.max(0, worstMistake.ply - 1));
                       }}
-                      className={`min-h-[28px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
+                      className={`min-h-[36px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
                         activePly === Math.max(0, worstMistake.ply - 1)
                           ? 'xq-option-selected font-semibold'
                           : 'xq-btn-secondary'
@@ -1658,7 +1669,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                       setSelectedSquare(null);
                       setActivePly(moves.length);
                     }}
-                    className={`min-h-[28px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
+                    className={`min-h-[36px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
                       activePly === moves.length ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
                     }`}
                   >
@@ -1687,7 +1698,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                           setActivePly((cur) => Math.min(cur, b.moves.length));
                           setSelectedSquare(null);
                         }}
-                        className={`min-h-[32px] px-2.5 rounded-lg text-xs font-serif-sc whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        className={`min-h-[36px] px-2.5 rounded-lg text-xs font-serif-sc whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                           isActive ? 'xq-option-selected font-semibold' : 'xq-surface xq-text-secondary'
                         }`}
                       >
@@ -1785,7 +1796,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => handleSaveMoveComment(commentDraft)}
-                      className="min-h-[38px] px-2.5 rounded-lg xq-btn-primary text-[11px] font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[38px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <Check className="w-3.5 h-3.5" />
                       <span>保存</span>
@@ -1796,7 +1807,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                         setCommentDraft(activeMove.comment || '');
                         setCommentEditorOpen(false);
                       }}
-                      className="min-h-[38px] px-2 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[38px] px-2 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
                     >
                       取消
                     </button>
@@ -1813,7 +1824,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                         setCommentDraft(activeMove.comment || '');
                         setCommentEditorOpen(true);
                       }}
-                      className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
                     >
                       编辑
                     </button>
@@ -1822,25 +1833,25 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               </div>
             )}
 
-            {/* 移动端极简单行实时主变/失着摘要条（点击展开统一 3-Tab 分析抽屉，释放棋盘垂直空间） */}
+            </div>
+          </div>
+
+          <div className="px-2.5 sm:px-0 flex flex-col gap-1.5 pt-1">
+            {/* 移动端极简单行实时主变/失着摘要条（左侧统一打开分析抽屉，消除误走子陷阱；右侧显式走主变） */}
             <div
-              className="lg:hidden xq-board-stage min-h-[40px] px-2.5 py-1.5 rounded-xl border xq-elevated flex items-center justify-between gap-2"
+              className="lg:hidden xq-board-stage min-h-[44px] px-2.5 py-1 rounded-xl border xq-elevated flex items-center justify-between gap-2"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               <button
                 type="button"
                 onClick={() => {
-                  const firstPv = evaluation?.pvs?.[0]?.movesIccs?.[0];
-                  if (analysisEnabled && firstPv) {
-                    executeMoveIccs(firstPv);
-                  } else {
-                    setMobileSheetMode('analysis');
-                  }
+                  if (mistakeList.length > 0) setStudyDockTab('review');
+                  setMobileSheetMode('analysis');
                 }}
-                className="flex-1 min-w-0 text-left flex items-center gap-2 cursor-pointer"
+                className="flex-1 min-w-0 min-h-[36px] text-left flex items-center gap-2 cursor-pointer"
               >
                 {!analysisEnabled ? (
-                  <span className="text-xs xq-text-muted truncate">引擎已关闭 · 点击查看分析</span>
+                  <span className="text-xs xq-text-muted truncate">引擎已关闭 · 点击查看算路与复盘</span>
                 ) : evaluation?.pvs?.[0] ? (
                   <>
                     <span
@@ -1866,17 +1877,30 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (mistakeList.length > 0) setStudyDockTab('review');
-                  setMobileSheetMode('analysis');
-                }}
-                className="min-h-[32px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Maximize2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{mistakeList.length > 0 ? `失着 ${mistakeList.length}` : '算路/复盘'}</span>
-              </button>
+              {analysisEnabled && evaluation?.pvs?.[0]?.movesIccs?.[0] && mistakeList.length === 0 && moves.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstPv = evaluation.pvs[0]?.movesIccs?.[0];
+                    if (firstPv) executeMoveIccs(firstPv);
+                  }}
+                  className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>走一手</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (mistakeList.length > 0) setStudyDockTab('review');
+                    setMobileSheetMode('analysis');
+                  }}
+                  className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{mistakeList.length > 0 ? `失着 ${mistakeList.length}` : '算路/复盘'}</span>
+                </button>
+              )}
             </div>
 
             {/* 移动端舒展 4 键拇指栏（≥46px：上步 · 下步 · 失着即练/复盘 · 更多） */}
@@ -1940,6 +1964,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               </button>
             </div>
 
+          </div>
+
             {/* 桌面端单排 6 键主操作栏（收拢二级低频动作至「更多」面板，消除双排工具栏压迫感） */}
             <div className="hidden lg:grid xq-board-stage grid-cols-6 gap-1.5">
               <button
@@ -1950,7 +1976,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   setSelectedSquare(null);
                   setActivePly(0);
                 }}
-                className="min-h-[46px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                className="min-h-[46px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-xs font-medium whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
               >
                 <ChevronsLeft className="w-4 h-4" />
                 <span>开局</span>
@@ -1962,7 +1988,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   setSelectedSquare(null);
                   setActivePly((p) => Math.max(0, p - 1));
                 }}
-                className="min-h-[46px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                className="min-h-[46px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-xs font-medium whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>上步</span>
@@ -1974,7 +2000,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   setSelectedSquare(null);
                   setActivePly((p) => Math.min(moves.length, p + 1));
                 }}
-                className="min-h-[46px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                className="min-h-[46px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-xs font-medium whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
               >
                 <ChevronRight className="w-4 h-4" />
                 <span>下步</span>
@@ -1986,7 +2012,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   setSelectedSquare(null);
                   setActivePly(moves.length);
                 }}
-                className="min-h-[46px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                className="min-h-[46px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-xs font-medium whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
               >
                 <ChevronsRight className="w-4 h-4" />
                 <span>末尾</span>
@@ -1995,7 +2021,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 type="button"
                 disabled={moves.length === 0 || isReviewing}
                 onClick={() => void runFullReview(baseFen, moves)}
-                className="min-h-[46px] rounded-xl xq-btn-primary flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40"
+                className="min-h-[46px] rounded-xl xq-btn-primary flex flex-col items-center justify-center gap-0.5 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>{isReviewing ? '扫描中' : '全盘复盘'}</span>
@@ -2003,7 +2029,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileSheetMode('more')}
-                className="min-h-[46px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] rounded-xl xq-btn-secondary flex flex-col items-center justify-center gap-0.5 text-xs font-medium whitespace-nowrap cursor-pointer"
               >
                 <MoreHorizontal className="w-4 h-4" />
                 <span>更多</span>
@@ -2064,7 +2090,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                           <button
                             type="button"
                             onClick={handleCollectAllMistakes}
-                            className="min-h-[32px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                            className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
                           >
                             全收错题本
                           </button>
@@ -2146,7 +2172,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                                 <span className="xq-text-muted">·</span>
                                 <span className="xq-text-secondary truncate">{cont.variationName}</span>
                               </div>
-                              <div className="text-[11px] xq-text-muted mt-0.5">
+                              <div className="text-xs xq-text-muted mt-0.5">
                                 {cont.category} · 谱深 {cont.depthPlies} 手
                               </div>
                             </div>
@@ -2249,7 +2275,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={handleCollectAllMistakes}
-                      className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                      className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
                     >
                       全收错题本
                     </button>
@@ -2322,7 +2348,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                           <span className="xq-text-muted">·</span>
                           <span className="xq-text-secondary truncate">{cont.variationName}</span>
                         </div>
-                        <div className="text-[11px] xq-text-muted mt-0.5">
+                        <div className="text-xs xq-text-muted mt-0.5">
                           {cont.category} · 谱深 {cont.depthPlies} 手
                         </div>
                       </div>

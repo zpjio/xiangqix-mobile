@@ -760,7 +760,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setConfirmClearMastered(false)}
-                                className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] cursor-pointer whitespace-nowrap"
+                                className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs cursor-pointer whitespace-nowrap"
                               >
                                 取消
                               </button>
@@ -770,7 +770,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                                   onClearMasteredMistakes();
                                   setConfirmClearMastered(false);
                                 }}
-                                className="min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                                className="min-h-[34px] px-2.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
                                 style={{
                                   backgroundColor: 'var(--xq-accent-crimson)',
                                   color: 'var(--xq-text-on-accent)',
@@ -783,7 +783,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                             <button
                               type="button"
                               onClick={() => setConfirmClearMastered(true)}
-                              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium xq-text-secondary hover:text-[var(--xq-accent-crimson)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium xq-text-secondary hover:text-[var(--xq-accent-crimson)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                             >
                               <Trash2 className="w-3.5 h-3.5 shrink-0" />
                               <span>一键清理已掌握</span>
@@ -814,14 +814,14 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                                 </span>
                                 {isDue ? (
                                   <span
-                                    className="text-[11px] font-semibold shrink-0"
+                                    className="text-xs font-semibold shrink-0"
                                     style={{ color: 'var(--xq-accent-crimson)' }}
                                   >
                                     待巩固
                                   </span>
                                 ) : isMastered ? (
                                   <span
-                                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold shrink-0"
+                                    className="inline-flex items-center gap-0.5 text-xs font-semibold shrink-0"
                                     style={{ color: 'var(--xq-accent-jade)' }}
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -829,7 +829,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                                   </span>
                                 ) : (
                                   <span
-                                    className="text-[11px] font-semibold font-mono-tabular shrink-0"
+                                    className="text-xs font-semibold font-mono-tabular shrink-0"
                                     style={{ color: 'var(--xq-accent-jade)' }}
                                   >
                                     巩固中 {box}/3 · {formatNextReviewHint(m, nowTs)}
@@ -911,7 +911,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                             </span>
                             {cleared && (
                               <span
-                                className="inline-flex items-center gap-0.5 text-[11px] font-semibold shrink-0"
+                                className="inline-flex items-center gap-0.5 text-xs font-semibold shrink-0"
                                 style={{ color: 'var(--xq-accent-jade)' }}
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -1047,6 +1047,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       {!isCalibrated ? (
         <section
           className="rounded-2xl xq-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 lg:gap-6"
+          style={{ borderColor: 'var(--xq-selection-border)' }}
         >
           <div className="space-y-1.5 min-w-0">
             <div className="flex items-center justify-between lg:justify-start gap-2.5 text-[12px] font-semibold xq-text-muted">
@@ -1086,6 +1087,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       ) : (
         <section
           className="rounded-2xl xq-card p-4 sm:p-5 flex flex-col lg:grid lg:grid-cols-[1.15fr_1fr] lg:items-center gap-3 lg:gap-6"
+          style={{ borderColor: 'var(--xq-selection-border)' }}
         >
           {/* 左/上：段位坐标 + 进度条 + 单行精简战绩 */}
           <div className="space-y-2.5 min-w-0">
@@ -1115,7 +1117,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 >
                   {rankProfile.elo}
                 </span>
-                <span className="text-[11px] xq-text-muted">分</span>
+                <span className="text-xs xq-text-muted">分</span>
               </div>
             </div>
 
@@ -1222,7 +1224,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       <section className="flex flex-col gap-2.5">
         <div className="flex items-baseline justify-between gap-2 px-0.5">
           <h2 className="text-[15px] font-semibold xq-text-primary">专项训练</h2>
-          <span className="text-[11px] xq-text-muted">每题约 3 分钟</span>
+          <span className="text-xs xq-text-muted">每题约 3 分钟</span>
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           {trainingTiles.map((tile) => {
@@ -1254,7 +1256,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 <div className="min-w-0 flex flex-col gap-1">
                   <span className="text-[14px] font-semibold xq-text-primary truncate">{tile.title}</span>
                   <span
-                    className="text-[11px] font-mono-tabular truncate"
+                    className="text-xs font-mono-tabular truncate"
                     style={{ color: tile.alert ? 'var(--xq-accent-crimson)' : 'var(--xq-text-muted)' }}
                   >
                     {tile.meta}
@@ -1272,36 +1274,42 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         </div>
       </section>
 
-      {/* 次级安静入口：定级完成后收拢的「棋力快测复测」 / 盲棋心算 / 入门走法 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px] xq-text-muted">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {isCalibrated && (
-            <button
-              type="button"
-              onClick={() => setSubView('quick-test')}
-              className="min-h-[44px] inline-flex items-center gap-1.5 hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Compass className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>棋力快测复测</span>
-            </button>
-          )}
+      {/* 次级安静入口：结构化分组条（替代散落灰字，确保 44px 触控区与视觉边界） */}
+      <div
+        className={`rounded-2xl xq-surface border grid ${
+          isCalibrated ? 'grid-cols-3' : 'grid-cols-2'
+        } divide-x overflow-hidden text-xs font-medium xq-text-secondary`}
+        style={{ borderColor: 'var(--xq-border-subtle)' }}
+      >
+        {isCalibrated && (
           <button
             type="button"
-            onClick={() => setSubView('blindfold')}
-            className="min-h-[44px] inline-flex items-center gap-1.5 hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
+            onClick={() => setSubView('quick-test')}
+            className="min-h-[44px] px-2 inline-flex items-center justify-center gap-1.5 hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
-            <EyeOff className="w-3.5 h-3.5" />
-            <span>盲棋心算训练</span>
+            <Compass className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+            <span>棋力复测</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setSubView('onboarding')}
-            className="min-h-[44px] inline-flex items-center gap-1.5 hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <GraduationCap className="w-3.5 h-3.5" />
-            <span>零基础走法入门</span>
-          </button>
-        </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setSubView('blindfold')}
+          className="min-h-[44px] px-2 inline-flex items-center justify-center gap-1.5 hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          <EyeOff className="w-3.5 h-3.5 shrink-0" />
+          <span>盲棋心算</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubView('onboarding')}
+          className="min-h-[44px] px-2 inline-flex items-center justify-center gap-1.5 hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+          <span>走法入门</span>
+        </button>
       </div>
     </div>
   );
