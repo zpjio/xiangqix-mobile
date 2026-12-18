@@ -24,7 +24,6 @@ import {
 } from '@xiangqix/core';
 import { stopSpeech, testVoiceAnnouncement, unlockAudioContext } from '@/adapters/soundEffects';
 import { BottomSheetModal, SwitchRow } from './ui';
-import { EngineStatusBadge } from './EngineStatusBadge';
 
 interface SettingsModalProps {
   open: boolean;
@@ -564,7 +563,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
 
-            <EngineStatusBadge variant="card" />
           </section>
 
           {/* 底部恢复默认设置 */}
