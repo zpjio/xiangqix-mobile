@@ -2817,12 +2817,15 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             · {handicapShortLabel}
           </span>
         )}
+        {isClickableTopSeat && (
+          <Sliders className="w-3.5 h-3.5 xq-text-muted shrink-0 ml-0.5" aria-hidden="true" />
+        )}
       </>
     );
 
     return (
-      <div className="xq-board-stage flex flex-col gap-1">
-        <div className="px-1 py-0.5 flex items-center justify-between gap-2 min-h-[40px]">
+      <div className="xq-board-stage flex flex-col gap-1 px-2.5 sm:px-0">
+        <div className="px-1 py-0.5 flex items-center justify-between gap-2 min-h-[44px]">
           <div className="flex items-center gap-2 min-w-0">
             {isClickableTopSeat ? (
               <button
@@ -2858,7 +2861,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 type="button"
                 onClick={() => setMobileSheetOpen(true)}
                 title="点击查看本地引擎详细局势与着法推荐"
-                className="lg:pointer-events-none text-[11px] font-mono-tabular font-semibold whitespace-nowrap cursor-pointer"
+                className="lg:pointer-events-none text-xs font-mono-tabular font-semibold whitespace-nowrap cursor-pointer"
                 style={{
                   color:
                     (evaluation?.scoreCp ?? 0) > 60
@@ -2872,7 +2875,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               </button>
             )}
             {isHumanSeat && isPromotionTrial && !isRatedExam && (
-              <span className="text-[11px] font-semibold whitespace-nowrap" style={{ color: 'var(--xq-accent-crimson)' }}>
+              <span className="text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--xq-accent-crimson)' }}>
                 晋级赛
               </span>
             )}
@@ -2891,29 +2894,19 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 {formatClock(clockMs)}
               </span>
             )}
-            {isTopSeat && !isRatedExam && (
-              <button
-                type="button"
-                onClick={openSetupSheet}
-                title="切换人机/双人、12级电脑棋力、让子与棋钟"
-                className="min-h-[36px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Sliders className="w-3.5 h-3.5 shrink-0" />
-                <span>对局设定</span>
-              </button>
-            )}
+            {/* 顶栏对手席位已整行可点触发对局设定，移除右侧重复按钮释放棋钟与胜率呼吸空间 */}
             {isTopSeat && isRatedExam && (
               endState ? (
                 <button
                   type="button"
                   onClick={handleExitRatedExam}
-                  className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
                 >
                   退出评测
                 </button>
               ) : (
                 <span
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap shrink-0"
                   style={{ color: 'var(--xq-accent-gold)' }}
                 >
                   <Award className="w-3.5 h-3.5 shrink-0" />
@@ -2946,11 +2939,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   };
 
   return (
-    <div className="w-full min-w-0 grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 items-start">
-      {/* 左侧主舞台：棋盘中心主义紧凑一屏 */}
-      <div className="min-w-0 flex flex-col gap-1 sm:gap-2">
+    <div className="w-full flex-1 min-w-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 lg:items-start">
+      {/* 左侧主舞台：移动端全宽棋盘 + 贴底拇指操作坞，消除大屏底部悬空 */}
+      <div className="min-w-0 flex-1 flex flex-col justify-between lg:justify-start gap-1.5 sm:gap-2">
+        <div className="flex flex-col gap-1 sm:gap-2">
         {/* 自动断点续盘横幅（检测到未完结实战存档时提供一键续弈） */}
         {resumeDraft && moves.length === 0 && (
+          <div className="px-2.5 sm:px-0">
           <div
             className="xq-board-stage px-3.5 py-2.5 rounded-2xl xq-card flex items-center justify-between gap-2 text-xs"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
@@ -2981,6 +2976,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 放弃
               </button>
             </div>
+          </div>
           </div>
         )}
 
@@ -3052,6 +3048,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
         {renderSeatBar(bottomCamp)}
 
+        <div className="px-2.5 sm:px-0 flex flex-col gap-1.5 sm:gap-2">
         {/* 按需事件提示条：仅在真正触发棋规禁手或受攻预警时显现，常规行棋保持棋盘零冗余噪音 */}
         {(() => {
           const threats = !isRatedExam && !guidedActive && radarEnabled && tacticalOverlay
@@ -3122,11 +3119,11 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   <div className="text-[13px] font-serif-sc font-bold xq-text-primary leading-snug">
                     {pendingBlunderGuard.coachHeadline}
                   </div>
-                  <p className="text-[11.5px] xq-text-secondary leading-relaxed mt-0.5">
+                  <p className="text-xs xq-text-secondary leading-relaxed mt-0.5">
                     {pendingBlunderGuard.reason}
                   </p>
                   {pendingBlunderGuard.safeSuggestions.length > 0 && (
-                    <div className="text-[11.5px] mt-1 leading-snug">
+                    <div className="text-xs mt-1 leading-snug">
                       <span className="font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
                         安全参考：
                       </span>
@@ -3187,7 +3184,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   setPendingBlunderGuard(null);
                   commitMove(fromRow, fromCol, toRow, toCol);
                 }}
-                className="min-h-[44px] px-2.5 rounded-xl text-[11px] font-medium xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-2.5 rounded-xl text-xs font-medium xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer whitespace-nowrap"
               >
                 本局暂关
               </button>
@@ -3205,7 +3202,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setPendingTapTarget(null)}
-              className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap"
+              className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
             >
               取消选择
             </button>
@@ -3228,14 +3225,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={handleCommitSandboxToMainline}
-                className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
               >
                 覆盖为主线
               </button>
               <button
                 type="button"
                 onClick={handleExitSandbox}
-                className="min-h-[38px] px-2.5 rounded-lg xq-btn-primary text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
                 退出沙盒回主线
               </button>
@@ -3257,7 +3254,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   setActivePly(moves.length);
                   setPendingTapTarget(null);
                 }}
-                className="min-h-[38px] px-2.5 rounded-lg xq-btn-primary text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[38px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
               >
                 回到最新
               </button>
@@ -3288,7 +3285,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   setActivePly(moves.length);
                   setSelectedSquare(null);
                 }}
-                className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
               >
                 退出带教
               </button>
@@ -3370,7 +3367,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <div className="text-xs sm:text-sm font-serif-sc font-bold xq-text-primary">
                   晋级大吉 · 荣升「{promotedBanner.rankName}」
                 </div>
-                <div className="text-[11px] xq-text-muted font-mono-tabular">
+                <div className="text-xs xq-text-muted font-mono-tabular">
                   本局 +{promotedBanner.delta} 分 · 当前 {rankProfile.elo} 分
                 </div>
               </div>
@@ -3378,7 +3375,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setPromotedBanner(null)}
-              className="min-h-[40px] px-3 rounded-lg xq-btn-secondary text-[11px] cursor-pointer shrink-0"
+              className="min-h-[40px] px-3 rounded-lg xq-btn-secondary text-xs cursor-pointer shrink-0"
             >
               收起
             </button>
@@ -3403,7 +3400,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 {activeHint.explanation?.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="px-1.5 py-0.5 rounded-md text-[11px] font-semibold"
+                    className="px-1.5 py-0.5 rounded-md text-xs font-semibold"
                     style={{
                       backgroundColor: 'rgba(42, 112, 83, 0.14)',
                       color: 'var(--xq-accent-jade)',
@@ -3412,7 +3409,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     {tag}
                   </span>
                 ))}
-                <span className="text-[11px] font-mono-tabular xq-text-muted">
+                <span className="text-xs font-mono-tabular xq-text-muted">
                   D{activeHint.evaluation.depth}
                 </span>
               </div>
@@ -3431,14 +3428,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   {activeHint.explanation.headline}
                 </div>
                 {activeHint.explanation.detail && (
-                  <div className="text-[11px] leading-snug xq-text-secondary">
+                  <div className="text-xs leading-snug xq-text-secondary">
                     {activeHint.explanation.detail}
                   </div>
                 )}
               </>
             )}
             {activeHint.explanation && activeHint.explanation.pvNotation.length >= 2 && (
-              <div className="text-[11px] font-serif-sc xq-text-muted truncate">
+              <div className="text-xs font-serif-sc xq-text-muted truncate">
                 后续主变：{activeHint.explanation.pvNotation.slice(0, 5).join(' → ')}
               </div>
             )}
@@ -3492,7 +3489,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             </div>
             {(isPostGameScanning || postGameReviewedMoves) && (
               <div
-                className="pt-1.5 border-t flex items-center justify-between gap-2 text-[11px]"
+                className="pt-1.5 border-t flex items-center justify-between gap-2 text-xs"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               >
                 <span className="xq-text-secondary truncate">
@@ -3517,10 +3514,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           </div>
         )}
 
-        {/* 状态驱动底部操作栏：
+        </div>
+        </div>
+
+        {/* 状态驱动底部操作栏（移动端贴底安全区，横向 px-2.5 与全宽棋盘视觉对齐）：
             1) 终局态：复盘本局 / 看谱或收藏 / 再来一局
             2) 正式评测局中：安静专注条 + 对局菜单（认输/提和/翻转/棋谱均收拢防误触）
             3) 自由切磋局中：极简 3 键（悔棋 / 支招 / 更多） */}
+        <div className="px-2.5 sm:px-0 pt-1">
         {endState && !sandboxBranch && !guidedActive ? (
           <div className="xq-board-stage grid grid-cols-3 gap-2">
             {onTransferToStudy && moves.length >= 2 ? (
@@ -3648,6 +3649,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             </button>
           </div>
         )}
+        </div>
       </div>
 
       {/* 桌面端右侧纯净着法棋谱与拆棋衔接栏 (>=1024px) */}
@@ -4041,7 +4043,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           {/* 分组 1：对局辅助（自由切磋可见） */}
           {!isRatedExam && (
             <div className="flex flex-col gap-2">
-              <div className="text-[11px] font-semibold xq-text-muted">对局辅助</div>
+              <div className="text-xs font-semibold xq-text-muted">对局辅助</div>
               <button
                 type="button"
                 onClick={() => setRadarEnabled((v) => !v)}
@@ -4053,7 +4055,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   <Radar className="w-4 h-4 shrink-0" />
                   <span>丢子受攻预警</span>
                 </span>
-                <span className="text-[11px] opacity-85">{radarEnabled ? '已开启' : '已关闭'}</span>
+                <span className="text-xs opacity-85">{radarEnabled ? '已开启' : '已关闭'}</span>
               </button>
               {onTransferToStudy && (
                 <button
@@ -4082,7 +4084,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
           {/* 分组 2：棋谱与视角 */}
           <div className="flex flex-col gap-2">
-            <div className="text-[11px] font-semibold xq-text-muted">棋谱与视角</div>
+            <div className="text-xs font-semibold xq-text-muted">棋谱与视角</div>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -4147,7 +4149,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
           {/* 分组 3：对局控制 */}
           <div className="flex flex-col gap-2">
-            <div className="text-[11px] font-semibold xq-text-muted">对局控制</div>
+            <div className="text-xs font-semibold xq-text-muted">对局控制</div>
             <div className="grid grid-cols-2 gap-2">
               {prefs.clockPreset !== 'none' && clockRunning && !endState && (
                 <button

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Award,
   BookOpen,
+  ChevronLeft,
   PenTool,
   Settings,
   Swords,
@@ -25,6 +26,8 @@ interface NavigationShellProps {
   showCheckInDot?: boolean;
   topContextLabel?: string;
   topActionSlot?: React.ReactNode;
+  /** 移动端沉浸式棋盘舞台模式：隐藏 52px 全局底栏、移除主区左右留白并切换顶栏左侧为返回首页 */
+  immersive?: boolean;
   onChangeTab: (tab: MobileTab) => void;
   onPrefetchTab?: (tab: MobileTab) => void;
   onOpenSettings: () => void;
@@ -59,6 +62,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   showCheckInDot = false,
   topContextLabel,
   topActionSlot,
+  immersive = false,
   onChangeTab,
   onPrefetchTab,
   onOpenSettings,
@@ -95,13 +99,25 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
             paddingRight: 'max(0.75rem, calc(0.5rem + var(--xq-capsule-right-inset, 0px)))',
           }}
         >
-          {/* 左：个人中心头像入口（全端统一，替换传统占位 Logo） */}
+          {/* 左：沉浸式棋盘页移动端显示返回首页，其余场景显示个人中心头像入口 */}
+          {immersive && (
+            <button
+              type="button"
+              onClick={() => onChangeTab('challenge')}
+              aria-label="返回练棋首页"
+              title="返回练棋首页"
+              className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 px-2 rounded-xl flex items-center gap-0.5 text-[13px] font-semibold xq-text-primary whitespace-nowrap shrink-0 cursor-pointer hover:bg-[var(--xq-bg-hover)]/60 active:scale-[0.97] transition-[background-color,transform] duration-150"
+            >
+              <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+              <span>首页</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenAccount}
             aria-label={isLoggedIn ? `个人中心（${nickname || '棋友'}）` : '打开个人中心'}
             title="个人中心"
-            className="min-h-[40px] min-w-[40px] pr-2 rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer hover:bg-[var(--xq-bg-hover)]/60 active:scale-[0.97] transition-[background-color,transform] duration-150"
+            className={`${immersive ? 'hidden lg:flex' : 'flex'} min-h-[44px] min-w-[44px] pr-2 rounded-xl items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer hover:bg-[var(--xq-bg-hover)]/60 active:scale-[0.97] transition-[background-color,transform] duration-150`}
           >
             {isLoggedIn ? (
               <span
@@ -152,7 +168,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
                 <span
                   className={`font-mono-tabular whitespace-nowrap ${
                     isLoggedIn
-                      ? 'text-[11px] sm:mt-0.5 font-semibold'
+                      ? 'text-xs sm:mt-0.5 font-semibold'
                       : 'text-xs font-semibold'
                   }`}
                   style={{ color: 'var(--xq-accent-gold)' }}
@@ -166,8 +182,8 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
             )}
           </button>
 
-          {/* 中：移动端当前页标题 / 桌面端四项单行导航 */}
-          <div className="lg:hidden min-w-0 flex-1 text-center px-1">
+          {/* 中：移动端当前页标题（小程序左对齐避让胶囊）/ 桌面端四项单行导航 */}
+          <div className={`lg:hidden min-w-0 flex-1 px-1 ${IS_WEAPP ? 'text-left' : 'text-center'}`}>
             {topContextLabel && (
               <span className="block truncate text-[15px] font-semibold tracking-tight xq-text-primary">
                 {topContextLabel}
@@ -207,7 +223,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
           {/* 右：单情境轻按钮（如「电脑续拆」/「静心」）+ 小齿轮设置图标 */}
           <div className="flex items-center gap-2 shrink-0">
             {!isOnline && (
-              <span className="hidden min-[390px]:inline text-[11px] font-medium xq-text-muted whitespace-nowrap mr-0.5">
+              <span className="hidden min-[390px]:inline text-xs font-medium xq-text-muted whitespace-nowrap mr-0.5">
                 离线
               </span>
             )}
@@ -219,7 +235,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
               onClick={onOpenSettings}
               aria-label="设置"
               title="设置"
-              className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
             >
               <Settings className="w-[17px] h-[17px]" strokeWidth={1.9} />
             </button>
@@ -227,14 +243,22 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
         </div>
       </header>
 
-      {/* 主内容区 */}
+      {/* 主内容区（沉浸式棋盘页移动端采用 100vw 全宽无侧边距，并释放底部 TabBar 52px 空间） */}
       <main
-        className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 pt-2 sm:pt-4 pb-[calc(3.95rem+env(safe-area-inset-bottom,0px))] lg:pb-8"
+        className={`flex-1 w-full max-w-6xl mx-auto flex flex-col ${
+          immersive
+            ? 'px-0 sm:px-6 pt-1 sm:pt-4 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-8'
+            : 'px-3 sm:px-6 pt-2 sm:pt-4 pb-[calc(3.95rem+env(safe-area-inset-bottom,0px))] lg:pb-8'
+        }`}
         style={
           IS_WEAPP
             ? {
-                paddingTop: 'calc(56px + var(--xq-status-bar-top, 0px))',
-                paddingBottom: 'calc(68px + var(--xq-safe-bottom, 0px))',
+                paddingTop: immersive
+                  ? 'calc(48px + var(--xq-status-bar-top, 0px))'
+                  : 'calc(56px + var(--xq-status-bar-top, 0px))',
+                paddingBottom: immersive
+                  ? 'calc(8px + var(--xq-safe-bottom, 0px))'
+                  : 'calc(68px + var(--xq-safe-bottom, 0px))',
               }
             : undefined
         }
@@ -242,8 +266,8 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
         {children}
       </main>
 
-      {/* 移动端固定 4 项底部导航栏（52px + 安全区） */}
-      <nav
+      {/* 移动端固定 4 项底部导航栏（沉浸式棋盘页隐藏，消除双底栏叠罗汉与误触） */}
+      {!immersive && <nav
         className={
           IS_WEAPP
             ? 'lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t pb-safe xq-weapp-glass'
@@ -271,14 +295,14 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
                 style={{ color: active ? 'var(--xq-accent-gold)' : 'var(--xq-text-muted)' }}
               >
                 <Icon className="w-[19px] h-[19px]" strokeWidth={active ? 2.2 : 1.75} />
-                <span className={`text-[11px] leading-none whitespace-nowrap ${active ? 'font-semibold' : 'font-medium'}`}>
+                <span className={`text-xs leading-none whitespace-nowrap ${active ? 'font-semibold' : 'font-medium'}`}>
                   {t.shortLabel}
                 </span>
               </button>
             );
           })}
         </div>
-      </nav>
+      </nav>}
     </div>
   );
 });
