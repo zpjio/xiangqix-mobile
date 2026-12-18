@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ChevronUp,
   Cloud,
@@ -15,10 +16,12 @@ import {
   Coins,
   Laptop,
   LogOut,
+  Mail,
   Monitor,
   Pencil,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Trash2,
   UserCheck,
@@ -97,7 +100,14 @@ interface PersonalCenterDrawerProps {
   onCheckIn?: () => { awarded: number; consecutiveDays: number; alreadyCheckedIn: boolean };
 }
 
-type ActivePane = 'card' | 'messages' | 'sync';
+type ActivePane = 'home' | 'card' | 'messages' | 'sync' | 'security';
+
+const PANE_TITLES: Record<Exclude<ActivePane, 'home'>, string> = {
+  card: '棋力档案与资产',
+  messages: '站内消息',
+  sync: '云同步与设备',
+  security: '账号安全与帮助',
+};
 
 function formatLedgerDate(ts: number): string {
   const dt = new Date(ts);
@@ -154,7 +164,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onCheckIn,
 }) => {
   const [activePane, setActivePane] = useState<ActivePane>(
-    initialSection === 'sync' ? 'sync' : 'card'
+    initialSection === 'sync' ? 'sync' : 'home'
   );
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [draftNickname, setDraftNickname] = useState('');
@@ -296,7 +306,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       setDeleteCompletedNotice(null);
       return;
     }
-    setActivePane(initialSection === 'sync' ? 'sync' : 'card');
+    setActivePane(initialSection === 'sync' ? 'sync' : 'home');
     if (session.isLoggedIn) {
       setDeleteCompletedNotice(null);
       onRefreshCloud?.();
@@ -497,16 +507,35 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           <div className="w-10 h-1 rounded-full" style={{ backgroundColor: 'var(--xq-border-strong)' }} />
         </div>
 
-        {/* 抽屉顶部栏 */}
+        {/* 抽屉顶部栏（支持二级子页返回） */}
         <div
           className="px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-3 shrink-0"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
-          <div className="min-w-0 flex items-center gap-2.5">
-            <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">个人中心</h2>
-            <span className="text-[11.5px] xq-text-muted font-mono-tabular whitespace-nowrap">
-              {isCalibrated ? `${rankInfo.current.name} · ${digest.elo}` : '棋力待定级'}
-            </span>
+          <div className="min-w-0 flex items-center gap-2">
+            {activePane !== 'home' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActivePane('home')}
+                  aria-label="返回个人中心"
+                  className="min-h-[40px] -ml-1.5 px-2 rounded-xl xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center gap-1 text-xs font-medium cursor-pointer shrink-0"
+                >
+                  <ChevronLeft className="w-4 h-4 shrink-0" />
+                  <span>返回</span>
+                </button>
+                <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">
+                  {PANE_TITLES[activePane]}
+                </h2>
+              </>
+            ) : (
+              <>
+                <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">个人中心</h2>
+                <span className="text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
+                  {isCalibrated ? `${rankInfo.current.name} · ${digest.elo}` : '棋力待定级'}
+                </span>
+              </>
+            )}
           </div>
           <button
             type="button"
@@ -520,6 +549,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
         {/* 主体滚动区（使用块级流式排布 + min-h-0，防止小屏手机弹性压扁裁切顶部签到区） */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3.5 pb-5 space-y-3.5">
+          {/* 首页总览：身份卡 + iOS 分组导航清单 */}
+          {activePane === 'home' && (
+            <div className="flex flex-col gap-3.5">
           {/* 1. 顶部身份 + 每日签到集成卡片（单层海拔，细线分隔） */}
           <div
             className="rounded-2xl xq-surface border overflow-hidden"
@@ -542,7 +574,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="text-sm font-bold xq-text-primary truncate">游客棋友</div>
-                        <div className="text-[11.5px] xq-text-muted mt-0.5 truncate">
+                        <div className="text-xs xq-text-muted mt-0.5 truncate">
                           本机积分与收藏已保存 · 登录后跨端同步
                         </div>
                       </div>
@@ -557,7 +589,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   </div>
                   {deleteCompletedNotice && (
                     <div
-                      className="rounded-xl px-3 py-2 text-[11.5px] flex items-center gap-1.5"
+                      className="rounded-xl px-3 py-2 text-xs flex items-center gap-1.5"
                       style={{
                         backgroundColor: 'rgba(31, 157, 107, 0.12)',
                         color: 'var(--xq-accent-jade)',
@@ -585,7 +617,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         <div className="text-sm font-bold font-serif-sc xq-text-primary truncate">
                           {profile.nickname}
                         </div>
-                        <div className="text-[11.5px] xq-text-muted mt-0.5 truncate font-mono-tabular">
+                        <div className="text-xs xq-text-muted mt-0.5 truncate font-mono-tabular">
                           {profile.identifierMask} · {session.sync.devices.length} 台设备
                         </div>
                       </div>
@@ -629,7 +661,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         />
                       </div>
                       {profileErr && (
-                        <div className="text-[11.5px]" style={{ color: 'var(--xq-accent-crimson)' }}>
+                        <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>
                           {profileErr}
                         </div>
                       )}
@@ -662,7 +694,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             >
               <div className="flex items-center justify-between gap-2.5">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-[11.5px] xq-text-muted min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs xq-text-muted min-w-0">
                     <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
                     <span className="whitespace-nowrap">棋艺积分</span>
                     <span className="opacity-45 shrink-0">·</span>
@@ -677,7 +709,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     >
                       {wallet.balance}
                     </span>
-                    <span className="text-[11px] xq-text-muted whitespace-nowrap">
+                    <span className="text-xs xq-text-muted whitespace-nowrap">
                       累计获得 {wallet.totalEarned}
                     </span>
                   </div>
@@ -705,7 +737,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
               {checkInNotice && (
                 <div
-                  className="text-[11.5px] font-medium flex items-center gap-1.5"
+                  className="text-xs font-medium flex items-center gap-1.5"
                   style={{ color: 'var(--xq-accent-jade)' }}
                 >
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -719,7 +751,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setLedgerExpanded((v) => !v)}
-                    className="w-full py-1 flex items-center justify-between text-[11px] xq-text-muted hover:text-[var(--xq-text-primary)] transition-colors cursor-pointer"
+                    className="w-full py-1 flex items-center justify-between text-xs xq-text-muted hover:text-[var(--xq-text-primary)] transition-colors cursor-pointer"
                   >
                     <span>近期积分记录（近 {recentLedger.length} 条）</span>
                     {ledgerExpanded ? (
@@ -736,11 +768,11 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       {recentLedger.map((tx) => (
                         <div
                           key={tx.id}
-                          className="py-1.5 flex items-center justify-between gap-2 text-[11.5px]"
+                          className="py-1.5 flex items-center justify-between gap-2 text-xs"
                         >
                           <div className="min-w-0">
                             <div className="xq-text-primary truncate">{tx.title}</div>
-                            <div className="text-[11px] xq-text-muted font-mono-tabular">
+                            <div className="text-xs xq-text-muted font-mono-tabular">
                               {formatLedgerDate(tx.createdAt)}
                             </div>
                           </div>
@@ -764,40 +796,95 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             </div>
           </div>
 
-          {/* 2. 三段切换：棋力档案 | 消息 | 多端同步 */}
-          <div
-            className="grid grid-cols-3 gap-1 p-1 rounded-xl xq-surface border shrink-0"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
-            role="tablist"
-            aria-label="个人中心板块切换"
-          >
-            {[
-              { id: 'card' as const, label: '棋力档案', badge: 0 },
-              { id: 'messages' as const, label: '消息', badge: session.isLoggedIn ? inboxUnreadCount : 0 },
-              { id: 'sync' as const, label: '多端同步', badge: 0 },
-            ].map((tab) => {
-              const active = activePane === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActivePane(tab.id)}
-                  className={`min-h-[40px] px-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer transition-colors flex items-center justify-center gap-1 ${
-                    active ? 'xq-btn-primary font-semibold' : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'
-                  }`}
+              {/* 2. iOS 分组导航清单：我的棋艺 */}
+              <div className="flex flex-col gap-1.5">
+                <div className="px-1 text-xs font-semibold xq-text-secondary">我的棋艺</div>
+                <div
+                  className="rounded-2xl xq-surface border overflow-hidden divide-y"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
-                  <span>{tab.label}</span>
-                  {tab.badge > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--xq-accent-crimson)] text-white leading-none">
-                      {tab.badge > 9 ? '9+' : tab.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+                  <button
+                    type="button"
+                    onClick={() => setActivePane('card')}
+                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Award className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                      <span className="text-sm font-medium xq-text-primary truncate">棋力档案与资产</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
+                        {isCalibrated ? `${rankInfo.current.name} · ${digest.elo}` : '待定级'}
+                      </span>
+                      <ChevronRight className="w-4 h-4 xq-text-muted" />
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActivePane('messages')}
+                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Mail className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-azure)' }} />
+                      <span className="text-sm font-medium xq-text-primary truncate">站内消息</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {session.isLoggedIn && inboxUnreadCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[var(--xq-accent-crimson)] text-white leading-none">
+                          {inboxUnreadCount > 9 ? '9+' : inboxUnreadCount}
+                        </span>
+                      ) : (
+                        <span className="text-xs xq-text-muted">全部已读</span>
+                      )}
+                      <ChevronRight className="w-4 h-4 xq-text-muted" />
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* 3. iOS 分组导航清单：云端与账号 */}
+              <div className="flex flex-col gap-1.5">
+                <div className="px-1 text-xs font-semibold xq-text-secondary">云端与账号</div>
+                <div
+                  className="rounded-2xl xq-surface border overflow-hidden divide-y"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActivePane('sync')}
+                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Cloud className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                      <span className="text-sm font-medium xq-text-primary truncate">云同步与设备</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-xs xq-text-muted whitespace-nowrap">
+                        {session.isLoggedIn ? `${session.devices.length || 1} 台设备` : '未登录'}
+                      </span>
+                      <ChevronRight className="w-4 h-4 xq-text-muted" />
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActivePane('security')}
+                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                      <span className="text-sm font-medium xq-text-primary truncate">账号安全、兑换与帮助</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-xs xq-text-muted whitespace-nowrap">邮箱 · 客服</span>
+                      <ChevronRight className="w-4 h-4 xq-text-muted" />
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* 板块：站内信消息中心 */}
           {activePane === 'messages' && (
@@ -833,7 +920,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             setInboxUnreadCount(0);
                             void markInboxMessagesRead({ all: true }).catch(() => {});
                           }}
-                          className="px-2.5 py-1 rounded-lg xq-btn-secondary text-[11px] cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg xq-btn-secondary text-xs cursor-pointer"
                         >
                           全部已读
                         </button>
@@ -923,7 +1010,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                                     style={{ backgroundColor: 'var(--xq-accent-gold)' }}
                                   />
                                 )}
-                                <span className="px-1.5 py-0.5 rounded text-[11px] xq-elevated xq-text-secondary shrink-0">
+                                <span className="px-1.5 py-0.5 rounded text-xs xq-elevated xq-text-secondary shrink-0">
                                   {catLabel[msg.category] || '系统'}
                                 </span>
                                 <span className="text-xs font-semibold xq-text-primary truncate">
@@ -931,7 +1018,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                                 </span>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                                <span className="text-[11px] xq-text-muted font-mono-tabular">
+                                <span className="text-xs xq-text-muted font-mono-tabular">
                                   {formatLedgerDate(msg.createdAt)}
                                 </span>
                                 <button
@@ -955,7 +1042,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                                 </button>
                               </div>
                             </div>
-                            <div className="text-[11.5px] xq-text-secondary leading-relaxed whitespace-pre-wrap">
+                            <div className="text-xs xq-text-secondary leading-relaxed whitespace-pre-wrap">
                               {msg.body}
                             </div>
                             {(allowUpgradeAction || allowSyncAction || allowUrlAction) && (
@@ -972,7 +1059,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                                       window.open(msg.actionTarget, '_blank', 'noopener,noreferrer');
                                     }
                                   }}
-                                  className="px-3 py-1 rounded-lg xq-btn-primary text-[11px] font-medium cursor-pointer"
+                                  className="px-3 py-1 rounded-lg xq-btn-primary text-xs font-medium cursor-pointer"
                                 >
                                   {msg.actionLabel || '前往查看'}
                                 </button>
@@ -999,7 +1086,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 <div className="p-4 flex flex-col gap-2.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <div>
-                      <div className="text-[11px] xq-text-muted flex items-center gap-1.5">
+                      <div className="text-xs xq-text-muted flex items-center gap-1.5">
                         <Award className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
                         <span>当前棋力段位</span>
                       </div>
@@ -1008,7 +1095,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       </div>
                     </div>
                     <div className="text-right font-mono-tabular">
-                      <div className="text-[11px] xq-text-muted">棋力分</div>
+                      <div className="text-xs xq-text-muted">棋力分</div>
                       <div
                         className="text-2xl font-extrabold leading-tight"
                         style={{ color: 'var(--xq-accent-gold)' }}
@@ -1032,7 +1119,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           }}
                         />
                       </div>
-                      <div className="text-[11.5px] xq-text-secondary flex items-center justify-between font-mono-tabular">
+                      <div className="text-xs xq-text-secondary flex items-center justify-between font-mono-tabular">
                         <span>
                           {rankInfo.next
                             ? `距「${rankInfo.next.name}」差 ${rankInfo.pointsToNext} 分`
@@ -1042,7 +1129,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="text-[11.5px] xq-text-secondary">
+                    <div className="text-xs xq-text-secondary">
                       完成 3 分钟快测或实战定级后解锁初始棋力段位
                     </div>
                   )}
@@ -1054,23 +1141,23 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div className="py-2.5 px-1">
-                    <div className="text-[11px] xq-text-muted">评测局</div>
+                    <div className="text-xs xq-text-muted">评测局</div>
                     <div className="text-[13.5px] font-bold xq-text-primary mt-0.5">{digest.rankedGames}</div>
                   </div>
                   <div className="py-2.5 px-1">
-                    <div className="text-[11px] xq-text-muted">胜率</div>
+                    <div className="text-xs xq-text-muted">胜率</div>
                     <div className="text-[13.5px] font-bold xq-text-primary mt-0.5">
                       {digest.rankedGames > 0 ? `${digest.winRatePct}%` : '--'}
                     </div>
                   </div>
                   <div className="py-2.5 px-1">
-                    <div className="text-[11px] xq-text-muted">连胜</div>
+                    <div className="text-xs xq-text-muted">连胜</div>
                     <div className="text-[13.5px] font-bold xq-text-primary mt-0.5">
                       {progress.rankProfile.winStreak}
                     </div>
                   </div>
                   <div className="py-2.5 px-1">
-                    <div className="text-[11px] xq-text-muted">待修错题</div>
+                    <div className="text-xs xq-text-muted">待修错题</div>
                     <div
                       className="text-[13.5px] font-bold mt-0.5"
                       style={{
@@ -1093,7 +1180,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold xq-text-primary">开 · 中 · 残 失着分布</span>
                     {weakness && weakness.totalMistakes > 0 ? (
-                      <span className="text-[11px] font-mono-tabular xq-text-muted">
+                      <span className="text-xs font-mono-tabular xq-text-muted">
                         均损 {weakness.avgLossPawns} 兵
                       </span>
                     ) : (
@@ -1142,7 +1229,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           if (onOpenChallengeShortcut) onOpenChallengeShortcut('mistakes');
                           else onNavigateTab('challenge');
                         }}
-                        className="min-h-[34px] px-3 rounded-lg xq-btn-engine-on text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                        className="min-h-[34px] px-3 rounded-lg xq-btn-engine-on text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <span>去巩固</span>
                         <ArrowRight className="w-3 h-3" />
@@ -1174,7 +1261,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     <ShieldAlert className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-crimson)' }} />
                     <div className="min-w-0">
                       <div className="text-[13.5px] font-medium xq-text-primary">错题档案</div>
-                      <div className="text-[11px] xq-text-muted font-mono-tabular">
+                      <div className="text-xs xq-text-muted font-mono-tabular">
                         累计 {digest.mistakeCount} 道 · 待复习 {digest.dueMistakeCount} 道
                       </div>
                     </div>
@@ -1195,7 +1282,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     <BookMarked className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
                     <div className="min-w-0">
                       <div className="text-[13.5px] font-medium xq-text-primary">收藏棋谱库</div>
-                      <div className="text-[11px] xq-text-muted font-mono-tabular">
+                      <div className="text-xs xq-text-muted font-mono-tabular">
                         已保存 {digest.savedGamesCount} 局个人复盘与残局
                       </div>
                     </div>
@@ -1221,7 +1308,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   />
                   <div className="min-w-0">
                     <div className="text-[13px] font-semibold xq-text-primary">{syncSummary.title}</div>
-                    <div className="text-[11.5px] xq-text-secondary mt-0.5 leading-relaxed">
+                    <div className="text-xs xq-text-secondary mt-0.5 leading-relaxed">
                       {syncSummary.detail}
                     </div>
                   </div>
@@ -1231,11 +1318,11 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <>
                     {entitlements && (
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px] gap-2">
+                        <div className="flex items-center justify-between text-xs gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="font-semibold xq-text-primary whitespace-nowrap">{entitlements.planName}</span>
                             {entitlements.planCode !== 'free' && (
-                              <span className="text-[11px] px-1.5 py-0.5 rounded-full xq-elevated xq-text-secondary whitespace-nowrap">
+                              <span className="text-xs px-1.5 py-0.5 rounded-full xq-elevated xq-text-secondary whitespace-nowrap">
                                 {entitlements.expiresAt ? `${formatExpiryDate(entitlements.expiresAt)} 到期` : '永久有效'}
                               </span>
                             )}
@@ -1261,7 +1348,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             }}
                           />
                         </div>
-                        <div className="flex items-center justify-between text-[11px]">
+                        <div className="flex items-center justify-between text-xs">
                           <span className="xq-text-muted">双端账号权益实时互通</span>
                           <button
                             type="button"
@@ -1272,7 +1359,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           </button>
                         </div>
                         {showEntitlementDetails && (
-                          <div className="p-2.5 rounded-xl xq-elevated border text-[11px] xq-text-secondary space-y-1" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                          <div className="p-2.5 rounded-xl xq-elevated border text-xs xq-text-secondary space-y-1" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                             <div>• 云同步棋谱上限：{entitlements.features.maxSyncedGames} 局（本机无限保存）</div>
                             <div>• 同时登录设备数：{entitlements.features.maxDevices} 台</div>
                             <div>• 整局引擎复盘同步：{entitlements.features.syncReview ? '已开启（桌面→手机）' : '仅本机保留'}</div>
@@ -1344,7 +1431,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     <div className="text-xs font-semibold xq-text-primary">
                       其他设备有新记录 · {session.sync.conflict.sourceDeviceName}
                     </div>
-                    <div className="text-[11.5px] xq-text-secondary font-mono-tabular">
+                    <div className="text-xs xq-text-secondary font-mono-tabular">
                       云端：{session.sync.conflict.remoteElo} 分 · 收藏{' '}
                       {session.sync.conflict.remoteSavedGamesCount} 局 · 破关{' '}
                       {session.sync.conflict.remoteSolvedPuzzlesCount} 题
@@ -1389,7 +1476,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     className="min-w-0 flex-1 text-left cursor-pointer"
                   >
                     <div className="text-xs font-medium xq-text-primary">同步对弈偏好</div>
-                    <div className="text-[11px] xq-text-muted mt-0.5">
+                    <div className="text-xs xq-text-muted mt-0.5">
                       主题与音量按各设备独立保存
                     </div>
                   </button>
@@ -1411,14 +1498,14 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <span className="text-xs font-semibold xq-text-primary">同步内容</span>
-                  <span className="text-[11px] xq-text-muted">自动合并</span>
+                  <span className="text-xs xq-text-muted">自动合并</span>
                 </div>
                 <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                   {syncScopeItems.map((item) => (
                     <div key={item.label} className="px-4 py-2.5 flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-xs font-medium xq-text-primary">{item.label}</div>
-                        <div className="text-[11px] xq-text-muted truncate">{item.detail}</div>
+                        <div className="text-xs xq-text-muted truncate">{item.detail}</div>
                       </div>
                       <span className="text-xs font-semibold font-mono-tabular xq-text-secondary whitespace-nowrap shrink-0">
                         {item.count}
@@ -1428,6 +1515,129 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 </div>
               </div>
 
+              {/* 已绑定终端列表 */}
+              <div
+                className="rounded-2xl xq-surface border overflow-hidden"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <div
+                  className="px-4 py-3 border-b flex items-center justify-between gap-2"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <span className="text-xs font-semibold xq-text-primary">
+                    已绑定终端 ({session.sync.devices.length})
+                  </span>
+                  {session.isLoggedIn && session.sync.devices.filter((d) => !d.isCurrent).length >= 2 ? (
+                    confirmRemoveAllOthers ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemoveAllOthers(false)}
+                          className="px-2 py-0.5 rounded-md xq-btn-secondary text-xs cursor-pointer"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const others = session.sync.devices.filter((d) => !d.isCurrent);
+                            for (const dev of others) onRemoveDevice(dev.id);
+                            setConfirmRemoveAllOthers(false);
+                          }}
+                          className="px-2 py-0.5 rounded-md text-xs font-semibold cursor-pointer"
+                          style={{ backgroundColor: 'var(--xq-accent-crimson)', color: '#fff' }}
+                        >
+                          确认全下线
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemoveAllOthers(true)}
+                        className="text-xs font-medium cursor-pointer"
+                        style={{ color: 'var(--xq-accent-crimson)' }}
+                      >
+                        下线其他全部
+                      </button>
+                    )
+                  ) : (
+                    <span className="text-xs xq-text-muted">{platformEnv.label}</span>
+                  )}
+                </div>
+
+                <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                  {session.sync.devices.map((dev) => {
+                    const DevIcon = renderDeviceIcon(dev.platform);
+                    const confirmingThis = confirmRemoveDeviceId === dev.id;
+                    return (
+                      <div key={dev.id} className="px-4 py-3 flex items-center justify-between gap-3 min-h-[56px]">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className="w-9 h-9 rounded-xl xq-elevated border flex items-center justify-center shrink-0"
+                            style={{ borderColor: 'var(--xq-border-subtle)' }}
+                          >
+                            <DevIcon className="w-4 h-4 xq-text-secondary" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold xq-text-primary truncate">
+                              {dev.name}
+                              {dev.isCurrent && (
+                                <span className="font-normal ml-1.5" style={{ color: 'var(--xq-accent-jade)' }}>
+                                  · 本机
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs xq-text-muted truncate font-mono-tabular">
+                              {dev.appLabel} · {dev.isCurrent ? dev.locationHint : formatSyncRelativeTime(dev.lastActiveAt)}
+                            </div>
+                          </div>
+                        </div>
+
+                        {!dev.isCurrent && session.isLoggedIn && (
+                          confirmingThis ? (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveDeviceId(null)}
+                                className="min-h-[32px] px-2 rounded-lg xq-btn-secondary text-xs cursor-pointer"
+                              >
+                                取消
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmRemoveDeviceId(null);
+                                  onRemoveDevice(dev.id);
+                                }}
+                                className="min-h-[32px] px-2 rounded-lg text-xs font-semibold cursor-pointer"
+                                style={{ backgroundColor: 'var(--xq-accent-crimson)', color: '#fff' }}
+                              >
+                                确认下线
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveDeviceId(dev.id)}
+                              aria-label={`移除终端 ${dev.name}`}
+                              className="min-w-[42px] min-h-[42px] -mr-1.5 rounded-xl xq-text-muted hover:text-[var(--xq-accent-crimson)] flex items-center justify-center shrink-0 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+            </div>
+          )}
+
+          {/* 板块三：账号安全、激活码兑换与桌面端协同 */}
+          {activePane === 'security' && (
+            <div className="flex flex-col gap-3.5">
               {/* 找回邮箱绑定 & 激活码兑换 */}
               {session.isLoggedIn && ((onBindEmail && showEmailBind) || onRedeemCode) && (
                 <div
@@ -1449,7 +1659,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           <div className="text-xs font-medium xq-text-primary">
                             {profile?.authMethod === 'email' ? '登录邮箱' : '找回邮箱'}
                           </div>
-                          <div className="text-[11px] xq-text-muted mt-0.5">
+                          <div className="text-xs xq-text-muted mt-0.5">
                             {profile?.authMethod === 'email'
                               ? `已关联 ${profile.identifierMask} · 可随时换绑新邮箱`
                               : emailBound
@@ -1458,7 +1668,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           </div>
                         </div>
                         <span
-                          className="text-[11px] whitespace-nowrap shrink-0"
+                          className="text-xs whitespace-nowrap shrink-0"
                           style={{ color: emailBound ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)' }}
                         >
                           {showBindEmail ? '收起' : emailBound ? '已绑定 · 换绑' : '去绑定'}
@@ -1466,7 +1676,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       </button>
 
                       {bindSuccess && (
-                        <div className="text-[11px]" style={{ color: 'var(--xq-accent-jade)' }}>
+                        <div className="text-xs" style={{ color: 'var(--xq-accent-jade)' }}>
                           {bindSuccess}
                         </div>
                       )}
@@ -1528,9 +1738,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       >
                         <div className="min-w-0">
                           <div className="text-xs font-medium xq-text-primary">激活码 / 早鸟码兑换</div>
-                          <div className="text-[11px] xq-text-muted mt-0.5">升级云端额度与设备数</div>
+                          <div className="text-xs xq-text-muted mt-0.5">升级云端额度与设备数</div>
                         </div>
-                        <span className="text-[11px] whitespace-nowrap shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
+                        <span className="text-xs whitespace-nowrap shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
                           {showRedeem ? '收起' : '兑换'}
                         </span>
                       </button>
@@ -1569,129 +1779,12 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         </div>
                       )}
                       {redeemError && (
-                        <div className="text-[11px]" style={{ color: 'var(--xq-accent-crimson)' }}>{redeemError}</div>
+                        <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>{redeemError}</div>
                       )}
                     </div>
                   )}
                 </div>
               )}
-
-              {/* 已绑定终端列表 */}
-              <div
-                className="rounded-2xl xq-surface border overflow-hidden"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div
-                  className="px-4 py-3 border-b flex items-center justify-between gap-2"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <span className="text-xs font-semibold xq-text-primary">
-                    已绑定终端 ({session.sync.devices.length})
-                  </span>
-                  {session.isLoggedIn && session.sync.devices.filter((d) => !d.isCurrent).length >= 2 ? (
-                    confirmRemoveAllOthers ? (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmRemoveAllOthers(false)}
-                          className="px-2 py-0.5 rounded-md xq-btn-secondary text-[11px] cursor-pointer"
-                        >
-                          取消
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const others = session.sync.devices.filter((d) => !d.isCurrent);
-                            for (const dev of others) onRemoveDevice(dev.id);
-                            setConfirmRemoveAllOthers(false);
-                          }}
-                          className="px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer"
-                          style={{ backgroundColor: 'var(--xq-accent-crimson)', color: '#fff' }}
-                        >
-                          确认全下线
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmRemoveAllOthers(true)}
-                        className="text-[11px] font-medium cursor-pointer"
-                        style={{ color: 'var(--xq-accent-crimson)' }}
-                      >
-                        下线其他全部
-                      </button>
-                    )
-                  ) : (
-                    <span className="text-[11px] xq-text-muted">{platformEnv.label}</span>
-                  )}
-                </div>
-
-                <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  {session.sync.devices.map((dev) => {
-                    const DevIcon = renderDeviceIcon(dev.platform);
-                    const confirmingThis = confirmRemoveDeviceId === dev.id;
-                    return (
-                      <div key={dev.id} className="px-4 py-3 flex items-center justify-between gap-3 min-h-[56px]">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className="w-9 h-9 rounded-xl xq-elevated border flex items-center justify-center shrink-0"
-                            style={{ borderColor: 'var(--xq-border-subtle)' }}
-                          >
-                            <DevIcon className="w-4 h-4 xq-text-secondary" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold xq-text-primary truncate">
-                              {dev.name}
-                              {dev.isCurrent && (
-                                <span className="font-normal ml-1.5" style={{ color: 'var(--xq-accent-jade)' }}>
-                                  · 本机
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] xq-text-muted truncate font-mono-tabular">
-                              {dev.appLabel} · {dev.isCurrent ? dev.locationHint : formatSyncRelativeTime(dev.lastActiveAt)}
-                            </div>
-                          </div>
-                        </div>
-
-                        {!dev.isCurrent && session.isLoggedIn && (
-                          confirmingThis ? (
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setConfirmRemoveDeviceId(null)}
-                                className="min-h-[32px] px-2 rounded-lg xq-btn-secondary text-[11px] cursor-pointer"
-                              >
-                                取消
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setConfirmRemoveDeviceId(null);
-                                  onRemoveDevice(dev.id);
-                                }}
-                                className="min-h-[32px] px-2 rounded-lg text-[11px] font-semibold cursor-pointer"
-                                style={{ backgroundColor: 'var(--xq-accent-crimson)', color: '#fff' }}
-                              >
-                                确认下线
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmRemoveDeviceId(dev.id)}
-                              aria-label={`移除终端 ${dev.name}`}
-                              className="min-w-[42px] min-h-[42px] -mr-1.5 rounded-xl xq-text-muted hover:text-[var(--xq-accent-crimson)] flex items-center justify-center shrink-0 cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
 
               {/* 账号安全：永久注销入口 */}
               {session.isLoggedIn && onDeleteAccount && (
@@ -1706,12 +1799,12 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-medium xq-text-primary">注销云端账号</div>
-                      <div className="text-[11px] xq-text-muted mt-0.5">
+                      <div className="text-xs xq-text-muted mt-0.5">
                         永久删除云端棋谱、关联身份与所有设备会话
                       </div>
                     </div>
                     <span
-                      className="text-[11px] font-medium whitespace-nowrap shrink-0"
+                      className="text-xs font-medium whitespace-nowrap shrink-0"
                       style={{ color: 'var(--xq-accent-crimson)' }}
                     >
                       去注销
@@ -1729,7 +1822,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <Monitor className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--xq-accent-gold)' }} />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold xq-text-primary">象棋X 电脑桌面版（Win / macOS / Linux）</div>
-                    <div className="text-[11px] xq-text-secondary mt-0.5 leading-relaxed">
+                    <div className="text-xs xq-text-secondary mt-0.5 leading-relaxed">
                       支持多路专业引擎深算、整局复盘分析与棋盘自动连线；使用同一账号（微信或已绑定邮箱）登录，手机与电脑棋谱实时互通。
                     </div>
                   </div>
@@ -1847,7 +1940,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 ? '云端账号已永久注销，本机离线数据已一并清空。'
                 : '云端账号已永久注销，本机离线棋谱与段位已安全保留。'
             );
-            setActivePane('card');
+            setActivePane('home');
           }}
         />
       )}
