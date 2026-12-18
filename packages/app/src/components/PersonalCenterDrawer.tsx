@@ -504,47 +504,40 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         style={{ borderColor: 'var(--xq-border-strong)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 顶部栏（移动端独立全屏页适配安全区，支持二级子页返回） */}
+        {/* 顶部栏（左侧统一返回键，避开小程序右上胶囊，消除误触） */}
         <div
-          className="px-4 sm:px-5 py-3 pt-[max(0.75rem,var(--xq-status-bar-top,0px))] lg:pt-3 border-b flex items-center justify-between gap-3 shrink-0"
+          className="px-4 sm:px-5 py-2.5 pt-[max(0.75rem,var(--xq-status-bar-top,0px))] lg:pt-3 border-b flex items-center justify-between gap-3 shrink-0"
           style={{
             borderColor: 'var(--xq-border-subtle)',
-            // 小程序原生胶囊固定在右上角，顶栏右侧为其预留宽度，避免关闭按钮被遮挡。
             paddingRight: IS_WEAPP
               ? 'max(1rem, calc(0.5rem + var(--xq-capsule-right-inset, 0px)))'
               : undefined,
           }}
         >
           <div className="min-w-0 flex items-center gap-2">
-            {activePane !== 'home' ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setActivePane('home')}
-                  aria-label="返回个人中心"
-                  className="min-h-[44px] -ml-1.5 px-2 rounded-xl xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center gap-1 text-xs font-medium cursor-pointer shrink-0"
-                >
-                  <ChevronLeft className="w-4 h-4 shrink-0" />
-                  <span>返回</span>
-                </button>
-                <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">
-                  {PANE_TITLES[activePane]}
-                </h2>
-              </>
-            ) : (
-              <>
-                <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">个人中心</h2>
-                <span className="text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
-                  {isCalibrated ? `${rankInfo.current.name} · ${digest.elo}` : '棋力待定级'}
-                </span>
-              </>
+            <button
+              type="button"
+              onClick={() => (activePane !== 'home' ? setActivePane('home') : onClose())}
+              aria-label={activePane !== 'home' ? '返回个人中心' : '返回首页'}
+              className="min-h-[44px] min-w-[44px] -ml-1.5 px-2 rounded-xl xq-text-primary hover:bg-[var(--xq-bg-hover)] inline-flex items-center gap-0.5 text-[13px] font-semibold cursor-pointer shrink-0 transition-colors"
+            >
+              <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+              <span>{activePane !== 'home' ? '返回' : '首页'}</span>
+            </button>
+            <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">
+              {activePane !== 'home' ? PANE_TITLES[activePane] : '个人中心'}
+            </h2>
+            {activePane === 'home' && (
+              <span className="text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
+                {isCalibrated ? `${rankInfo.current.name} · ${digest.elo}` : '棋力待定级'}
+              </span>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭个人中心"
-            className={`min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer ${IS_WEAPP ? '' : '-mr-1.5'}`}
+            className="hidden lg:flex min-w-[44px] min-h-[44px] -mr-1.5 rounded-xl xq-btn-secondary items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -638,10 +631,14 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   {isEditingProfile && (
                     <form
                       onSubmit={handleSaveProfile}
-                      className="pt-3 border-t flex flex-col gap-2.5"
+                      className="pt-3.5 border-t flex flex-col gap-3"
                       style={{ borderColor: 'var(--xq-border-subtle)' }}
                     >
-                      <div className="grid grid-cols-[1fr_76px] gap-2">
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <label className="font-medium xq-text-secondary">棋手昵称</label>
+                          <span className="font-mono-tabular xq-text-muted">{draftNickname.trim().length}/14</span>
+                        </div>
                         <input
                           type="text"
                           maxLength={14}
@@ -649,39 +646,72 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           onChange={(e) => setDraftNickname(e.target.value)}
                           placeholder="输入棋手昵称"
                           aria-label="棋手昵称"
-                          className="min-h-[42px] px-3 rounded-xl xq-elevated border text-xs xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
-                          style={{ borderColor: 'var(--xq-border-strong)' }}
-                        />
-                        <input
-                          type="text"
-                          maxLength={2}
-                          value={draftSeal}
-                          onChange={(e) => setDraftSeal(e.target.value)}
-                          placeholder="印字"
-                          aria-label="方印汉字（1到2字）"
-                          className="min-h-[42px] px-2 rounded-xl xq-elevated border text-xs text-center font-serif-sc xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
+                          className="w-full min-h-[44px] px-3.5 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
                           style={{ borderColor: 'var(--xq-border-strong)' }}
                         />
                       </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <label className="font-medium xq-text-secondary">方印汉字（1–2 字）</label>
+                          <span className="xq-text-muted">实时预览左侧红印</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div
+                            className="w-11 h-11 rounded-xl flex items-center justify-center font-serif-sc text-base font-bold shrink-0 select-none"
+                            style={{
+                              backgroundColor: 'var(--xq-eval-red)',
+                              color: 'var(--xq-text-on-accent)',
+                            }}
+                          >
+                            {draftSeal.trim() || profile.sealChar}
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={2}
+                            value={draftSeal}
+                            onChange={(e) => setDraftSeal(e.target.value)}
+                            placeholder="印字"
+                            aria-label="方印汉字（1到2字）"
+                            className="w-20 min-h-[44px] px-2.5 rounded-xl xq-elevated border text-sm text-center font-serif-sc xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)] shrink-0"
+                            style={{ borderColor: 'var(--xq-border-strong)' }}
+                          />
+                          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+                            {(['帅', '将', '弈', '棋', '隐'] as const).map((ch) => (
+                              <button
+                                key={ch}
+                                type="button"
+                                onClick={() => setDraftSeal(ch)}
+                                className={`min-w-[36px] min-h-[36px] rounded-lg text-xs font-serif-sc font-bold cursor-pointer shrink-0 transition-colors ${
+                                  draftSeal.trim() === ch ? 'xq-option-selected' : 'xq-btn-secondary'
+                                }`}
+                              >
+                                {ch}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
                       {profileErr && (
                         <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>
                           {profileErr}
                         </div>
                       )}
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="grid grid-cols-2 gap-2.5 pt-0.5">
                         <button
                           type="button"
                           onClick={() => setIsEditingProfile(false)}
-                          className="min-h-[40px] px-3.5 rounded-xl xq-btn-secondary text-xs cursor-pointer"
+                          className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
                         >
                           取消
                         </button>
                         <button
                           type="submit"
-                          className="min-h-[40px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                          className="min-h-[44px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>保存资料</span>
+                          <Check className="w-4 h-4" />
+                          <span>保存修改</span>
                         </button>
                       </div>
                     </form>
@@ -1789,6 +1819,52 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 </div>
               )}
 
+              {/* 账号安全：退出登录（收归二级安全页，防止关闭个人中心时误触） */}
+              {session.isLoggedIn && (
+                <div
+                  className="rounded-2xl xq-surface border overflow-hidden"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  {confirmLogout ? (
+                    <div className="px-4 py-3 flex flex-col gap-2.5">
+                      <span className="text-xs xq-text-secondary">退出后本机棋谱、段位与收藏仍会保留</span>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmLogout(false)}
+                          className="min-h-[42px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmLogout(false);
+                            onLogout();
+                          }}
+                          className="min-h-[42px] px-3 rounded-xl text-xs font-semibold cursor-pointer"
+                          style={{ backgroundColor: 'var(--xq-accent-crimson)', color: 'var(--xq-text-on-accent)' }}
+                        >
+                          确认退出登录
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmLogout(true)}
+                      className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[52px]"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium xq-text-primary">退出登录</div>
+                        <div className="text-xs xq-text-muted mt-0.5">切换其他账号，本地数据不会丢失</div>
+                      </div>
+                      <LogOut className="w-4 h-4 shrink-0 xq-text-muted" />
+                    </button>
+                  )}
+                </div>
+              )}
+
               {/* 账号安全：永久注销入口 */}
               {session.isLoggedIn && onDeleteAccount && (
                 <div
@@ -1857,66 +1933,22 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           )}
         </div>
 
-        {/* 底部固定动作栏 */}
-        <div
-          className="px-4 sm:px-5 pt-3 pb-[calc(0.9rem+env(safe-area-inset-bottom,0px))] border-t flex items-center justify-between gap-2 shrink-0"
-          style={{ borderColor: 'var(--xq-border-subtle)', backgroundColor: 'var(--xq-bg-surface)' }}
-        >
-          {session.isLoggedIn && confirmLogout ? (
-            <>
-              <span className="text-xs xq-text-secondary truncate">退出后本地棋谱与段位仍保留</span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setConfirmLogout(false)}
-                  className="min-h-[42px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConfirmLogout(false);
-                    onLogout();
-                  }}
-                  className="min-h-[42px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
-                  style={{ backgroundColor: 'var(--xq-accent-crimson)', color: 'var(--xq-text-on-accent)' }}
-                >
-                  确认退出
-                </button>
-              </div>
-            </>
-          ) : session.isLoggedIn ? (
-            <div className="w-full flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmLogout(true)}
-                className="flex-1 min-h-[42px] px-3 rounded-xl xq-btn-secondary hover:text-[var(--xq-accent-crimson)] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <LogOut className="w-3.5 h-3.5 shrink-0" />
-                <span>退出登录</span>
-              </button>
-              {onDeleteAccount && (
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteAccount(true)}
-                  className="min-h-[42px] px-3 rounded-xl text-xs font-medium xq-text-muted hover:text-[var(--xq-accent-crimson)] cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  注销账号
-                </button>
-              )}
-            </div>
-          ) : (
+        {/* 仅未登录游客在底部展示登录入口；已登录用户的退出与注销已收归「账号安全」二级页防误触 */}
+        {!session.isLoggedIn && (
+          <div
+            className="px-4 sm:px-5 pt-3 pb-[calc(0.9rem+env(safe-area-inset-bottom,0px))] border-t flex items-center justify-between gap-2 shrink-0"
+            style={{ borderColor: 'var(--xq-border-subtle)', backgroundColor: 'var(--xq-bg-surface)' }}
+          >
             <button
               type="button"
               onClick={onOpenLogin}
-              className="w-full min-h-[42px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="w-full min-h-[44px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <UserCheck className="w-3.5 h-3.5 shrink-0" />
+              <UserCheck className="w-4 h-4 shrink-0" />
               <span>账号登录</span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {canShowH5Billing && (
