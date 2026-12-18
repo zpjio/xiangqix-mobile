@@ -247,15 +247,15 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
       <main
         className={`flex-1 w-full max-w-6xl mx-auto flex flex-col ${
           immersive
-            ? 'px-0 sm:px-6 pt-1 sm:pt-4 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-8'
-            : 'px-3 sm:px-6 pt-2 sm:pt-4 pb-[calc(3.95rem+env(safe-area-inset-bottom,0px))] lg:pb-8'
+            ? 'px-0 sm:px-6 pt-2.5 sm:pt-4 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-8'
+            : 'px-3 sm:px-6 pt-3 sm:pt-4 pb-[calc(3.95rem+env(safe-area-inset-bottom,0px))] lg:pb-8'
         }`}
         style={
           IS_WEAPP
             ? {
                 paddingTop: immersive
-                  ? 'calc(48px + var(--xq-status-bar-top, 0px))'
-                  : 'calc(56px + var(--xq-status-bar-top, 0px))',
+                  ? 'calc(58px + var(--xq-status-bar-top, 0px))'
+                  : 'calc(62px + var(--xq-status-bar-top, 0px))',
                 paddingBottom: immersive
                   ? 'calc(8px + var(--xq-safe-bottom, 0px))'
                   : 'calc(68px + var(--xq-safe-bottom, 0px))',
