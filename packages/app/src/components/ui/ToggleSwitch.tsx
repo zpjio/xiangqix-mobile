@@ -70,9 +70,9 @@ export const SwitchRow: React.FC<SwitchRowProps> = ({
           onClick={() => onChange(!checked)}
           className="min-w-0 flex-1 text-left cursor-pointer disabled:cursor-not-allowed"
         >
-          <div className="text-[13.5px] font-medium xq-text-primary leading-snug">{label}</div>
+          <div className="text-sm font-medium xq-text-primary leading-snug">{label}</div>
           {description && (
-            <div className="text-[11.5px] xq-text-muted mt-0.5 leading-snug">{description}</div>
+            <div className="text-xs xq-text-muted mt-0.5 leading-snug">{description}</div>
           )}
         </button>
         <div className="flex items-center gap-2 shrink-0">
