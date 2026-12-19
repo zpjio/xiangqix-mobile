@@ -67,15 +67,6 @@ export const GlobalOverlays: React.FC = React.memo(() => {
       className={`xq-root xq-overlay-root ${getAppearanceClassName(overlay.theme, overlay.suite)}`}
       style={safeStyle}
     >
-      {overlay.settingsOpen && (
-        <SettingsModal
-          open
-          prefs={overlay.prefs}
-          onUpdatePrefs={handleUpdatePrefs}
-          onClose={closeSettingsModal}
-        />
-      )}
-
       {overlay.accountDrawerOpen && (
         <PersonalCenterDrawer
           open
@@ -115,6 +106,15 @@ export const GlobalOverlays: React.FC = React.memo(() => {
             handleOpenStudioShortcut(target);
           }}
           onCheckIn={handleCheckIn}
+        />
+      )}
+
+      {overlay.settingsOpen && (
+        <SettingsModal
+          open
+          prefs={overlay.prefs}
+          onUpdatePrefs={handleUpdatePrefs}
+          onClose={closeSettingsModal}
         />
       )}
 

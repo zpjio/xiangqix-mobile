@@ -86,6 +86,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
       }
       closeLabel="关闭注销账号窗口"
       maxWidthClass="sm:max-w-[420px]"
+      zIndexClass="z-[70]"
     >
       <div className="flex flex-col gap-3.5 pt-0.5">
         {profile && (
@@ -103,7 +104,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
             </div>
             {hasPaidPlan && entitlements && (
               <span
-                className="px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0"
+                className="px-2 py-0.5 rounded-full text-xs font-semibold shrink-0"
                 style={{
                   backgroundColor: 'rgba(182, 54, 47, 0.14)',
                   color: 'var(--xq-accent-crimson)',
@@ -166,7 +167,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
             <div className="text-xs font-medium xq-text-primary">
               同时清空本机离线棋谱、错题与段位记录
             </div>
-            <div className="text-[11px] xq-text-muted mt-0.5 leading-relaxed">
+            <div className="text-xs xq-text-muted mt-0.5 leading-relaxed">
               默认不勾选，仅删除云端账号并保留本机离线数据供继续单机练棋。
             </div>
           </div>
@@ -230,7 +231,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="w-full min-h-[42px] px-4 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer disabled:opacity-60"
+            className="w-full min-h-[44px] px-4 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer disabled:opacity-60"
           >
             取消
           </button>

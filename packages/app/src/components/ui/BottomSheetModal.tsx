@@ -4,6 +4,14 @@ import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appSto
 
 const IS_WEAPP = process.env.TARO_ENV === 'weapp';
 
+let activeSheetCount = 0;
+
+function syncSheetBodyScrollLock(delta: 1 | -1): void {
+  activeSheetCount = Math.max(0, activeSheetCount + delta);
+  if (IS_WEAPP || typeof document === 'undefined' || !document.body) return;
+  document.body.style.overflow = activeSheetCount > 0 ? 'hidden' : '';
+}
+
 interface BottomSheetModalProps {
   open: boolean;
   onClose: () => void;
@@ -13,6 +21,7 @@ interface BottomSheetModalProps {
   headerExtra?: React.ReactNode;
   closeLabel?: string;
   maxWidthClass?: string;
+  zIndexClass?: string;
   mobileOnly?: boolean;
   alignMobileCenter?: boolean;
   children: React.ReactNode;
@@ -27,6 +36,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   headerExtra,
   closeLabel = '关闭窗口',
   maxWidthClass = 'sm:max-w-md',
+  zIndexClass = 'z-[60]',
   mobileOnly = false,
   alignMobileCenter = false,
   children,
@@ -37,6 +47,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const dragStartYRef = useRef<number | null>(null);
+  const dragStartTimeRef = useRef<number>(0);
 
   useEffect(() => {
     if (!open) {
@@ -46,6 +57,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       return;
     }
     incrementOpenModalCount();
+    syncSheetBodyScrollLock(1);
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -54,15 +66,12 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       }
     };
 
-    const body = typeof document !== 'undefined' ? document.body : null;
-    const prevOverflow = body?.style.overflow;
-    if (body) body.style.overflow = 'hidden';
     const hasWinEvents = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
     if (hasWinEvents) window.addEventListener('keydown', handleKeyDown);
 
     return () => {
       decrementOpenModalCount();
-      if (body && prevOverflow !== undefined) body.style.overflow = prevOverflow;
+      syncSheetBodyScrollLock(-1);
       if (hasWinEvents && typeof window.removeEventListener === 'function') {
         window.removeEventListener('keydown', handleKeyDown);
       }
@@ -74,6 +83,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
     const y = e.touches?.[0]?.clientY;
     if (typeof y === 'number') {
       dragStartYRef.current = y;
+      dragStartTimeRef.current = Date.now();
       setIsDragging(true);
     }
   };
@@ -88,7 +98,9 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
 
   const handleSheetTouchEnd = () => {
     if (dragStartYRef.current === null) return;
-    const shouldClose = dragOffsetY >= 72;
+    const elapsedMs = Math.max(1, Date.now() - dragStartTimeRef.current);
+    const velocityY = dragOffsetY / elapsedMs;
+    const shouldClose = dragOffsetY >= 72 || (dragOffsetY >= 24 && velocityY >= 0.45);
     dragStartYRef.current = null;
     setIsDragging(false);
     setDragOffsetY(0);
@@ -104,10 +116,14 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className={`${mobileOnly ? 'lg:hidden ' : ''}fixed inset-0 z-50 flex ${
+      className={`${mobileOnly ? 'lg:hidden ' : ''}fixed inset-0 ${zIndexClass} flex ${
         alignMobileCenter ? 'items-center p-4' : 'items-end sm:items-center p-0 sm:p-4'
       } justify-center animate-backdrop-fade ${IS_WEAPP ? '' : 'backdrop-blur-[2px]'}`}
-      style={{ backgroundColor: 'var(--xq-bg-backdrop)' }}
+      style={{
+        backgroundColor: 'var(--xq-bg-backdrop)',
+        opacity: dragOffsetY > 0 ? Math.max(0.25, 1 - dragOffsetY / 320) : 1,
+        transition: isDragging ? 'none' : 'opacity 200ms ease-out',
+      }}
       onClick={onClose}
     >
       <div
@@ -115,10 +131,10 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
           alignMobileCenter ? 'rounded-2xl' : 'rounded-t-3xl sm:rounded-2xl'
         } max-h-[90dvh] flex flex-col xq-float animate-sheet-up overflow-hidden`}
         style={
-          dragOffsetY > 0 || isDragging
+          !alignMobileCenter
             ? {
                 transform: `translate3d(0, ${dragOffsetY}px, 0)`,
-                transition: isDragging ? 'none' : 'transform 200ms cubic-bezier(0.16, 1, 0.3, 1)',
+                transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
               }
             : undefined
         }
