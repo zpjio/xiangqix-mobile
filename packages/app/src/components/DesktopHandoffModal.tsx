@@ -129,7 +129,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
                   })
                   .catch(() => {});
               }}
-              className="w-full min-h-[40px] rounded-xl text-xs font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              className="w-full min-h-[44px] rounded-xl text-xs font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             >
               <Share2 className="w-3.5 h-3.5 shrink-0" />
               <span>系统分享</span>
@@ -139,7 +139,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
           <button
             type="button"
             onClick={() => void handleCopy('website', OFFICIAL_WEBSITE_URL)}
-            className="w-full pt-1 text-[11px] xq-text-muted hover:xq-text-primary text-center cursor-pointer transition-colors"
+            className="w-full min-h-[44px] px-2 text-xs xq-text-muted hover:xq-text-primary text-center cursor-pointer transition-colors"
           >
             {copiedKey === 'website'
               ? `已复制 ${OFFICIAL_WEBSITE_URL}，请在电脑浏览器打开`

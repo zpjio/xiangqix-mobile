@@ -46,7 +46,7 @@ export const BoardStageHeader: React.FC<BoardStageHeaderProps> = ({
               <div className="font-serif-sc font-bold text-sm xq-text-primary truncate">{title}</div>
             )}
             {subtitle && (
-              <div className="text-[11px] xq-text-muted font-mono-tabular truncate">{subtitle}</div>
+              <div className="text-xs xq-text-muted font-mono-tabular truncate">{subtitle}</div>
             )}
           </div>
         )
@@ -106,7 +106,7 @@ export const BoardActionDock: React.FC<BoardActionDockProps> = ({
           onClick={item.onClick}
           aria-label={item.ariaLabel}
           title={item.title}
-          className={`min-h-[44px] px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap ${variantClass(
+          className={`min-h-[44px] px-1.5 sm:px-2.5 rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap ${variantClass(
             item.variant
           )} ${item.colSpan === 2 ? 'col-span-2' : ''}`}
         >
