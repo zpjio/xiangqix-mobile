@@ -143,7 +143,7 @@ export const DeviceLimitPanel: React.FC<DeviceLimitPanelProps> = ({
                 key={sid}
                 type="button"
                 onClick={() => toggleSelect(sid)}
-                className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between gap-2.5 cursor-pointer transition-colors ${
+                className={`w-full min-h-[48px] p-2.5 rounded-xl border text-left flex items-center justify-between gap-2.5 cursor-pointer transition-colors ${
                   checked ? 'xq-option-selected' : 'xq-elevated hover:bg-[var(--xq-bg-hover)]'
                 }`}
                 style={{
@@ -161,7 +161,7 @@ export const DeviceLimitPanel: React.FC<DeviceLimitPanelProps> = ({
                       <span>{dev.deviceName || platformLabel(dev.platform)}</span>
                       {idx === 0 && (
                         <span
-                          className="text-[11px] px-1.5 py-0.5 rounded font-medium shrink-0"
+                          className="text-xs px-1.5 py-0.5 rounded font-medium shrink-0"
                           style={{
                             backgroundColor: 'rgba(196, 134, 42, 0.14)',
                             color: 'var(--xq-accent-gold)',
@@ -171,7 +171,7 @@ export const DeviceLimitPanel: React.FC<DeviceLimitPanelProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] xq-text-muted truncate">
+                    <div className="text-xs xq-text-muted truncate">
                       {platformLabel(dev.platform)} · {formatLastSeen(dev.lastSeenAt)}
                     </div>
                   </div>
@@ -214,7 +214,7 @@ export const DeviceLimitPanel: React.FC<DeviceLimitPanelProps> = ({
               type="button"
               disabled={submitting}
               onClick={() => void handleConfirmEvict(true)}
-              className="min-h-[38px] rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer disabled:opacity-50"
             >
               下线全部旧设备
             </button>
@@ -222,7 +222,7 @@ export const DeviceLimitPanel: React.FC<DeviceLimitPanelProps> = ({
               type="button"
               disabled={submitting}
               onClick={onCancel}
-              className="min-h-[38px] rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer disabled:opacity-50"
             >
               返回
             </button>
@@ -232,13 +232,13 @@ export const DeviceLimitPanel: React.FC<DeviceLimitPanelProps> = ({
         <button
           type="button"
           onClick={onCancel}
-          className="min-h-[42px] w-full rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
+          className="min-h-[44px] w-full rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
         >
           我知道了，返回登录
         </button>
       )}
 
-      <div className="text-[11px] xq-text-muted text-center">
+      <div className="text-xs xq-text-muted text-center">
         提示：免费账号支持 3 台设备同时在线，象棋X Pro 会员可支持最多 5 台设备。
       </div>
     </div>

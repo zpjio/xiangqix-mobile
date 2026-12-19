@@ -196,7 +196,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           <div className="text-xs font-serif-sc font-semibold xq-text-primary text-center">
             {isMystery ? `${title} · 红先几步能绝杀？` : title}
           </div>
-          <div className="text-[11px] xq-text-muted text-center">
+          <div className="text-xs xq-text-muted text-center">
             {isMystery
               ? '扫码后直接进入独立残局自测，隐藏参考着法，破局后方可揭晓'
               : '兼容桌面版 #share= 协议与移动端扫码，即点即入「拆棋复盘」'}
@@ -208,7 +208,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
         </div>
 
         {copiedMode === 'err' && (
-          <div className="text-[11px]" style={{ color: 'var(--xq-accent-crimson)' }}>
+          <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>
             当前环境限制自动剪贴板写入，请长按或全选上方口令文本手动复制
           </div>
         )}
