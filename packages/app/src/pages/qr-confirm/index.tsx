@@ -134,6 +134,8 @@ export default function QrConfirmPage() {
     });
   };
 
+  const showFallbackHome = !loading && !doneMessage && !preview && (!ticketId || Boolean(errorText));
+
   return (
     <View
       className={`xq-root ${getAppearanceClassName(appearance.theme, appearance.suite)} min-h-dvh xq-canvas px-5 flex flex-col justify-between`}
@@ -164,7 +166,7 @@ export default function QrConfirmPage() {
 
         {errorText && (
           <View
-            className="p-3 rounded-xl border text-xs mb-3"
+            className="p-3 rounded-xl border text-xs mb-3 leading-relaxed"
             style={{
               borderColor: 'var(--xq-accent-crimson)',
               color: 'var(--xq-accent-crimson)',
@@ -172,6 +174,15 @@ export default function QrConfirmPage() {
             }}
           >
             <Text>{errorText}</Text>
+          </View>
+        )}
+
+        {showFallbackHome && (
+          <View
+            onClick={handleGoHome}
+            className="w-full min-h-[46px] mt-2 px-4 rounded-xl xq-btn-secondary flex items-center justify-center text-sm font-medium"
+          >
+            <Text>返回象棋X 首页</Text>
           </View>
         )}
 

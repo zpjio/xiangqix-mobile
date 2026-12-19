@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -72,6 +72,21 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
 }) => {
   const insets = getTaroSystemSafeInsets();
   const [switcherOpen, setSwitcherOpen] = useState(false);
+
+  useEffect(() => {
+    setSwitcherOpen(false);
+  }, [activeTab, immersive]);
+
+  useEffect(() => {
+    if (!switcherOpen || IS_WEAPP || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSwitcherOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [switcherOpen]);
 
   const handleQuickSwitch = (tab: MobileTab) => {
     setSwitcherOpen(false);
@@ -196,7 +211,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
             className={`lg:hidden min-w-0 flex items-center ${
               IS_WEAPP
                 ? 'flex-1 justify-start px-1'
-                : 'absolute left-1/2 -translate-x-1/2 max-w-[46vw] justify-center'
+                : 'absolute left-1/2 -translate-x-1/2 max-w-[34vw] justify-center'
             }`}
           >
             {topContextLabel &&
@@ -277,63 +292,67 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
             </button>
           </div>
         </div>
-
-        {/* 移动端沉浸态工作区快切轻菜单（1 跳直达练棋 / 对弈 / 复盘 / 摆谱，消除 2 跳成本） */}
-        {immersive && switcherOpen && (
-          <>
-            <div
-              className="lg:hidden fixed inset-0 z-40"
-              style={{ backgroundColor: 'rgba(0,0,0,0.28)' }}
-              onClick={() => setSwitcherOpen(false)}
-              aria-hidden="true"
-            />
-            <div
-              role="menu"
-              aria-label="快速切换工作区"
-              className={`lg:hidden absolute top-full mt-1.5 z-50 w-44 rounded-2xl border xq-surface shadow-xl p-1.5 flex flex-col gap-0.5 ${
-                IS_WEAPP ? 'left-3' : 'left-1/2 -translate-x-1/2'
-              }`}
-              style={{ borderColor: 'var(--xq-border-strong)' }}
-            >
-              {TABS.map((t) => {
-                const Icon = t.icon;
-                const active = activeTab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="menuitem"
-                    onTouchStart={() => onPrefetchTab?.(t.id)}
-                    onClick={() => handleQuickSwitch(t.id)}
-                    className={`w-full min-h-[44px] px-3 rounded-xl flex items-center justify-between gap-2 text-sm cursor-pointer transition-colors ${
-                      active
-                        ? 'font-semibold xq-text-primary'
-                        : 'font-medium xq-text-secondary hover:bg-[var(--xq-bg-hover)]'
-                    }`}
-                    style={
-                      active
-                        ? { backgroundColor: 'var(--xq-selection-bg)', color: 'var(--xq-accent-gold)' }
-                        : undefined
-                    }
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <Icon className="w-4 h-4 shrink-0" strokeWidth={active ? 2.2 : 1.8} />
-                      <span>{t.label}</span>
-                    </span>
-                    {active && (
-                      <span
-                        aria-hidden="true"
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: 'var(--xq-accent-gold)' }}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
       </header>
+
+      {/* 移动端沉浸态工作区快切轻菜单（渲染于 header 之外，避免 backdrop-blur-md 捕获 fixed 蒙层） */}
+      {immersive && switcherOpen && (
+        <>
+          <div
+            className="lg:hidden fixed inset-0 z-[45]"
+            style={{ backgroundColor: 'rgba(0,0,0,0.28)' }}
+            onClick={() => setSwitcherOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            role="menu"
+            aria-label="快速切换工作区"
+            className={`lg:hidden fixed z-50 w-44 rounded-2xl border xq-surface shadow-xl p-1.5 flex flex-col gap-0.5 ${
+              IS_WEAPP ? 'left-12' : 'left-1/2 -translate-x-1/2'
+            }`}
+            style={{
+              top: 'calc(50px + var(--xq-status-bar-top, env(safe-area-inset-top, 0px)))',
+              borderColor: 'var(--xq-border-strong)',
+            }}
+          >
+            {TABS.map((t) => {
+              const Icon = t.icon;
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="menuitem"
+                  aria-current={active ? 'page' : undefined}
+                  onTouchStart={() => onPrefetchTab?.(t.id)}
+                  onClick={() => handleQuickSwitch(t.id)}
+                  className={`w-full min-h-[44px] px-3 rounded-xl flex items-center justify-between gap-2 text-sm cursor-pointer transition-colors ${
+                    active
+                      ? 'font-semibold xq-text-primary'
+                      : 'font-medium xq-text-secondary hover:bg-[var(--xq-bg-hover)]'
+                  }`}
+                  style={
+                    active
+                      ? { backgroundColor: 'var(--xq-selection-bg)', color: 'var(--xq-accent-gold)' }
+                      : undefined
+                  }
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Icon className="w-4 h-4 shrink-0" strokeWidth={active ? 2.2 : 1.8} />
+                    <span>{t.label}</span>
+                  </span>
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: 'var(--xq-accent-gold)' }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       {/* 主内容区（沉浸式棋盘页移动端采用 100vw 全宽无侧边距，并释放底部 TabBar 52px 空间） */}
       <main
