@@ -145,7 +145,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
   const renderMovesTable = (maxHeightClass = 'max-h-60') => (
     <div className="rounded-xl overflow-hidden xq-elevated">
       <div
-        className="grid grid-cols-[32px_1fr_1fr] sm:grid-cols-[40px_1fr_1fr] text-[11px] font-medium px-2.5 sm:px-3 py-2 border-b xq-text-muted"
+        className="grid grid-cols-[32px_1fr_1fr] sm:grid-cols-[40px_1fr_1fr] text-xs font-medium px-2.5 sm:px-3 py-2 border-b xq-text-muted"
         style={{ borderColor: 'var(--xq-border-subtle)' }}
       >
         <span>回</span>
@@ -178,14 +178,14 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                 >
                   <span className="font-serif-sc whitespace-nowrap truncate">{pair.red.notation}</span>
                   {analysisEnabled && (
-                    <span className="flex items-center gap-0.5 sm:gap-1 text-[11px] font-mono-tabular shrink-0">
+                    <span className="flex items-center gap-0.5 sm:gap-1 text-xs font-mono-tabular shrink-0">
                       {pair.red.quality && QUALITY_TEXT[pair.red.quality].label && (
                         <span
                           style={{
                             color: QUALITY_TEXT[pair.red.quality].color,
                             borderColor: QUALITY_TEXT[pair.red.quality].color,
                           }}
-                          className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[3px] border text-[11px] font-serif-sc font-bold leading-none"
+                          className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[3px] border text-xs font-serif-sc font-bold leading-none"
                         >
                           {QUALITY_TEXT[pair.red.quality].label}
                         </span>
@@ -215,14 +215,14 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                 >
                   <span className="font-serif-sc whitespace-nowrap truncate">{pair.black.notation}</span>
                   {analysisEnabled && (
-                    <span className="flex items-center gap-0.5 sm:gap-1 text-[11px] font-mono-tabular shrink-0">
+                    <span className="flex items-center gap-0.5 sm:gap-1 text-xs font-mono-tabular shrink-0">
                       {pair.black.quality && QUALITY_TEXT[pair.black.quality].label && (
                         <span
                           style={{
                             color: QUALITY_TEXT[pair.black.quality].color,
                             borderColor: QUALITY_TEXT[pair.black.quality].color,
                           }}
-                          className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[3px] border text-[11px] font-serif-sc font-bold leading-none"
+                          className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[3px] border text-xs font-serif-sc font-bold leading-none"
                         >
                           {QUALITY_TEXT[pair.black.quality].label}
                         </span>
@@ -272,7 +272,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                 lastBackend={evaluation?.engineBackend}
               />
               {analysisEnabled && evaluation && (
-                <span className="font-mono-tabular truncate text-[11px]">
+                <span className="font-mono-tabular truncate text-xs">
                   {(evaluation.nodes / 1000).toFixed(1)}k 节点 · {evaluation.timeMs}ms
                 </span>
               )}
@@ -309,13 +309,13 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-                      <span className="text-[11px] font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
+                      <span className="text-xs font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
                         最佳着原理
                       </span>
                       {bestMoveExplanation.tags.map((tag) => (
                         <span
                           key={tag}
-                          className="px-1.5 py-0.5 rounded-md text-[11px] font-semibold"
+                          className="px-1.5 py-0.5 rounded-md text-xs font-semibold"
                           style={{
                             backgroundColor: 'rgba(42, 112, 83, 0.14)',
                             color: 'var(--xq-accent-jade)',
@@ -329,7 +329,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                       <button
                         type="button"
                         onClick={() => evaluation.bestMoveIccs && onPlayPvMove(evaluation.bestMoveIccs)}
-                        className="text-[11px] font-semibold flex items-center gap-0.5 cursor-pointer"
+                        className="min-h-[36px] px-2 -mr-1 rounded-lg text-xs font-semibold flex items-center gap-0.5 cursor-pointer hover:bg-[var(--xq-bg-hover)]"
                         style={{ color: 'var(--xq-accent-jade)' }}
                       >
                         <Play className="w-3 h-3" />
@@ -341,7 +341,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                     {bestMoveExplanation.headline}
                   </div>
                   {bestMoveExplanation.detail && (
-                    <div className="text-[11px] leading-snug xq-text-secondary">
+                    <div className="text-xs leading-snug xq-text-secondary">
                       {bestMoveExplanation.detail}
                     </div>
                   )}
@@ -394,7 +394,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
           )}
           {showMovesInEngine && (
             <div className="pt-1">
-              <div className="flex items-center justify-between px-0.5 mb-1.5 text-[11.5px] xq-text-muted">
+              <div className="flex items-center justify-between px-0.5 mb-1.5 text-xs xq-text-muted">
                 <span>着法记录</span>
                 <span className="font-mono-tabular">共 {moves.length} 手</span>
               </div>
@@ -411,7 +411,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
             <div className="text-xs xq-text-secondary">
               {analysisEnabled ? '全盘复盘与失着诊断' : '当前未开启分析'}
               {analysisEnabled && reviewCostHint && (
-                <span className="ml-1.5 font-mono-tabular text-[11px]" style={{ color: 'var(--xq-accent-gold)' }}>
+                <span className="ml-1.5 font-mono-tabular text-xs" style={{ color: 'var(--xq-accent-gold)' }}>
                   · {reviewCostHint}
                 </span>
               )}
@@ -454,7 +454,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
               <button
                 type="button"
                 onClick={onToggleAnalysis}
-                className="min-h-[38px] px-3.5 rounded-lg xq-btn-primary text-xs font-medium cursor-pointer"
+                className="min-h-[40px] sm:min-h-[38px] px-3.5 rounded-lg xq-btn-primary text-xs font-medium cursor-pointer"
               >
                 开启分析
               </button>
@@ -492,7 +492,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                         <button
                           type="button"
                           onClick={() => onSelectPly(Math.max(0, prevTp.ply - 1))}
-                          className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                          className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
                         >
                           <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
                           <span>上一拐点</span>
@@ -500,7 +500,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                         <button
                           type="button"
                           onClick={() => onSelectPly(Math.max(0, nextTp.ply - 1))}
-                          className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                          className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
                         >
                           <span>下一拐点</span>
                           <ChevronRight className="w-3.5 h-3.5 shrink-0" />
@@ -525,7 +525,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-serif-sc font-bold xq-text-primary truncate">{h.title}</div>
-                    <div className="text-[11px] xq-text-muted mt-0.5 leading-relaxed">{h.subtitle}</div>
+                    <div className="text-xs xq-text-muted mt-0.5 leading-relaxed">{h.subtitle}</div>
                   </div>
                   <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
                 </button>
@@ -539,13 +539,13 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
               <div className="rounded-xl xq-card overflow-hidden">
                 <div className="grid grid-cols-2 divide-x" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                   <div className="p-3">
-                    <div className="text-[11px] xq-text-muted">红方整局精准度</div>
+                    <div className="text-xs xq-text-muted">红方整局精准度</div>
                     <div className="text-lg font-bold font-mono-tabular mt-0.5" style={{ color: 'var(--xq-eval-red)' }}>
                       {reviewStats.redAccuracy}%
                     </div>
                   </div>
                   <div className="p-3">
-                    <div className="text-[11px] xq-text-muted">黑方整局精准度</div>
+                    <div className="text-xs xq-text-muted">黑方整局精准度</div>
                     <div className="text-lg font-bold font-mono-tabular mt-0.5 xq-text-primary">
                       {reviewStats.blackAccuracy}%
                     </div>
@@ -557,19 +557,19 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div>
-                    <div className="text-[11px] xq-text-muted">开局精准度</div>
+                    <div className="text-xs xq-text-muted">开局精准度</div>
                     <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
                       {reviewStats.phases.opening !== null ? `${reviewStats.phases.opening}%` : '--'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] xq-text-muted">中局精准度</div>
+                    <div className="text-xs xq-text-muted">中局精准度</div>
                     <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
                       {reviewStats.phases.middlegame !== null ? `${reviewStats.phases.middlegame}%` : '--'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] xq-text-muted">残局精准度</div>
+                    <div className="text-xs xq-text-muted">残局精准度</div>
                     <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
                       {reviewStats.phases.endgame !== null ? `${reviewStats.phases.endgame}%` : '--'}
                     </div>
@@ -586,7 +586,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                     </span>
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <div
-                        className="inline-flex items-center rounded-lg p-0.5 border text-[11px]"
+                        className="inline-flex items-center rounded-lg p-0.5 border text-xs"
                         style={{ borderColor: 'var(--xq-border-subtle)' }}
                       >
                         {(
@@ -600,7 +600,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                             key={opt.id}
                             type="button"
                             onClick={() => setMistakeSideFilter(opt.id)}
-                            className={`px-2 py-1 rounded-md cursor-pointer whitespace-nowrap transition-colors ${
+                            className={`min-h-[34px] px-2.5 py-1 rounded-md cursor-pointer whitespace-nowrap transition-colors ${
                               mistakeSideFilter === opt.id
                                 ? 'xq-option-selected font-semibold'
                                 : 'xq-text-muted hover:text-[var(--xq-text-primary)]'
@@ -614,7 +614,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                         <button
                           type="button"
                           onClick={onCollectAllMistakes}
-                          className="min-h-[32px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                          className="min-h-[40px] sm:min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                         >
                           <BookMarked className="w-3 h-3" />
                           <span>全收错题本</span>
@@ -649,7 +649,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                         >
                           <div className="text-xs flex items-center flex-wrap gap-1.5">
                             <span
-                              className="px-1 py-0.5 rounded text-[11px] font-semibold leading-none"
+                              className="px-1 py-0.5 rounded text-xs font-semibold leading-none"
                               style={{
                                 backgroundColor:
                                   m.camp === 'red' ? 'rgba(166, 46, 40, 0.14)' : 'rgba(120, 120, 128, 0.16)',
@@ -661,7 +661,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                             <span className="font-mono-tabular xq-text-muted">第{m.ply}手</span>
                             <span className="font-serif-sc font-semibold xq-text-primary">{m.notation}</span>
                             <span
-                              className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[3px] border text-[11px] font-serif-sc font-bold leading-none"
+                              className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[3px] border text-xs font-serif-sc font-bold leading-none"
                               style={{
                                 color: QUALITY_TEXT[m.quality!].color,
                                 borderColor: QUALITY_TEXT[m.quality!].color,
@@ -669,17 +669,17 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                             >
                               {QUALITY_TEXT[m.quality!].label}
                             </span>
-                            <span className="text-[11px] font-semibold" style={{ color: diagColor }}>
+                            <span className="text-xs font-semibold" style={{ color: diagColor }}>
                               {diagnosis.category}
                             </span>
                             {diagnosis.pawnLossText && (
-                              <span className="text-[11px] font-mono-tabular xq-text-muted">
+                              <span className="text-xs font-mono-tabular xq-text-muted">
                                 · {diagnosis.pawnLossText}
                               </span>
                             )}
                           </div>
                           {m.bestMoveNotation && (
-                            <div className="text-[11.5px] mt-1 flex items-center gap-1.5 flex-wrap">
+                            <div className="text-xs mt-1 flex items-center gap-1.5 flex-wrap">
                               <span className="xq-text-muted">实战</span>
                               <span
                                 className="font-serif-sc xq-text-secondary line-through"
@@ -693,7 +693,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                               </span>
                             </div>
                           )}
-                          <div className="text-[11.5px] xq-text-secondary mt-1 leading-relaxed">
+                          <div className="text-xs xq-text-secondary mt-1 leading-relaxed">
                             {diagnosis.summary}
                           </div>
                         </button>
@@ -704,7 +704,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                               <button
                                 type="button"
                                 onClick={() => onTryBestMove(m)}
-                                className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                 style={{ color: 'var(--xq-accent-jade)' }}
                               >
                                 <GitBranch className="w-3.5 h-3.5 shrink-0" />
@@ -714,7 +714,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                             <button
                               type="button"
                               onClick={() => onSelectPly(Math.max(0, m.ply - 1))}
-                              className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                              className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
                             >
                               <span>回看盘面</span>
                               <ChevronRight className="w-3.5 h-3.5 shrink-0" />
@@ -729,7 +729,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                                 disabled={isSaved}
                                 onClick={() => onCollectSingleMistake(m)}
                                 title={isSaved ? '已在错题本中' : '加入我的错题本'}
-                                className="min-w-[36px] min-h-[36px] px-2 rounded-lg xq-btn-secondary flex items-center justify-center gap-1 text-[11px] cursor-pointer disabled:opacity-55 shrink-0 whitespace-nowrap"
+                                className="min-w-[40px] min-h-[40px] sm:min-w-[36px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1 text-xs cursor-pointer disabled:opacity-55 shrink-0 whitespace-nowrap"
                               >
                                 <BookMarked
                                   className="w-3.5 h-3.5 shrink-0"
