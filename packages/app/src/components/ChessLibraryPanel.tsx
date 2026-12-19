@@ -798,7 +798,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           />
           {importStatus && (
-            <div className="text-[11px]" style={{ color: 'var(--xq-eval-red)' }}>
+            <div className="text-xs" style={{ color: 'var(--xq-eval-red)' }}>
               {importStatus}
             </div>
           )}
@@ -836,7 +836,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             <div>
-              <div className="px-2 pb-1.5 text-[11px] font-medium xq-text-muted">系统分类</div>
+              <div className="px-2 pb-1.5 text-xs font-medium xq-text-muted">系统分类</div>
               <div className="flex flex-col gap-0.5">
                 {systemCategories.map((cat) => {
                   const active = activeCategory === cat.id;
@@ -856,7 +856,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                         <span className="truncate">{cat.label}</span>
                       </span>
                       {cat.countLabel && (
-                        <span className="text-[11px] font-mono-tabular xq-text-muted shrink-0">
+                        <span className="text-xs font-mono-tabular xq-text-muted shrink-0">
                           {cat.countLabel}
                         </span>
                       )}
@@ -868,12 +868,12 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
 
             <div className="border-t pt-2.5" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <div className="px-2 pb-1.5 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium xq-text-muted">自定义专题</span>
+                <span className="text-xs font-medium xq-text-muted">自定义专题</span>
                 {onCreateFolder && (
                   <button
                     type="button"
                     onClick={() => setNewFolderOpen((v) => !v)}
-                    className="text-[11px] font-semibold inline-flex items-center gap-0.5 cursor-pointer"
+                    className="text-xs font-semibold inline-flex items-center gap-0.5 cursor-pointer"
                     style={{ color: 'var(--xq-accent-gold)' }}
                   >
                     <FolderPlus className="w-3.5 h-3.5" />
@@ -900,7 +900,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                   <button
                     type="button"
                     onClick={handleCreateFolderSubmit}
-                    className="min-h-[32px] px-2.5 rounded-lg xq-btn-primary text-[11px] font-semibold cursor-pointer"
+                    className="min-h-[32px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer"
                   >
                     确定
                   </button>
@@ -908,7 +908,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
               )}
 
               {customFolders.length === 0 ? (
-                <p className="px-2 text-[11px] xq-text-muted leading-relaxed">
+                <p className="px-2 text-xs xq-text-muted leading-relaxed">
                   暂无自定义专题，点击「新建」整理飞刀与研习谱。
                 </p>
               ) : (
@@ -929,7 +929,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                           }`}
                         >
                           <span className="truncate">{folder.name}</span>
-                          <span className="text-[11px] font-mono-tabular xq-text-muted shrink-0">
+                          <span className="text-xs font-mono-tabular xq-text-muted shrink-0">
                             {count}
                           </span>
                         </button>
@@ -980,7 +980,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                     {renderCategoryIcon(cat.icon, active)}
                     <span>{cat.label}</span>
                     {cat.countLabel && (
-                      <span className="text-[11px] font-mono-tabular opacity-75">
+                      <span className="text-xs font-mono-tabular opacity-75">
                         {cat.countLabel}
                       </span>
                     )}
@@ -1002,7 +1002,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                     }`}
                   >
                     <span>{folder.name}</span>
-                    <span className="text-[11px] font-mono-tabular opacity-75">{count}</span>
+                    <span className="text-xs font-mono-tabular opacity-75">{count}</span>
                   </button>
                 );
               })}
@@ -1105,7 +1105,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
           </div>
 
           {/* 统计摘要行（零胶囊，纯数字中性排版） */}
-          <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] font-mono-tabular xq-text-muted">
+          <div className="flex items-center justify-between gap-2 px-0.5 text-xs font-mono-tabular xq-text-muted">
             {activeCategory === 'mistakes' ? (
               <span>
                 {filteredMistakes.length} 题 · 待巩固 {counts.mistakesDue} / 已巩固{' '}
@@ -1156,7 +1156,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                             : '巩固中'}
                         </span>
                       </div>
-                      <div className="text-[11px] xq-text-muted truncate mt-0.5">
+                      <div className="text-xs xq-text-muted truncate mt-0.5">
                         原走 {m.badMoveNotation} · 正着 {m.bestMoveNotation} · 失分{' '}
                         {(m.lossCp / 100).toFixed(1)}
                       </div>
@@ -1264,7 +1264,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                                 >
                                   {row.redName}
                                 </span>
-                                <span className="text-[11px] xq-text-muted shrink-0">vs</span>
+                                <span className="text-xs xq-text-muted shrink-0">vs</span>
                                 <span className="font-semibold xq-text-primary truncate max-w-[38%]">
                                   {row.blackName}
                                 </span>
@@ -1275,17 +1275,17 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                               </span>
                             )}
                             {row.resultLabel && (
-                              <span className="text-[11px] xq-text-muted shrink-0">
+                              <span className="text-xs xq-text-muted shrink-0">
                                 · {row.resultLabel}
                               </span>
                             )}
                             {row.movesCount > 0 && (
-                              <span className="text-[11px] font-mono-tabular xq-text-muted shrink-0">
+                              <span className="text-xs font-mono-tabular xq-text-muted shrink-0">
                                 · {row.movesCount}手
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] xq-text-muted truncate mt-0.5">
+                          <div className="text-xs xq-text-muted truncate mt-0.5">
                             {row.subtitle}
                           </div>
                         </div>
@@ -1347,7 +1347,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                                 setEditingTitle(row.savedItem!.title);
                                 setExpandedRowKey(null);
                               }}
-                              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Pencil className="w-3 h-3" />
                               <span>改名</span>
@@ -1359,7 +1359,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                             onClick={() =>
                               copyText(`pgn-${row.savedItem!.id}`, buildPgnFromSaved(row.savedItem!))
                             }
-                            className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                           >
                             {copiedId === `pgn-${row.savedItem.id}` ? (
                               <>
@@ -1391,7 +1391,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                                   board: parseFen(row.savedItem!.baseFen).board,
                                 })
                               }
-                              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                             >
                               <QrCode
                                 className="w-3 h-3"
@@ -1410,7 +1410,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                                 onAssignGameFolder(row.savedItem!.id, val);
                                 flashToast(val ? '已更新所属专题' : '已移出专题');
                               }}
-                              className="min-h-[34px] px-2 rounded-lg border text-[11px] xq-elevated xq-text-primary cursor-pointer"
+                              className="min-h-[34px] px-2 rounded-lg border text-xs xq-elevated xq-text-primary cursor-pointer"
                               style={{ borderColor: 'var(--xq-border-subtle)' }}
                             >
                               <option value="">归入专题…</option>
@@ -1430,7 +1430,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                               onDeleteSavedGame(row.savedItem!.id);
                               setExpandedRowKey(null);
                             }}
-                            className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                             style={{ color: 'var(--xq-eval-red)' }}
                           >
                             <Trash2 className="w-3 h-3" />
