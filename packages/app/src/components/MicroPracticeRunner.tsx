@@ -537,11 +537,11 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
     <div className="w-full max-w-5xl mx-auto flex flex-col lg:grid lg:grid-cols-[minmax(0,520px)_minmax(300px,1fr)] lg:items-start gap-3 lg:gap-5 py-1">
       {/* 左侧/主视区：紧凑顶栏 + 棋盘 + 底部拇指栏 */}
       <div className="flex flex-col gap-2 w-full">
-        <div className="flex items-center justify-between gap-2 min-h-[40px]">
+        <div className="flex items-center justify-between gap-2 min-h-[44px]">
           <button
             type="button"
             onClick={onExit}
-            className="min-h-[40px] px-2.5 -ml-1 rounded-xl text-[13px] font-semibold xq-text-secondary hover:text-[var(--xq-text-primary)] hover:bg-[var(--xq-bg-hover)] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] px-2.5 -ml-1 rounded-xl text-[13px] font-semibold xq-text-secondary hover:text-[var(--xq-text-primary)] hover:bg-[var(--xq-bg-hover)] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             返回
@@ -549,7 +549,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
 
           <div className="min-w-0 text-center flex-1">
             <div className="text-[13.5px] font-bold xq-text-primary truncate">{task.title}</div>
-            <div className="text-[11px] xq-text-muted truncate font-mono-tabular">
+            <div className="text-xs xq-text-muted truncate font-mono-tabular">
               {stage === 'solve'
                 ? '第 1 幕 · 找关键正着'
                 : stage === 'sparring'
@@ -563,7 +563,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           </div>
 
           <span
-            className="text-[11.5px] font-semibold font-mono-tabular whitespace-nowrap shrink-0"
+            className="text-xs font-semibold font-mono-tabular whitespace-nowrap shrink-0"
             style={{ color: 'var(--xq-accent-gold)' }}
           >
             {stage === 'solve' ? '1/3' : stage === 'sparring' ? '2/3' : '3/3'}
@@ -571,7 +571,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
         </div>
 
         {/* 棋盘舞台 */}
-        <div className="xq-board-stage mx-auto w-full max-w-[min(100%,calc(100dvh-270px))] lg:max-w-[520px]">
+        <div className="xq-board-stage mx-auto w-full max-w-[min(100%,calc(100dvh-236px))] lg:max-w-[520px]">
           <XiangqiBoard
             board={board}
             flipped={flipped}
@@ -625,7 +625,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
             </span>
             {typeof task.lossCp === 'number' && task.lossCp > 0 && stage === 'solve' && (
               <span
-                className="text-[11px] font-semibold font-mono-tabular whitespace-nowrap"
+                className="text-xs font-semibold font-mono-tabular whitespace-nowrap"
                 style={{ color: 'var(--xq-accent-crimson)' }}
               >
                 原着亏 {(task.lossCp / 100).toFixed(1)} 兵
@@ -635,7 +635,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           <p className="text-[12.5px] xq-text-secondary">{statusMessage}</p>
           {stage === 'solve' && (task.badMoveLabel || (showHintArrow && task.bestMoveLabel)) && (
             <div
-              className="lg:hidden mt-2 pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px]"
+              className="lg:hidden mt-2 pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               {task.badMoveLabel && (
@@ -700,7 +700,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div
-                  className="text-[11.5px] font-semibold"
+                  className="text-xs font-semibold"
                   style={{
                     color:
                       lostByCheckmate && !isMistakeTask ? 'var(--xq-accent-crimson)' : 'var(--xq-accent-jade)',
@@ -813,7 +813,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                     lostByCheckmate && !isMistakeTask ? 'xq-btn-secondary font-semibold' : 'xq-btn-primary font-bold'
                   }`}
                 >
-                  返回棋力评测
+                  返回练棋
                 </button>
               )}
             </div>
@@ -827,7 +827,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
         style={{ borderColor: 'var(--xq-border-subtle)' }}
       >
         <div>
-          <div className="text-[11px] font-semibold xq-text-muted">{task.subtitle}</div>
+          <div className="text-xs font-semibold xq-text-muted">{task.subtitle}</div>
           <h3 className="text-[16px] font-bold xq-text-primary mt-0.5">{task.title}</h3>
         </div>
 
@@ -868,7 +868,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           className="border-t pt-3 text-[12.5px] leading-relaxed xq-text-secondary"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
-          <div className="text-[11px] font-semibold xq-text-muted mb-1">核心棋理</div>
+          <div className="text-xs font-semibold xq-text-muted mb-1">核心棋理</div>
           {task.principle}
         </div>
       </aside>
