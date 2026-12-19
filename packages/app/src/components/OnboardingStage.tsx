@@ -326,7 +326,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
                     : undefined
                 }
               >
-                <span className="font-mono-tabular text-[11px] opacity-75">{item.stepNumber}</span>
+                <span className="font-mono-tabular text-xs opacity-75">{item.stepNumber}</span>
                 <span>{item.pieceBadge}</span>
                 {done && (
                   <span
@@ -390,7 +390,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           </div>
 
           <div className="p-3 rounded-xl xq-elevated">
-            <div className="text-[11px] font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+            <div className="text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
               走法口诀
             </div>
             <div className="text-sm font-serif-sc font-bold xq-text-primary mt-0.5">{lesson.mantra}</div>

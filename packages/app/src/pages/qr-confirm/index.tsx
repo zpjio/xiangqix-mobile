@@ -7,6 +7,9 @@ import {
   getStoredAccessToken,
   previewQrLoginTicket,
 } from '@/adapters/backendApi';
+import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
+import { useAppStoreSelector } from '@/store/appStore';
+import { getAppearanceClassName } from '@/styles/appearance';
 
 function normalizeTicketId(rawScene?: string, rawTicket?: string): string {
   const raw = decodeURIComponent((rawScene || rawTicket || '').trim());
@@ -54,6 +57,11 @@ function friendlyQrError(err: unknown): string {
 }
 
 export default function QrConfirmPage() {
+  const appearance = useAppStoreSelector((s) => ({
+    theme: s.prefs.theme,
+    suite: s.prefs.boardThemeId || s.prefs.themeId,
+  }));
+  const insets = getTaroSystemSafeInsets();
   const [ticketId, setTicketId] = useState('');
   const [preview, setPreview] = useState<QrTicketPreviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -126,36 +134,73 @@ export default function QrConfirmPage() {
     });
   };
 
+  const showFallbackHome = !loading && !doneMessage && !preview && (!ticketId || Boolean(errorText));
+
   return (
-    <View className="min-h-screen px-5 py-8 flex flex-col justify-between bg-[#F3EEDF] text-[#2D2821]">
-      <View className="mt-6 rounded-2xl border border-[#D4CBB8] bg-[#FAF6EE] p-5 shadow-xs">
-        <Text className="block text-lg font-bold mb-1">象棋X · 跨端扫码登录</Text>
-        <Text className="block text-xs text-[#6B6257] mb-4">
+    <View
+      className={`xq-root ${getAppearanceClassName(appearance.theme, appearance.suite)} min-h-dvh xq-canvas px-5 flex flex-col justify-between`}
+      style={{
+        ['--xq-capsule-right-inset' as string]: `${insets.capsuleRightInsetPx}px`,
+        ['--xq-status-bar-top' as string]: `${insets.statusBarTopPx}px`,
+        ['--xq-safe-bottom' as string]: `${insets.safeBottomPx}px`,
+        paddingTop: 'calc(56px + var(--xq-status-bar-top, 0px))',
+        paddingBottom: 'max(24px, calc(16px + var(--xq-safe-bottom, 0px)))',
+      }}
+    >
+      <View
+        className="w-full max-w-md mx-auto mt-4 rounded-2xl border xq-card p-5"
+        style={{ borderColor: 'var(--xq-border-subtle)' }}
+      >
+        <Text className="block text-lg font-bold xq-text-primary mb-1">象棋X · 跨端扫码登录</Text>
+        <Text className="block text-xs xq-text-secondary leading-relaxed mb-4">
           确认后桌面端将与您当前账号同步自存棋谱、专题夹与错题复习记录
         </Text>
 
         {!ticketId && !loading && (
-          <Text className="block text-sm text-[#A62E28] py-4">
+          <Text className="block text-sm py-4" style={{ color: 'var(--xq-accent-crimson)' }}>
             未检测到有效扫码参数，请回到电脑端重新生成二维码
           </Text>
         )}
 
-        {loading && <Text className="block text-sm text-[#6B6257] py-4">正在校验扫码信息…</Text>}
+        {loading && <Text className="block text-sm xq-text-secondary py-4">正在校验扫码信息…</Text>}
 
         {errorText && (
-          <View className="p-3 rounded-xl bg-[#A62E28]/10 text-[#A62E28] text-xs mb-3">
+          <View
+            className="p-3 rounded-xl border text-xs mb-3 leading-relaxed"
+            style={{
+              borderColor: 'var(--xq-accent-crimson)',
+              color: 'var(--xq-accent-crimson)',
+              backgroundColor: 'var(--xq-bg-elevated)',
+            }}
+          >
             <Text>{errorText}</Text>
+          </View>
+        )}
+
+        {showFallbackHome && (
+          <View
+            onClick={handleGoHome}
+            className="w-full min-h-[46px] mt-2 px-4 rounded-xl xq-btn-secondary flex items-center justify-center text-sm font-medium"
+          >
+            <Text>返回象棋X 首页</Text>
           </View>
         )}
 
         {doneMessage ? (
           <View className="py-4 space-y-4">
-            <View className="p-3 rounded-xl bg-[#2B6E4F]/12 text-[#2B6E4F] text-sm font-medium">
+            <View
+              className="p-3 rounded-xl border text-sm font-medium"
+              style={{
+                borderColor: 'var(--xq-accent-jade)',
+                color: 'var(--xq-accent-jade)',
+                backgroundColor: 'var(--xq-bg-elevated)',
+              }}
+            >
               <Text>{doneMessage}</Text>
             </View>
             <View
               onClick={handleGoHome}
-              className="w-full py-3 rounded-xl bg-[#A62E28] text-[#FAF6EE] text-center text-sm font-semibold"
+              className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary flex items-center justify-center text-sm font-semibold"
             >
               <Text>返回象棋X 首页</Text>
             </View>
@@ -164,10 +209,13 @@ export default function QrConfirmPage() {
           preview &&
           !loading && (
             <View className="space-y-4">
-              <View className="p-3.5 rounded-xl bg-[#EFE9DA] border border-[#D4CBB8] space-y-1">
-                <Text className="block text-xs text-[#6B6257]">请求登录设备</Text>
-                <Text className="block text-sm font-semibold">{preview.deviceName}</Text>
-                <Text className="block text-xs text-[#6B6257]">
+              <View
+                className="p-3.5 rounded-xl xq-elevated border space-y-1"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <Text className="block text-xs xq-text-muted">请求登录设备</Text>
+                <Text className="block text-sm font-semibold xq-text-primary">{preview.deviceName}</Text>
+                <Text className="block text-xs xq-text-secondary">
                   {platformText(preview.platform)} · 版本 v{preview.appVersion}
                 </Text>
               </View>
@@ -177,7 +225,7 @@ export default function QrConfirmPage() {
                   onClick={() => {
                     if (!submitting) void handleDecision(true);
                   }}
-                  className="w-full py-3 rounded-xl bg-[#A62E28] text-[#FAF6EE] text-center text-sm font-semibold"
+                  className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary flex items-center justify-center text-sm font-semibold"
                 >
                   <Text>{submitting ? '处理中…' : '确认登录电脑端'}</Text>
                 </View>
@@ -185,7 +233,7 @@ export default function QrConfirmPage() {
                   onClick={() => {
                     if (!submitting) void handleDecision(false);
                   }}
-                  className="w-full py-3 rounded-xl border border-[#C6BBA5] bg-[#FAF6EE] text-[#5C5449] text-center text-sm"
+                  className="w-full min-h-[46px] px-4 rounded-xl xq-btn-secondary flex items-center justify-center text-sm font-medium"
                 >
                   <Text>取消</Text>
                 </View>
@@ -195,7 +243,7 @@ export default function QrConfirmPage() {
         )}
       </View>
 
-      <Text className="text-center text-[11px] text-[#8B8174]">
+      <Text className="text-center text-xs xq-text-muted pt-4">
         如非本人操作，请直接点击取消并妥善保管账号
       </Text>
     </View>

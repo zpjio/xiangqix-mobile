@@ -394,7 +394,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               </div>
               {otpNotice && (
                 <div
-                  className="mt-1.5 text-[11.5px] flex items-start gap-1.5 leading-relaxed"
+                  className="mt-1.5 text-xs flex items-start gap-1.5 leading-relaxed"
                   style={{ color: 'var(--xq-accent-jade)' }}
                 >
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -501,7 +501,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
           {policyDoc && (
             <div
-              className="rounded-xl border px-3 py-2.5 xq-elevated text-[11.5px] xq-text-secondary leading-relaxed"
+              className="rounded-xl border px-3 py-2.5 xq-elevated text-xs xq-text-secondary leading-relaxed"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               {policyDoc === 'terms' ? (
@@ -540,7 +540,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
         {/* 同步网关配置（可折叠） */}
         <div
-          className="pt-3 border-t text-[11px] xq-text-muted space-y-2"
+          className="pt-3 border-t text-xs xq-text-muted space-y-2"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           <button

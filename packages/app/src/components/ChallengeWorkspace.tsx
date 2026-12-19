@@ -340,7 +340,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         <button
           type="button"
           onClick={() => setSubView('hub')}
-          className="min-h-[40px] px-3 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
+          className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
         >
           ← 返回棋力评测
         </button>

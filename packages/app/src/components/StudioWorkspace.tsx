@@ -996,7 +996,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       opponentMode: 'ai',
                     })
                   }
-                  className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 >
                   续战AI
                 </button>
@@ -1014,14 +1014,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     });
                     setSetupHint('已存入收藏谱库');
                   }}
-                  className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 >
                   收藏
                 </button>
                 <button
                   type="button"
                   onClick={() => copyText('setup-fen', setupFen)}
-                  className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
                 >
                   {copiedKey === 'setup-fen' ? '已复制' : 'FEN'}
                 </button>
@@ -1736,7 +1736,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   onClick={() =>
                     copyText('export-preview', importPreview?.ok ? importPreview.pgnOut : setupFen)
                   }
-                  className="min-h-[36px] px-3 rounded-xl text-xs xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="min-h-[40px] sm:min-h-[36px] px-3 rounded-xl text-xs xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
                 >
                   {copiedKey === 'export-preview' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedKey === 'export-preview' ? '已复制' : '复制'}</span>

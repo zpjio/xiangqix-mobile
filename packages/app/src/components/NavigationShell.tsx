@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Award,
   BookOpen,
+  ChevronDown,
   ChevronLeft,
   PenTool,
   Settings,
@@ -41,10 +42,10 @@ const TABS: {
   shortLabel: string;
   icon: React.ComponentType<{ className?: string; strokeWidth?: string | number }>;
 }[] = [
-  { id: 'challenge', label: '棋力评测', shortLabel: '练棋', icon: Award },
-  { id: 'play', label: '实战对弈', shortLabel: '对弈', icon: Swords },
-  { id: 'opening', label: '拆棋复盘', shortLabel: '复盘', icon: BookOpen },
-  { id: 'studio', label: '局面编辑', shortLabel: '摆谱', icon: PenTool },
+  { id: 'challenge', label: '练棋', shortLabel: '练棋', icon: Award },
+  { id: 'play', label: '对弈', shortLabel: '对弈', icon: Swords },
+  { id: 'opening', label: '复盘', shortLabel: '复盘', icon: BookOpen },
+  { id: 'studio', label: '摆谱', shortLabel: '摆谱', icon: PenTool },
 ];
 
 const IS_WEAPP = process.env.TARO_ENV === 'weapp';
@@ -70,6 +71,30 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   children,
 }) => {
   const insets = getTaroSystemSafeInsets();
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+
+  useEffect(() => {
+    setSwitcherOpen(false);
+  }, [activeTab, immersive]);
+
+  useEffect(() => {
+    if (!switcherOpen || IS_WEAPP || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSwitcherOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [switcherOpen]);
+
+  const handleQuickSwitch = (tab: MobileTab) => {
+    setSwitcherOpen(false);
+    if (tab !== activeTab) {
+      onChangeTab(tab);
+    }
+  };
+
   return (
     <div
       className={`xq-root ${getAppearanceClassName(theme, suite)} min-h-dvh flex flex-col xq-canvas ${
@@ -81,7 +106,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
         ['--xq-safe-bottom' as string]: `${insets.safeBottomPx}px`,
       }}
     >
-      {/* 极简成熟顶栏：左个人头像 · 中导航/页名 · 右情境轻按钮 + 小齿轮设置 */}
+      {/* 极简成熟顶栏：左个人头像/返回首页 · 中导航/可点快切页名 · 右情境轻按钮 + 小齿轮设置 */}
       <header
         className={
           IS_WEAPP
@@ -94,7 +119,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
         }}
       >
         <div
-          className="max-w-6xl mx-auto h-11 sm:h-[50px] pl-3 sm:pl-6 pr-3 sm:pr-6 flex items-center justify-between gap-2 sm:gap-8"
+          className="relative max-w-6xl mx-auto h-11 sm:h-[50px] pl-3 sm:pl-6 pr-3 sm:pr-6 flex items-center justify-between gap-2 sm:gap-8"
           style={{
             paddingRight: 'max(0.75rem, calc(0.5rem + var(--xq-capsule-right-inset, 0px)))',
           }}
@@ -103,7 +128,10 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
           {immersive && (
             <button
               type="button"
-              onClick={() => onChangeTab('challenge')}
+              onClick={() => {
+                setSwitcherOpen(false);
+                onChangeTab('challenge');
+              }}
               aria-label="返回练棋首页"
               title="返回练棋首页"
               className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 px-2 rounded-xl flex items-center gap-0.5 text-[13px] font-semibold xq-text-primary whitespace-nowrap shrink-0 cursor-pointer hover:bg-[var(--xq-bg-hover)]/60 active:scale-[0.97] transition-[background-color,transform] duration-150"
@@ -166,11 +194,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
               )}
               {rankShortName && (
                 <span
-                  className={`font-mono-tabular whitespace-nowrap ${
-                    isLoggedIn
-                      ? 'text-xs sm:mt-0.5 font-semibold'
-                      : 'text-xs font-semibold'
-                  }`}
+                  className="font-mono-tabular whitespace-nowrap text-xs sm:mt-0.5 font-semibold"
                   style={{ color: 'var(--xq-accent-gold)' }}
                 >
                   {rankShortName}
@@ -182,13 +206,37 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
             )}
           </button>
 
-          {/* 中：移动端当前页标题（小程序左对齐避让胶囊）/ 桌面端四项单行导航 */}
-          <div className={`lg:hidden min-w-0 flex-1 px-1 ${IS_WEAPP ? 'text-left' : 'text-center'}`}>
-            {topContextLabel && (
-              <span className="block truncate text-[15px] font-semibold tracking-tight xq-text-primary">
-                {topContextLabel}
-              </span>
-            )}
+          {/* 中：移动端当前页标题（H5/iOS 绝对居中消除偏心；小程序左对齐避让胶囊；沉浸页支持一键快切工作区） */}
+          <div
+            className={`lg:hidden min-w-0 flex items-center ${
+              IS_WEAPP
+                ? 'flex-1 justify-start px-1'
+                : 'absolute left-1/2 -translate-x-1/2 max-w-[34vw] justify-center'
+            }`}
+          >
+            {topContextLabel &&
+              (immersive ? (
+                <button
+                  type="button"
+                  onClick={() => setSwitcherOpen((v) => !v)}
+                  aria-expanded={switcherOpen}
+                  aria-haspopup="menu"
+                  aria-label={`当前${topContextLabel}，点击快速切换工作区`}
+                  className="min-h-[40px] px-2.5 rounded-xl inline-flex items-center gap-1 text-[15px] font-semibold tracking-tight xq-text-primary whitespace-nowrap cursor-pointer hover:bg-[var(--xq-bg-hover)]/60 active:scale-[0.97] transition-[background-color,transform] duration-150"
+                >
+                  <span className="truncate">{topContextLabel}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 xq-text-muted shrink-0 transition-transform duration-150 ${
+                      switcherOpen ? 'rotate-180' : ''
+                    }`}
+                    strokeWidth={2.2}
+                  />
+                </button>
+              ) : (
+                <span className="block truncate text-[15px] font-semibold tracking-tight xq-text-primary">
+                  {topContextLabel}
+                </span>
+              ))}
           </div>
 
           <nav className="hidden lg:flex items-center gap-8 text-[14px] font-medium" aria-label="主功能导航">
@@ -232,7 +280,10 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
 
             <button
               type="button"
-              onClick={onOpenSettings}
+              onClick={() => {
+                setSwitcherOpen(false);
+                onOpenSettings();
+              }}
               aria-label="设置"
               title="设置"
               className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
@@ -242,6 +293,66 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
           </div>
         </div>
       </header>
+
+      {/* 移动端沉浸态工作区快切轻菜单（渲染于 header 之外，避免 backdrop-blur-md 捕获 fixed 蒙层） */}
+      {immersive && switcherOpen && (
+        <>
+          <div
+            className="lg:hidden fixed inset-0 z-[45]"
+            style={{ backgroundColor: 'rgba(0,0,0,0.28)' }}
+            onClick={() => setSwitcherOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            role="menu"
+            aria-label="快速切换工作区"
+            className={`lg:hidden fixed z-50 w-44 rounded-2xl border xq-surface shadow-xl p-1.5 flex flex-col gap-0.5 ${
+              IS_WEAPP ? 'left-12' : 'left-1/2 -translate-x-1/2'
+            }`}
+            style={{
+              top: 'calc(50px + var(--xq-status-bar-top, env(safe-area-inset-top, 0px)))',
+              borderColor: 'var(--xq-border-strong)',
+            }}
+          >
+            {TABS.map((t) => {
+              const Icon = t.icon;
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="menuitem"
+                  aria-current={active ? 'page' : undefined}
+                  onTouchStart={() => onPrefetchTab?.(t.id)}
+                  onClick={() => handleQuickSwitch(t.id)}
+                  className={`w-full min-h-[44px] px-3 rounded-xl flex items-center justify-between gap-2 text-sm cursor-pointer transition-colors ${
+                    active
+                      ? 'font-semibold xq-text-primary'
+                      : 'font-medium xq-text-secondary hover:bg-[var(--xq-bg-hover)]'
+                  }`}
+                  style={
+                    active
+                      ? { backgroundColor: 'var(--xq-selection-bg)', color: 'var(--xq-accent-gold)' }
+                      : undefined
+                  }
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Icon className="w-4 h-4 shrink-0" strokeWidth={active ? 2.2 : 1.8} />
+                    <span>{t.label}</span>
+                  </span>
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: 'var(--xq-accent-gold)' }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       {/* 主内容区（沉浸式棋盘页移动端采用 100vw 全宽无侧边距，并释放底部 TabBar 52px 空间） */}
       <main

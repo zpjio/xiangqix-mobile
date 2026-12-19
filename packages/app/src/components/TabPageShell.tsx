@@ -20,10 +20,10 @@ interface TabPageShellProps {
 }
 
 const TAB_LABEL: Record<MobileTab, string> = {
-  challenge: '棋力评测',
-  play: '实战对弈',
-  opening: '拆棋复盘',
-  studio: '局面编辑',
+  challenge: '练棋',
+  play: '对弈',
+  opening: '复盘',
+  studio: '摆谱',
 };
 
 export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchTab, children }) => {
