@@ -153,7 +153,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
           </div>
 
           <div className="p-4 rounded-2xl xq-surface">
-            <div className="text-[11px] xq-text-muted mb-1">{currentQ.sceneHint}</div>
+            <div className="text-xs xq-text-muted mb-1">{currentQ.sceneHint}</div>
             <h3 className="text-base font-bold font-serif-sc xq-text-primary leading-snug">
               {currentQ.question}
             </h3>
@@ -210,7 +210,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
           <div className="p-4 rounded-2xl xq-surface flex flex-col gap-2.5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-[11px] xq-text-muted">
+                <div className="text-xs xq-text-muted">
                   {archetype.badge}
                   {' · '}
                   {styleProfile.gamesSampled > 0
@@ -244,7 +244,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
                 <div key={d.left} className="flex flex-col gap-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className={isLeft ? 'font-bold xq-text-primary' : 'xq-text-muted'}>{d.left}</span>
-                    <span className="font-mono-tabular text-[11px] font-semibold xq-text-secondary">
+                    <span className="font-mono-tabular text-xs font-semibold xq-text-secondary">
                       {isLeft ? d.left.slice(0, 1) : d.right.slice(0, 1)} {dominantPct}%
                     </span>
                     <span className={!isLeft ? 'font-bold xq-text-primary' : 'xq-text-muted'}>{d.right}</span>
@@ -280,13 +280,13 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               <div>
-                <div className="text-[11px] xq-text-muted">最佳搭档棋风</div>
+                <div className="text-xs xq-text-muted">最佳搭档棋风</div>
                 <div className="font-serif-sc font-bold mt-0.5" style={{ color: 'var(--xq-accent-jade)' }}>
                   {archetype.soulmate}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] xq-text-muted">宿命天敌棋风</div>
+                <div className="text-xs xq-text-muted">宿命天敌棋风</div>
                 <div className="font-serif-sc font-bold mt-0.5" style={{ color: 'var(--xq-eval-red)' }}>
                   {archetype.nemesis}
                 </div>

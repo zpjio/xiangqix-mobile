@@ -274,7 +274,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
         >
           <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="text-[11.5px] font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+              <div className="text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
                 {isFirstCalibration
                   ? '3 分钟快测 · 初始定级回执'
                   : isUpwardCalibration
@@ -286,7 +286,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               </h2>
             </div>
             <div className="text-right font-mono-tabular">
-              <div className="text-[11px] xq-text-muted">
+              <div className="text-xs xq-text-muted">
                 {preservedHigherRank ? '本次复测评估' : '校准等级分'}
               </div>
               <div
@@ -355,18 +355,18 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
     <div className="w-full max-w-5xl mx-auto flex flex-col lg:grid lg:grid-cols-[minmax(0,520px)_minmax(300px,1fr)] lg:items-start gap-3 lg:gap-5 py-1">
       <div className="flex flex-col gap-2 w-full">
         {/* 顶部进度栏 */}
-        <div className="flex items-center justify-between gap-2 min-h-[40px]">
+        <div className="flex items-center justify-between gap-2 min-h-[44px]">
           <button
             type="button"
             onClick={onExit}
-            className="min-h-[40px] px-2.5 -ml-1 rounded-xl text-[13px] font-semibold xq-text-secondary hover:text-[var(--xq-text-primary)] hover:bg-[var(--xq-bg-hover)] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] px-2.5 -ml-1 rounded-xl text-[13px] font-semibold xq-text-secondary hover:text-[var(--xq-text-primary)] hover:bg-[var(--xq-bg-hover)] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             {isRetestMode ? '退出复测' : '退出快测'}
           </button>
           <div className="min-w-0 text-center flex-1">
             <div className="text-[13.5px] font-bold xq-text-primary truncate">{question.title}</div>
-            <div className="text-[11px] xq-text-muted font-mono-tabular">
+            <div className="text-xs xq-text-muted font-mono-tabular">
               {question.tag} · {question.difficultyLabel}
             </div>
           </div>
@@ -537,7 +537,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
         className="hidden lg:flex flex-col gap-3 rounded-2xl border xq-elevated p-4"
         style={{ borderColor: 'var(--xq-border-subtle)' }}
       >
-        <div className="text-[11px] font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+        <div className="text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
           {isRetestMode ? '3 分钟 5 题棋力复测' : '3 分钟 5 题快测'}
         </div>
         <h3 className="text-[16px] font-bold xq-text-primary">
