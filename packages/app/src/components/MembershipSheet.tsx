@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Award, Check, CheckCircle2, RefreshCw, X } from 'lucide-react';
+import { Award, Check, CheckCircle2, RefreshCw } from 'lucide-react';
+import { BottomSheetModal } from './ui/BottomSheetModal';
 import type { BillingChannel, BillingOrderDto, BillingSkuDto } from '@xiangqix/core';
 import {
   buildBillingQrImageUrl,
@@ -159,29 +160,15 @@ const MembershipSheetBody: React.FC<{
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-4"
-      style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}
-      onClick={onClose}
+    <BottomSheetModal
+      open
+      onClose={onClose}
+      title="升级 / 续费象棋X Pro"
+      titleIcon={<Award className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />}
+      closeLabel="关闭会员升级窗口"
+      maxWidthClass="sm:max-w-md"
     >
-      <div
-        className="w-full sm:max-w-md max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border xq-border xq-surface p-4 space-y-3.5"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-2 pb-2 border-b xq-border">
-          <div className="flex items-center gap-1.5">
-            <Award className="w-4 h-4 text-[var(--xq-accent-gold)]" />
-            <span className="text-sm font-bold xq-text-primary">升级 / 续费象棋X Pro</span>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg xq-btn-secondary cursor-pointer"
-            aria-label="关闭"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+      <div className="space-y-3.5">
 
         {error && (
           <div className="p-2.5 rounded-lg text-xs border border-red-500/30 bg-red-500/10 text-red-400">
@@ -199,7 +186,7 @@ const MembershipSheetBody: React.FC<{
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
+              className="min-h-[40px] px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
             >
               完成
             </button>
@@ -221,7 +208,7 @@ const MembershipSheetBody: React.FC<{
                 setNotice(null);
                 setError(null);
               }}
-              className="px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
+              className="min-h-[40px] px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
             >
               重新下单
             </button>
@@ -239,7 +226,7 @@ const MembershipSheetBody: React.FC<{
                   setNotice(null);
                   setError(null);
                 }}
-                className="text-[11px] xq-text-muted underline cursor-pointer"
+                className="min-h-[36px] px-2 text-xs xq-text-muted underline cursor-pointer"
               >
                 更换套餐
               </button>
@@ -251,7 +238,7 @@ const MembershipSheetBody: React.FC<{
                 alt={order.channel === 'alipay' ? '支付宝收款码' : '微信收款码'}
                 className="w-44 h-44 object-contain"
               />
-              <div className="mt-1.5 text-[11px] text-neutral-600 text-center">
+              <div className="mt-1.5 text-xs text-neutral-600 text-center">
                 长按保存二维码，打开{order.channel === 'alipay' ? '支付宝' : '微信'}扫一扫付款 ¥
                 {order.amountYuan}
               </div>
@@ -259,7 +246,7 @@ const MembershipSheetBody: React.FC<{
 
             <div className="p-2.5 rounded-xl border xq-border xq-elevated flex items-center justify-between gap-2">
               <div>
-                <div className="text-[11px] xq-text-muted">转账请备注 6 位口令</div>
+                <div className="text-xs xq-text-muted">转账请备注 6 位口令</div>
                 <div className="font-mono text-lg font-bold tracking-widest text-[var(--xq-accent-gold)]">
                   {order.remarkCode || '------'}
                 </div>
@@ -267,7 +254,7 @@ const MembershipSheetBody: React.FC<{
               <button
                 type="button"
                 onClick={() => void handleCopyRemark()}
-                className="px-3 py-1.5 rounded-lg xq-btn-secondary text-xs flex items-center gap-1 cursor-pointer"
+                className="min-h-[40px] px-3 py-1.5 rounded-lg xq-btn-secondary text-xs flex items-center gap-1 cursor-pointer"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-[var(--xq-accent-jade)]" /> : null}
                 <span>{copied ? '已复制' : '复制口令'}</span>
@@ -278,7 +265,7 @@ const MembershipSheetBody: React.FC<{
               type="button"
               disabled={markingPaid || cooldown > 0}
               onClick={() => void handleMarkPaid()}
-              className="w-full min-h-[42px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer disabled:opacity-60"
+              className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
               {markingPaid
                 ? '正在通知核销…'
@@ -287,14 +274,14 @@ const MembershipSheetBody: React.FC<{
                   : '我已支付，通知站长核销'}
             </button>
 
-            {notice && <div className="text-[11px] text-[var(--xq-accent-jade)]">{notice}</div>}
+            {notice && <div className="text-xs text-[var(--xq-accent-jade)]">{notice}</div>}
 
             {order.cashierUrl && (
               <a
                 href={order.cashierUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block text-center text-[11px] xq-text-muted underline"
+                className="block text-center text-xs xq-text-muted underline"
               >
                 二维码加载异常？打开独立收银台页面
               </a>
@@ -302,7 +289,7 @@ const MembershipSheetBody: React.FC<{
           </div>
         ) : (
           <>
-            <div className="p-2.5 rounded-xl border xq-border xq-elevated text-[11px] xq-text-secondary space-y-1">
+            <div className="p-2.5 rounded-xl border xq-border xq-elevated text-xs xq-text-secondary space-y-1">
               <div className="font-semibold xq-text-primary">
                 双端通用权益（当前：{currentPlanName || '免费账号'}）
               </div>
@@ -335,7 +322,7 @@ const MembershipSheetBody: React.FC<{
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-xs font-bold xq-text-primary">{sku.name}</span>
                         {sku.badge && (
-                          <span className="text-[11px] px-1 py-0.5 rounded bg-[var(--xq-accent-gold)]/20 text-[var(--xq-accent-gold)] whitespace-nowrap">
+                          <span className="text-xs px-1 py-0.5 rounded bg-[var(--xq-accent-gold)]/20 text-[var(--xq-accent-gold)] whitespace-nowrap">
                             {sku.badge}
                           </span>
                         )}
@@ -345,12 +332,12 @@ const MembershipSheetBody: React.FC<{
                           ¥{formatYuan(sku.priceCents)}
                         </span>
                         {sku.originalPriceCents && sku.originalPriceCents > sku.priceCents && (
-                          <span className="text-[11px] line-through xq-text-muted">
+                          <span className="text-xs line-through xq-text-muted">
                             ¥{formatYuan(sku.originalPriceCents)}
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 text-[11px] xq-text-muted leading-snug">
+                      <div className="mt-1 text-xs xq-text-muted leading-snug">
                         {sku.description}
                       </div>
                     </button>
@@ -364,7 +351,7 @@ const MembershipSheetBody: React.FC<{
               <button
                 type="button"
                 onClick={() => setChannel('alipay')}
-                className={`px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
                   channel === 'alipay'
                     ? 'border-[var(--xq-accent-gold)] xq-text-primary font-semibold'
                     : 'xq-border xq-text-secondary'
@@ -375,7 +362,7 @@ const MembershipSheetBody: React.FC<{
               <button
                 type="button"
                 onClick={() => setChannel('wechat')}
-                className={`px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
                   channel === 'wechat'
                     ? 'border-[var(--xq-accent-gold)] xq-text-primary font-semibold'
                     : 'xq-border xq-text-secondary'
@@ -389,13 +376,13 @@ const MembershipSheetBody: React.FC<{
               type="button"
               disabled={loadingSkus || creating || !selectedSku}
               onClick={() => void handleCreate()}
-              className="w-full min-h-[42px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer disabled:opacity-60"
+              className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
               {creating ? '正在生成收款码…' : '立即扫码开通 / 续费'}
             </button>
           </>
         )}
       </div>
-    </div>
+    </BottomSheetModal>
   );
 };
