@@ -1,13 +1,13 @@
 // 小程序主线程：确保钉扎权重已落盘到 USER_DATA_PATH（允许移动网络下载；sha256 在 Worker 内校验）。
 import Taro from '@tarojs/taro';
-import { NNUE_NET_MANIFEST } from '@xiangqix/core/engine';
+import { NNUE_NET_MANIFEST, resolveNnueUrl } from '@xiangqix/core/engine';
 
 const DIR = 'xqnn';
 
 export const WEAPP_WASM_PATH = 'engine/xiangqix_engine.wasm.br';
 
 export function getWeappWeightsUrl(): string {
-  return process.env.TARO_APP_NNUE_URL || NNUE_NET_MANIFEST.url;
+  return resolveNnueUrl(process.env.TARO_APP_NNUE_URL);
 }
 
 function localPath(): string {

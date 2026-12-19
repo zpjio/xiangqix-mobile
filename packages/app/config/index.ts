@@ -34,7 +34,7 @@ export default defineConfig<'webpack5'>(async (merge) => {
         process.env.TARO_APP_API_BASE || process.env.TARO_APP_API_BASE_URL || ''
       ),
       'process.env.TARO_APP_CLOUD_ENGINE_URL': JSON.stringify(process.env.TARO_APP_CLOUD_ENGINE_URL || ''),
-      // 覆盖 .xqnn 权重下载地址（小程序需配置为 downloadFile 合法域名；H5 需允许 CORS）
+      // 覆盖 .xqnn 权重下载地址（默认走 xiangqix-server /v1/download 内网代理；小程序需把 api.xiangqix.com 加入 downloadFile 合法域名；H5 需允许 CORS；官方 OSS 直链会被改写为代理）
       'process.env.TARO_APP_NNUE_URL': JSON.stringify(process.env.TARO_APP_NNUE_URL || ''),
       'process.env.TARO_APP_AUDIO_BASE_URL': JSON.stringify(process.env.TARO_APP_AUDIO_BASE_URL || ''),
       'process.env.TARO_APP_DESKTOP_DEEP_LINK_SCHEME': JSON.stringify(

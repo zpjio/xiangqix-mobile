@@ -43,14 +43,14 @@
       "file": "xiangqix_v6_0_small.xqnn",
       "bytes": 2074060,
       "sha256": "95cdd76f07c04d04777da08e558321f11e9da517e5e7648b59a79617d1e82172",
-      "url": "https://dl.xiangqix.com/xqnn/v6_0_small/xiangqix_v6_0_small.xqnn",
+      "url": "https://api.xiangqix.com/v1/download/xqnn/v6_0_small/xiangqix_v6_0_small.xqnn",
       "role": "web-and-miniprogram-default"
     },
     "deep": {
       "file": "xiangqix_v7_0.xqnn",
       "bytes": 7930060,
       "sha256": "668065445f8c3ec21bc7c40cfc349a5717a114a4e8840d6e3fb168a6039b94c6",
-      "url": "https://dl.xiangqix.com/xqnn/v7_0/xiangqix_v7_0.xqnn",
+      "url": "https://api.xiangqix.com/v1/download/xqnn/v7_0/xiangqix_v7_0.xqnn",
       "role": "deep-analysis-tier"
     }
   }

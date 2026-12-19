@@ -137,11 +137,37 @@ if (problems.length === 0) {
       `NNUE_WASM_ABI ${abiConst[1]} != lock.abiVersion ${lock.abiVersion}`
     );
   }
+  const isSafeWeightUrl = (raw) => {
+    if (typeof raw !== 'string') return false;
+    const trimmed = raw.trim();
+    const hostMatch = trimmed.match(/^https:\/\/([^/]+)\//);
+    if (!hostMatch) return false;
+    const host = hostMatch[1].split('@').pop().split(':')[0].toLowerCase();
+    const isOssHost =
+      host === 'xiangqix.com' ||
+      host === 'www.xiangqix.com' ||
+      host === 'dl.xiangqix.com' ||
+      host === 'aliyuncs.com' ||
+      (host.endsWith('.aliyuncs.com') && (host.startsWith('oss-') || host.includes('.oss-')));
+    if (isOssHost) return false;
+    return (
+      trimmed.startsWith('https://api.xiangqix.com/v1/download/') ||
+      trimmed.startsWith('https://cdn.xiangqix.com/')
+    );
+  };
   for (const [tier, net] of Object.entries(lock.nets)) {
     check(netManifestSrc.includes(net.sha256), `netManifest.ts 缺少 ${tier} 权重 sha256 (${net.file})`);
     check(
       netManifestSrc.includes(String(net.bytes)),
       `netManifest.ts 缺少 ${tier} 权重体积 (${net.file}: ${net.bytes})`
+    );
+    check(
+      isSafeWeightUrl(net.url),
+      `engine.lock.json ${tier} 权重 URL 必须走内网代理或 CDN（禁止 OSS 公网直连）：${net.url}`
+    );
+    check(
+      netManifestSrc.includes(net.url),
+      `netManifest.ts 缺少 ${tier} 权重 URL：${net.url}`
     );
   }
 

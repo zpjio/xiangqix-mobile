@@ -6,6 +6,7 @@ import {
   NnueWasmBackend,
   nnueWasmImports,
   sha256Hex,
+  resolveNnueUrl,
   type NnueBackendStatus,
   type NnueWasmExports,
 } from '@xiangqix/core/engine';
@@ -14,7 +15,7 @@ const CACHE_NAME = 'xiangqix-nnue-abi4-v1';
 const WASM_URL = '/engine/xiangqix_engine.wasm';
 
 function weightsUrl(): string {
-  return process.env.TARO_APP_NNUE_URL || NNUE_NET_MANIFEST.url;
+  return resolveNnueUrl(process.env.TARO_APP_NNUE_URL);
 }
 
 async function fetchWeights(url: string): Promise<Uint8Array> {

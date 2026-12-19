@@ -1,6 +1,6 @@
 // 原生壳（Capacitor Android/iOS）主线程：通过原生文件系统缓存权重，绕开 WebView 的 CORS/Cache 限制。
 // 不 import @capacitor/*：使用运行时全局 `Capacitor.Plugins`，避免影响小程序/H5 包体与构建。
-import { NNUE_NET_MANIFEST } from '@xiangqix/core/engine';
+import { NNUE_NET_MANIFEST, resolveNnueUrl } from '@xiangqix/core/engine';
 
 interface FsPlugin {
   stat(o: { path: string; directory: string }): Promise<{ size: number }>;
@@ -52,7 +52,7 @@ function base64ToBytes(b64: string): Uint8Array {
 export async function loadNativeWeights(): Promise<Uint8Array | null> {
   const fs = fsPlugin();
   if (!fs) return null;
-  const url = process.env.TARO_APP_NNUE_URL || NNUE_NET_MANIFEST.url;
+  const url = resolveNnueUrl(process.env.TARO_APP_NNUE_URL);
   try {
     let cached = false;
     try {
