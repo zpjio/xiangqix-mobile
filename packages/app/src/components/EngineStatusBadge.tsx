@@ -28,7 +28,7 @@ function getStatusMeta(status: NnueBackendStatus, lastBackend?: 'nnue' | 'wasm-h
       label: `引擎 ${ver}`,
       fullTitle: `象棋X ${verNum} 引擎已就绪`,
       backendLabel: 'NNUE 神经网络引擎',
-      dotColor: '#2A7053',
+      dotColor: 'var(--xq-accent-jade)',
       textColor: 'var(--xq-accent-jade)',
       borderColor: 'rgba(42, 112, 83, 0.32)',
       bgColor: 'rgba(42, 112, 83, 0.08)',
@@ -44,7 +44,7 @@ function getStatusMeta(status: NnueBackendStatus, lastBackend?: 'nnue' | 'wasm-h
         ? `象棋X 标准引擎运行中，正在后台升级至 ${verNum} 引擎…`
         : `正在加载象棋X ${verNum} 引擎…`,
       backendLabel: isHce ? '标准加速引擎' : '基础引擎',
-      dotColor: '#C4862A',
+      dotColor: 'var(--xq-accent-gold)',
       textColor: 'var(--xq-accent-gold)',
       borderColor: 'rgba(196, 134, 42, 0.34)',
       bgColor: 'rgba(196, 134, 42, 0.08)',
@@ -60,7 +60,7 @@ function getStatusMeta(status: NnueBackendStatus, lastBackend?: 'nnue' | 'wasm-h
         ? `当前以标准引擎运行（${verNum} 棋力包未就绪，点击可重试）`
         : `当前以基础引擎运行（${verNum} 棋力包加载失败，点击可重试）`,
       backendLabel: hasHce ? '标准加速引擎' : '基础引擎',
-      dotColor: hasHce ? '#C4862A' : '#B53D33',
+      dotColor: hasHce ? 'var(--xq-accent-gold)' : 'var(--xq-eval-red)',
       textColor: hasHce ? 'var(--xq-accent-gold)' : 'var(--xq-eval-red)',
       borderColor: hasHce ? 'rgba(196, 134, 42, 0.34)' : 'rgba(181, 61, 51, 0.32)',
       bgColor: hasHce ? 'rgba(196, 134, 42, 0.08)' : 'rgba(181, 61, 51, 0.08)',
@@ -72,7 +72,7 @@ function getStatusMeta(status: NnueBackendStatus, lastBackend?: 'nnue' | 'wasm-h
     label: '引擎待命',
     fullTitle: '象棋X 本地引擎等待初始化',
     backendLabel: '待初始化',
-    dotColor: '#8B8175',
+    dotColor: 'var(--xq-text-muted)',
     textColor: 'var(--xq-text-muted)',
     borderColor: 'var(--xq-border-subtle)',
     bgColor: 'transparent',
@@ -115,7 +115,7 @@ export const EngineStatusBadge: React.FC<EngineStatusBadgeProps> = ({
             <Cpu className="w-4 h-4 shrink-0" style={{ color: meta.textColor }} />
             <div className="min-w-0">
               <div className="text-xs font-semibold xq-text-primary truncate">{meta.fullTitle}</div>
-              <div className="text-[11px] xq-text-secondary truncate">
+              <div className="text-xs xq-text-secondary truncate">
                 模式：{meta.backendLabel} · 棋力包：{status.net || NNUE_NET_MANIFEST.file}
                 {status.state === 'ready' ? ' · 校验通过' : ''}
               </div>
@@ -125,20 +125,20 @@ export const EngineStatusBadge: React.FC<EngineStatusBadgeProps> = ({
             type="button"
             onClick={handleRetry}
             disabled={meta.isLoading}
-            className="min-h-[30px] px-2.5 rounded-lg xq-btn-secondary text-[11px] font-medium inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+            className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw className={`w-3 h-3 ${meta.isLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${meta.isLoading ? 'animate-spin' : ''}`} />
             <span>{status.state === 'ready' ? '重新校验' : '重试加载'}</span>
           </button>
         </div>
 
         {status.url && (
-          <div className="text-[11px] xq-text-muted break-all">
+          <div className="text-xs xq-text-muted break-all">
             权重源：{status.url}
           </div>
         )}
         {status.reason && status.state === 'failed' && (
-          <div className="text-[11px] flex items-start gap-1.5" style={{ color: 'var(--xq-eval-red)' }}>
+          <div className="text-xs flex items-start gap-1.5" style={{ color: 'var(--xq-eval-red)' }}>
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span className="break-all">失败原因：{status.reason}</span>
           </div>
@@ -153,7 +153,7 @@ export const EngineStatusBadge: React.FC<EngineStatusBadgeProps> = ({
         type="button"
         onClick={() => setExpanded((v) => !v)}
         title={meta.fullTitle}
-        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-medium whitespace-nowrap cursor-pointer transition-opacity hover:opacity-90"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium whitespace-nowrap cursor-pointer transition-opacity hover:opacity-90"
         style={{
           color: meta.textColor,
           borderColor: meta.borderColor,
@@ -161,7 +161,7 @@ export const EngineStatusBadge: React.FC<EngineStatusBadgeProps> = ({
         }}
       >
         {meta.isLoading ? (
-          <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0" />
+          <Loader2 className="w-3 h-3 animate-spin shrink-0" />
         ) : (
           <span
             className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -193,22 +193,22 @@ export const EngineStatusBadge: React.FC<EngineStatusBadgeProps> = ({
               <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: meta.textColor }} />
               <span className="text-xs font-bold xq-text-primary">{meta.fullTitle}</span>
             </div>
-            <div className="text-[11px] xq-text-secondary font-mono-tabular">
+            <div className="text-xs xq-text-secondary font-mono-tabular">
               模式：{meta.backendLabel}
               {typeof lastDepth === 'number' && lastDepth > 0 ? ` · 深度 ${lastDepth} 层` : ''}
               {typeof lastNodes === 'number' && lastNodes > 0 ? ` · ${lastNodes.toLocaleString()} 节点` : ''}
             </div>
-            <div className="text-[11px] xq-text-muted">
+            <div className="text-xs xq-text-muted">
               棋力包：{status.net || NNUE_NET_MANIFEST.file}
               {status.state === 'ready' ? ' · 校验通过' : ''}
             </div>
             {status.url && (
-              <div className="text-[11px] xq-text-muted break-all">
+              <div className="text-xs xq-text-muted break-all">
                 来源：{status.url}
               </div>
             )}
             {status.reason && status.state === 'failed' && (
-              <div className="text-[11px] flex items-start gap-1.5 pt-1" style={{ color: 'var(--xq-eval-red)' }}>
+              <div className="text-xs flex items-start gap-1.5 pt-1" style={{ color: 'var(--xq-eval-red)' }}>
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span className="break-all">原因：{status.reason}</span>
               </div>
@@ -219,7 +219,7 @@ export const EngineStatusBadge: React.FC<EngineStatusBadgeProps> = ({
             type="button"
             disabled={meta.isLoading}
             onClick={handleRetry}
-            className="min-h-[42px] w-full rounded-xl xq-btn-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="min-h-[44px] w-full rounded-xl xq-btn-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${meta.isLoading ? 'animate-spin' : ''}`} />
             <span>{status.state === 'ready' ? '重新校验棋力包' : '重试加载棋力包'}</span>
