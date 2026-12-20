@@ -30,4 +30,27 @@ describe('validateSetupPosition', () => {
     expect(res.valid).toBe(false);
     expect(res.errors.length).toBeGreaterThan(0);
   });
+
+  it('accepts kings-only board when generals are on different files', () => {
+    const { board } = parseFen('3k5/9/9/9/9/9/9/9/9/4K4 w - - 0 1');
+    const res = validateSetupPosition(board, 'red');
+    expect(res.valid).toBe(true);
+    expect(res.errors).toEqual([]);
+  });
+
+  it('rejects piece counts exceeding xiangqi limits', () => {
+    // 3 red rooks
+    const { board } = parseFen('3k5/9/9/9/9/9/9/9/R1R5R/4K4 w - - 0 1');
+    const res = validateSetupPosition(board, 'red');
+    expect(res.valid).toBe(false);
+    expect(res.errors.some((e) => e.includes('超出上限'))).toBe(true);
+  });
+
+  it('rejects piece placed on an illegal square', () => {
+    // Red elephant across the river at row 0, col 0
+    const { board } = parseFen('B2k5/9/9/9/9/9/9/9/9/4K4 w - - 0 1');
+    const res = validateSetupPosition(board, 'red');
+    expect(res.valid).toBe(false);
+    expect(res.errors.length).toBeGreaterThan(0);
+  });
 });

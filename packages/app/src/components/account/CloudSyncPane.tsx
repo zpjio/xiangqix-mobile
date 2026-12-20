@@ -99,18 +99,20 @@ export const CloudSyncPane: React.FC<CloudSyncPaneProps> = ({
           <>
             {entitlements && (
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-xs gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-semibold xq-text-primary whitespace-nowrap">{entitlements.planName}</span>
-                    {entitlements.planCode !== 'free' && (
-                      <span className="text-xs px-1.5 py-0.5 rounded-full xq-elevated xq-text-secondary whitespace-nowrap">
-                        {entitlements.expiresAt ? `${formatExpiryDate(entitlements.expiresAt)} 到期` : '永久有效'}
-                      </span>
-                    )}
-                  </div>
-                  <span className="font-mono-tabular xq-text-secondary whitespace-nowrap truncate">
-                    云棋谱 {entitlements.usage.syncedGames}/{entitlements.features.maxSyncedGames} · 设备{' '}
-                    {entitlements.usage.activeDevices}/{entitlements.features.maxDevices}
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold xq-text-primary truncate min-w-0">{entitlements.planName}</span>
+                  {entitlements.planCode !== 'free' && (
+                    <span className="text-xs px-2 py-0.5 rounded-full xq-elevated xq-text-secondary font-mono-tabular whitespace-nowrap shrink-0">
+                      {entitlements.expiresAt ? `${formatExpiryDate(entitlements.expiresAt)} 到期` : '永久有效'}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs font-mono-tabular xq-text-secondary">
+                  <span>
+                    云棋谱 {entitlements.usage.syncedGames}/{entitlements.features.maxSyncedGames}
+                  </span>
+                  <span className="shrink-0">
+                    设备 {entitlements.usage.activeDevices}/{entitlements.features.maxDevices}
                   </span>
                 </div>
                 <div className="h-1.5 rounded-full overflow-hidden xq-elevated">

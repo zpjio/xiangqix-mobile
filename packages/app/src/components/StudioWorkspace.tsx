@@ -45,6 +45,7 @@ import {
   pickAndEncodeBoardImageCrossPlatform,
   pickTextFileCrossPlatform,
   readClipboardTextCrossPlatform,
+  showWeappToast,
 } from '@/adapters/taroAdapter';
 import {
   applyMoveOnBoard,
@@ -136,7 +137,8 @@ const PIECE_ORDER: PieceType[] = ['rook', 'horse', 'cannon', 'elephant', 'adviso
 
 function createKingsOnlyBoard(): BoardMatrix {
   const b = createEmptyBoard();
-  b[0][4] = { id: 'setup-black-general', camp: 'black', type: 'general', row: 0, col: 4 };
+  // 错开中路，避免一键「仅留将帅」直接落入将帅照面的非法局面
+  b[0][3] = { id: 'setup-black-general', camp: 'black', type: 'general', row: 0, col: 3 };
   b[9][4] = { id: 'setup-red-general', camp: 'red', type: 'general', row: 9, col: 4 };
   return b;
 }
@@ -226,6 +228,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     type: 'rook',
   });
   const [setupHint, setSetupHint] = useState<string | null>(null);
+  const [setupRejectNotice, setSetupRejectNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // 导入导出、含分支谱阅览与约战弹窗状态
@@ -294,6 +297,30 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
   const setupValidation = useMemo(() => validateSetupPosition(setupBoard, setupTurn), [setupBoard, setupTurn]);
   const setupFen = useMemo(() => serializeFen(setupBoard, setupTurn, 0, 1), [setupBoard, setupTurn]);
+
+  useEffect(() => {
+    if (!setupRejectNotice) return;
+    const t = setTimeout(() => setSetupRejectNotice(null), 2600);
+    return () => clearTimeout(t);
+  }, [setupRejectNotice]);
+
+  useEffect(() => {
+    setSetupRejectNotice(null);
+  }, [setupFen]);
+
+  const guardValidSetup = useCallback(
+    (actionLabel: string): boolean => {
+      if (setupValidation.valid) return true;
+      const reason = setupValidation.errors[0] || '当前局面不合法，请先修正';
+      const msg = `无法${actionLabel}：${reason}`;
+      playInvalidTapSound(prefs.soundEnabled);
+      triggerHapticFeedback('invalid', prefs.hapticsEnabled);
+      setSetupRejectNotice(msg);
+      showWeappToast(msg, 2400);
+      return false;
+    },
+    [setupValidation, prefs.soundEnabled, prefs.hapticsEnabled]
+  );
 
   const setupAllowedTargets = useMemo(() => {
     const set = new Set<string>();
@@ -662,6 +689,15 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         }
 
         const parsed = parseFen(res.fen);
+        if (parsed.error) {
+          playInvalidTapSound(prefs.soundEnabled);
+          setVisionStatus({
+            tone: 'err',
+            title: '识谱结果格式异常',
+            detail: parsed.error,
+          });
+          return;
+        }
         setSetupBoard(parsed.board);
         setSetupTurn(res.activeTurn || parsed.turn);
         setFlipped(Boolean(res.wasFlipped));
@@ -854,7 +890,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       ) : (
         <button
           type="button"
-          onClick={() => setSetupTurn((t) => (t === 'red' ? 'black' : 'red'))}
+          onClick={() => {
+            setSetupTurn((t) => (t === 'red' ? 'black' : 'red'));
+            setSetupHint(null);
+          }}
           aria-label="切换先走方"
           title="切换红先/黑先"
           className="min-h-[44px] rounded-lg border xq-btn-secondary flex flex-col items-center justify-center cursor-pointer"
@@ -971,26 +1010,21 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             {/* 移动端单行合法性状态 + 达标 36px 快捷副操作（续战AI / 收藏 / FEN） */}
             <div className="lg:hidden xq-board-stage px-2.5 sm:px-0 flex items-center justify-between gap-2 text-xs">
               <span
-                className="truncate font-medium"
+                className={`truncate ${!setupValidation.valid ? 'font-semibold' : 'font-medium'}`}
                 style={{
                   color: setupValidation.valid ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
                 }}
               >
-                {setupHint
-                  ? setupHint
-                  : setupValidation.valid
-                  ? `局面合法（${setupTurn === 'red' ? '红先' : '黑先'}）`
-                  : setupValidation.errors[0]}
+                {!setupValidation.valid
+                  ? setupRejectNotice || setupValidation.errors[0]
+                  : setupHint || `局面合法（${setupTurn === 'red' ? '红先' : '黑先'}）`}
               </span>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  disabled={!setupValidation.valid}
+                  aria-disabled={!setupValidation.valid}
                   onClick={() => {
-                    if (!setupValidation.valid) {
-                      setSetupHint(setupValidation.errors[0] || '当前局面不合法，请先修正');
-                      return;
-                    }
+                    if (!guardValidSetup('续战 AI')) return;
                     onSendToPlay({
                       baseFen: setupFen,
                       movesIccs: [],
@@ -1000,14 +1034,17 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       opponentMode: 'ai',
                     });
                   }}
-                  className="min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  className={`min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                    !setupValidation.valid ? 'opacity-45' : ''
+                  }`}
                 >
                   续战AI
                 </button>
                 <button
                   type="button"
-                  disabled={!setupValidation.valid}
+                  aria-disabled={!setupValidation.valid}
                   onClick={() => {
+                    if (!guardValidSetup('收藏局面')) return;
                     onSaveToArchive({
                       title: `自摆局面 · ${setupTurn === 'red' ? '红先' : '黑先'}`,
                       source: 'studio',
@@ -1018,14 +1055,22 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     });
                     setSetupHint('已存入收藏谱库');
                   }}
-                  className="min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  className={`min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap ${
+                    !setupValidation.valid ? 'opacity-45' : ''
+                  }`}
                 >
                   收藏
                 </button>
                 <button
                   type="button"
-                  onClick={() => copyText('setup-fen', setupFen)}
-                  className="min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                  aria-disabled={!setupValidation.valid}
+                  onClick={() => {
+                    if (!guardValidSetup('复制 FEN')) return;
+                    void copyText('setup-fen', setupFen);
+                  }}
+                  className={`min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap ${
+                    !setupValidation.valid ? 'opacity-45' : ''
+                  }`}
                 >
                   {copiedKey === 'setup-fen' ? '已复制' : 'FEN'}
                 </button>
@@ -1073,8 +1118,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               </button>
               <button
                 type="button"
-                disabled={!setupValidation.valid}
+                aria-disabled={!setupValidation.valid}
                 onClick={() => {
+                  if (!guardValidSetup('去拆棋')) return;
                   if (onTransferToStudy) {
                     onTransferToStudy({
                       baseFen: setupFen,
@@ -1096,7 +1142,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     });
                   }
                 }}
-                className="min-h-[44px] px-1.5 rounded-xl text-[12px] font-bold xq-btn-primary whitespace-nowrap disabled:opacity-40 cursor-pointer"
+                className={`min-h-[44px] px-1.5 rounded-xl text-[12px] font-bold xq-btn-primary whitespace-nowrap cursor-pointer ${
+                  !setupValidation.valid ? 'opacity-45' : ''
+                }`}
               >
                 去拆棋 ▶
               </button>
@@ -1191,7 +1239,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSetupTurn((t) => (t === 'red' ? 'black' : 'red'))}
+                  onClick={() => {
+                    setSetupTurn((t) => (t === 'red' ? 'black' : 'red'));
+                    setSetupHint(null);
+                  }}
                   className="min-h-[42px] px-2 rounded-xl text-xs font-semibold xq-btn-secondary whitespace-nowrap cursor-pointer"
                 >
                   {setupTurn === 'red' ? '红先走' : '黑先走'}
@@ -1206,6 +1257,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 </div>
               ) : (
                 <div className="text-xs flex flex-col gap-1" style={{ color: 'var(--xq-eval-red)' }}>
+                  {setupRejectNotice && (
+                    <div className="font-semibold">{setupRejectNotice}</div>
+                  )}
                   {setupValidation.errors.map((err, i) => (
                     <div key={i}>• {err}</div>
                   ))}
@@ -1216,9 +1270,15 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 <code className="flex-1 text-xs font-mono-tech xq-text-secondary break-all select-all">{setupFen}</code>
                 <button
                   type="button"
-                  onClick={() => copyText('setup-fen', setupFen)}
+                  aria-disabled={!setupValidation.valid}
+                  onClick={() => {
+                    if (!guardValidSetup('复制 FEN')) return;
+                    void copyText('setup-fen', setupFen);
+                  }}
                   aria-label="复制 FEN"
-                  className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+                  className={`min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer ${
+                    !setupValidation.valid ? 'opacity-45' : ''
+                  }`}
                 >
                   {copiedKey === 'setup-fen' ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
@@ -1227,8 +1287,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  disabled={!setupValidation.valid}
+                  aria-disabled={!setupValidation.valid}
                   onClick={() => {
+                    if (!guardValidSetup('转入拆棋复盘')) return;
                     if (onTransferToStudy) {
                       onTransferToStudy({
                         baseFen: setupFen,
@@ -1250,15 +1311,18 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       });
                     }
                   }}
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
+                  className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    !setupValidation.valid ? 'opacity-45' : ''
+                  }`}
                 >
                   <Activity className="w-4 h-4 shrink-0" />
                   <span>转入拆棋复盘</span>
                 </button>
                 <button
                   type="button"
-                  disabled={!setupValidation.valid}
-                  onClick={() =>
+                  aria-disabled={!setupValidation.valid}
+                  onClick={() => {
+                    if (!guardValidSetup('转入实战对弈')) return;
                     onSendToPlay({
                       baseFen: setupFen,
                       movesIccs: [],
@@ -1266,9 +1330,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       blackName: '象棋X 引擎',
                       enableAnalysis: false,
                       opponentMode: 'ai',
-                    })
-                  }
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
+                    });
+                  }}
+                  className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    !setupValidation.valid ? 'opacity-45' : ''
+                  }`}
                 >
                   <Swords className="w-4 h-4 shrink-0" />
                   <span>转入实战对弈</span>
@@ -1278,8 +1344,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  disabled={!setupValidation.valid}
+                  aria-disabled={!setupValidation.valid}
                   onClick={() => {
+                    if (!guardValidSetup('电脑续拆')) return;
                     if (onOpenDesktopHandoff) {
                       onOpenDesktopHandoff(buildStudioHandoffPayload());
                     } else {
@@ -1294,15 +1361,18 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       });
                     }
                   }}
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
+                  className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    !setupValidation.valid ? 'opacity-45' : ''
+                  }`}
                 >
                   <Monitor className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
                   <span>电脑续拆</span>
                 </button>
                 <button
                   type="button"
-                  disabled={!setupValidation.valid}
+                  aria-disabled={!setupValidation.valid}
                   onClick={() => {
+                    if (!guardValidSetup('存入收藏')) return;
                     onSaveToArchive({
                       title: `自摆局面 · ${setupTurn === 'red' ? '红先' : '黑先'}`,
                       source: 'studio',
@@ -1313,7 +1383,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     });
                     setSetupHint('已存入「收藏谱库」');
                   }}
-                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
+                  className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    !setupValidation.valid ? 'opacity-45' : ''
+                  }`}
                 >
                   <BookmarkPlus className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
                   <span>存入收藏</span>

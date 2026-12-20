@@ -387,3 +387,12 @@ export function initTaroPlatformAdapter(): PlatformAdapter {
 }
 
 initTaroPlatformAdapter();
+
+export function showWeappToast(title: string, duration = 2200): void {
+  if (!isWeappEnv() || !title) return;
+  try {
+    Taro.showToast({ title, icon: 'none', duration });
+  } catch {
+    // 忽略非小程序运行环境异常
+  }
+}

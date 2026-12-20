@@ -1164,15 +1164,52 @@ export function isSetupPiecePlacementAllowed(
 
 export function validateSetupPosition(board: BoardMatrix, turn: Camp): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
-  const redG = findGeneral(board, 'red');
-  const blackG = findGeneral(board, 'black');
-  if (!redG) errors.push('缺少红方「帥」');
-  if (!blackG) errors.push('缺少黑方「將」');
-  if (redG && blackG && areGeneralsFacing(board)) {
+  const counts: Record<Camp, Record<PieceType, number>> = {
+    red: { general: 0, advisor: 0, elephant: 0, horse: 0, rook: 0, cannon: 0, pawn: 0 },
+    black: { general: 0, advisor: 0, elephant: 0, horse: 0, rook: 0, cannon: 0, pawn: 0 },
+  };
+  let placementError: string | null = null;
+
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      const p = board[r][c];
+      if (!p) continue;
+      counts[p.camp][p.type] += 1;
+      if (!placementError) {
+        const check = isSetupPiecePlacementAllowed(p.camp, p.type, r, c);
+        if (!check.allowed) {
+          placementError = check.reason || '棋子位置不符合象棋规则';
+        }
+      }
+    }
+  }
+
+  if (counts.red.general === 0) errors.push('缺少红方「帥」');
+  else if (counts.red.general > 1) errors.push('红方「帥」只能有一枚');
+  if (counts.black.general === 0) errors.push('缺少黑方「將」');
+  else if (counts.black.general > 1) errors.push('黑方「將」只能有一枚');
+
+  if (placementError) {
+    errors.push(placementError);
+  }
+
+  const nonGeneralTypes: PieceType[] = ['advisor', 'elephant', 'horse', 'rook', 'cannon', 'pawn'];
+  for (const camp of ['red', 'black'] as const) {
+    for (const type of nonGeneralTypes) {
+      if (counts[camp][type] > PIECE_LIMITS[type]) {
+        errors.push(
+          `${camp === 'red' ? '红方' : '黑方'}${PIECE_LABELS[camp][type]}数量超出上限 (${PIECE_LIMITS[type]})`
+        );
+      }
+    }
+  }
+
+  const hasBothGenerals = counts.red.general === 1 && counts.black.general === 1;
+  if (hasBothGenerals && areGeneralsFacing(board)) {
     errors.push('红帥与黑將不可直接照面');
   }
   const waitingCamp: Camp = turn === 'red' ? 'black' : 'red';
-  if (redG && blackG && isCampInCheck(board, waitingCamp)) {
+  if (hasBothGenerals && isCampInCheck(board, waitingCamp)) {
     errors.push(`当前轮到${turn === 'red' ? '红方' : '黑方'}走棋，但${waitingCamp === 'red' ? '红方' : '黑方'}已处于被将军状态`);
   }
   return { valid: errors.length === 0, errors };
