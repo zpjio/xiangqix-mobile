@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
 import {
   handleBindEmail,
@@ -24,12 +24,21 @@ import {
   setSettingsOpen,
   useAppStoreSelector,
 } from '@/store/appStore';
-import { DesktopHandoffModal } from './DesktopHandoffModal';
-import { LoginModal } from './LoginModal';
-import { PersonalCenterDrawer } from './PersonalCenterDrawer';
-import { SettingsModal } from './SettingsModal';
 import { PosterPreviewModal } from './ui/PosterPreviewModal';
 import { getAppearanceClassName } from '@/styles/appearance';
+
+const PersonalCenterDrawer = lazy(() =>
+  import('./PersonalCenterDrawer').then((m) => ({ default: m.PersonalCenterDrawer }))
+);
+const SettingsModal = lazy(() =>
+  import('./SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const LoginModal = lazy(() =>
+  import('./LoginModal').then((m) => ({ default: m.LoginModal }))
+);
+const DesktopHandoffModal = lazy(() =>
+  import('./DesktopHandoffModal').then((m) => ({ default: m.DesktopHandoffModal }))
+);
 
 const closeSettingsModal = () => setSettingsOpen(false);
 const closeAccountDrawer = () => setAccountDrawerOpen(false);
@@ -67,73 +76,75 @@ export const GlobalOverlays: React.FC = React.memo(() => {
       className={`xq-root xq-overlay-root ${getAppearanceClassName(overlay.theme, overlay.suite)}`}
       style={safeStyle}
     >
-      {overlay.accountDrawerOpen && (
-        <PersonalCenterDrawer
-          open
-          isOnline={overlay.isOnline}
-          session={overlay.accountSession}
-          progress={overlay.progress}
-          prefs={overlay.prefs}
-          initialSection={overlay.accountInitialSection}
-          suppressEscape={overlay.loginModalOpen || overlay.settingsOpen}
-          onClose={closeAccountDrawer}
-          onOpenLogin={openLoginModal}
-          onUpdateProfile={handleUpdateAccountProfile}
-          onBindEmail={handleBindEmail}
-          onSendBindCode={handleSendBindCode}
-          onUpdatePrefs={handleUpdatePrefs}
-          onTriggerSync={handleTriggerSync}
-          onRefreshCloud={handleRefreshCloudState}
-          onRedeemCode={handleRedeemCode}
-          onToggleSyncPrefs={handleToggleSyncPrefs}
-          onResolveConflict={handleResolveConflict}
-          onRemoveDevice={handleRemoveDevice}
-          onLogout={handleLogout}
-          onDeleteAccount={handleDeleteAccount}
-          entitlements={overlay.cloudEntitlements}
-          cloudSyncError={overlay.cloudSyncError}
-          onOpenSettings={openSettingsModal}
-          onNavigateTab={(tab) => {
-            setAccountDrawerOpen(false);
-            setActiveTab(tab);
-          }}
-          onOpenChallengeShortcut={(target) => {
-            setAccountDrawerOpen(false);
-            handleOpenChallengeShortcut(target);
-          }}
-          onOpenStudioShortcut={(target) => {
-            setAccountDrawerOpen(false);
-            handleOpenStudioShortcut(target);
-          }}
-          onCheckIn={handleCheckIn}
-        />
-      )}
+      <Suspense fallback={null}>
+        {overlay.accountDrawerOpen && (
+          <PersonalCenterDrawer
+            open
+            isOnline={overlay.isOnline}
+            session={overlay.accountSession}
+            progress={overlay.progress}
+            prefs={overlay.prefs}
+            initialSection={overlay.accountInitialSection}
+            suppressEscape={overlay.loginModalOpen || overlay.settingsOpen}
+            onClose={closeAccountDrawer}
+            onOpenLogin={openLoginModal}
+            onUpdateProfile={handleUpdateAccountProfile}
+            onBindEmail={handleBindEmail}
+            onSendBindCode={handleSendBindCode}
+            onUpdatePrefs={handleUpdatePrefs}
+            onTriggerSync={handleTriggerSync}
+            onRefreshCloud={handleRefreshCloudState}
+            onRedeemCode={handleRedeemCode}
+            onToggleSyncPrefs={handleToggleSyncPrefs}
+            onResolveConflict={handleResolveConflict}
+            onRemoveDevice={handleRemoveDevice}
+            onLogout={handleLogout}
+            onDeleteAccount={handleDeleteAccount}
+            entitlements={overlay.cloudEntitlements}
+            cloudSyncError={overlay.cloudSyncError}
+            onOpenSettings={openSettingsModal}
+            onNavigateTab={(tab) => {
+              setAccountDrawerOpen(false);
+              setActiveTab(tab);
+            }}
+            onOpenChallengeShortcut={(target) => {
+              setAccountDrawerOpen(false);
+              handleOpenChallengeShortcut(target);
+            }}
+            onOpenStudioShortcut={(target) => {
+              setAccountDrawerOpen(false);
+              handleOpenStudioShortcut(target);
+            }}
+            onCheckIn={handleCheckIn}
+          />
+        )}
 
-      {overlay.settingsOpen && (
-        <SettingsModal
-          open
-          prefs={overlay.prefs}
-          onUpdatePrefs={handleUpdatePrefs}
-          onClose={closeSettingsModal}
-        />
-      )}
+        {overlay.settingsOpen && (
+          <SettingsModal
+            open
+            prefs={overlay.prefs}
+            onUpdatePrefs={handleUpdatePrefs}
+            onClose={closeSettingsModal}
+          />
+        )}
 
-      {overlay.loginModalOpen && (
-        <LoginModal
-          open
-          progress={overlay.progress}
-          onClose={closeLoginModal}
-          onLoginSuccess={handleLoginSuccess}
-        />
-      )}
+        {overlay.loginModalOpen && (
+          <LoginModal
+            open
+            progress={overlay.progress}
+            onClose={closeLoginModal}
+            onLoginSuccess={handleLoginSuccess}
+          />
+        )}
 
-      {overlay.handoffPayload != null && (
-        <DesktopHandoffModal
-          open
-          payload={overlay.handoffPayload}
-          onClose={closeHandoffModal}
-        />
-      )}
+        {overlay.handoffPayload != null && (
+          <DesktopHandoffModal
+            open
+            payload={overlay.handoffPayload}
+            onClose={closeHandoffModal}
+          />
+        )}
+      </Suspense>
 
       <PosterPreviewModal />
     </div>

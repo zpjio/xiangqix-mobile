@@ -986,7 +986,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 <button
                   type="button"
                   disabled={!setupValidation.valid}
-                  onClick={() =>
+                  onClick={() => {
+                    if (!setupValidation.valid) {
+                      setSetupHint(setupValidation.errors[0] || '当前局面不合法，请先修正');
+                      return;
+                    }
                     onSendToPlay({
                       baseFen: setupFen,
                       movesIccs: [],
@@ -994,8 +998,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       blackName: '象棋X 引擎',
                       enableAnalysis: false,
                       opponentMode: 'ai',
-                    })
-                  }
+                    });
+                  }}
                   className="min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 >
                   续战AI
