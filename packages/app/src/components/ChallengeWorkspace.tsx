@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -128,19 +128,37 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     return () => setChallengeImmersive(false);
   }, [subView]);
 
-  // H5 浏览器侧滑/返回键子视图堆栈支持：避免从二级题库直接退出应用
+  // H5 浏览器侧滑/返回键子视图堆栈支持：避免从二级题库直接退出应用，并清理 UI 返回残留栈帧
+  const poppingFromBrowserRef = useRef(false);
   useEffect(() => {
+    if (process.env.TARO_ENV === 'weapp') return;
     if (typeof window === 'undefined' || typeof window.history?.pushState !== 'function') return;
-    if (subView === 'hub') return;
+    if (subView === 'hub') {
+      if (!poppingFromBrowserRef.current && window.history.state?.xqSubView) {
+        try {
+          window.history.replaceState(null, '');
+        } catch {
+          // ignore restricted history environments
+        }
+      }
+      poppingFromBrowserRef.current = false;
+      return;
+    }
     const stateKey = `xq-challenge-${subView}`;
-    if (window.history.state?.xqSubView !== stateKey) {
+    if (!poppingFromBrowserRef.current && window.history.state?.xqSubView !== stateKey) {
       try {
-        window.history.pushState({ xqSubView: stateKey }, '');
+        if (window.history.state?.xqSubView) {
+          window.history.replaceState({ xqSubView: stateKey }, '');
+        } else {
+          window.history.pushState({ xqSubView: stateKey }, '');
+        }
       } catch {
         // ignore restricted history environments
       }
     }
+    poppingFromBrowserRef.current = false;
     const onPopState = () => {
+      poppingFromBrowserRef.current = true;
       setSubView((curr) => (curr === 'micro-practice' ? practiceOrigin : 'hub'));
     };
     window.addEventListener('popstate', onPopState);

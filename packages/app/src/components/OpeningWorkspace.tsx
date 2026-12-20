@@ -287,6 +287,9 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   const activeRibbonChipRef = useRef<HTMLButtonElement | null>(null);
   const stepHoldDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stepHoldIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stepHoldFiredRef = useRef(false);
+  const movesLenRef = useRef(moves.length);
+  movesLenRef.current = moves.length;
   const stopStepHold = () => {
     if (stepHoldDelayRef.current) {
       clearTimeout(stepHoldDelayRef.current);
@@ -299,13 +302,26 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   };
   const startStepHold = (delta: -1 | 1) => {
     stopStepHold();
+    stepHoldFiredRef.current = false;
     stepHoldDelayRef.current = setTimeout(() => {
       stepHoldIntervalRef.current = setInterval(() => {
+        stepHoldFiredRef.current = true;
         setSelectedSquare(null);
-        setActivePly((p) => (delta < 0 ? Math.max(0, p - 1) : Math.min(moves.length, p + 1)));
+        setActivePly((p) => {
+          const next = delta < 0 ? Math.max(0, p - 1) : Math.min(movesLenRef.current, p + 1);
+          if (next <= 0 || next >= movesLenRef.current) {
+            stopStepHold();
+          }
+          return next;
+        });
       }, 140);
     }, 350);
   };
+  useEffect(() => {
+    if (activePly <= 0 || activePly >= moves.length) {
+      stopStepHold();
+    }
+  }, [activePly, moves.length]);
   useEffect(() => () => stopStepHold(), []);
 
   const activeMove = activePly > 0 && activePly <= moves.length ? moves[activePly - 1] : null;
@@ -1930,13 +1946,20 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 type="button"
                 disabled={activePly === 0}
                 onClick={() => {
+                  if (stepHoldFiredRef.current) {
+                    stepHoldFiredRef.current = false;
+                    return;
+                  }
                   setSelectedSquare(null);
                   setActivePly((p) => Math.max(0, p - 1));
                 }}
-                onPointerDown={() => startStepHold(-1)}
-                onPointerUp={stopStepHold}
-                onPointerLeave={stopStepHold}
-                onPointerCancel={stopStepHold}
+                onPointerDown={process.env.TARO_ENV === 'weapp' ? undefined : () => startStepHold(-1)}
+                onPointerUp={process.env.TARO_ENV === 'weapp' ? undefined : stopStepHold}
+                onPointerLeave={process.env.TARO_ENV === 'weapp' ? undefined : stopStepHold}
+                onPointerCancel={process.env.TARO_ENV === 'weapp' ? undefined : stopStepHold}
+                onTouchStart={process.env.TARO_ENV === 'weapp' ? () => startStepHold(-1) : undefined}
+                onTouchEnd={process.env.TARO_ENV === 'weapp' ? stopStepHold : undefined}
+                onTouchCancel={process.env.TARO_ENV === 'weapp' ? stopStepHold : undefined}
                 className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-[12.5px] font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
               >
                 <ChevronLeft className="w-4 h-4 shrink-0" />
@@ -1946,13 +1969,20 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 type="button"
                 disabled={activePly >= moves.length}
                 onClick={() => {
+                  if (stepHoldFiredRef.current) {
+                    stepHoldFiredRef.current = false;
+                    return;
+                  }
                   setSelectedSquare(null);
                   setActivePly((p) => Math.min(moves.length, p + 1));
                 }}
-                onPointerDown={() => startStepHold(1)}
-                onPointerUp={stopStepHold}
-                onPointerLeave={stopStepHold}
-                onPointerCancel={stopStepHold}
+                onPointerDown={process.env.TARO_ENV === 'weapp' ? undefined : () => startStepHold(1)}
+                onPointerUp={process.env.TARO_ENV === 'weapp' ? undefined : stopStepHold}
+                onPointerLeave={process.env.TARO_ENV === 'weapp' ? undefined : stopStepHold}
+                onPointerCancel={process.env.TARO_ENV === 'weapp' ? undefined : stopStepHold}
+                onTouchStart={process.env.TARO_ENV === 'weapp' ? () => startStepHold(1) : undefined}
+                onTouchEnd={process.env.TARO_ENV === 'weapp' ? stopStepHold : undefined}
+                onTouchCancel={process.env.TARO_ENV === 'weapp' ? stopStepHold : undefined}
                 className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-[12.5px] font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
               >
                 <span>下步</span>

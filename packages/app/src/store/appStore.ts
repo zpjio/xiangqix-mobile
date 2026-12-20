@@ -404,6 +404,7 @@ export function setActiveTab(tab: MobileTab): void {
   if (process.env.TARO_ENV === 'weapp' || Taro.getEnv() === Taro.ENV_TYPE.WEAPP) {
     const targetUrl = TAB_ROUTES[tab];
     if (getNormalizedWeappRoute() !== targetUrl) {
+      if (state.returnTab) setState({ returnTab: null });
       navigateWeappIfNeeded(tab);
       return;
     }
