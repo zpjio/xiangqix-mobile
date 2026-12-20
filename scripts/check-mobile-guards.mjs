@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * 象棋X 移动端静态防回归守卫（5 项硬规则）：
+ * 象棋X 移动端静态防回归守卫（7 项硬规则）：
  * 1. 禁止微信小程序 WXSS 不兼容的 Tailwind divide-x / divide-y 类名；
  * 2. 禁止低于 12px 的微小字号（text-[8px] ~ text-[11.9px]）；
  * 3. 禁止在弹层/抽屉中硬编码 z-50 / z-[60] / z-[70]（须使用 --xq-z-* 语义令牌）；
  * 4. 禁止使用 transition-all（须使用定向过渡 transition-[width]/transition-colors/transition-transform）；
- * 5. 禁止引用未在 app.css 中定义的 --xq-* CSS 变量。
+ * 5. 禁止引用未在 app.css 中定义的 --xq-* CSS 变量；
+ * 6. 禁止组件层调用 window.confirm / window.alert（微信小程序不兼容）；
+ * 7. 禁止对自定义 xq-* 类名拼接 Tailwind 透明度修饰符（如 xq-border/60，暗色模式会回退刺眼亮线）。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,6 +52,16 @@ const RULES = [
     name: 'no-transition-all',
     regex: /\btransition-all\b/,
     message: '禁止使用 transition-all，请改用定向过渡属性（如 transition-[width] / transition-colors / transition-transform）',
+  },
+  {
+    name: 'no-native-browser-dialogs',
+    regex: /\bwindow\.(?:confirm|alert)\s*\(/,
+    message: '禁止在移动端代码中使用 window.confirm / window.alert（微信小程序不支持），请改用 BottomSheetModal 或 Toast',
+  },
+  {
+    name: 'no-xq-class-opacity-modifier',
+    regex: /\bxq-(?:border|surface|bg|text|card)[a-z0-9-]*\/\d+\b/,
+    message: '禁止对自定义 xq-* 类名拼接 /透明度 修饰符（Tailwind 无法编译，暗色模式会回退默认亮色），请直接使用语义类或 CSS 变量',
   },
 ];
 

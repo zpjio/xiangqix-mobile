@@ -1,0 +1,390 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Check,
+  LogOut,
+  Monitor,
+} from 'lucide-react';
+import {
+  AccountSessionState,
+  isValidEmailAddress,
+  isValidEmailOtpCode,
+  mapEmailAuthErrorCode,
+} from '@xiangqix/core';
+import { ApiProblemError } from '@/adapters/backendApi';
+import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
+import { Button } from '../ui';
+import { OFFICIAL_WEBSITE_URL, WeappContactButton } from '../WeappContactButton';
+
+export interface SecurityHelpPaneProps {
+  session: AccountSessionState;
+  showEmailBind: boolean;
+  redeemUiEnabled: boolean;
+  onBindEmail?: (email: string, code: string) => Promise<void>;
+  onSendBindCode?: (email: string) => Promise<number>;
+  onRedeemCode?: (code: string) => Promise<{ planCode: string }>;
+  onRedeemSuccessNotice: (notice: string) => void;
+  onLogout: () => void;
+  canDeleteAccount: boolean;
+  onOpenDeleteAccount: () => void;
+}
+
+function formatBindEmailError(err: unknown, fallback: string): string {
+  if (err instanceof ApiProblemError) {
+    return mapEmailAuthErrorCode(err.code, err.status) || err.detail || err.message || fallback;
+  }
+  if (err instanceof Error) {
+    return err.message || fallback;
+  }
+  return fallback;
+}
+
+export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
+  session,
+  showEmailBind,
+  redeemUiEnabled,
+  onBindEmail,
+  onSendBindCode,
+  onRedeemCode,
+  onRedeemSuccessNotice,
+  onLogout,
+  canDeleteAccount,
+  onOpenDeleteAccount,
+}) => {
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [showRedeem, setShowRedeem] = useState(false);
+  const [redeemInput, setRedeemInput] = useState('');
+  const [redeeming, setRedeeming] = useState(false);
+  const [redeemError, setRedeemError] = useState<string | null>(null);
+  const [showBindEmail, setShowBindEmail] = useState(false);
+  const [bindEmailInput, setBindEmailInput] = useState('');
+  const [bindCode, setBindCode] = useState('');
+  const [bindSending, setBindSending] = useState(false);
+  const [bindSubmitting, setBindSubmitting] = useState(false);
+  const [bindCooldown, setBindCooldown] = useState(0);
+  const [bindError, setBindError] = useState<string | null>(null);
+  const [bindSuccess, setBindSuccess] = useState<string | null>(null);
+  const [copiedDesktopUrl, setCopiedDesktopUrl] = useState(false);
+
+  const profile = session.profile;
+  const emailBound = Boolean(profile?.providers?.includes('email'));
+  const boundEmailMask =
+    profile?.authMethod === 'email'
+      ? profile.identifierMask
+      : profile?.maskedEmail || null;
+
+  useEffect(() => {
+    if (bindCooldown <= 0) return;
+    const timer = setTimeout(() => setBindCooldown((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [bindCooldown]);
+
+  const handleSendBindCodeClick = async () => {
+    if (!onSendBindCode || bindSending || bindCooldown > 0) return;
+    const clean = bindEmailInput.trim();
+    if (!isValidEmailAddress(clean)) {
+      setBindError('请输入有效的邮箱地址');
+      return;
+    }
+    setBindError(null);
+    setBindSuccess(null);
+    setBindSending(true);
+    try {
+      const cooldown = await onSendBindCode(clean);
+      setBindCooldown(cooldown || 60);
+    } catch (err) {
+      setBindError(formatBindEmailError(err, '发送验证码失败'));
+    } finally {
+      setBindSending(false);
+    }
+  };
+
+  const handleBindSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onBindEmail) return;
+    const clean = bindEmailInput.trim();
+    if (!isValidEmailAddress(clean)) {
+      setBindError('请输入有效的邮箱地址');
+      return;
+    }
+    if (!isValidEmailOtpCode(bindCode)) {
+      setBindError('请输入邮箱收到的验证码');
+      return;
+    }
+    const wasBound = emailBound;
+    setBindError(null);
+    setBindSuccess(null);
+    setBindSubmitting(true);
+    try {
+      await onBindEmail(clean, bindCode.trim());
+      setBindCode('');
+      setBindEmailInput('');
+      setBindCooldown(0);
+      setShowBindEmail(false);
+      setBindSuccess(
+        wasBound
+          ? `已将关联邮箱更换为 ${clean}，旧邮箱不再关联当前账号。`
+          : '已绑定，今后换设备或微信变动都能用邮箱验证码找回账号。'
+      );
+    } catch (err) {
+      setBindError(formatBindEmailError(err, '绑定失败'));
+    } finally {
+      setBindSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      {/* 找回邮箱绑定 & 激活码兑换 */}
+      {session.isLoggedIn && ((onBindEmail && showEmailBind) || onRedeemCode) && (
+        <div
+          className="rounded-2xl xq-surface border overflow-hidden"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          {onBindEmail && showEmailBind && (
+            <div className="px-4 py-3 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowBindEmail((v) => !v);
+                  setBindError(null);
+                  setBindSuccess(null);
+                }}
+                className="w-full flex items-center justify-between gap-3 text-left cursor-pointer min-h-[44px]"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-medium xq-text-primary">
+                    {profile?.authMethod === 'email' ? '登录邮箱' : '找回邮箱'}
+                  </div>
+                  <div className="text-xs xq-text-muted mt-0.5">
+                    {profile?.authMethod === 'email'
+                      ? `已关联 ${profile.identifierMask} · 可随时换绑新邮箱`
+                      : emailBound
+                      ? `${boundEmailMask ? `已绑定 ${boundEmailMask} · ` : '已绑定 · '}换设备或微信变动时可换绑新邮箱`
+                      : '可选绑定常用邮箱，换设备或微信变动时找回云端棋谱'}
+                  </div>
+                </div>
+                <span
+                  className="text-xs whitespace-nowrap shrink-0"
+                  style={{ color: emailBound ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)' }}
+                >
+                  {showBindEmail ? '收起' : emailBound ? '已绑定 · 换绑' : '去绑定'}
+                </span>
+              </button>
+
+              {bindSuccess && (
+                <div className="text-xs" style={{ color: 'var(--xq-accent-jade)' }}>
+                  {bindSuccess}
+                </div>
+              )}
+
+              {showBindEmail && (
+                <form onSubmit={(e) => void handleBindSubmit(e)} className="flex flex-col gap-2 pb-1">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="email"
+                      value={bindEmailInput}
+                      onChange={(e) => setBindEmailInput(e.target.value)}
+                      placeholder={emailBound ? '输入新的找回邮箱' : '输入常用邮箱'}
+                      className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                      style={{ borderColor: 'var(--xq-border-strong)' }}
+                    />
+                    <Button
+                      variant="secondary"
+                      disabled={!onSendBindCode || bindSending || bindSubmitting || bindCooldown > 0 || !bindEmailInput.trim()}
+                      onClick={() => void handleSendBindCodeClick()}
+                      className="shrink-0"
+                    >
+                      {bindCooldown > 0 ? `${bindCooldown}s` : bindSending ? '发送中' : '验证码'}
+                    </Button>
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={8}
+                    value={bindCode}
+                    onChange={(e) => setBindCode(e.target.value)}
+                    placeholder="输入邮箱验证码"
+                    className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm font-mono-tabular xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                    style={{ borderColor: 'var(--xq-border-strong)' }}
+                  />
+                  {bindError && (
+                    <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>{bindError}</div>
+                  )}
+                  <Button type="submit" variant="primary" fullWidth disabled={bindSubmitting}>
+                    {bindSubmitting ? '提交中...' : emailBound ? '确认换绑' : '确认绑定'}
+                  </Button>
+                </form>
+              )}
+            </div>
+          )}
+
+          {onRedeemCode && redeemUiEnabled && (
+            <div
+              className={`px-4 py-3 flex flex-col gap-2 ${onBindEmail && showEmailBind ? 'border-t' : ''}`}
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRedeem((v) => !v);
+                  setRedeemError(null);
+                }}
+                className="w-full flex items-center justify-between gap-3 text-left cursor-pointer min-h-[44px]"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-medium xq-text-primary">激活码 / 早鸟码兑换</div>
+                  <div className="text-xs xq-text-muted mt-0.5">升级云端额度与设备数</div>
+                </div>
+                <span className="text-xs whitespace-nowrap shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
+                  {showRedeem ? '收起' : '兑换'}
+                </span>
+              </button>
+              {showRedeem && (
+                <div className="flex items-center gap-2 pb-1">
+                  <input
+                    type="text"
+                    value={redeemInput}
+                    onChange={(e) => setRedeemInput(e.target.value)}
+                    placeholder="输入激活码"
+                    className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-xs xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                    style={{ borderColor: 'var(--xq-border-strong)' }}
+                  />
+                  <Button
+                    variant="primary"
+                    disabled={redeeming || !redeemInput.trim()}
+                    onClick={() => {
+                      if (!redeemInput.trim() || redeeming) return;
+                      setRedeeming(true);
+                      setRedeemError(null);
+                      void onRedeemCode(redeemInput.trim())
+                        .then((res) => {
+                          setRedeemInput('');
+                          setShowRedeem(false);
+                          onRedeemSuccessNotice(`兑换成功：当前方案 ${res.planCode}`);
+                        })
+                        .catch((err) => {
+                          setRedeemError(err instanceof Error ? err.message : '兑换失败');
+                        })
+                        .finally(() => setRedeeming(false));
+                    }}
+                    className="shrink-0"
+                  >
+                    {redeeming ? '兑换中…' : '兑换'}
+                  </Button>
+                </div>
+              )}
+              {redeemError && (
+                <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>{redeemError}</div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 账号安全：退出登录（收归二级安全页，防止关闭个人中心时误触） */}
+      {session.isLoggedIn && (
+        <div
+          className="rounded-2xl xq-surface border overflow-hidden"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          {confirmLogout ? (
+            <div className="px-4 py-3 flex flex-col gap-2.5">
+              <span className="text-xs xq-text-secondary">退出后本机棋谱、段位与收藏仍会保留</span>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="secondary" onClick={() => setConfirmLogout(false)}>
+                  取消
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    setConfirmLogout(false);
+                    onLogout();
+                  }}
+                >
+                  确认退出登录
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmLogout(true)}
+              className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[52px]"
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-medium xq-text-primary">退出登录</div>
+                <div className="text-xs xq-text-muted mt-0.5">切换其他账号，本地数据不会丢失</div>
+              </div>
+              <LogOut className="w-4 h-4 shrink-0 xq-text-muted" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 账号安全：永久注销入口 */}
+      {session.isLoggedIn && canDeleteAccount && (
+        <div
+          className="rounded-2xl xq-surface border overflow-hidden"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          <button
+            type="button"
+            onClick={onOpenDeleteAccount}
+            className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[52px]"
+          >
+            <div className="min-w-0">
+              <div className="text-xs font-medium xq-text-primary">注销云端账号</div>
+              <div className="text-xs xq-text-muted mt-0.5">
+                永久删除云端棋谱、关联身份与所有设备会话
+              </div>
+            </div>
+            <span
+              className="text-xs font-medium whitespace-nowrap shrink-0"
+              style={{ color: 'var(--xq-accent-crimson)' }}
+            >
+              去注销
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* 象棋X 电脑桌面端协同 & 官方客服入口（纯功能协同展示） */}
+      <div
+        className="rounded-2xl border xq-surface p-4 space-y-3"
+        style={{ borderColor: 'var(--xq-border-subtle)' }}
+      >
+        <div className="flex items-start gap-2.5">
+          <Monitor className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--xq-accent-gold)' }} />
+          <div className="min-w-0">
+            <div className="text-xs font-semibold xq-text-primary">象棋X 电脑桌面版（Win / macOS / Linux）</div>
+            <div className="text-xs xq-text-secondary mt-0.5 leading-relaxed">
+              支持多路专业引擎深算、整局复盘分析与棋盘自动连线；使用同一账号（微信或已绑定邮箱）登录，手机与电脑棋谱实时互通。
+            </div>
+          </div>
+        </div>
+        <Button
+          variant="secondary"
+          fullWidth
+          onClick={() => {
+            void copyTextCrossPlatform(OFFICIAL_WEBSITE_URL).then((ok) => {
+              if (!ok) return;
+              setCopiedDesktopUrl(true);
+              setTimeout(() => setCopiedDesktopUrl(false), 2200);
+            });
+          }}
+        >
+          {copiedDesktopUrl ? (
+            <>
+              <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />
+              <span>已复制官网 {OFFICIAL_WEBSITE_URL}，在电脑浏览器打开即可</span>
+            </>
+          ) : (
+            <span>复制桌面端官网地址（xiangqix.com）</span>
+          )}
+        </Button>
+
+        <WeappContactButton />
+      </div>
+    </div>
+  );
+};

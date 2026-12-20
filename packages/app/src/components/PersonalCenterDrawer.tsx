@@ -8,9 +8,7 @@ import {
   ChevronRight,
   Cloud,
   CloudOff,
-  LogOut,
   Mail,
-  Monitor,
   Pencil,
   RefreshCw,
   ShieldCheck,
@@ -26,16 +24,12 @@ import {
   UserProgress,
 } from '@xiangqix/core';
 import {
-  ApiProblemError,
   fetchInboxUnreadCount,
   fetchServerMeta,
 } from '@/adapters/backendApi';
 import {
   buildLocalArchiveDigest,
   formatSyncRelativeTime,
-  isValidEmailAddress,
-  isValidEmailOtpCode,
-  mapEmailAuthErrorCode,
 } from '@xiangqix/core';
 import { detectPlatformEnvironment } from '@/adapters/platformBridge';
 import {
@@ -44,17 +38,16 @@ import {
   normalizePointsWallet,
 } from '@xiangqix/core';
 import { analyzeMistakeWeaknessProfile } from '@xiangqix/core';
-import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
 import { syncSheetBodyScrollLock } from './ui/BottomSheetModal';
 import { InboxMessagesPane } from './account/InboxMessagesPane';
 import { PointsCheckInCard } from './account/PointsCheckInCard';
 import { ProfileArchivePane } from './account/ProfileArchivePane';
-import { LinkedDevicesCard } from './account/LinkedDevicesCard';
+import { CloudSyncPane } from './account/CloudSyncPane';
+import { SecurityHelpPane } from './account/SecurityHelpPane';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { MembershipSheet } from './MembershipSheet';
-import { Button, GroupedCard, ToggleSwitch } from './ui';
-import { OFFICIAL_WEBSITE_URL, WeappContactButton } from './WeappContactButton';
+import { Button, GroupedCard } from './ui';
 
 const IS_WEAPP = process.env.TARO_ENV === 'weapp';
 
@@ -100,24 +93,6 @@ const PANE_TITLES: Record<Exclude<ActivePane, 'home'>, string> = {
   security: '账号安全与帮助',
 };
 
-function formatExpiryDate(ts: number): string {
-  const dt = new Date(ts);
-  const y = dt.getFullYear();
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const d = String(dt.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function formatBindEmailError(err: unknown, fallback: string): string {
-  if (err instanceof ApiProblemError) {
-    return mapEmailAuthErrorCode(err.code, err.status) || err.detail || err.message || fallback;
-  }
-  if (err instanceof Error) {
-    return err.message || fallback;
-  }
-  return fallback;
-}
-
 export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   open,
   isOnline,
@@ -153,97 +128,16 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [draftSeal, setDraftSeal] = useState('');
   const [profileErr, setProfileErr] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
-  const [confirmLogout, setConfirmLogout] = useState(false);
   const [checkInNotice, setCheckInNotice] = useState<string | null>(null);
-  const [showRedeem, setShowRedeem] = useState(false);
-  const [redeemInput, setRedeemInput] = useState('');
-  const [redeeming, setRedeeming] = useState(false);
-  const [redeemError, setRedeemError] = useState<string | null>(null);
-  const [showBindEmail, setShowBindEmail] = useState(false);
-  const [bindEmailInput, setBindEmailInput] = useState('');
-  const [bindCode, setBindCode] = useState('');
-  const [bindSending, setBindSending] = useState(false);
-  const [bindSubmitting, setBindSubmitting] = useState(false);
-  const [bindCooldown, setBindCooldown] = useState(0);
-  const [bindError, setBindError] = useState<string | null>(null);
-  const [bindSuccess, setBindSuccess] = useState<string | null>(null);
   const [emailBindEnabled, setEmailBindEnabled] = useState<boolean | null>(null);
   const [redeemUiEnabled, setRedeemUiEnabled] = useState<boolean>(() => process.env.TARO_ENV !== 'weapp');
   const [billingEnabled, setBillingEnabled] = useState(false);
   const [showMembershipSheet, setShowMembershipSheet] = useState(false);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [deleteCompletedNotice, setDeleteCompletedNotice] = useState<string | null>(null);
-  const [showEntitlementDetails, setShowEntitlementDetails] = useState(false);
-  const [copiedDesktopUrl, setCopiedDesktopUrl] = useState(false);
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
 
-  const emailBound = Boolean(session.profile?.providers?.includes('email'));
-  // 已绑定邮箱的掩码地址：邮箱登录时用 identifierMask，微信登录时用服务端回填的 maskedEmail。
-  const boundEmailMask =
-    session.profile?.authMethod === 'email'
-      ? session.profile.identifierMask
-      : session.profile?.maskedEmail || null;
   const showEmailBind = emailBindEnabled !== false;
-
-  useEffect(() => {
-    if (bindCooldown <= 0) return;
-    const timer = setTimeout(() => setBindCooldown((v) => Math.max(0, v - 1)), 1000);
-    return () => clearTimeout(timer);
-  }, [bindCooldown]);
-
-  const handleSendBindCodeClick = async () => {
-    if (!onSendBindCode || bindSending || bindCooldown > 0) return;
-    const clean = bindEmailInput.trim();
-    if (!isValidEmailAddress(clean)) {
-      setBindError('请输入有效的邮箱地址');
-      return;
-    }
-    setBindError(null);
-    setBindSuccess(null);
-    setBindSending(true);
-    try {
-      const cooldown = await onSendBindCode(clean);
-      setBindCooldown(cooldown || 60);
-    } catch (err) {
-      setBindError(formatBindEmailError(err, '发送验证码失败'));
-    } finally {
-      setBindSending(false);
-    }
-  };
-
-  const handleBindSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!onBindEmail) return;
-    const clean = bindEmailInput.trim();
-    if (!isValidEmailAddress(clean)) {
-      setBindError('请输入有效的邮箱地址');
-      return;
-    }
-    if (!isValidEmailOtpCode(bindCode)) {
-      setBindError('请输入邮箱收到的验证码');
-      return;
-    }
-    const wasBound = emailBound;
-    setBindError(null);
-    setBindSuccess(null);
-    setBindSubmitting(true);
-    try {
-      await onBindEmail(clean, bindCode.trim());
-      setBindCode('');
-      setBindEmailInput('');
-      setBindCooldown(0);
-      setShowBindEmail(false);
-      setBindSuccess(
-        wasBound
-          ? `已将关联邮箱更换为 ${clean}，旧邮箱不再关联当前账号。`
-          : '已绑定，今后换设备或微信变动都能用邮箱验证码找回账号。',
-      );
-    } catch (err) {
-      setBindError(formatBindEmailError(err, '绑定失败'));
-    } finally {
-      setBindSubmitting(false);
-    }
-  };
 
   const digest = useMemo(() => buildLocalArchiveDigest(progress), [progress]);
   const isCalibrated =
@@ -272,11 +166,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       setIsEditingProfile(false);
       setProfileErr(null);
       setSyncNotice(null);
-      setConfirmLogout(false);
-      setCheckInNotice(null);
-      setRedeemError(null);
-      setBindError(null);
-      setShowDeleteAccount(false);
+        setCheckInNotice(null);
+          setShowDeleteAccount(false);
       setDeleteCompletedNotice(null);
       return;
     }
@@ -422,7 +313,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   };
 
   const syncSummary = renderSyncSummary();
-  const SyncIcon = syncSummary.icon;
 
   const syncScopeItems: { label: string; count: string; detail: string }[] = [
     { label: '收藏棋谱', count: `${digest.savedGamesCount} 局`, detail: '对局与复盘收藏' },
@@ -767,493 +657,40 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
           {/* 板块二：多端同步与设备管理 */}
           {activePane === 'sync' && (
-            <div className="flex flex-col gap-3.5">
-              {/* 同步状态与触发操作 */}
-              <div
-                className="p-4 rounded-2xl xq-surface border flex flex-col gap-3"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div className="flex items-start gap-2.5">
-                  <SyncIcon
-                    className={`w-4 h-4 shrink-0 mt-0.5 ${syncSummary.spinning ? 'animate-spin' : ''}`}
-                    style={{ color: syncSummary.color }}
-                  />
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-semibold xq-text-primary">{syncSummary.title}</div>
-                    <div className="text-xs xq-text-secondary mt-0.5 leading-relaxed">
-                      {syncSummary.detail}
-                    </div>
-                  </div>
-                </div>
-
-                {session.isLoggedIn ? (
-                  <>
-                    {entitlements && (
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs gap-2">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-semibold xq-text-primary whitespace-nowrap">{entitlements.planName}</span>
-                            {entitlements.planCode !== 'free' && (
-                              <span className="text-xs px-1.5 py-0.5 rounded-full xq-elevated xq-text-secondary whitespace-nowrap">
-                                {entitlements.expiresAt ? `${formatExpiryDate(entitlements.expiresAt)} 到期` : '永久有效'}
-                              </span>
-                            )}
-                          </div>
-                          <span className="font-mono-tabular xq-text-secondary whitespace-nowrap truncate">
-                            云棋谱 {entitlements.usage.syncedGames}/{entitlements.features.maxSyncedGames} · 设备{' '}
-                            {entitlements.usage.activeDevices}/{entitlements.features.maxDevices}
-                          </span>
-                        </div>
-                        <div className="h-1.5 rounded-full overflow-hidden xq-elevated">
-                          <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${Math.min(
-                                100,
-                                entitlements.features.maxSyncedGames > 0
-                                  ? Math.round(
-                                      (entitlements.usage.syncedGames / entitlements.features.maxSyncedGames) * 100
-                                    )
-                                  : 0
-                              )}%`,
-                              backgroundColor: 'var(--xq-accent-jade)',
-                            }}
-                          />
-                        </div>
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="xq-text-muted">双端账号权益实时互通</span>
-                          <button
-                            type="button"
-                            onClick={() => setShowEntitlementDetails((v) => !v)}
-                            className="xq-text-secondary hover:xq-text-primary cursor-pointer underline"
-                          >
-                            {showEntitlementDetails ? '收起权益明细' : '查看当前权益明细'}
-                          </button>
-                        </div>
-                        {showEntitlementDetails && (
-                          <div className="p-2.5 rounded-xl xq-elevated border text-xs xq-text-secondary space-y-1" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                            <div>• 云同步棋谱上限：{entitlements.features.maxSyncedGames} 局（本机无限保存）</div>
-                            <div>• 同时登录设备数：{entitlements.features.maxDevices} 台</div>
-                            <div>• 整局引擎复盘同步：{entitlements.features.syncReview ? '已开启（桌面→手机）' : '仅本机保留'}</div>
-                            <div>• 精选谱库频道：{entitlements.features.cloudBookChannel === 'pro' ? 'Pro 专业频道' : '基础频道'}</div>
-                            <div>• 桌面端连线自动走棋：{entitlements.features.linkAutoPlay ? '已解锁' : '未解锁（观棋模式可用）'}</div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    <Button
-                      variant="primary"
-                      fullWidth
-                      disabled={session.sync.status === 'syncing'}
-                      onClick={() => {
-                        setSyncNotice(null);
-                        onTriggerSync();
-                      }}
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${session.sync.status === 'syncing' ? 'animate-spin' : ''}`} />
-                      <span>{session.sync.status === 'syncing' ? '同步中…' : '立即同步'}</span>
-                    </Button>
-
-                    {canShowH5Billing && (
-                      <Button
-                        variant="secondary"
-                        fullWidth
-                        onClick={() => setShowMembershipSheet(true)}
-                        className="border-[var(--xq-accent-gold)]/50 text-[var(--xq-accent-gold)]"
-                      >
-                        <Award className="w-3.5 h-3.5" />
-                        <span>
-                          {entitlements?.planCode && entitlements.planCode !== 'free'
-                            ? '续费 / 升级 Pro（双端通用）'
-                            : '升级象棋X Pro（限时5折）'}
-                        </span>
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  <Button variant="primary" fullWidth onClick={onOpenLogin}>
-                    登录同步手机与电脑端记录
-                  </Button>
-                )}
-
-                {cloudSyncError && (
-                  <div className="text-xs flex items-start gap-1.5" style={{ color: 'var(--xq-accent-crimson)' }}>
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <span>{cloudSyncError}</span>
-                  </div>
-                )}
-
-                {syncNotice && (
-                  <div className="text-xs flex items-center gap-1.5" style={{ color: 'var(--xq-accent-jade)' }}>
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>{syncNotice}</span>
-                  </div>
-                )}
-
-                {/* 多端并发冲突决策区 */}
-                {session.isLoggedIn && session.sync.status === 'conflict' && session.sync.conflict && (
-                  <div
-                    className="p-3 rounded-xl xq-elevated border flex flex-col gap-2"
-                    style={{ borderColor: 'var(--xq-radar-warn)' }}
-                  >
-                    <div className="text-xs font-semibold xq-text-primary">
-                      其他设备有新记录 · {session.sync.conflict.sourceDeviceName}
-                    </div>
-                    <div className="text-xs xq-text-secondary font-mono-tabular">
-                      云端：{session.sync.conflict.remoteElo} 分 · 收藏{' '}
-                      {session.sync.conflict.remoteSavedGamesCount} 局 · 破关{' '}
-                      {session.sync.conflict.remoteSolvedPuzzlesCount} 题
-                    </div>
-                    <div className="flex flex-col gap-1.5 pt-0.5">
-                      <Button
-                        variant="primary"
-                        fullWidth
-                        onClick={() => {
-                          const remoteElo = session.sync.conflict?.remoteElo ?? progress.rankProfile.elo;
-                          onResolveConflict('merge');
-                          setSyncNotice(
-                            `已合并双端记录，棋力分对齐至 ${Math.max(progress.rankProfile.elo, remoteElo)}`
-                          );
-                        }}
-                      >
-                        保留双端全部记录
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        fullWidth
-                        onClick={() => {
-                          const remoteElo = session.sync.conflict?.remoteElo ?? progress.rankProfile.elo;
-                          onResolveConflict('cloud-override');
-                          setSyncNotice(`已按其他设备对齐，棋力分同步为 ${remoteElo}`);
-                        }}
-                      >
-                        以另一台设备为准
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {/* 跨端偏好同步开关 */}
-                <div
-                  className="pt-3 border-t flex items-center justify-between gap-3"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onToggleSyncPrefs(!session.sync.syncPrefsToCloud)}
-                    className="min-w-0 flex-1 text-left cursor-pointer"
-                  >
-                    <div className="text-xs font-medium xq-text-primary">同步对弈偏好</div>
-                    <div className="text-xs xq-text-muted mt-0.5">
-                      主题与音量按各设备独立保存
-                    </div>
-                  </button>
-                  <ToggleSwitch
-                    checked={session.sync.syncPrefsToCloud}
-                    onChange={onToggleSyncPrefs}
-                    ariaLabel="同步对弈偏好"
-                  />
-                </div>
-              </div>
-
-              {/* 互通数据清单 */}
-              <div
-                className="rounded-2xl xq-surface border overflow-hidden"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div
-                  className="px-4 py-3 border-b flex items-center justify-between gap-2"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <span className="text-xs font-semibold xq-text-primary">同步内容</span>
-                  <span className="text-xs xq-text-muted">自动合并</span>
-                </div>
-                <div>
-                  {syncScopeItems.map((item, idx) => (
-                    <div
-                      key={item.label}
-                      className={`px-4 py-2.5 flex items-center justify-between gap-3 ${idx > 0 ? 'border-t' : ''}`}
-                      style={{ borderColor: 'var(--xq-border-subtle)' }}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium xq-text-primary">{item.label}</div>
-                        <div className="text-xs xq-text-muted truncate">{item.detail}</div>
-                      </div>
-                      <span className="text-xs font-semibold font-mono-tabular xq-text-secondary whitespace-nowrap shrink-0">
-                        {item.count}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* 已绑定终端列表 */}
-              <LinkedDevicesCard
-                devices={session.sync.devices}
-                isLoggedIn={session.isLoggedIn}
-                platformLabel={platformEnv.label}
-                onRemoveDevice={onRemoveDevice}
-              />
-
-            </div>
+            <CloudSyncPane
+              session={session}
+              progress={progress}
+              entitlements={entitlements}
+              cloudSyncError={cloudSyncError}
+              syncSummary={syncSummary}
+              syncScopeItems={syncScopeItems}
+              syncNotice={syncNotice}
+              onSetSyncNotice={setSyncNotice}
+              canShowH5Billing={canShowH5Billing}
+              onOpenMembershipSheet={() => setShowMembershipSheet(true)}
+              onOpenLogin={onOpenLogin}
+              onTriggerSync={onTriggerSync}
+              onToggleSyncPrefs={onToggleSyncPrefs}
+              onResolveConflict={onResolveConflict}
+              onRemoveDevice={onRemoveDevice}
+              platformLabel={platformEnv.label}
+            />
           )}
 
           {/* 板块三：账号安全、激活码兑换与桌面端协同 */}
           {activePane === 'security' && (
-            <div className="flex flex-col gap-3.5">
-              {/* 找回邮箱绑定 & 激活码兑换 */}
-              {session.isLoggedIn && ((onBindEmail && showEmailBind) || onRedeemCode) && (
-                <div
-                  className="rounded-2xl xq-surface border overflow-hidden"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  {onBindEmail && showEmailBind && (
-                    <div className="px-4 py-3 flex flex-col gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowBindEmail((v) => !v);
-                          setBindError(null);
-                          setBindSuccess(null);
-                        }}
-                        className="w-full flex items-center justify-between gap-3 text-left cursor-pointer min-h-[44px]"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-medium xq-text-primary">
-                            {profile?.authMethod === 'email' ? '登录邮箱' : '找回邮箱'}
-                          </div>
-                          <div className="text-xs xq-text-muted mt-0.5">
-                            {profile?.authMethod === 'email'
-                              ? `已关联 ${profile.identifierMask} · 可随时换绑新邮箱`
-                              : emailBound
-                              ? `${boundEmailMask ? `已绑定 ${boundEmailMask} · ` : '已绑定 · '}换设备或微信变动时可换绑新邮箱`
-                              : '可选绑定常用邮箱，换设备或微信变动时找回云端棋谱'}
-                          </div>
-                        </div>
-                        <span
-                          className="text-xs whitespace-nowrap shrink-0"
-                          style={{ color: emailBound ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)' }}
-                        >
-                          {showBindEmail ? '收起' : emailBound ? '已绑定 · 换绑' : '去绑定'}
-                        </span>
-                      </button>
-
-                      {bindSuccess && (
-                        <div className="text-xs" style={{ color: 'var(--xq-accent-jade)' }}>
-                          {bindSuccess}
-                        </div>
-                      )}
-
-                      {showBindEmail && (
-                        <form onSubmit={(e) => void handleBindSubmit(e)} className="flex flex-col gap-2 pb-1">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="email"
-                              value={bindEmailInput}
-                              onChange={(e) => setBindEmailInput(e.target.value)}
-                              placeholder={emailBound ? '输入新的找回邮箱' : '输入常用邮箱'}
-                              className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
-                              style={{ borderColor: 'var(--xq-border-strong)' }}
-                            />
-                            <Button
-                              variant="secondary"
-                              disabled={!onSendBindCode || bindSending || bindSubmitting || bindCooldown > 0 || !bindEmailInput.trim()}
-                              onClick={() => void handleSendBindCodeClick()}
-                              className="shrink-0"
-                            >
-                              {bindCooldown > 0 ? `${bindCooldown}s` : bindSending ? '发送中' : '验证码'}
-                            </Button>
-                          </div>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={8}
-                            value={bindCode}
-                            onChange={(e) => setBindCode(e.target.value)}
-                            placeholder="输入邮箱验证码"
-                            className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm font-mono-tabular xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
-                            style={{ borderColor: 'var(--xq-border-strong)' }}
-                          />
-                          {bindError && (
-                            <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>{bindError}</div>
-                          )}
-                          <Button type="submit" variant="primary" fullWidth disabled={bindSubmitting}>
-                            {bindSubmitting ? '提交中...' : emailBound ? '确认换绑' : '确认绑定'}
-                          </Button>
-                        </form>
-                      )}
-                    </div>
-                  )}
-
-                  {onRedeemCode && redeemUiEnabled && (
-                    <div
-                      className={`px-4 py-3 flex flex-col gap-2 ${onBindEmail && showEmailBind ? 'border-t' : ''}`}
-                      style={{ borderColor: 'var(--xq-border-subtle)' }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowRedeem((v) => !v);
-                          setRedeemError(null);
-                        }}
-                        className="w-full flex items-center justify-between gap-3 text-left cursor-pointer min-h-[44px]"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-medium xq-text-primary">激活码 / 早鸟码兑换</div>
-                          <div className="text-xs xq-text-muted mt-0.5">升级云端额度与设备数</div>
-                        </div>
-                        <span className="text-xs whitespace-nowrap shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
-                          {showRedeem ? '收起' : '兑换'}
-                        </span>
-                      </button>
-                      {showRedeem && (
-                        <div className="flex items-center gap-2 pb-1">
-                          <input
-                            type="text"
-                            value={redeemInput}
-                            onChange={(e) => setRedeemInput(e.target.value)}
-                            placeholder="输入激活码"
-                            className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-xs xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
-                            style={{ borderColor: 'var(--xq-border-strong)' }}
-                          />
-                          <Button
-                            variant="primary"
-                            disabled={redeeming || !redeemInput.trim()}
-                            onClick={() => {
-                              if (!redeemInput.trim() || redeeming) return;
-                              setRedeeming(true);
-                              setRedeemError(null);
-                              void onRedeemCode(redeemInput.trim())
-                                .then((res) => {
-                                  setRedeemInput('');
-                                  setShowRedeem(false);
-                                  setSyncNotice(`兑换成功：当前方案 ${res.planCode}`);
-                                })
-                                .catch((err) => {
-                                  setRedeemError(err instanceof Error ? err.message : '兑换失败');
-                                })
-                                .finally(() => setRedeeming(false));
-                            }}
-                            className="shrink-0"
-                          >
-                            {redeeming ? '兑换中…' : '兑换'}
-                          </Button>
-                        </div>
-                      )}
-                      {redeemError && (
-                        <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>{redeemError}</div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* 账号安全：退出登录（收归二级安全页，防止关闭个人中心时误触） */}
-              {session.isLoggedIn && (
-                <div
-                  className="rounded-2xl xq-surface border overflow-hidden"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  {confirmLogout ? (
-                    <div className="px-4 py-3 flex flex-col gap-2.5">
-                      <span className="text-xs xq-text-secondary">退出后本机棋谱、段位与收藏仍会保留</span>
-                      <div className="grid grid-cols-2 gap-2">
-                        <Button variant="secondary" onClick={() => setConfirmLogout(false)}>
-                          取消
-                        </Button>
-                        <Button
-                          variant="danger"
-                          onClick={() => {
-                            setConfirmLogout(false);
-                            onLogout();
-                          }}
-                        >
-                          确认退出登录
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmLogout(true)}
-                      className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[52px]"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium xq-text-primary">退出登录</div>
-                        <div className="text-xs xq-text-muted mt-0.5">切换其他账号，本地数据不会丢失</div>
-                      </div>
-                      <LogOut className="w-4 h-4 shrink-0 xq-text-muted" />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* 账号安全：永久注销入口 */}
-              {session.isLoggedIn && onDeleteAccount && (
-                <div
-                  className="rounded-2xl xq-surface border overflow-hidden"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setShowDeleteAccount(true)}
-                    className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[52px]"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium xq-text-primary">注销云端账号</div>
-                      <div className="text-xs xq-text-muted mt-0.5">
-                        永久删除云端棋谱、关联身份与所有设备会话
-                      </div>
-                    </div>
-                    <span
-                      className="text-xs font-medium whitespace-nowrap shrink-0"
-                      style={{ color: 'var(--xq-accent-crimson)' }}
-                    >
-                      去注销
-                    </span>
-                  </button>
-                </div>
-              )}
-
-              {/* 象棋X 电脑桌面端协同 & 官方客服入口（纯功能协同展示） */}
-              <div
-                className="rounded-2xl border xq-surface p-4 space-y-3"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div className="flex items-start gap-2.5">
-                  <Monitor className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--xq-accent-gold)' }} />
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold xq-text-primary">象棋X 电脑桌面版（Win / macOS / Linux）</div>
-                    <div className="text-xs xq-text-secondary mt-0.5 leading-relaxed">
-                      支持多路专业引擎深算、整局复盘分析与棋盘自动连线；使用同一账号（微信或已绑定邮箱）登录，手机与电脑棋谱实时互通。
-                    </div>
-                  </div>
-                </div>
-                <Button
-                  variant="secondary"
-                  fullWidth
-                  onClick={() => {
-                    void copyTextCrossPlatform(OFFICIAL_WEBSITE_URL).then((ok) => {
-                      if (!ok) return;
-                      setCopiedDesktopUrl(true);
-                      setTimeout(() => setCopiedDesktopUrl(false), 2200);
-                    });
-                  }}
-                >
-                  {copiedDesktopUrl ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />
-                      <span>已复制官网 {OFFICIAL_WEBSITE_URL}，在电脑浏览器打开即可</span>
-                    </>
-                  ) : (
-                    <span>复制桌面端官网地址（xiangqix.com）</span>
-                  )}
-                </Button>
-
-                <WeappContactButton />
-              </div>
-            </div>
+            <SecurityHelpPane
+              session={session}
+              showEmailBind={showEmailBind}
+              redeemUiEnabled={redeemUiEnabled}
+              onBindEmail={onBindEmail}
+              onSendBindCode={onSendBindCode}
+              onRedeemCode={onRedeemCode}
+              onRedeemSuccessNotice={setSyncNotice}
+              onLogout={onLogout}
+              canDeleteAccount={Boolean(onDeleteAccount)}
+              onOpenDeleteAccount={() => setShowDeleteAccount(true)}
+            />
           )}
         </div>
 
