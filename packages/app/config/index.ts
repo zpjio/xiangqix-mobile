@@ -123,6 +123,10 @@ export default defineConfig<'webpack5'>(async (merge) => {
       },
       webpackChain(chain) {
         chain.devtool(false);
+        // 微信小程序分包结构由 app.config.ts 的 subpackages 决定，webpack 层不会产生异步 chunk；
+        // 关闭 webpack 的 Web 性能提示（NoAsyncChunksWarning / 244KiB 资产阈值）避免误导性警告。
+        // 主包体积预算由 optimizeMainPackage + 微信 1.5MB 硬限制单独保障。
+        chain.performance.hints(false);
         chain.resolve.alias.set(
           'lucide-react',
           path.resolve(__dirname, '../src/components/icons/lucideWeappShim.tsx')
@@ -140,8 +144,8 @@ export default defineConfig<'webpack5'>(async (merge) => {
       staticDirectory: 'static',
       miniCssExtractPluginOption: {
         ignoreOrder: true,
-        filename: 'css/[name].[hash].css',
-        chunkFilename: 'css/[name].[chunkhash].css',
+        filename: 'css/[name].[contenthash].css',
+        chunkFilename: 'css/[name].[contenthash].css',
       },
       postcss: {
         autoprefixer: {
@@ -159,6 +163,15 @@ export default defineConfig<'webpack5'>(async (merge) => {
       // lucide-react barrel 导出名为 Infinity 的图标，webpack5 解析会报
       // "Export 'Infinity' is not defined"；与 weapp 共用按需 shim。
       webpackChain(chain) {
+        // 校准性能预算以适配已知的大体积静态/按需资产（而非关闭提示）：
+        // - 最大 JS chunk ~845 KiB（PlayWorkspace 等重功能页按需 chunk）
+        // - app 入口合计 ~737 KiB
+        // - 静态资产：xiangqix_engine.wasm 528 KiB、logo-1024.png 419 KiB
+        // 预算留约 8% 余量；超过即说明有新增未拆分的体积回归，仍会告警。
+        chain.performance
+          .hints('warning')
+          .maxAssetSize(900 * 1024)
+          .maxEntrypointSize(800 * 1024);
         chain.resolve.alias.set(
           'lucide-react',
           path.resolve(__dirname, '../src/components/icons/lucideWeappShim.tsx')

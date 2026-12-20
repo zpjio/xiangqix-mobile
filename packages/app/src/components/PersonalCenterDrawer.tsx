@@ -63,7 +63,7 @@ import { syncSheetBodyScrollLock } from './ui/BottomSheetModal';
 import { LinkedDevicesCard } from './account/LinkedDevicesCard';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { MembershipSheet } from './MembershipSheet';
-import { ToggleSwitch } from './ui';
+import { Button, GroupedCard, ToggleSwitch } from './ui';
 import { OFFICIAL_WEBSITE_URL, WeappContactButton } from './WeappContactButton';
 
 const IS_WEAPP = process.env.TARO_ENV === 'weapp';
@@ -504,15 +504,16 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           }}
         >
           <div className="min-w-0 flex items-center gap-2">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => (activePane !== 'home' ? setActivePane('home') : onClose())}
               aria-label={activePane !== 'home' ? '返回个人中心' : '关闭个人中心'}
-              className="min-h-[44px] min-w-[44px] -ml-1.5 px-2 rounded-xl xq-text-primary hover:bg-[var(--xq-bg-hover)] inline-flex items-center gap-0.5 text-[13px] font-semibold cursor-pointer shrink-0 transition-colors"
+              className="-ml-1.5 shrink-0"
             >
               <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
               <span>返回</span>
-            </button>
+            </Button>
             <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">
               {activePane !== 'home' ? PANE_TITLES[activePane] : '个人中心'}
             </h2>
@@ -522,14 +523,11 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               </span>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭个人中心"
-            className="hidden lg:flex min-w-[44px] min-h-[44px] -mr-1.5 rounded-xl xq-btn-secondary items-center justify-center shrink-0 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="hidden lg:flex shrink-0">
+            <Button variant="secondary" size="sm" onClick={onClose} aria-label="关闭个人中心">
+              <X className="w-4 h-4" />
+            </Button>
+          </div>
         </div>
 
         {/* 主体滚动区（使用块级流式排布 + min-h-0，防止小屏手机弹性压扁裁切顶部签到区） */}
@@ -564,13 +562,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={onOpenLogin}
-                      className="min-h-[40px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                    >
+                    <Button variant="primary" size="sm" onClick={onOpenLogin} className="shrink-0">
                       登录同步
-                    </button>
+                    </Button>
                   </div>
                   {deleteCompletedNotice && (
                     <div
@@ -607,14 +601,15 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={startEditProfile}
                       aria-label="编辑昵称与印章字"
-                      className="min-w-[40px] min-h-[40px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+                      className="shrink-0"
                     >
                       <Pencil className="w-4 h-4" />
-                    </button>
+                    </Button>
                   </div>
 
                   {isEditingProfile && (
@@ -688,20 +683,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         </div>
                       )}
                       <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setIsEditingProfile(false)}
-                          className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
-                        >
+                        <Button variant="secondary" onClick={() => setIsEditingProfile(false)}>
                           取消
-                        </button>
-                        <button
-                          type="submit"
-                          className="min-h-[44px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
+                        </Button>
+                        <Button variant="primary" type="submit">
                           <Check className="w-4 h-4" />
                           <span>保存修改</span>
-                        </button>
+                        </Button>
                       </div>
                     </form>
                   )}
@@ -746,14 +734,15 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     <span>今日已签</span>
                   </div>
                 ) : (
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="sm"
                     onClick={handleDailyCheckInClick}
-                    className="min-h-[40px] px-3.5 rounded-xl xq-btn-primary text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="shrink-0 font-bold"
                   >
                     <CalendarCheck2 className="w-4 h-4 shrink-0" />
                     <span className="font-mono-tabular">签到 +{nextCheckIn.rewardAmount}</span>
-                  </button>
+                  </Button>
                 )}
               </div>
 
@@ -820,12 +809,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           </div>
 
               {/* 2. iOS 分组导航清单：我的棋艺 */}
-              <div className="flex flex-col gap-1.5">
-                <div className="px-1 text-xs font-semibold xq-text-secondary">我的棋艺</div>
-                <div
-                  className="rounded-2xl xq-surface border overflow-hidden"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
+              <GroupedCard title="我的棋艺">
                   <button
                     type="button"
                     onClick={() => setActivePane('card')}
@@ -846,8 +830,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setActivePane('messages')}
-                    className="w-full px-4 py-3 min-h-[52px] border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-                    style={{ borderColor: 'var(--xq-border-subtle)' }}
+                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Mail className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-azure)' }} />
@@ -864,16 +847,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       <ChevronRight className="w-4 h-4 xq-text-muted" />
                     </div>
                   </button>
-                </div>
-              </div>
+              </GroupedCard>
 
               {/* 3. iOS 分组导航清单：云端与账号 */}
-              <div className="flex flex-col gap-1.5">
-                <div className="px-1 text-xs font-semibold xq-text-secondary">云端与账号</div>
-                <div
-                  className="rounded-2xl xq-surface border overflow-hidden"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
+              <GroupedCard title="云端与账号">
                   <button
                     type="button"
                     onClick={() => setActivePane('sync')}
@@ -894,8 +871,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setActivePane('security')}
-                    className="w-full px-4 py-3 min-h-[52px] border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-                    style={{ borderColor: 'var(--xq-border-subtle)' }}
+                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -906,8 +882,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       <ChevronRight className="w-4 h-4 xq-text-muted" />
                     </div>
                   </button>
-                </div>
-              </div>
+              </GroupedCard>
             </div>
           )}
 
@@ -922,13 +897,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <div className="text-xs xq-text-secondary">
                     登录后即可查看会员动态、版本通知与双端同步消息。
                   </div>
-                  <button
-                    type="button"
-                    onClick={onOpenLogin}
-                    className="px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
-                  >
+                  <Button variant="primary" size="sm" onClick={onOpenLogin}>
                     立即登录
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <>
@@ -938,20 +909,21 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     </span>
                     <div className="flex items-center gap-2">
                       {inboxUnreadCount > 0 && (
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={() => {
                             setInboxMessages((prev) => prev.map((m) => ({ ...m, read: true })));
                             setInboxUnreadCount(0);
                             void markInboxMessagesRead({ all: true }).catch(() => {});
                           }}
-                          className="px-2.5 py-1 rounded-lg xq-btn-secondary text-xs cursor-pointer"
                         >
                           全部已读
-                        </button>
+                        </Button>
                       )}
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         disabled={inboxLoading}
                         onClick={() => {
                           setInboxLoading(true);
@@ -962,11 +934,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             })
                             .finally(() => setInboxLoading(false));
                         }}
-                        className="p-1.5 rounded-lg xq-btn-secondary cursor-pointer disabled:opacity-50"
                         aria-label="刷新消息"
                       >
                         <RefreshCw className={`w-3.5 h-3.5 ${inboxLoading ? 'animate-spin' : ''}`} />
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
@@ -1072,8 +1043,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             </div>
                             {(allowUpgradeAction || allowSyncAction || allowUrlAction) && (
                               <div className="pt-1">
-                                <button
-                                  type="button"
+                                <Button
+                                  variant="primary"
+                                  size="sm"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     if (allowUpgradeAction) {
@@ -1084,10 +1056,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                                       window.open(msg.actionTarget, '_blank', 'noopener,noreferrer');
                                     }
                                   }}
-                                  className="px-3 py-1 rounded-lg xq-btn-primary text-xs font-medium cursor-pointer"
                                 >
                                   {msg.actionLabel || '前往查看'}
-                                </button>
+                                </Button>
                               </div>
                             )}
                           </div>
@@ -1247,18 +1218,19 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           );
                         })}
                       </div>
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
+                        size="sm"
                         onClick={() => {
                           onClose();
                           if (onOpenChallengeShortcut) onOpenChallengeShortcut('mistakes');
                           else onNavigateTab('challenge');
                         }}
-                        className="min-h-[36px] px-3 rounded-lg xq-btn-engine-on text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                        className="shrink-0"
                       >
                         <span>去巩固</span>
                         <ArrowRight className="w-3 h-3" />
-                      </button>
+                      </Button>
                     </div>
                   ) : (
                     <p className="text-xs xq-text-muted leading-relaxed">
@@ -1269,10 +1241,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               </div>
 
               {/* 我的资产直达列表 */}
-              <div
-                className="rounded-2xl xq-surface border overflow-hidden"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
+              <GroupedCard>
                 <button
                   type="button"
                   onClick={() => {
@@ -1301,8 +1270,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     if (onOpenStudioShortcut) onOpenStudioShortcut('archive');
                     else onNavigateTab('studio');
                   }}
-                  className="w-full min-h-[54px] px-4 py-3 border-t flex items-center justify-between gap-3 text-left hover:bg-[var(--xq-bg-hover)] transition-colors cursor-pointer"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                  className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--xq-bg-hover)] transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <BookMarked className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -1315,7 +1283,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   </div>
                   <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
                 </button>
-              </div>
+              </GroupedCard>
             </div>
           )}
 
@@ -1396,24 +1364,25 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       </div>
                     )}
 
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      fullWidth
                       disabled={session.sync.status === 'syncing'}
                       onClick={() => {
                         setSyncNotice(null);
                         onTriggerSync();
                       }}
-                      className="w-full min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-65"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${session.sync.status === 'syncing' ? 'animate-spin' : ''}`} />
                       <span>{session.sync.status === 'syncing' ? '同步中…' : '立即同步'}</span>
-                    </button>
+                    </Button>
 
                     {canShowH5Billing && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        fullWidth
                         onClick={() => setShowMembershipSheet(true)}
-                        className="w-full min-h-[40px] px-3 rounded-xl border border-[var(--xq-accent-gold)]/50 bg-[var(--xq-accent-gold)]/10 text-xs font-semibold text-[var(--xq-accent-gold)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="border-[var(--xq-accent-gold)]/50 text-[var(--xq-accent-gold)]"
                       >
                         <Award className="w-3.5 h-3.5" />
                         <span>
@@ -1421,17 +1390,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             ? '续费 / 升级 Pro（双端通用）'
                             : '升级象棋X Pro（限时5折）'}
                         </span>
-                      </button>
+                      </Button>
                     )}
                   </>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={onOpenLogin}
-                    className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
-                  >
+                  <Button variant="primary" fullWidth onClick={onOpenLogin}>
                     登录同步手机与电脑端记录
-                  </button>
+                  </Button>
                 )}
 
                 {cloudSyncError && (
@@ -1463,8 +1428,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       {session.sync.conflict.remoteSolvedPuzzlesCount} 题
                     </div>
                     <div className="flex flex-col gap-1.5 pt-0.5">
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
+                        fullWidth
                         onClick={() => {
                           const remoteElo = session.sync.conflict?.remoteElo ?? progress.rankProfile.elo;
                           onResolveConflict('merge');
@@ -1472,21 +1438,20 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             `已合并双端记录，棋力分对齐至 ${Math.max(progress.rankProfile.elo, remoteElo)}`
                           );
                         }}
-                        className="w-full min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
                       >
                         保留双端全部记录
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        fullWidth
                         onClick={() => {
                           const remoteElo = session.sync.conflict?.remoteElo ?? progress.rankProfile.elo;
                           onResolveConflict('cloud-override');
                           setSyncNotice(`已按其他设备对齐，棋力分同步为 ${remoteElo}`);
                         }}
-                        className="w-full min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
                       >
                         以另一台设备为准
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
@@ -1613,14 +1578,14 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                               className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
                               style={{ borderColor: 'var(--xq-border-strong)' }}
                             />
-                            <button
-                              type="button"
+                            <Button
+                              variant="secondary"
                               disabled={!onSendBindCode || bindSending || bindSubmitting || bindCooldown > 0 || !bindEmailInput.trim()}
                               onClick={() => void handleSendBindCodeClick()}
-                              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                              className="shrink-0"
                             >
                               {bindCooldown > 0 ? `${bindCooldown}s` : bindSending ? '发送中' : '验证码'}
-                            </button>
+                            </Button>
                           </div>
                           <input
                             type="text"
@@ -1635,13 +1600,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           {bindError && (
                             <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>{bindError}</div>
                           )}
-                          <button
-                            type="submit"
-                            disabled={bindSubmitting}
-                            className="w-full min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                          >
+                          <Button type="submit" variant="primary" fullWidth disabled={bindSubmitting}>
                             {bindSubmitting ? '提交中...' : emailBound ? '确认换绑' : '确认绑定'}
-                          </button>
+                          </Button>
                         </form>
                       )}
                     </div>
@@ -1678,8 +1639,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-xs xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
                             style={{ borderColor: 'var(--xq-border-strong)' }}
                           />
-                          <button
-                            type="button"
+                          <Button
+                            variant="primary"
                             disabled={redeeming || !redeemInput.trim()}
                             onClick={() => {
                               if (!redeemInput.trim() || redeeming) return;
@@ -1696,10 +1657,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                                 })
                                 .finally(() => setRedeeming(false));
                             }}
-                            className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                            className="shrink-0"
                           >
                             {redeeming ? '兑换中…' : '兑换'}
-                          </button>
+                          </Button>
                         </div>
                       )}
                       {redeemError && (
@@ -1720,24 +1681,18 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     <div className="px-4 py-3 flex flex-col gap-2.5">
                       <span className="text-xs xq-text-secondary">退出后本机棋谱、段位与收藏仍会保留</span>
                       <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmLogout(false)}
-                          className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
-                        >
+                        <Button variant="secondary" onClick={() => setConfirmLogout(false)}>
                           取消
-                        </button>
-                        <button
-                          type="button"
+                        </Button>
+                        <Button
+                          variant="danger"
                           onClick={() => {
                             setConfirmLogout(false);
                             onLogout();
                           }}
-                          className="min-h-[44px] px-3 rounded-xl text-xs font-semibold cursor-pointer"
-                          style={{ backgroundColor: 'var(--xq-accent-crimson)', color: 'var(--xq-text-on-accent)' }}
                         >
                           确认退出登录
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
@@ -1797,8 +1752,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  fullWidth
                   onClick={() => {
                     void copyTextCrossPlatform(OFFICIAL_WEBSITE_URL).then((ok) => {
                       if (!ok) return;
@@ -1806,7 +1762,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       setTimeout(() => setCopiedDesktopUrl(false), 2200);
                     });
                   }}
-                  className="w-full min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {copiedDesktopUrl ? (
                     <>
@@ -1816,7 +1771,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   ) : (
                     <span>复制桌面端官网地址（xiangqix.com）</span>
                   )}
-                </button>
+                </Button>
 
                 <WeappContactButton />
               </div>
@@ -1830,14 +1785,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             className="px-4 sm:px-5 pt-3 pb-[calc(0.9rem+env(safe-area-inset-bottom,0px))] border-t flex items-center justify-between gap-2 shrink-0"
             style={{ borderColor: 'var(--xq-border-subtle)', backgroundColor: 'var(--xq-bg-surface)' }}
           >
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              className="w-full min-h-[44px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
+            <Button variant="primary" fullWidth onClick={onOpenLogin}>
               <UserCheck className="w-4 h-4 shrink-0" />
               <span>账号登录</span>
-            </button>
+            </Button>
           </div>
         )}
       </div>

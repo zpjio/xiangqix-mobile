@@ -23,7 +23,7 @@ import {
   XiangqiThemeId,
 } from '@xiangqix/core';
 import { stopSpeech, testVoiceAnnouncement, unlockAudioContext } from '@/adapters/soundEffects';
-import { BottomSheetModal, SwitchRow } from './ui';
+import { BottomSheetModal, Button, GroupedCard, SwitchRow } from './ui';
 
 interface SettingsModalProps {
   open: boolean;
@@ -133,14 +133,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     >
       {subview === 'appearance' ? (
         <div className="flex flex-col gap-4">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => setSubview('main')}
-            className="self-start inline-flex items-center gap-1 min-h-[44px] pr-3 text-sm font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] cursor-pointer"
+            className="self-start"
           >
             <ChevronLeft className="w-4 h-4 shrink-0" />
             <span>返回设置</span>
-          </button>
+          </Button>
 
           {/* 实时雅集棋具微缩预览 */}
           <div
@@ -279,73 +280,69 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       ) : (
         <div className="flex flex-col gap-5">
           {/* 一、外观（精简两行分组，首屏立省 280px） */}
-          <section className="flex flex-col gap-2">
-            <h3 className="text-xs font-semibold xq-text-secondary px-1">外观</h3>
-            <div className="rounded-2xl xq-card overflow-hidden">
-              <div className="px-3.5 py-2.5 min-h-[52px] flex items-center justify-between gap-3">
-                <span className="text-sm font-medium xq-text-primary">主题明暗</span>
-                <div
-                  role="radiogroup"
-                  aria-label="主题明暗"
-                  className="grid grid-cols-2 gap-1 p-1 rounded-xl border"
-                  style={{
-                    backgroundColor: 'var(--xq-bg-surface)',
-                    borderColor: 'var(--xq-border-subtle)',
-                  }}
-                >
-                  {APPEARANCE_MODES.map((m) => {
-                    const active = activeMode === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => onUpdatePrefs({ theme: m.id })}
-                        className={`min-h-[40px] px-4 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-[background-color,color,box-shadow] duration-150 ${
-                          active ? 'xq-text-primary xq-segment-shadow' : 'xq-text-secondary'
-                        }`}
-                        style={active ? { backgroundColor: 'var(--xq-bg-elevated)' } : undefined}
-                      >
-                        {m.label}
-                      </button>
-                    );
-                  })}
+          <GroupedCard title="外观">
+            <div className="px-3.5 py-2.5 min-h-[52px] flex items-center justify-between gap-3">
+              <span className="text-sm font-medium xq-text-primary">主题明暗</span>
+              <div
+                role="radiogroup"
+                aria-label="主题明暗"
+                className="grid grid-cols-2 gap-1 p-1 rounded-xl border"
+                style={{
+                  backgroundColor: 'var(--xq-bg-surface)',
+                  borderColor: 'var(--xq-border-subtle)',
+                }}
+              >
+                {APPEARANCE_MODES.map((m) => {
+                  const active = activeMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => onUpdatePrefs({ theme: m.id })}
+                      className={`min-h-[40px] px-4 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-[background-color,color,box-shadow] duration-150 ${
+                        active ? 'xq-text-primary xq-segment-shadow' : 'xq-text-secondary'
+                      }`}
+                      style={active ? { backgroundColor: 'var(--xq-bg-elevated)' } : undefined}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSubview('appearance')}
+              className="w-full px-3.5 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-medium xq-text-primary">棋具套系与盘面</div>
+                <div className="text-xs xq-text-muted mt-0.5">
+                  {activeTheme.pieceLabel.split(' · ')[0]} · 同色系案台联动
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setSubview('appearance')}
-                className="w-full px-3.5 py-3 min-h-[52px] border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-medium xq-text-primary">棋具套系与盘面</div>
-                  <div className="text-xs xq-text-muted mt-0.5">
-                    {activeTheme.pieceLabel.split(' · ')[0]} · 同色系案台联动
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  aria-hidden="true"
+                  className="w-5 h-5 rounded-full flex items-center justify-center"
+                  style={{
+                    backgroundColor: activeSwatch.canvas,
+                    boxShadow: 'inset 0 0 0 1px var(--xq-border-strong)',
+                  }}
+                >
                   <span
-                    aria-hidden="true"
-                    className="w-5 h-5 rounded-full flex items-center justify-center"
-                    style={{
-                      backgroundColor: activeSwatch.canvas,
-                      boxShadow: 'inset 0 0 0 1px var(--xq-border-strong)',
-                    }}
-                  >
-                    <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: activeTheme.preview.boardSwatch }}
-                    />
-                  </span>
-                  <span className="text-xs font-medium xq-text-secondary">{activeTheme.name}</span>
-                  <ChevronRight className="w-4 h-4 xq-text-muted" />
-                </div>
-              </button>
-            </div>
-          </section>
+                    className="w-2 h-2 rounded-full"
+                    style={{ backgroundColor: activeTheme.preview.boardSwatch }}
+                  />
+                </span>
+                <span className="text-xs font-medium xq-text-secondary">{activeTheme.name}</span>
+                <ChevronRight className="w-4 h-4 xq-text-muted" />
+              </div>
+            </button>
+          </GroupedCard>
 
           {/* 二、对弈与声音（高频核心项直达首屏） */}
           <section className="flex flex-col gap-2.5">
@@ -407,13 +404,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             </div>
 
-            <div className="flex flex-col rounded-2xl xq-card">
+            <GroupedCard>
               <SwitchRow
                 label="落子音效"
                 checked={prefs.soundEnabled}
                 onChange={(next) => onUpdatePrefs({ soundEnabled: next })}
               />
-              <div className="border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <SwitchRow
                 label="语音唱谱"
                 description="播报中文着法"
@@ -428,15 +424,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }
                 }}
                 trailing={
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={handleTestVoice}
-                    className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-medium whitespace-nowrap xq-btn-secondary cursor-pointer"
                     title="试听中文着法语音"
+                    className="px-2.5"
                   >
                     <Volume2 className="w-3.5 h-3.5 shrink-0" />
                     <span>试听</span>
-                  </button>
+                  </Button>
                 }
                 footer={
                   voiceFeedback ? (
@@ -454,52 +451,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ) : null
                 }
               />
-              </div>
-              <div className="border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <SwitchRow
                 label="震动反馈"
                 description="走子、吃子与将军轻震"
                 checked={prefs.hapticsEnabled}
                 onChange={(next) => onUpdatePrefs({ hapticsEnabled: next })}
               />
-              </div>
-            </div>
+            </GroupedCard>
           </section>
 
           {/* 三、盘面与高级 */}
           <section className="flex flex-col gap-2.5">
             <h3 className="text-xs font-semibold xq-text-secondary px-1">盘面与高级</h3>
-            <div className="flex flex-col rounded-2xl xq-card">
+            <GroupedCard>
               <SwitchRow
                 label="棋盘坐标"
                 description="红方九~一、黑方 1~9"
                 checked={prefs.showCoordinates}
                 onChange={(next) => onUpdatePrefs({ showCoordinates: next })}
               />
-
-            </div>
+            </GroupedCard>
 
             {!isInstalled && (isInstallable || isIOS) && (
               <div>
                 {isInstallable ? (
-                  <button
-                    type="button"
-                    onClick={install}
-                    className="w-full min-h-[46px] rounded-xl xq-btn-engine-on text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
-                  >
+                  <Button variant="primary" fullWidth onClick={install} className="min-h-[46px] text-sm">
                     <Download className="w-4 h-4" />
                     <span>安装「象棋X」至手机桌面</span>
-                  </button>
+                  </Button>
                 ) : (
                   <div className="flex flex-col gap-2">
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      fullWidth
                       onClick={() => setShowIOSGuide((v) => !v)}
-                      className="w-full min-h-[46px] rounded-xl xq-btn-secondary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                      className="min-h-[46px] text-sm font-semibold"
                     >
                       <Download className="w-4 h-4" />
                       <span>添加到 iPhone / iPad 主屏幕</span>
-                    </button>
+                    </Button>
                     {showIOSGuide && (
                       <div className="p-3 rounded-xl text-xs xq-text-secondary xq-surface leading-relaxed">
                         1. 点击 Safari 底部工具栏的「分享」按钮。<br />
@@ -510,7 +500,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
             )}
-
           </section>
 
           {/* 底部恢复默认设置 */}
@@ -522,33 +511,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <>
                 <span className="text-xs xq-text-secondary">仅重置界面与交互偏好</span>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmReset(false)}
-                    className="min-h-[44px] px-3 rounded-lg xq-btn-secondary text-xs cursor-pointer"
-                  >
+                  <Button variant="secondary" onClick={() => setConfirmReset(false)}>
                     取消
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleResetDefaults}
-                    className="min-h-[44px] px-3 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer"
-                  >
+                  </Button>
+                  <Button variant="primary" onClick={handleResetDefaults}>
                     确认恢复
-                  </button>
+                  </Button>
                 </div>
               </>
             ) : (
               <>
                 <span className="text-xs xq-text-muted">更改即时生效</span>
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(true)}
-                  className="min-h-[44px] px-2.5 rounded-lg text-xs font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
+                <Button variant="ghost" onClick={() => setConfirmReset(true)}>
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>恢复默认设置</span>
-                </button>
+                </Button>
               </>
             )}
           </div>
