@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   BookmarkPlus,
   BookOpen,
@@ -6,6 +6,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { ActiveMatchDraft, MoveRecord, SandboxBranch } from '@xiangqix/core';
+import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
 import { BottomSheetModal } from '../ui';
 import { PlayMoveList } from './PlayMoveList';
 
@@ -57,6 +58,16 @@ export const PlayOverlays: React.FC<PlayOverlaysProps> = ({
   pendingConfirm,
   onClosePendingConfirm,
 }) => {
+  const resumeModalVisible = Boolean(showResumeModal && resumeDraft);
+
+  useEffect(() => {
+    if (!resumeModalVisible) return;
+    incrementOpenModalCount();
+    return () => {
+      decrementOpenModalCount();
+    };
+  }, [resumeModalVisible]);
+
   return (
     <>
       {/* 移动端上拉抽屉：着法棋谱与步进回看 */}
