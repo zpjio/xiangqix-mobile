@@ -31,8 +31,9 @@ const LOCAL_WEAPP_SFX: Record<string, string> = {
 const WEAPP_AUDIO_BASE = (process.env.TARO_APP_AUDIO_BASE_URL || '').replace(/\/+$/, '');
 // 语音就绪只要求将军/绝杀两段（完整着法字音包已从包内移除）。
 const WEAPP_VOICE_READY_KEYS = ['jiangjun', 'juesha'] as const;
-const weappAudioPool: Taro.InnerAudioContext[] = [];
-let weappPoolIdx = 0;
+const WEAPP_PRELOAD_SFX_KEYS = ['clack_normal', 'clack_capture', 'clack_check', 'clack_invalid'] as const;
+const weappClipCtxMap = new Map<string, Taro.InnerAudioContext>();
+let weappSfxPreloaded = false;
 
 function resolveWeappClipSrc(clipKey: string): string {
   return LOCAL_WEAPP_SFX[clipKey] || (WEAPP_AUDIO_BASE ? `${WEAPP_AUDIO_BASE}/${clipKey}.mp3` : '');
@@ -46,18 +47,38 @@ function hasWeappVoicePack(): boolean {
   return WEAPP_VOICE_PACK_READY;
 }
 
-function playWeappClip(clipKey: string): void {
+function getOrCreateWeappClipCtx(clipKey: string): Taro.InnerAudioContext | null {
+  const existing = weappClipCtxMap.get(clipKey);
+  if (existing) return existing;
   const src = resolveWeappClipSrc(clipKey);
-  if (!src) return;
+  if (!src) return null;
   try {
-    if (weappAudioPool.length < 4) {
-      const ctx = Taro.createInnerAudioContext();
-      ctx.obeyMuteSwitch = true;
-      weappAudioPool.push(ctx);
-    }
-    const ctx = weappAudioPool[weappPoolIdx % weappAudioPool.length];
-    weappPoolIdx = (weappPoolIdx + 1) % 4;
+    const ctx = Taro.createInnerAudioContext();
+    ctx.obeyMuteSwitch = true;
     ctx.src = src;
+    weappClipCtxMap.set(clipKey, ctx);
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
+/** 进入棋盘页时静默预建高频落子音效实例，消除 iOS 微信首步 150-300ms 冷启动延迟与快手吞音 */
+export function preloadWeappBoardSfx(): void {
+  if (weappSfxPreloaded) return;
+  if (typeof Taro.createInnerAudioContext !== 'function') return;
+  weappSfxPreloaded = true;
+  for (const key of WEAPP_PRELOAD_SFX_KEYS) {
+    getOrCreateWeappClipCtx(key);
+  }
+}
+
+function playWeappClip(clipKey: string): void {
+  const ctx = getOrCreateWeappClipCtx(clipKey);
+  if (!ctx) return;
+  try {
+    if (typeof ctx.stop === 'function') ctx.stop();
+    if (typeof ctx.seek === 'function') ctx.seek(0);
     ctx.play();
   } catch {
     // ignore missing audio clip in sandbox
@@ -249,11 +270,13 @@ function getWoodNoiseBuffer(ctx: AudioContext): AudioBuffer | null {
 export function playWoodClackSound(
   row: number,
   col: number,
-  options: { isCapture?: boolean; isCheck?: boolean; enabled?: boolean } = {}
+  options: { isCapture?: boolean; isCheck?: boolean; isMate?: boolean; enabled?: boolean } = {}
 ) {
   if (options.enabled === false) return;
   if (process.env.TARO_ENV === 'weapp') {
-    playWeappClip(options.isCheck ? 'clack_check' : options.isCapture ? 'clack_capture' : 'clack_normal');
+    playWeappClip(
+      options.isCheck || options.isMate ? 'clack_check' : options.isCapture ? 'clack_capture' : 'clack_normal'
+    );
     return;
   }
   const ctx = getAudioContext();
@@ -317,7 +340,7 @@ export function playWoodClackSound(
     triggerHit(now, baseFreq, 0.21, false);
   }
 
-  if (options.isCheck) {
+  if (options.isCheck || options.isMate) {
     // 将军低音铜锣微鸣 + 醒目清音
     const gong = ctx.createOscillator();
     const gongGain = ctx.createGain();
@@ -937,11 +960,18 @@ export function unlockAudioContext() {
   }
 }
 
+let lastSelectHapticAt = 0;
+
 export function triggerHapticFeedback(
-  kind: 'move' | 'capture' | 'check' | 'mate' | 'invalid',
+  kind: 'select' | 'move' | 'capture' | 'check' | 'mate' | 'invalid',
   enabled = true
 ) {
   if (!enabled) return;
+  if (kind === 'select') {
+    const now = Date.now();
+    if (now - lastSelectHapticAt < 80) return;
+    lastSelectHapticAt = now;
+  }
   triggerCrossPlatformHaptic(kind);
 }
 

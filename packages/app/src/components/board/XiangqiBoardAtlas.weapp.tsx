@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import Taro from '@tarojs/taro';
 import { Canvas, Image, Text, View } from '@tarojs/components';
 import { FontScheme, iccsToCoords, XiangqiThemeId } from '@xiangqix/core';
+import { preloadWeappBoardSfx } from '@/adapters/soundEffects';
 import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
 import { useAppStoreSelector } from '@/store/appStore';
 import { compositeXiangqiFrame } from '@/xiangqi-kit/raster/atlasCompositor';
@@ -386,6 +387,13 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   }, [ready, error]);
   const impactStartRef = useRef(0);
   const combatStartRef = useRef(0);
+  const moveStartRef = useRef(0);
+  const prevMoveKeyRef = useRef<string | null>(null);
+  const prevFlippedRef = useRef<boolean | undefined>(flipped);
+
+  useEffect(() => {
+    preloadWeappBoardSfx();
+  }, []);
   const latestRef = useRef({
     pieces,
     selectedPieceId,
@@ -420,6 +428,24 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   useEffect(() => {
     if (combatEffect) combatStartRef.current = nowMonotonicMs();
   }, [combatEffect?.id]);
+  useEffect(() => {
+    const moveKey = lastMove
+      ? `${lastMove.from.row},${lastMove.from.col}->${lastMove.to.row},${lastMove.to.col}`
+      : null;
+    const flipChanged = prevFlippedRef.current !== flipped;
+    prevFlippedRef.current = flipped;
+    if (!moveKey) {
+      prevMoveKeyRef.current = null;
+      moveStartRef.current = 0;
+      return;
+    }
+    if (!flipChanged && prevMoveKeyRef.current !== null && prevMoveKeyRef.current !== moveKey) {
+      moveStartRef.current = nowMonotonicMs();
+    } else if (!flipChanged && prevMoveKeyRef.current === null && ready) {
+      moveStartRef.current = nowMonotonicMs();
+    }
+    prevMoveKeyRef.current = moveKey;
+  }, [lastMove?.from.row, lastMove?.from.col, lastMove?.to.row, lastMove?.to.col, flipped, ready]);
 
   const draw = () => {
     const canvas = canvasRef.current;
@@ -446,6 +472,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       nowMs: nowMonotonicMs(),
       impactStartMs: impactStartRef.current,
       combatStartMs: combatStartRef.current,
+      moveStartMs: moveStartRef.current,
     });
 
     if (snap.arrows.length > 0) {
@@ -569,7 +596,9 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     if (!ready || suppressNativeCanvas) return;
     draw();
     const hasContinuousAnim = Boolean(selectedPieceId || checkedCamp);
-    const hasOneShotAnim = Boolean(combatEffect || impactEffect);
+    const hasMoveGlide =
+      Boolean(lastMove) && moveStartRef.current > 0 && nowMonotonicMs() - moveStartRef.current < 165;
+    const hasOneShotAnim = Boolean(combatEffect || impactEffect || hasMoveGlide);
     if (!hasContinuousAnim && !hasOneShotAnim) return;
 
     const rafHost = canvasRef.current as unknown as {

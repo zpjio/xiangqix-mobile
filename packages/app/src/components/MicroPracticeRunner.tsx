@@ -22,7 +22,7 @@ import {
   parseFen,
   serializeFen,
 } from '@xiangqix/core';
-import { playInvalidTapSound, playWoodClackSound } from '@/adapters/soundEffects';
+import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '@/adapters/soundEffects';
 import { BoardArrow, XiangqiBoard } from '@/components/board/XiangqiBoard';
 
 export interface MicroPracticeTask {
@@ -368,6 +368,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           setWrongMoveIccs(iccs);
           setSelectedSquare(null);
           if (prefs.soundEnabled) playInvalidTapSound(true);
+          triggerHapticFeedback('invalid', prefs.hapticsEnabled);
           setStatusMessage(`「${notation}」未切中要害（红虚线箭头），可再试一手或点击「看提示」对比正着。`);
           return;
         }
@@ -378,15 +379,21 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
         setWrongMoveIccs(null);
         setShowHintArrow(false);
         recentFensRef.current = [...recentFensRef.current.slice(-6), serializeFen(nextBoard, nextTurn)];
+        const inCheckAfter = isCampInCheck(nextBoard, nextTurn);
         if (prefs.soundEnabled) {
           playWoodClackSound(toRow, toCol, {
             isCapture: Boolean(captured),
-            isCheck: isCampInCheck(nextBoard, nextTurn),
+            isCheck: inCheckAfter,
+            isMate: deliversCheckmate,
             enabled: true,
           });
         }
+        triggerHapticFeedback(
+          deliversCheckmate ? 'mate' : inCheckAfter ? 'check' : captured ? 'capture' : 'move',
+          prefs.hapticsEnabled
+        );
 
-        const status = evaluateBoardEndState(nextBoard, nextTurn, 0);
+        const status = directWinStatus;
         if (status && status.winner === task.camp) {
           setStatusMessage(`正着「${notation}」一击绝杀！`);
           void finishWithReceipt(nextBoard, nextTurn, targetRounds, true);
@@ -464,13 +471,18 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
         setSelectedSquare(null);
         setSparringRound(nextRound);
         recentFensRef.current = [...recentFensRef.current.slice(-6), serializeFen(nextBoard, nextTurn)];
+        const sparringCheck = isCampInCheck(nextBoard, nextTurn);
         if (prefs.soundEnabled) {
           playWoodClackSound(toRow, toCol, {
             isCapture: Boolean(captured),
-            isCheck: isCampInCheck(nextBoard, nextTurn),
+            isCheck: sparringCheck,
             enabled: true,
           });
         }
+        triggerHapticFeedback(
+          sparringCheck ? 'check' : captured ? 'capture' : 'move',
+          prefs.hapticsEnabled
+        );
         runEngineSparringReply(nextBoard, nextTurn, nextRound);
       }
     },
@@ -480,6 +492,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
       finishWithReceipt,
       isMistakeTask,
       legalMoves,
+      prefs.hapticsEnabled,
       prefs.soundEnabled,
       runEngineSparringReply,
       solutionCursor,
@@ -515,11 +528,12 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
       }
       if (clicked && clicked.camp === task.camp) {
         setSelectedSquare({ row, col });
+        triggerHapticFeedback('select', prefs.hapticsEnabled);
       } else {
         setSelectedSquare(null);
       }
     },
-    [aiThinking, board, executeHumanMove, legalMoves, selectedSquare, stage, task.camp, turn]
+    [aiThinking, board, executeHumanMove, legalMoves, prefs.hapticsEnabled, selectedSquare, stage, task.camp, turn]
   );
 
   const boardArrows = useMemo<BoardArrow[]>(() => {

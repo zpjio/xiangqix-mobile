@@ -1716,9 +1716,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         if (cancelled) return;
         let targetThinkMs: number;
         if (isLowClock) {
-          targetThinkMs = 650 + Math.floor(Math.random() * 450);
+          targetThinkMs = 320 + Math.floor(Math.random() * 220);
         } else if (res.fromBook || moves.length < 4) {
-          targetThinkMs = 850 + Math.floor(Math.random() * 550);
+          targetThinkMs = 360 + Math.floor(Math.random() * 220);
         } else {
           const previewCoords = res.iccs ? iccsToCoords(res.iccs) : null;
           const previewTarget = previewCoords
@@ -1741,11 +1741,11 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             : false;
 
           if (previewCheck || isMajorCapture) {
-            targetThinkMs = 1900 + Math.floor(Math.random() * 1450);
+            targetThinkMs = 760 + Math.floor(Math.random() * 400);
           } else if (moves.length >= 10 && moves.length <= 44) {
-            targetThinkMs = 1400 + Math.floor(Math.random() * 1250);
+            targetThinkMs = 560 + Math.floor(Math.random() * 320);
           } else {
-            targetThinkMs = 1150 + Math.floor(Math.random() * 900);
+            targetThinkMs = 460 + Math.floor(Math.random() * 280);
           }
         }
 

@@ -183,7 +183,8 @@ export function triggerTaroHaptic(kind: HapticKind, enabled = true): void {
       }
     }
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      if (kind === 'move') navigator.vibrate(10);
+      if (kind === 'select') navigator.vibrate(6);
+      else if (kind === 'move') navigator.vibrate(10);
       else if (kind === 'capture') navigator.vibrate([14, 24, 14]);
       else if (kind === 'check') navigator.vibrate([20, 28, 20]);
       else if (kind === 'mate') navigator.vibrate([32, 36, 48, 34, 72]);

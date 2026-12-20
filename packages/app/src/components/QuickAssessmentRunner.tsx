@@ -16,7 +16,7 @@ import {
   isCampInCheck,
   parseFen,
 } from '@xiangqix/core';
-import { playInvalidTapSound, playWoodClackSound } from '@/adapters/soundEffects';
+import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '@/adapters/soundEffects';
 import { BoardArrow, XiangqiBoard } from '@/components/board/XiangqiBoard';
 
 interface QuickAssessmentRunnerProps {
@@ -116,6 +116,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
       );
       if (!legal) {
         if (prefs.soundEnabled) playInvalidTapSound(true);
+        triggerHapticFeedback('invalid', prefs.hapticsEnabled);
         setTapHint('该落点不符合该棋子的走法规则，请按绿点提示落子。');
         return;
       }
@@ -159,15 +160,26 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
         },
       ]);
 
+      const captured = Boolean(baseParsed.board[toRow][toCol]);
+      const inCheckAfter = isCampInCheck(nextBoard, oppCamp);
       if (prefs.soundEnabled) {
         if (isCorrect) {
-          playWoodClackSound(toRow, toCol, { enabled: true });
+          playWoodClackSound(toRow, toCol, {
+            isCapture: captured,
+            isCheck: inCheckAfter,
+            isMate: deliversCheckmate,
+            enabled: true,
+          });
         } else {
           playInvalidTapSound(true);
         }
       }
+      triggerHapticFeedback(
+        !isCorrect ? 'invalid' : deliversCheckmate ? 'mate' : inCheckAfter ? 'check' : captured ? 'capture' : 'move',
+        prefs.hapticsEnabled
+      );
     },
-    [baseParsed.board, currentFeedback, hintUsedForCurrent, legalMoves, outcome, prefs.soundEnabled, question]
+    [baseParsed.board, currentFeedback, hintUsedForCurrent, legalMoves, outcome, prefs.hapticsEnabled, prefs.soundEnabled, question]
   );
 
   const handleSquareClick = useCallback(
@@ -192,24 +204,28 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
         }
         if (piece && piece.camp === question.camp) {
           setSelectedSquare({ row, col });
+          triggerHapticFeedback('select', prefs.hapticsEnabled);
           setTapHint(null);
           return;
         }
         if (prefs.soundEnabled) playInvalidTapSound(true);
+        triggerHapticFeedback('invalid', prefs.hapticsEnabled);
         setTapHint('该落点不符合该棋子的走法规则，请按绿点提示落子。');
         return;
       }
       if (piece && piece.camp === question.camp) {
         setSelectedSquare({ row, col });
+        triggerHapticFeedback('select', prefs.hapticsEnabled);
         setTapHint(null);
       } else if (piece && piece.camp !== question.camp) {
         if (prefs.soundEnabled) playInvalidTapSound(true);
+        triggerHapticFeedback('invalid', prefs.hapticsEnabled);
         setTapHint(`本题轮到${question.camp === 'red' ? '红方' : '黑方'}走子，请先点选己方棋子。`);
       } else {
         setSelectedSquare(null);
       }
     },
-    [baseParsed.board, currentFeedback, legalMoves, outcome, prefs.soundEnabled, question.camp, selectedSquare, submitMove]
+    [baseParsed.board, currentFeedback, legalMoves, outcome, prefs.hapticsEnabled, prefs.soundEnabled, question.camp, selectedSquare, submitMove]
   );
 
   const handleAdvance = () => {

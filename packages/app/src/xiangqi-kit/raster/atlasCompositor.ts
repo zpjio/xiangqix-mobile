@@ -24,6 +24,7 @@ export interface CompositeFrameParams {
   nowMs?: number;
   impactStartMs?: number;
   combatStartMs?: number;
+  moveStartMs?: number;
   /** 可选：锁定精确帧号（用于 0-60 帧审片器与确定性黄金图测试） */
   forcedCombatFrame?: number | null;
   reducedMotion?: boolean;
@@ -144,6 +145,7 @@ export function compositeXiangqiFrame(
     nowMs = 0,
     impactStartMs = 0,
     combatStartMs = 0,
+    moveStartMs = 0,
     forcedCombatFrame = null,
     reducedMotion = false,
   } = params;
@@ -320,10 +322,20 @@ export function compositeXiangqiFrame(
     }
   }
 
-  // Layer 5: 棋子层（先绘常规棋子，最后绘选中悬浮棋子保证层级最高）
+  const MOVE_GLIDE_MS = 145;
+  const glideElapsed =
+    !reducedMotion && lastMove && moveStartMs > 0 ? nowMs - moveStartMs : -1;
+  const isGlideActive = glideElapsed >= 0 && glideElapsed < MOVE_GLIDE_MS;
+  const glideToRow = isGlideActive && lastMove ? lastMove.to.row : -1;
+  const glideToCol = isGlideActive && lastMove ? lastMove.to.col : -1;
+
+  // Layer 5: 棋子层（先绘常规棋子，再绘滑行中棋子，最后绘选中悬浮棋子保证层级最高）
   const orderedPieces = [...pieces].sort((a, b) => {
     if (a.id === selectedPieceId) return 1;
     if (b.id === selectedPieceId) return -1;
+    const aGlide = isGlideActive && a.row === glideToRow && a.col === glideToCol;
+    const bGlide = isGlideActive && b.row === glideToRow && b.col === glideToCol;
+    if (aGlide !== bGlide) return aGlide ? 1 : -1;
     return a.row - b.row;
   });
 
@@ -396,6 +408,28 @@ export function compositeXiangqiFrame(
       }
 
       drawSpriteCentered(ctx, piecesCanvas, sprite, pt.x, pt.y + liftY, liftScale, liftScale, 1);
+    } else if (isGlideActive && lastMove && piece.row === glideToRow && piece.col === glideToCol) {
+      const t = Math.max(0, Math.min(1, glideElapsed / MOVE_GLIDE_MS));
+      const ease = 1 - Math.pow(1 - t, 3);
+      const fromPt = coordOf(lastMove.from.row, lastMove.from.col);
+      const gx = fromPt.x + (pt.x - fromPt.x) * ease;
+      const gy = fromPt.y + (pt.y - fromPt.y) * ease;
+      const arc = Math.sin(t * Math.PI);
+      const liftY = -7 * arc * scale;
+      const glideScale = 1 + 0.07 * arc;
+      if (manifest.markerSprites.selected_shadow && arc > 0.05) {
+        drawSpriteCentered(
+          ctx,
+          piecesCanvas,
+          manifest.markerSprites.selected_shadow,
+          gx,
+          gy + 5 * arc * scale,
+          0.92 + 0.06 * arc,
+          0.8 + 0.05 * arc,
+          0.45 * arc
+        );
+      }
+      drawSpriteCentered(ctx, piecesCanvas, sprite, gx, gy + liftY, glideScale, glideScale, 1);
     } else if (isLanding) {
       const lp = Math.max(0, Math.min(1, (nowMs - impactStartMs) / 180));
       let ly = 0;

@@ -1,6 +1,6 @@
 export type RuntimePlatform = 'weapp' | 'ios' | 'android' | 'harmony' | 'web';
 
-export type HapticKind = 'move' | 'capture' | 'check' | 'mate' | 'invalid';
+export type HapticKind = 'select' | 'move' | 'capture' | 'check' | 'mate' | 'invalid';
 
 export interface SystemSafeInsets {
   statusBarTopPx: number;

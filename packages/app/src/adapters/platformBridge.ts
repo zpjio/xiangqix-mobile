@@ -215,7 +215,7 @@ export function applyPlatformShellAttributes(): PlatformEnvironmentInfo {
 }
 
 export function triggerCrossPlatformHaptic(
-  kind: 'move' | 'capture' | 'check' | 'mate' | 'invalid'
+  kind: 'select' | 'move' | 'capture' | 'check' | 'mate' | 'invalid'
 ): void {
   triggerTaroHaptic(kind, true);
 }
