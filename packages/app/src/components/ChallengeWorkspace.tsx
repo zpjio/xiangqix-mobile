@@ -1173,19 +1173,19 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             <div className="flex items-center justify-between lg:justify-start gap-2.5 text-[12px] font-semibold xq-text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <Award className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>棋力定级中枢</span>
+                <span>棋力定级</span>
               </span>
               <span className="font-mono-tabular">5 题 · 约 3 分钟</span>
             </div>
             <h1 className="text-[24px] font-bold font-serif-sc xq-text-primary leading-tight">
-              棋力待定级
+              测一测当前棋力
             </h1>
             <p className="text-[13px] xq-text-secondary leading-relaxed">
-              5 道阶梯实战题校准初始段位，自动生成开中残薄弱诊断。
+              5 道实战题测出当前段位，找出开中残短板。
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-[1.45fr_1fr] gap-2.5 shrink-0 lg:min-w-[310px]">
+          <div className="grid grid-cols-[1.45fr_1fr] gap-2.5 shrink-0 lg:min-w-[310px]">
             <button
               type="button"
               onClick={() => setSubView('quick-test')}

@@ -55,7 +55,7 @@ export const QUICK_ASSESSMENT_QUESTIONS: QuickAssessmentQuestion[] = [
     title: '一步杀法 · 铁门栓',
     tag: '基本杀法',
     phase: 'middlegame',
-    difficultyLabel: '业余七级',
+    difficultyLabel: '业余1级',
     tierWeight: 1,
     fen: '3k5/3aa4/9/9/2R6/9/9/4C4/9/4K4 w - - 0 1',
     camp: 'red',
@@ -70,7 +70,7 @@ export const QUICK_ASSESSMENT_QUESTIONS: QuickAssessmentQuestion[] = [
     title: '战术配合 · 马后炮',
     tag: '子力配合',
     phase: 'middlegame',
-    difficultyLabel: '业余五级',
+    difficultyLabel: '业余3级',
     tierWeight: 2,
     fen: '4ka3/4p4/9/9/4N4/9/9/3C5/9/4K4 w - - 0 1',
     camp: 'red',
@@ -85,7 +85,7 @@ export const QUICK_ASSESSMENT_QUESTIONS: QuickAssessmentQuestion[] = [
     title: '开局防飞刀 · 反吃冒进炮',
     tag: '开局避坑',
     phase: 'opening',
-    difficultyLabel: '业余三级',
+    difficultyLabel: '业余4级',
     tierWeight: 2,
     fen: 'rnbakab1r/9/6nc1/p1p1p1p1p/9/9/P1P1c1P1P/1C2C1N2/9/RNBAKAB1R w - - 0 1',
     camp: 'red',
@@ -101,14 +101,14 @@ export const QUICK_ASSESSMENT_QUESTIONS: QuickAssessmentQuestion[] = [
     title: '中局危局 · 先手卧槽反杀',
     tag: '攻守转换',
     phase: 'middlegame',
-    difficultyLabel: '业余一级',
+    difficultyLabel: '业余6级',
     tierWeight: 3,
-    fen: '3k1a3/3pp4/9/9/3N5/9/9/9/1R5r1/4K4 w - - 0 1',
+    fen: '4ka3/4a4/3P5/1N7/9/9/9/9/1R5r1/5K3 w - - 0 1',
     camp: 'red',
-    prompt: '黑底车虎视眈眈，红方如何抢先手反杀锁定胜局？',
-    hint: '抢占七路卧槽位叫将，逼黑将移位后底车绝杀。',
-    bestMoveIccs: 'd5c7',
-    explanation: '马六进七先手卧槽叫将，逼黑将平五后车八进八沉底绝杀，防守反击贵在先手。',
+    prompt: '黑底车虎视眈眈，直接沉底车会被黑士挡住，如何抢先手卧槽反杀？',
+    hint: '红马先跃七路卧槽位叫将，逼黑将平四后再用底车沉底绝杀。',
+    bestMoveIccs: 'b6c8',
+    explanation: '马八进七先手卧槽叫将，逼黑将平四后车八进八沉底绝杀（红兵控住四路肋道）；若直接车八进八会被黑士退四挡住。',
   },
   {
     id: 'qa-5-endgame-kill',
@@ -116,11 +116,11 @@ export const QUICK_ASSESSMENT_QUESTIONS: QuickAssessmentQuestion[] = [
     title: '实用残局 · 破士高钓马',
     tag: '残局定胜',
     phase: 'endgame',
-    difficultyLabel: '业余初段',
+    difficultyLabel: '业余7级',
     tierWeight: 3,
-    fen: '3pk4/4ap3/9/9/5N3/9/4R4/9/9/4K4 w - - 0 1',
+    fen: '3pk4/4ap3/9/9/5N3/9/4R4/9/7r1/4K4 w - - 0 1',
     camp: 'red',
-    prompt: '车马残局攻势正盛，找出逼将入角、构成高钓马绝杀的第一步。',
+    prompt: '黑车已逼近底线，找出先手破士逼将入角、构成高钓马绝杀的正着。',
     hint: '中路重车直接砍破黑士叫将，逼黑将躲入六路底角。',
     bestMoveIccs: 'e3e8',
     explanation: '车五进五砍士叫将，黑将避入底角后红马四进三成高钓马绝杀。',
@@ -190,7 +190,7 @@ export const ANTI_TRAP_SCENARIOS: AntiTrapScenario[] = [
 ];
 
 export function calibrateQuickAssessmentResult(
-  answers: { questionId: string; correct: boolean }[]
+  answers: { questionId: string; correct: boolean; usedHint?: boolean }[]
 ): QuickAssessmentOutcome {
   let weightedScore = 0;
   let maxWeight = 0;
@@ -207,16 +207,16 @@ export function calibrateQuickAssessmentResult(
     const ans = answers.find((a) => a.questionId === q.id);
     if (ans?.correct) {
       correctCount += 1;
-      weightedScore += q.tierWeight;
+      weightedScore += ans.usedHint ? q.tierWeight * 0.5 : q.tierWeight;
     } else {
       missedPhaseCounts[q.phase] += 1;
       missedQuestionIds.push(q.id);
     }
   }
 
-  // 根据 5 题加权得分定级在 920 ~ 1620 ELO 区间（业余八级 ~ 业余初段）
+  // 根据 5 题加权得分定级在 760 ~ 1620 ELO 区间（业余1级 ~ 业余7级）
   const ratio = maxWeight > 0 ? weightedScore / maxWeight : 0;
-  const calibratedElo = Math.round(920 + ratio * 700);
+  const calibratedElo = Math.round(760 + ratio * 860);
   const rankName = getRankForElo(calibratedElo).current.name;
 
   const weakPhases = (Object.entries(missedPhaseCounts) as [GamePhase, number][])

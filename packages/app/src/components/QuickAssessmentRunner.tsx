@@ -32,6 +32,7 @@ interface QuickAssessmentRunnerProps {
 interface AnswerRecord {
   questionId: string;
   correct: boolean;
+  usedHint?: boolean;
   skipped?: boolean;
   playedIccs: string;
   playedNotation: string;
@@ -59,6 +60,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedSquare, setSelectedSquare] = useState<{ row: number; col: number } | null>(null);
   const [showHint, setShowHint] = useState(false);
+  const [hintUsedForCurrent, setHintUsedForCurrent] = useState(false);
   const [answers, setAnswers] = useState<AnswerRecord[]>([]);
   const [currentFeedback, setCurrentFeedback] = useState<{
     correct: boolean;
@@ -133,7 +135,11 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
         : question.bestMoveIccs;
 
       const accepted = new Set([question.bestMoveIccs, ...(question.acceptedIccs || [])]);
-      const isCorrect = accepted.has(playedIccs);
+      const oppCamp = question.camp === 'red' ? 'black' : 'red';
+      const nextBoard = applyMoveOnBoard(baseParsed.board, fromRow, fromCol, toRow, toCol).nextBoard;
+      const deliversCheckmate =
+        isCampInCheck(nextBoard, oppCamp) && getAllLegalMoves(nextBoard, oppCamp).length === 0;
+      const isCorrect = accepted.has(playedIccs) || deliversCheckmate;
 
       setSelectedSquare(null);
       setCurrentFeedback({
@@ -144,7 +150,13 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
       });
       setAnswers((prev) => [
         ...prev.filter((a) => a.questionId !== question.id),
-        { questionId: question.id, correct: isCorrect, playedIccs, playedNotation },
+        {
+          questionId: question.id,
+          correct: isCorrect,
+          usedHint: hintUsedForCurrent,
+          playedIccs,
+          playedNotation,
+        },
       ]);
 
       if (prefs.soundEnabled) {
@@ -155,7 +167,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
         }
       }
     },
-    [baseParsed.board, currentFeedback, legalMoves, outcome, prefs.soundEnabled, question]
+    [baseParsed.board, currentFeedback, hintUsedForCurrent, legalMoves, outcome, prefs.soundEnabled, question]
   );
 
   const handleSquareClick = useCallback(
@@ -205,6 +217,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
       setCurrentIdx((i) => i + 1);
       setSelectedSquare(null);
       setShowHint(false);
+      setHintUsedForCurrent(false);
       setTapHint(null);
       setCurrentFeedback(null);
       return;
@@ -261,9 +274,10 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   if (outcome) {
     const snap = initialSnapshotRef.current;
     const isFirstCalibration = !snap.hasCompletedQuickTest && !snap.hasRankedGames;
+    const isUnrankedRecalibration = snap.hasCompletedQuickTest && !snap.hasRankedGames;
     const isUpwardCalibration =
       !snap.hasCompletedQuickTest && snap.hasRankedGames && outcome.calibratedElo > snap.currentElo;
-    const preservedHigherRank = !isFirstCalibration && !isUpwardCalibration;
+    const preservedHigherRank = !isFirstCalibration && !isUnrankedRecalibration && !isUpwardCalibration;
     const preservedRankName = getRankForElo(snap.currentElo).current.name;
 
     return (
@@ -277,6 +291,8 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               <div className="text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
                 {isFirstCalibration
                   ? '3 分钟快测 · 初始定级回执'
+                  : isUnrankedRecalibration
+                  ? '3 分钟快测 · 初始段位已更新'
                   : isUpwardCalibration
                   ? '3 分钟快测 · 段位向上校准'
                   : '3 分钟快测 · 棋力复测回执'}
@@ -354,8 +370,11 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   return (
     <div className="w-full max-w-5xl mx-auto flex flex-col lg:grid lg:grid-cols-[minmax(0,520px)_minmax(300px,1fr)] lg:items-start gap-3 lg:gap-5 py-1">
       <div className="flex flex-col gap-2 w-full">
-        {/* 顶部进度栏 */}
-        <div className="flex items-center justify-between gap-2 min-h-[44px]">
+        {/* 顶部进度栏（右侧避让微信小程序胶囊） */}
+        <div
+          className="flex items-center justify-between gap-2 min-h-[44px]"
+          style={{ paddingRight: 'var(--xq-capsule-right-inset, 0px)' }}
+        >
           <button
             type="button"
             onClick={onExit}
@@ -478,7 +497,13 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={() => setShowHint((v) => !v)}
+              onClick={() => {
+                setShowHint((v) => {
+                  const next = !v;
+                  if (next) setHintUsedForCurrent(true);
+                  return next;
+                });
+              }}
               className="min-h-[44px] rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Eye className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} />

@@ -1099,10 +1099,10 @@ export function handleApplyQuickAssessment(
   const hasRankedGames = prevRank.rankedGames > 0;
   let nextElo = prevRank.elo;
   let nextDelta = prevRank.lastDelta;
-  if (!hasCompletedBefore && !hasRankedGames) {
+  if (!hasRankedGames) {
     nextElo = outcome.calibratedElo;
     nextDelta = nextElo - prevRank.elo;
-  } else if (!hasCompletedBefore && hasRankedGames && outcome.calibratedElo > prevRank.elo) {
+  } else if (!hasCompletedBefore && outcome.calibratedElo > prevRank.elo) {
     nextElo = outcome.calibratedElo;
     nextDelta = nextElo - prevRank.elo;
   }
