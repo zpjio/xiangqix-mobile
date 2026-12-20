@@ -2150,7 +2150,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
   // 悔棋（沙盒内先退沙盒步，主线退至己方上一步）
   const handleUndo = () => {
-    if (isBotThinking) return;
+    if (isBotThinking) {
+      setIsBotThinking(false);
+    }
     setPendingTapTarget(null);
     if (sandboxBranch) {
       if (sandboxBranch.activePly > 1) {
@@ -2390,6 +2392,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   );
 
   const drawOfferPendingRef = useRef(false);
+  const endStateRef = useRef<GameEndState | null>(null);
+
+  endStateRef.current = endState;
 
   const handleOfferDraw = async () => {
     if (endState || drawOfferPendingRef.current) return;
@@ -2422,7 +2427,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       } finally {
         drawOfferPendingRef.current = false;
       }
-      if (endState || currentPosition.fen !== targetFen) return;
+      if (endStateRef.current || latestFenRef.current !== targetFen) return;
     }
 
     const aiScore = humanCamp === 'red' ? -scoreCp : scoreCp;
@@ -2447,6 +2452,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       label: winner === 'red' ? '红方胜' : '黑方胜',
       detail: `${loser === 'red' ? '红方' : '黑方'}主动认输`,
     });
+    setIsBotThinking(false);
     setSealDismissed(false);
     setClockRunning(false);
   };
@@ -3532,7 +3538,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           <div className="xq-board-stage grid grid-cols-3 gap-2">
             <button
               type="button"
-              disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0) || isBotThinking}
+              disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)}
               onClick={handleUndo}
               className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
             >

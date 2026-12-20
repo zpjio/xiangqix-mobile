@@ -66,7 +66,7 @@ export const PlaySeatBar: React.FC<PlaySeatBarProps> = React.memo(({
 }) => {
   const isRed = camp === 'red';
   const showClock = clockPreset !== 'none';
-  const lowTime = showClock && clockMs <= 30000;
+  const lowTime = showClock && clockMs <= 10000;
   const isHumanSeat = opponentMode === 'ai' && camp === humanCamp;
   const isOpponentThinking = opponentMode === 'ai' && camp !== humanCamp && isActiveTurn && isBotThinking;
   const showEmbeddedEval = isTopSeat && analysisEnabled;

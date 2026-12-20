@@ -14,7 +14,6 @@ import {
   Cloud,
   CloudOff,
   Coins,
-  Laptop,
   LogOut,
   Mail,
   Monitor,
@@ -22,7 +21,6 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  Smartphone,
   Trash2,
   UserCheck,
   X,
@@ -32,7 +30,6 @@ import {
   AccountSessionState,
   EntitlementsResponse,
   InboxMessageDto,
-  LinkedDevice,
   MessageCategory,
   MobileTab,
   UserPreferences,
@@ -63,6 +60,7 @@ import { analyzeMistakeWeaknessProfile } from '@xiangqix/core';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
 import { syncSheetBodyScrollLock } from './ui/BottomSheetModal';
+import { LinkedDevicesCard } from './account/LinkedDevicesCard';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { MembershipSheet } from './MembershipSheet';
 import { ToggleSwitch } from './ui';
@@ -175,8 +173,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [profileErr, setProfileErr] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
-  const [confirmRemoveDeviceId, setConfirmRemoveDeviceId] = useState<string | null>(null);
-  const [confirmRemoveAllOthers, setConfirmRemoveAllOthers] = useState(false);
   const [checkInNotice, setCheckInNotice] = useState<string | null>(null);
   const [ledgerExpanded, setLedgerExpanded] = useState(false);
   const [showRedeem, setShowRedeem] = useState(false);
@@ -410,12 +406,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     onUpdateProfile({ nickname: nickChars.slice(0, 14).join(''), sealChar: cleanSeal });
     setIsEditingProfile(false);
     setProfileErr(null);
-  };
-
-  const renderDeviceIcon = (platform: LinkedDevice['platform']) => {
-    if (platform === 'mobile') return Smartphone;
-    if (platform === 'desktop-mac' || platform === 'desktop-win') return Laptop;
-    return Monitor;
   };
 
   const renderSyncSummary = () => {
@@ -1556,125 +1546,12 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               </div>
 
               {/* 已绑定终端列表 */}
-              <div
-                className="rounded-2xl xq-surface border overflow-hidden"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div
-                  className="px-4 py-3 border-b flex items-center justify-between gap-2"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <span className="text-xs font-semibold xq-text-primary">
-                    已绑定终端 ({session.sync.devices.length})
-                  </span>
-                  {session.isLoggedIn && session.sync.devices.filter((d) => !d.isCurrent).length >= 2 ? (
-                    confirmRemoveAllOthers ? (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmRemoveAllOthers(false)}
-                          className="px-2 py-0.5 rounded-md xq-btn-secondary text-xs cursor-pointer"
-                        >
-                          取消
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const others = session.sync.devices.filter((d) => !d.isCurrent);
-                            for (const dev of others) onRemoveDevice(dev.id);
-                            setConfirmRemoveAllOthers(false);
-                          }}
-                          className="px-2 py-0.5 rounded-md text-xs font-semibold cursor-pointer"
-                          style={{ backgroundColor: 'var(--xq-accent-crimson)', color: 'var(--xq-text-on-danger)' }}
-                        >
-                          确认全下线
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmRemoveAllOthers(true)}
-                        className="text-xs font-medium cursor-pointer"
-                        style={{ color: 'var(--xq-accent-crimson)' }}
-                      >
-                        下线其他全部
-                      </button>
-                    )
-                  ) : (
-                    <span className="text-xs xq-text-muted">{platformEnv.label}</span>
-                  )}
-                </div>
-
-                <div>
-                  {session.sync.devices.map((dev, idx) => {
-                    const DevIcon = renderDeviceIcon(dev.platform);
-                    const confirmingThis = confirmRemoveDeviceId === dev.id;
-                    return (
-                      <div
-                        key={dev.id}
-                        className={`px-4 py-3 flex items-center justify-between gap-3 min-h-[56px] ${idx > 0 ? 'border-t' : ''}`}
-                        style={{ borderColor: 'var(--xq-border-subtle)' }}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className="w-9 h-9 rounded-xl xq-elevated border flex items-center justify-center shrink-0"
-                            style={{ borderColor: 'var(--xq-border-subtle)' }}
-                          >
-                            <DevIcon className="w-4 h-4 xq-text-secondary" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold xq-text-primary truncate">
-                              {dev.name}
-                              {dev.isCurrent && (
-                                <span className="font-normal ml-1.5" style={{ color: 'var(--xq-accent-jade)' }}>
-                                  · 本机
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-xs xq-text-muted truncate font-mono-tabular">
-                              {dev.appLabel} · {dev.isCurrent ? dev.locationHint : formatSyncRelativeTime(dev.lastActiveAt)}
-                            </div>
-                          </div>
-                        </div>
-
-                        {!dev.isCurrent && session.isLoggedIn && (
-                          confirmingThis ? (
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setConfirmRemoveDeviceId(null)}
-                                className="min-h-[44px] px-2 rounded-lg xq-btn-secondary text-xs cursor-pointer"
-                              >
-                                取消
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setConfirmRemoveDeviceId(null);
-                                  onRemoveDevice(dev.id);
-                                }}
-                                className="min-h-[44px] px-2 rounded-lg text-xs font-semibold cursor-pointer"
-                                style={{ backgroundColor: 'var(--xq-accent-crimson)', color: 'var(--xq-text-on-danger)' }}
-                              >
-                                确认下线
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmRemoveDeviceId(dev.id)}
-                              aria-label={`移除终端 ${dev.name}`}
-                              className="min-w-[42px] min-h-[44px] -mr-1.5 rounded-xl xq-text-muted hover:text-[var(--xq-accent-crimson)] flex items-center justify-center shrink-0 cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <LinkedDevicesCard
+                devices={session.sync.devices}
+                isLoggedIn={session.isLoggedIn}
+                platformLabel={platformEnv.label}
+                onRemoveDevice={onRemoveDevice}
+              />
 
             </div>
           )}
