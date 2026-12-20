@@ -15,7 +15,9 @@ import {
   ShieldCheck,
   Swords,
   Target,
+  Flame,
   Trash2,
+  Trophy,
 } from 'lucide-react';
 import {
   ANTI_TRAP_SCENARIOS,
@@ -39,6 +41,10 @@ import { MicroPracticeReceipt, MicroPracticeRunner, MicroPracticeTask } from './
 import { OnboardingStage } from './OnboardingStage';
 import { QuickAssessmentRunner } from './QuickAssessmentRunner';
 import { SegmentedTabs } from './ui';
+import {
+  isWeappSubscribeSceneConfigured,
+  requestWeappSubscribe,
+} from '@/adapters/weappSubscribe';
 
 interface ChallengeWorkspaceProps {
   prefs: UserPreferences;
@@ -74,6 +80,29 @@ interface ChallengeWorkspaceProps {
 
 type TopicTab = 'mistakes' | 'antitrap' | 'tactics' | 'endgame';
 type SubView = 'hub' | 'topics' | 'quick-test' | 'micro-practice' | 'blindfold' | 'onboarding';
+
+const SESSION_BATCH_SIZE = 5;
+
+interface SessionQueueEntry {
+  task: MicroPracticeTask;
+  isRetry?: boolean;
+}
+
+interface SessionSummaryState {
+  initialCount: number;
+  firstPassCleanCount: number;
+  requeuedCount: number;
+  maxCombo: number;
+  elapsedSec: number;
+}
+
+function formatSessionDuration(sec: number): string {
+  const safe = Math.max(1, Math.round(sec));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  if (m === 0) return `${s} 秒`;
+  return `${m} 分 ${s} 秒`;
+}
 
 function getMistakePhase(ply: number): 'opening' | 'middlegame' | 'endgame' {
   if (ply <= 14) return 'opening';
@@ -124,8 +153,20 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   const [subView, setSubView] = useState<SubView>('hub');
   /** 微实战结束后回到发起它的那一层（首页 / 专题列表） */
   const [practiceOrigin, setPracticeOrigin] = useState<'hub' | 'topics'>('hub');
-  const [activeQueue, setActiveQueue] = useState<MicroPracticeTask[]>([]);
+  const [fullQueue, setFullQueue] = useState<MicroPracticeTask[]>([]);
+  const [nextBatchStartIdx, setNextBatchStartIdx] = useState(0);
+  const [sessionQueue, setSessionQueue] = useState<SessionQueueEntry[]>([]);
   const [queueIndex, setQueueIndex] = useState(0);
+  const [sessionCombo, setSessionCombo] = useState(0);
+  const [sessionMaxCombo, setSessionMaxCombo] = useState(0);
+  const [sessionClearedCount, setSessionClearedCount] = useState(0);
+  const [sessionFirstPassClean, setSessionFirstPassClean] = useState(0);
+  const [sessionRequeuedIds, setSessionRequeuedIds] = useState<Record<string, boolean>>({});
+  const [sessionCompletedSlots, setSessionCompletedSlots] = useState<Record<number, boolean>>({});
+  const [sessionStartedAt, setSessionStartedAt] = useState<number>(() => Date.now());
+  const [sessionSummary, setSessionSummary] = useState<SessionSummaryState | null>(null);
+  const [sessionSubscribing, setSessionSubscribing] = useState(false);
+  const [sessionSubscribeNotice, setSessionSubscribeNotice] = useState('');
   const [localClearedAntiTrapIds, setLocalClearedAntiTrapIds] = useState<Record<string, boolean>>({});
 
   const handleSelectTopicTab = (nextTab: TopicTab) => {
@@ -328,12 +369,33 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     sparringDifficulty: 'am-3',
   });
 
+  const startSessionBatch = (tasks: MicroPracticeTask[], startIdx = 0) => {
+    if (tasks.length === 0) return;
+    const safeStart = Math.max(0, Math.min(startIdx, tasks.length - 1));
+    const batchEnd = Math.min(tasks.length, safeStart + SESSION_BATCH_SIZE);
+    const batchEntries: SessionQueueEntry[] = tasks
+      .slice(safeStart, batchEnd)
+      .map((task) => ({ task, isRetry: false }));
+    setFullQueue(tasks);
+    setNextBatchStartIdx(batchEnd);
+    setSessionQueue(batchEntries);
+    setQueueIndex(0);
+    setSessionCombo(0);
+    setSessionMaxCombo(0);
+    setSessionClearedCount(0);
+    setSessionFirstPassClean(0);
+    setSessionRequeuedIds({});
+    setSessionCompletedSlots({});
+    setSessionStartedAt(Date.now());
+    setSessionSummary(null);
+    setSessionSubscribeNotice('');
+    setSubView('micro-practice');
+  };
+
   const launchMicroPractice = (tasks: MicroPracticeTask[], startIdx = 0) => {
     if (tasks.length === 0) return;
-    setActiveQueue(tasks);
-    setQueueIndex(startIdx);
     setPracticeOrigin(subView === 'topics' ? 'topics' : 'hub');
-    setSubView('micro-practice');
+    startSessionBatch(tasks, startIdx);
   };
 
   const handleLaunchTodayRecommended = () => {
@@ -356,15 +418,39 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   };
 
   const handleCompleteMicroPractice = (receipt: MicroPracticeReceipt) => {
-    if (receipt.sourceKind === 'mistake') {
-      onReviewMistakeOutcome(receipt.taskId, true);
-    } else if (receipt.sourceKind === 'tactic') {
-      onMasterTactic(receipt.taskId, Math.max(1, receipt.attemptsOnKeyMove + 1));
-    } else if (receipt.sourceKind === 'endgame') {
-      onClearEndgame(receipt.taskId, Math.max(1, receipt.sparringCompletedRounds + 1));
-    } else if (receipt.sourceKind === 'anti-trap') {
-      setLocalClearedAntiTrapIds((prev) => ({ ...prev, [receipt.taskId]: true }));
-      onClearAntiTrap?.(receipt.taskId, Math.max(1, receipt.sparringCompletedRounds));
+    if (sessionCompletedSlots[queueIndex]) return;
+    setSessionCompletedSlots((prev) => ({ ...prev, [queueIndex]: true }));
+    const currentEntry = sessionQueue[queueIndex];
+    const isRetryPass = Boolean(currentEntry?.isRetry);
+
+    if (!isRetryPass) {
+      if (receipt.sourceKind === 'mistake') {
+        onReviewMistakeOutcome(receipt.taskId, true);
+      } else if (receipt.sourceKind === 'tactic') {
+        onMasterTactic(receipt.taskId, Math.max(1, receipt.attemptsOnKeyMove + 1));
+      } else if (receipt.sourceKind === 'endgame') {
+        onClearEndgame(receipt.taskId, Math.max(1, receipt.sparringCompletedRounds + 1));
+      } else if (receipt.sourceKind === 'anti-trap') {
+        setLocalClearedAntiTrapIds((prev) => ({ ...prev, [receipt.taskId]: true }));
+        onClearAntiTrap?.(receipt.taskId, Math.max(1, receipt.sparringCompletedRounds));
+      }
+    }
+
+    setSessionClearedCount((prev) => prev + 1);
+
+    if (receipt.solvedCleanly) {
+      const nextCombo = sessionCombo + 1;
+      setSessionCombo(nextCombo);
+      setSessionMaxCombo((prev) => Math.max(prev, nextCombo));
+      if (!isRetryPass) {
+        setSessionFirstPassClean((prev) => prev + 1);
+      }
+    } else {
+      setSessionCombo(0);
+      if (!isRetryPass && currentEntry && !sessionRequeuedIds[receipt.taskId]) {
+        setSessionRequeuedIds((prev) => ({ ...prev, [receipt.taskId]: true }));
+        setSessionQueue((prev) => [...prev, { task: currentEntry.task, isRetry: true }]);
+      }
     }
   };
 
@@ -400,21 +486,220 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     );
   }
 
+  // 子视图：本组训练战报（5 题微循环收官回执）
+  if (subView === 'micro-practice' && sessionSummary) {
+    const accuracyPct = Math.round(
+      (sessionSummary.firstPassCleanCount / Math.max(1, sessionSummary.initialCount)) * 100
+    );
+    const remainingInFull = Math.max(0, fullQueue.length - nextBatchStartIdx);
+    return (
+      <div className="w-full max-w-xl mx-auto flex flex-col gap-3 py-1 pb-6">
+        <div
+          className="flex items-center justify-between gap-2 min-h-[44px]"
+          style={{ paddingRight: 'var(--xq-capsule-right-inset, 0px)' }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setSessionSummary(null);
+              setSubView(practiceOrigin);
+            }}
+            className="min-h-[44px] px-2.5 -ml-1 rounded-xl text-[13px] font-semibold xq-text-secondary hover:text-[var(--xq-text-primary)] hover:bg-[var(--xq-bg-hover)] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            返回
+          </button>
+          <span className="text-[13.5px] font-bold xq-text-primary">本组战报</span>
+          <span className="w-12" />
+        </div>
+
+        <div
+          className="rounded-2xl border xq-elevated p-5 flex flex-col gap-4"
+          style={{ borderColor: 'var(--xq-accent-jade)' }}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-col gap-1">
+              <div
+                className="text-xs font-semibold inline-flex items-center gap-1"
+                style={{ color: 'var(--xq-accent-jade)' }}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                专项微实战 · 本组收官
+              </div>
+              <h2 className="text-[20px] font-bold font-serif-sc xq-text-primary leading-snug">
+                {accuracyPct === 100
+                  ? '全组一次破招，棋感稳健'
+                  : sessionSummary.requeuedCount > 0
+                  ? '错题回炉全部攻克'
+                  : '本组巩固已完成'}
+              </h2>
+              <p className="text-xs xq-text-secondary">
+                共完成 {sessionSummary.initialCount} 道核心题
+                {sessionSummary.requeuedCount > 0
+                  ? `，并完成 ${sessionSummary.requeuedCount} 道错题回炉巩固`
+                  : ''}
+              </p>
+            </div>
+            <div
+              className="w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0"
+              style={{
+                borderColor: 'var(--xq-accent-gold)',
+                background: 'var(--xq-bg-surface)',
+                color: 'var(--xq-accent-gold)',
+              }}
+            >
+              <Trophy className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div
+              className="rounded-xl border px-3 py-2.5 flex flex-col gap-1"
+              style={{
+                borderColor: 'var(--xq-border-subtle)',
+                background: 'var(--xq-bg-surface)',
+              }}
+            >
+              <span className="text-xs xq-text-muted">一次命中率</span>
+              <span
+                className="text-[18px] font-bold font-mono-tabular"
+                style={{ color: 'var(--xq-accent-jade)' }}
+              >
+                {accuracyPct}%
+              </span>
+            </div>
+            <div
+              className="rounded-xl border px-3 py-2.5 flex flex-col gap-1"
+              style={{
+                borderColor: 'var(--xq-border-subtle)',
+                background: 'var(--xq-bg-surface)',
+              }}
+            >
+              <span className="text-xs xq-text-muted">最高连对</span>
+              <span
+                className="text-[18px] font-bold font-mono-tabular inline-flex items-center gap-1"
+                style={{ color: 'var(--xq-accent-gold)' }}
+              >
+                {sessionSummary.maxCombo >= 2 && <Flame className="w-4 h-4 shrink-0" />}
+                {sessionSummary.maxCombo} 连
+              </span>
+            </div>
+            <div
+              className="rounded-xl border px-3 py-2.5 flex flex-col gap-1"
+              style={{
+                borderColor: 'var(--xq-border-subtle)',
+                background: 'var(--xq-bg-surface)',
+              }}
+            >
+              <span className="text-xs xq-text-muted">本组用时</span>
+              <span className="text-[16px] font-bold font-mono-tabular xq-text-primary leading-[27px]">
+                {formatSessionDuration(sessionSummary.elapsedSec)}
+              </span>
+            </div>
+          </div>
+
+          {isWeappSubscribeSceneConfigured('daily_train') && (
+            <div
+              className="rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5"
+              style={{
+                borderColor: 'var(--xq-border-subtle)',
+                background: 'var(--xq-bg-surface)',
+              }}
+            >
+              <div className="min-w-0 flex flex-col gap-0.5">
+                <div className="text-xs font-semibold xq-text-primary">每日 3 题巩固提醒</div>
+                <div className="text-xs xq-text-muted">
+                  {sessionSubscribeNotice || '开启微信服务通知，按复习节奏提醒练棋'}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={sessionSubscribing}
+                onClick={() => {
+                  setSessionSubscribing(true);
+                  void requestWeappSubscribe(['daily_train'])
+                    .then((res) => setSessionSubscribeNotice(res.message))
+                    .finally(() => setSessionSubscribing(false));
+                }}
+                className="min-h-[34px] px-3 rounded-lg xq-btn-secondary text-xs font-semibold shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
+              >
+                {sessionSubscribing ? '授权中…' : '开启提醒'}
+              </button>
+            </div>
+          )}
+
+          <div className={`grid gap-2.5 pt-1 ${remainingInFull > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+            {remainingInFull > 0 && (
+              <button
+                type="button"
+                onClick={() => startSessionBatch(fullQueue, nextBatchStartIdx)}
+                className="min-h-[46px] rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <Play className="w-4 h-4" />
+                再来一组（剩 {remainingInFull} 题）
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setSessionSummary(null);
+                setSubView(practiceOrigin);
+              }}
+              className={`min-h-[46px] rounded-xl text-[13.5px] inline-flex items-center justify-center whitespace-nowrap cursor-pointer ${
+                remainingInFull > 0 ? 'xq-btn-secondary font-semibold' : 'xq-btn-primary font-bold'
+              }`}
+            >
+              返回练棋中心
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // 子视图：3 分钟微实战（破招 → 3 回合对练 → 成长回执）
-  if (subView === 'micro-practice' && activeQueue[queueIndex]) {
-    const activeTask = activeQueue[queueIndex];
+  if (subView === 'micro-practice' && sessionQueue[queueIndex]) {
+    const activeEntry = sessionQueue[queueIndex];
+    const activeTask = activeEntry.task;
+    const hasMoreInSession = queueIndex + 1 < sessionQueue.length;
     return (
       <MicroPracticeRunner
-        key={`${activeTask.id}-${queueIndex}`}
+        key={`${activeTask.id}-${queueIndex}-${activeEntry.isRetry ? 'retry' : 'first'}`}
         task={activeTask}
         prefs={prefs}
         pointsWallet={progress.pointsWallet}
         onConsumeFeature={onConsumeFeature}
-        onExit={() => setSubView(practiceOrigin)}
+        onExit={() => {
+          setSessionSummary(null);
+          setSubView(practiceOrigin);
+        }}
         onComplete={handleCompleteMicroPractice}
         onBonusSparringOutcome={onMistakeSparringOutcome}
-        hasNextTask={queueIndex + 1 < activeQueue.length}
-        onNextTask={() => setQueueIndex((i) => Math.min(activeQueue.length - 1, i + 1))}
+        hasNextTask={true}
+        nextTaskLabel={hasMoreInSession ? '进入下一题' : '查看本组战报'}
+        sessionProgress={{
+          clearedCount: sessionClearedCount,
+          totalCount: sessionQueue.length,
+          combo: sessionCombo,
+          isRetryPass: Boolean(activeEntry.isRetry),
+          requeuedForRetry: !activeEntry.isRetry && Boolean(sessionRequeuedIds[activeTask.id]),
+        }}
+        onNextTask={() => {
+          if (queueIndex + 1 < sessionQueue.length) {
+            setQueueIndex((i) => i + 1);
+            return;
+          }
+          const initialCount = sessionQueue.filter((e) => !e.isRetry).length;
+          const requeuedCount = sessionQueue.filter((e) => e.isRetry).length;
+          const elapsedSec = Math.max(1, Math.round((Date.now() - sessionStartedAt) / 1000));
+          setSessionSummary({
+            initialCount,
+            firstPassCleanCount: sessionFirstPassClean,
+            requeuedCount,
+            maxCombo: sessionMaxCombo,
+            elapsedSec,
+          });
+        }}
       />
     );
   }

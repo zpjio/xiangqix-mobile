@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Eye,
+  Flame,
   RotateCcw,
   Sparkles,
   Swords,
@@ -53,6 +54,14 @@ export interface MicroPracticeReceipt {
   wonByCheckmate: boolean;
 }
 
+export interface MicroPracticeSessionProgress {
+  clearedCount: number;
+  totalCount: number;
+  combo: number;
+  isRetryPass?: boolean;
+  requeuedForRetry?: boolean;
+}
+
 interface MicroPracticeRunnerProps {
   task: MicroPracticeTask;
   prefs: UserPreferences;
@@ -70,6 +79,8 @@ interface MicroPracticeRunnerProps {
   onBonusSparringOutcome?: (taskId: string, survived: boolean, usedDifficulty?: DifficultyLevel) => void;
   onNextTask?: () => void;
   hasNextTask?: boolean;
+  nextTaskLabel?: string;
+  sessionProgress?: MicroPracticeSessionProgress;
 }
 
 type RunnerStage = 'solve' | 'sparring' | 'receipt';
@@ -93,6 +104,8 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
   onBonusSparringOutcome,
   onNextTask,
   hasNextTask,
+  nextTaskLabel,
+  sessionProgress,
 }) => {
   const isMistakeTask = task.sourceKind === 'mistake';
   const initialParsed = useMemo(() => parseFen(task.fen), [task.fen]);
@@ -104,6 +117,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
   const [lastMove, setLastMove] = useState<{ fromRow: number; fromCol: number; toRow: number; toCol: number } | null>(null);
   const [wrongMoveIccs, setWrongMoveIccs] = useState<string | null>(null);
   const [showHintArrow, setShowHintArrow] = useState(false);
+  const [usedHintInRun, setUsedHintInRun] = useState(false);
   const [unlockedHintSteps, setUnlockedHintSteps] = useState<Record<number, boolean>>({});
   const puzzleQuota = useMemo(() => getFeatureQuotaInfo(pointsWallet, 'puzzle_hint'), [pointsWallet]);
   const isCurrentStepHintUnlocked = Boolean(unlockedHintSteps[solutionCursor]);
@@ -138,6 +152,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
     setLastMove(null);
     setWrongMoveIccs(null);
     setShowHintArrow(false);
+    setUsedHintInRun(false);
     setAttempts(0);
     setSparringRound(0);
     setAiThinking(false);
@@ -212,7 +227,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
         onComplete({
           taskId: task.id,
           sourceKind: task.sourceKind,
-          solvedCleanly: attempts === 0 && !showHintArrow,
+          solvedCleanly: attempts === 0 && !showHintArrow && !usedHintInRun,
           attemptsOnKeyMove: attempts,
           sparringCompletedRounds: completedRounds,
           sparringTargetRounds: targetRounds,
@@ -236,6 +251,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
       onBonusSparringOutcome,
       receiptSent,
       showHintArrow,
+      usedHintInRun,
       targetRounds,
       task.camp,
       task.id,
@@ -601,6 +617,62 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           </span>
         </div>
 
+        {sessionProgress && sessionProgress.totalCount > 0 && (
+          <div className="flex items-center gap-2.5 px-0.5">
+            <div
+              className="flex-1 h-2 rounded-full overflow-hidden"
+              style={{ background: 'var(--xq-bg-surface)' }}
+            >
+              <div
+                className="h-full rounded-full transition-[width] duration-300"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round(
+                      (Math.min(sessionProgress.clearedCount, sessionProgress.totalCount) /
+                        sessionProgress.totalCount) *
+                        100
+                    )
+                  )}%`,
+                  background: 'var(--xq-accent-jade)',
+                }}
+              />
+            </div>
+            <span className="text-xs font-mono-tabular font-semibold xq-text-muted whitespace-nowrap shrink-0">
+              {Math.min(sessionProgress.clearedCount, sessionProgress.totalCount)}/{sessionProgress.totalCount}
+            </span>
+            {sessionProgress.isRetryPass && (
+              <span
+                className="text-xs font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap shrink-0"
+                style={{
+                  color: 'var(--xq-accent-crimson)',
+                  borderColor: 'var(--xq-accent-crimson)',
+                  background: 'var(--xq-bg-surface)',
+                }}
+              >
+                错题回炉
+              </span>
+            )}
+            {sessionProgress.combo >= 2 && (
+              <span
+                className="text-xs font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 whitespace-nowrap shrink-0 font-mono-tabular"
+                style={{
+                  color: 'var(--xq-accent-gold)',
+                  borderColor: 'var(--xq-accent-gold)',
+                  background: 'var(--xq-bg-surface)',
+                }}
+              >
+                <Flame className="w-3.5 h-3.5 shrink-0" />
+                {sessionProgress.combo >= 5
+                  ? `${sessionProgress.combo}连绝杀`
+                  : sessionProgress.combo >= 3
+                  ? `${sessionProgress.combo}连破`
+                  : '二连中'}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* 棋盘舞台（交由 --xq-chrome-v 参数化缩放，严格计入 0.89 宽高比与安全区） */}
         <div className="xq-chrome-drill w-full">
         <div className="xq-board-stage mx-auto w-full">
@@ -630,10 +702,17 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
         </div>
         </div>
 
-        {/* 棋盘下极简讲解条 */}
+        {/* 棋盘下极简讲解条（按答错/回执切换语义色框） */}
         <div
-          className="rounded-xl border xq-elevated px-3.5 py-2.5 text-[12.5px] leading-relaxed"
-          style={{ borderColor: 'var(--xq-border-subtle)' }}
+          className="rounded-xl border xq-elevated px-3.5 py-2.5 text-[12.5px] leading-relaxed transition-colors"
+          style={{
+            borderColor:
+              (stage === 'solve' && Boolean(wrongMoveIccs)) || (stage === 'receipt' && lostByCheckmate && !isMistakeTask)
+                ? 'var(--xq-accent-crimson)'
+                : stage === 'receipt'
+                ? 'var(--xq-accent-jade)'
+                : 'var(--xq-border-subtle)',
+          }}
         >
           <div className="flex items-center justify-between gap-2 mb-1">
             <span className="font-semibold xq-text-primary inline-flex items-center gap-1.5">
@@ -713,6 +792,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                   }
                   if (isCurrentStepHintUnlocked || !onConsumeFeature) {
                     setShowHintArrow(true);
+                    setUsedHintInRun(true);
                     return;
                   }
                   const willSpendPoints = puzzleQuota.freeRemaining === 0;
@@ -728,6 +808,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                   }
                   setUnlockedHintSteps((prev) => ({ ...prev, [solutionCursor]: true }));
                   setShowHintArrow(true);
+                  setUsedHintInRun(true);
                   if (willSpendPoints) {
                     setStatusMessage(`已消耗 ${puzzleQuota.cost} 积分，已用绿色箭头标出本步正着。`);
                   }
@@ -817,7 +898,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
               ) : (
                 <>
                   <span>
-                    关键正着：{attempts === 0 && !showHintArrow ? '一次命中' : `尝试 ${attempts + 1} 次`}
+                    关键正着：{attempts === 0 && !showHintArrow && !usedHintInRun ? '一次命中' : `尝试 ${attempts + 1} 次`}
                   </span>
                   <span className="opacity-40">·</span>
                   <span
@@ -845,6 +926,20 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                 </>
               )}
             </div>
+
+            {sessionProgress?.requeuedForRetry && !sessionProgress.isRetryPass && (
+              <div
+                className="text-xs font-medium px-3 py-2 rounded-lg border flex items-center gap-1.5"
+                style={{
+                  color: 'var(--xq-accent-gold)',
+                  borderColor: 'var(--xq-accent-gold)',
+                  background: 'var(--xq-bg-surface)',
+                }}
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <span>本题已加入本组末尾「错题回炉」，练完其余题后再巩固一次</span>
+              </div>
+            )}
 
             {isMistakeTask && sparringOutcome === 'pending' && (
               <button
@@ -875,7 +970,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                     lostByCheckmate && !isMistakeTask ? 'xq-btn-secondary font-semibold' : 'xq-btn-primary font-bold'
                   }`}
                 >
-                  下一题微实战
+                  {nextTaskLabel || '进入下一题'}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               ) : (
