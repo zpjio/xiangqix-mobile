@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Brain,
@@ -38,7 +38,13 @@ interface BlindfoldTrainViewProps {
   onClearBlindfold: (drillId: string, attempts: number) => void;
 }
 
-type DrillFilter = 'all' | BlindfoldModeType;
+type DrillFilter = 'all' | 'todo' | BlindfoldModeType;
+
+const BLINDFOLD_DIFFICULTY_RANK: Record<string, number> = {
+  初阶: 0,
+  进阶: 1,
+  高阶: 2,
+};
 
 export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
   prefs,
@@ -69,21 +75,51 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
   // 全盲隐子模式：记忆偷看控制
   const [isPeeking, setIsPeeking] = useState(true);
 
+  const peekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearedMap = progress.blindfoldCleared || {};
-  const clearedCount = Object.keys(clearedMap).length;
+  const clearedCount = useMemo(
+    () => BLINDFOLD_DRILLS.filter((d) => Boolean(clearedMap[d.id])).length,
+    [clearedMap]
+  );
+  const remainingCount = Math.max(0, BLINDFOLD_DRILLS.length - clearedCount);
+
+  // 未通关优先 → 难度阶梯（初阶 → 进阶 → 高阶）→ 读谱心算优先于全盲隐子
+  const orderedDrills = useMemo(() => {
+    return [...BLINDFOLD_DRILLS].sort((a, b) => {
+      const aDone = Number(Boolean(clearedMap[a.id]));
+      const bDone = Number(Boolean(clearedMap[b.id]));
+      if (aDone !== bDone) return aDone - bDone;
+      const aDiff = BLINDFOLD_DIFFICULTY_RANK[a.difficulty] ?? 9;
+      const bDiff = BLINDFOLD_DIFFICULTY_RANK[b.difficulty] ?? 9;
+      if (aDiff !== bDiff) return aDiff - bDiff;
+      if (a.mode !== b.mode) return a.mode === 'read-target' ? -1 : 1;
+      return 0;
+    });
+  }, [clearedMap]);
 
   const filteredDrills = useMemo(() => {
-    if (filter === 'all') return BLINDFOLD_DRILLS;
-    return BLINDFOLD_DRILLS.filter((d) => d.mode === filter);
-  }, [filter]);
+    if (filter === 'all') return orderedDrills;
+    if (filter === 'todo') return orderedDrills.filter((d) => !clearedMap[d.id]);
+    return orderedDrills.filter((d) => d.mode === filter);
+  }, [filter, orderedDrills, clearedMap]);
 
   useEffect(() => {
     if (!moveEffect) return;
-    const t = window.setTimeout(() => setMoveEffect(null), 900);
-    return () => window.clearTimeout(t);
+    const t = setTimeout(() => setMoveEffect(null), 900);
+    return () => clearTimeout(t);
   }, [moveEffect]);
 
+  useEffect(() => {
+    return () => {
+      if (peekTimerRef.current) clearTimeout(peekTimerRef.current);
+    };
+  }, []);
+
   const loadDrill = useCallback((drill: BlindfoldDrillItem) => {
+    if (peekTimerRef.current) {
+      clearTimeout(peekTimerRef.current);
+      peekTimerRef.current = null;
+    }
     const parsed = parseFen(drill.baseFen);
     setSelectedDrill(drill);
     setBoard(parsed.board);
@@ -308,9 +344,11 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
 
   const peekBriefly = () => {
     if (!selectedDrill || selectedDrill.mode !== 'full-blind' || solvedNow || failedNow) return;
+    if (peekTimerRef.current) clearTimeout(peekTimerRef.current);
     setIsPeeking(true);
-    window.setTimeout(() => {
+    peekTimerRef.current = setTimeout(() => {
       setIsPeeking(false);
+      peekTimerRef.current = null;
     }, 1800);
   };
 
@@ -343,7 +381,8 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
               value={filter}
               onChange={setFilter}
               items={[
-                { id: 'all', label: `全部 (${BLINDFOLD_DRILLS.length})` },
+                { id: 'all', label: `全部(${BLINDFOLD_DRILLS.length})` },
+                { id: 'todo', label: `未通关(${remainingCount})` },
                 { id: 'read-target', label: '读谱心算' },
                 { id: 'full-blind', label: '全盲隐子' },
               ]}
@@ -351,6 +390,21 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
           </div>
         </div>
 
+        {filteredDrills.length === 0 ? (
+          <div
+            className="rounded-2xl border xq-elevated p-6 text-center flex flex-col items-center gap-2.5"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            <div className="text-xs xq-text-muted">盲棋训练已全部通关</div>
+            <button
+              type="button"
+              onClick={() => setFilter('all')}
+              className="min-h-[38px] px-3.5 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
+            >
+              查看全部训练
+            </button>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {filteredDrills.map((d) => {
             const cleared = clearedMap[d.id];
@@ -396,12 +450,14 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
             );
           })}
         </div>
+        )}
       </div>
     );
   }
 
-  const activeIdx = BLINDFOLD_DRILLS.findIndex((d) => d.id === selectedDrill.id);
-  const nextDrill = activeIdx >= 0 && activeIdx + 1 < BLINDFOLD_DRILLS.length ? BLINDFOLD_DRILLS[activeIdx + 1] : null;
+  const activeQueue = filteredDrills.length > 0 ? filteredDrills : orderedDrills;
+  const activeIdx = activeQueue.findIndex((d) => d.id === selectedDrill.id);
+  const nextDrill = activeIdx >= 0 && activeIdx + 1 < activeQueue.length ? activeQueue[activeIdx + 1] : null;
   const displayBoard =
     selectedDrill.mode === 'read-target' && solvedNow && readModeData
       ? readModeData.boardsByStep[readRevealStep] || board

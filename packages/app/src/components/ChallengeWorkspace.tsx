@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Compass,
   EyeOff,
-  Flame,
   GraduationCap,
   Flag,
   Play,
@@ -87,6 +86,11 @@ function formatNextReviewHint(m: MistakePuzzleItem, nowTs: number): string {
   if (diffMs <= 0) return '即将复测';
   const days = Math.max(1, Math.ceil(diffMs / (24 * 60 * 60 * 1000)));
   return `${days} 天后复测`;
+}
+
+function extractOpeningRound(family: string): number {
+  const m = family.match(/第\s*(\d+)\s*回合/);
+  return m ? Number(m[1]) : 99;
 }
 
 export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
@@ -235,6 +239,12 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       const aRank = getMistakeReviewRank(a, nowTs);
       const bRank = getMistakeReviewRank(b, nowTs);
       if (aRank !== bRank) return aRank - bRank;
+      // 间隔冷却中的错题按最快到期时间优先；待巩固/已掌握按亏损兵力降序
+      if (aRank === 1) {
+        const aNext = a.nextReviewAt ?? Number.MAX_SAFE_INTEGER;
+        const bNext = b.nextReviewAt ?? Number.MAX_SAFE_INTEGER;
+        if (aNext !== bNext) return aNext - bNext;
+      }
       return b.lossCp - a.lossCp;
     });
   }, [nowTs, progress.mistakeBook]);
@@ -335,8 +345,14 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       launchMicroPractice(sortedMistakes.map(mistakeToTask), 0);
       return;
     }
-    // 新棋友暂无错题时，默认推荐「防飞刀」首个高频陷阱局
-    launchMicroPractice(ANTI_TRAP_SCENARIOS.map(antiTrapToTask), 0);
+    // 新棋友暂无错题时，默认推荐「防飞刀」未通关且回合最浅的陷阱局
+    const orderedAntiTraps = [...ANTI_TRAP_SCENARIOS].sort((a, b) => {
+      const aDone = Number(Boolean(progress.antiTrapClears?.[a.id] || localClearedAntiTrapIds[a.id]));
+      const bDone = Number(Boolean(progress.antiTrapClears?.[b.id] || localClearedAntiTrapIds[b.id]));
+      if (aDone !== bDone) return aDone - bDone;
+      return extractOpeningRound(a.openingFamily) - extractOpeningRound(b.openingFamily);
+    });
+    launchMicroPractice(orderedAntiTraps.map(antiTrapToTask), 0);
   };
 
   const handleCompleteMicroPractice = (receipt: MicroPracticeReceipt) => {
@@ -406,14 +422,18 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   // 次级入口：盲棋心算
   if (subView === 'blindfold') {
     return (
-      <div className="flex flex-col gap-3">
-        <button
-          type="button"
-          onClick={() => setSubView('hub')}
-          className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer"
-        >
-          ← 返回棋力评测
-        </button>
+      <div className="w-full max-w-5xl mx-auto flex flex-col gap-3 sm:gap-4 pb-4">
+        <div className="flex items-center gap-2 -ml-1">
+          <button
+            type="button"
+            onClick={() => setSubView('hub')}
+            aria-label="返回练棋首页"
+            className="min-w-[40px] min-h-[40px] rounded-xl inline-flex items-center justify-center xq-text-secondary hover:bg-[var(--xq-bg-hover)] cursor-pointer"
+          >
+            <ArrowLeft className="w-[18px] h-[18px]" />
+          </button>
+          <h2 className="text-[20px] font-bold font-serif-sc xq-text-primary leading-tight">盲棋心算</h2>
+        </div>
         <BlindfoldTrainView
           prefs={prefs}
           progress={progress}
@@ -582,22 +602,45 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           return getMistakePhase(m.ply) === topicFilter;
         });
 
+        // 防飞刀：未通关优先 → 开局回合由浅入深（第 3 → 4 → 5 → 6 回合）
         const filteredAntiTraps = ANTI_TRAP_SCENARIOS.filter((item) => {
           if (topicFilter === 'todo') return !isAntiTrapCleared(item.id);
           if (topicFilter === 'done') return isAntiTrapCleared(item.id);
           return true;
+        }).sort((a, b) => {
+          const aDone = Number(isAntiTrapCleared(a.id));
+          const bDone = Number(isAntiTrapCleared(b.id));
+          if (aDone !== bDone) return aDone - bDone;
+          return extractOpeningRound(a.openingFamily) - extractOpeningRound(b.openingFamily);
         });
 
+        // 杀法直觉：未掌握优先 → 杀招步数由浅入深（1 步杀 → 2 步杀）→ 经典原序
+        const tacticBaseIndex = new Map(TACTIC_ENCYCLOPEDIA.map((t, i) => [t.id, i]));
         const filteredTactics = TACTIC_ENCYCLOPEDIA.filter((t) => {
           if (topicFilter === 'all') return true;
           if (topicFilter === 'todo') return !progress.masteredTactics?.[t.id];
+          if (topicFilter === 'done') return Boolean(progress.masteredTactics?.[t.id]);
           return t.categoryLabel === topicFilter;
+        }).sort((a, b) => {
+          const aDone = Number(Boolean(progress.masteredTactics?.[a.id]));
+          const bDone = Number(Boolean(progress.masteredTactics?.[b.id]));
+          if (aDone !== bDone) return aDone - bDone;
+          if (a.expectedSteps !== b.expectedSteps) return a.expectedSteps - b.expectedSteps;
+          return (tacticBaseIndex.get(a.id) ?? 0) - (tacticBaseIndex.get(b.id) ?? 0);
         });
 
+        // 残局赢棋：未通关优先 → 教学阶梯原序（兵卒 → 车类 → 马类 → 炮类 → 守和）
+        const endgameBaseIndex = new Map(ENDGAME_THEORY_LIST.map((e, i) => [e.id, i]));
         const filteredEndgames = ENDGAME_THEORY_LIST.filter((e) => {
           if (topicFilter === 'all') return true;
           if (topicFilter === 'todo') return !progress.endgameClears?.[e.id];
+          if (topicFilter === 'done') return Boolean(progress.endgameClears?.[e.id]);
           return e.categoryLabel === topicFilter;
+        }).sort((a, b) => {
+          const aDone = Number(Boolean(progress.endgameClears?.[a.id]));
+          const bDone = Number(Boolean(progress.endgameClears?.[b.id]));
+          if (aDone !== bDone) return aDone - bDone;
+          return (endgameBaseIndex.get(a.id) ?? 0) - (endgameBaseIndex.get(b.id) ?? 0);
         });
 
         const antiTrapRemainingCount = Math.max(0, ANTI_TRAP_SCENARIOS.length - antiTrapClearedCount);
@@ -624,6 +667,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             ? [
                 { id: 'all', label: '全部' },
                 { id: 'todo', label: `未掌握(${tacticsRemainingCount})` },
+                { id: 'done', label: `已掌握(${tacticsMasteredCount})` },
                 { id: '车杀体系', label: '车杀' },
                 { id: '马杀体系', label: '马杀' },
                 { id: '炮杀体系', label: '炮杀' },
@@ -632,6 +676,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             : [
                 { id: 'all', label: '全部' },
                 { id: 'todo', label: `未通关(${endgameRemainingCount})` },
+                { id: 'done', label: `已通关(${endgameClearedCount})` },
                 { id: '兵卒残局', label: '兵卒' },
                 { id: '车类残局', label: '车类' },
                 { id: '马类残局', label: '马类' },
@@ -1007,7 +1052,9 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   className="rounded-2xl border xq-elevated p-6 text-center flex flex-col items-center gap-2.5"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
-                  <div className="text-xs xq-text-muted">该分类下杀法已全部掌握</div>
+                  <div className="text-xs xq-text-muted">
+                    {topicFilter === 'done' ? '暂未掌握任何杀法，先去练一关吧' : '该分类下杀法已全部掌握'}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setTopicFilter('all')}
@@ -1033,10 +1080,13 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                               {t.name}
                             </span>
                             {mastered && (
-                              <CheckCircle2
-                                className="w-3.5 h-3.5 shrink-0"
+                              <span
+                                className="inline-flex items-center gap-0.5 text-xs font-semibold shrink-0"
                                 style={{ color: 'var(--xq-accent-jade)' }}
-                              />
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                已掌握
+                              </span>
                             )}
                           </div>
                           <div className="mt-1 text-[12px] xq-text-muted truncate">
@@ -1057,7 +1107,9 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   className="rounded-2xl border xq-elevated p-6 text-center flex flex-col items-center gap-2.5"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
-                  <div className="text-xs xq-text-muted">该分类下残局已全部通关</div>
+                  <div className="text-xs xq-text-muted">
+                    {topicFilter === 'done' ? '暂未通关任何残局，先去练一关吧' : '该分类下残局已全部通关'}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setTopicFilter('all')}
@@ -1083,22 +1135,20 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                               {e.title}
                             </span>
                             {cleared && (
-                              <CheckCircle2
-                                className="w-3.5 h-3.5 shrink-0"
+                              <span
+                                className="inline-flex items-center gap-0.5 text-xs font-semibold shrink-0"
                                 style={{ color: 'var(--xq-accent-jade)' }}
-                              />
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                已通关
+                              </span>
                             )}
                           </div>
                           <div className="mt-1 text-[12px] xq-text-muted truncate">
                             {e.categoryLabel} · {e.goalLabel} · {e.keyPrinciple}
                           </div>
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {!cleared && (
-                            <Flame className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-                          )}
-                          <ChevronRight className="w-4 h-4 xq-text-muted" />
-                        </div>
+                        <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
                       </button>
                     );
                   })}
