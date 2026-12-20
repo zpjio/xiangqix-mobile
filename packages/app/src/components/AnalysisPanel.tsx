@@ -167,7 +167,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => onSelectPly(pair.red!.ply)}
-                  className={`min-h-[38px] sm:min-h-[44px] sm:min-h-[36px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
+                  className={`min-h-[44px] sm:min-h-[36px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
                     activePly === pair.red.ply ? 'font-bold' : 'hover:bg-[var(--xq-bg-hover)]'
                   }`}
                   style={
@@ -204,7 +204,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => onSelectPly(pair.black!.ply)}
-                  className={`min-h-[38px] sm:min-h-[44px] sm:min-h-[36px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
+                  className={`min-h-[44px] sm:min-h-[36px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
                     activePly === pair.black.ply ? 'font-bold' : 'hover:bg-[var(--xq-bg-hover)]'
                   }`}
                   style={
@@ -619,7 +619,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                         <button
                           type="button"
                           onClick={onCollectAllMistakes}
-                          className="min-h-[40px] sm:min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                          className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                         >
                           <BookMarked className="w-3 h-3" />
                           <span>全收错题本</span>

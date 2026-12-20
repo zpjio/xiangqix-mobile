@@ -584,31 +584,42 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
     flashToast(`已收藏「${row.title}」`);
   };
 
+  const ensureHydratedSavedItem = async (
+    item: SavedGameItem,
+    rowKey: string
+  ): Promise<SavedGameItem | null> => {
+    if (!item.needsHydration) return item;
+    if (hydratingRowKey) return null;
+    setHydratingRowKey(rowKey);
+    try {
+      const hydrated = await hydrateSavedGame(item.id);
+      if (!hydrated || hydrated.needsHydration) {
+        flashToast(isOnline ? '拉取完整棋谱失败，请稍后重试' : '离线状态下暂无法加载未缓存着法');
+        return null;
+      }
+      return hydrated;
+    } catch {
+      flashToast('拉取云端完整棋谱失败，请检查网络');
+      return null;
+    } finally {
+      setHydratingRowKey(null);
+    }
+  };
+
   const handleLoadRow = async (row: UnifiedArchiveRow) => {
     if (row.savedItem?.needsHydration) {
-      if (hydratingRowKey) return;
-      setHydratingRowKey(row.rowKey);
-      try {
-        const hydrated = await hydrateSavedGame(row.savedItem.id);
-        if (!hydrated || hydrated.needsHydration) {
-          flashToast(isOnline ? '拉取完整棋谱失败，请稍后重试' : '离线状态下暂无法加载未缓存着法');
-          return;
-        }
-        onLoadToStudy({
-          baseFen: hydrated.baseFen,
-          movesIccs: hydrated.movesIccs,
-          pgnText: hydrated.pgnText,
-          currentPly: hydrated.movesIccs.length,
-          title: hydrated.title,
-          redName: hydrated.redName,
-          blackName: hydrated.blackName,
-          autoRunReview: hydrated.movesIccs.length >= 2,
-        });
-      } catch {
-        flashToast('拉取云端完整棋谱失败，请检查网络');
-      } finally {
-        setHydratingRowKey(null);
-      }
+      const hydrated = await ensureHydratedSavedItem(row.savedItem, row.rowKey);
+      if (!hydrated) return;
+      onLoadToStudy({
+        baseFen: hydrated.baseFen,
+        movesIccs: hydrated.movesIccs,
+        pgnText: hydrated.pgnText,
+        currentPly: hydrated.movesIccs.length,
+        title: hydrated.title,
+        redName: hydrated.redName,
+        blackName: hydrated.blackName,
+        autoRunReview: hydrated.movesIccs.length >= 2,
+      });
       return;
     }
     onLoadToStudy({
@@ -1307,7 +1318,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                   className="rounded-xl border px-3 py-2 text-xs xq-text-secondary flex items-center justify-between gap-2"
                   style={{
                     backgroundColor: 'var(--xq-gold-soft-bg)',
-                    borderColor: 'var(--xq-gold-soft-border)',
+                    borderColor: 'var(--xq-gold-border)',
                   }}
                 >
                   <span>
@@ -1494,10 +1505,15 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
 
                           <button
                             type="button"
-                            onClick={() =>
-                              copyText(`pgn-${row.savedItem!.id}`, buildPgnFromSaved(row.savedItem!))
-                            }
-                            className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                            disabled={hydratingRowKey === row.rowKey}
+                            onClick={() => {
+                              void (async () => {
+                                const ready = await ensureHydratedSavedItem(row.savedItem!, row.rowKey);
+                                if (!ready) return;
+                                copyText(`pgn-${ready.id}`, buildPgnFromSaved(ready));
+                              })();
+                            }}
+                            className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                           >
                             {copiedId === `pgn-${row.savedItem.id}` ? (
                               <>
@@ -1518,18 +1534,23 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                           {onShareGame && (
                             <button
                               type="button"
-                              onClick={() =>
-                                onShareGame({
-                                  title: row.savedItem!.title,
-                                  subtitle: `${row.savedItem!.redName} vs ${row.savedItem!.blackName} · ${row.savedItem!.movesIccs.length} 手`,
-                                  fen: row.savedItem!.baseFen,
-                                  movesIccs: row.savedItem!.movesIccs.slice(0, 24),
-                                  redName: row.savedItem!.redName,
-                                  blackName: row.savedItem!.blackName,
-                                  board: parseFen(row.savedItem!.baseFen).board,
-                                })
-                              }
-                              className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                              disabled={hydratingRowKey === row.rowKey}
+                              onClick={() => {
+                                void (async () => {
+                                  const ready = await ensureHydratedSavedItem(row.savedItem!, row.rowKey);
+                                  if (!ready) return;
+                                  onShareGame({
+                                    title: ready.title,
+                                    subtitle: `${ready.redName} vs ${ready.blackName} · ${ready.movesIccs.length} 手`,
+                                    fen: ready.baseFen,
+                                    movesIccs: ready.movesIccs.slice(0, 24),
+                                    redName: ready.redName,
+                                    blackName: ready.blackName,
+                                    board: parseFen(ready.baseFen).board,
+                                  });
+                                })();
+                              }}
+                              className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                             >
                               <QrCode
                                 className="w-3 h-3"

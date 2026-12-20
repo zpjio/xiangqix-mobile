@@ -728,7 +728,9 @@ export async function hydrateSavedGame(gameId: string): Promise<SavedGameItem | 
   if (!state.accountSession.isLoggedIn || !getStoredAccessToken() || !onlineState) {
     return null;
   }
+  const epoch = authEpoch;
   const rec = await fetchSyncRecord('game', gameId);
+  if (epoch !== authEpoch) return null;
   const ledger = loadSyncLedger();
   const merged = mergePulledRecords({
     ledger,
