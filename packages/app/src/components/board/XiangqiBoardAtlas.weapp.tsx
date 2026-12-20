@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Taro from '@tarojs/taro';
 import { Canvas, Image, Text, View } from '@tarojs/components';
 import { FontScheme, iccsToCoords, XiangqiThemeId } from '@xiangqix/core';
@@ -36,6 +36,25 @@ import {
 import { getWeappBoardPreviewUrl, loadWeappPrebakedAtlas } from './atlas/loadWeappAtlas';
 
 const ATLAS_SCALE = 1 as const;
+
+function captureCanvasSnapshot(canvas: HTMLCanvasElement | null): string | null {
+  if (!canvas || canvas.width <= 0 || canvas.height <= 0) return null;
+  const toDataURL = (canvas as unknown as { toDataURL?: (type?: string, quality?: number) => string }).toDataURL;
+  if (typeof toDataURL !== 'function') return null;
+  try {
+    const jpeg = toDataURL.call(canvas, 'image/jpeg', 0.88);
+    if (typeof jpeg === 'string' && jpeg.startsWith('data:image/')) return jpeg;
+  } catch {
+    // 某些基础库不支持 image/jpeg，回退 PNG
+  }
+  try {
+    const png = toDataURL.call(canvas, 'image/png');
+    if (typeof png === 'string' && png.startsWith('data:image/')) return png;
+  } catch {
+    // 导出失败时静默回退静态空底板图
+  }
+  return null;
+}
 
 function pctAt(row: number, col: number, showCoordinates: boolean): { left: string; top: string } {
   const offsetY = getBoardOffsetY(showCoordinates);
@@ -342,6 +361,21 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     () => getWeappBoardPreviewUrl(atlasKey),
     [atlasKey.themeId, atlasKey.fontScheme, atlasKey.useTraditionalChar, atlasKey.showCoordinates, atlasKey.scale],
   );
+  const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!suppressNativeCanvas) {
+      setSnapshotUrl(null);
+      return;
+    }
+    if (!ready) return;
+    const captured = captureCanvasSnapshot(canvasRef.current);
+    if (captured) {
+      setSnapshotUrl(captured);
+    }
+  }, [suppressNativeCanvas, ready]);
+  useEffect(() => {
+    setSnapshotUrl(null);
+  }, [atlasKey.themeId, atlasKey.fontScheme, atlasKey.useTraditionalChar, atlasKey.showCoordinates]);
   useEffect(() => {
     if (ready || error) {
       setSlowLoading(false);
@@ -788,18 +822,21 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
             {overlay}
           </View>
         )}
-        {(!ready || suppressNativeCanvas) && (
-          <View className="absolute inset-0 z-20" style={{ backgroundColor: '#2A1F18' }}>
-            {boardPreviewUrl && (
-              <Image
-                src={boardPreviewUrl}
-                mode="scaleToFill"
-                className="w-full h-full block"
-                style={{ width: '100%', height: '100%' }}
-              />
-            )}
-          </View>
-        )}
+        {(!ready || suppressNativeCanvas) && (() => {
+          const fallbackBoardUrl = (suppressNativeCanvas && snapshotUrl) || boardPreviewUrl;
+          return (
+            <View className="absolute inset-0 z-20" style={{ backgroundColor: '#2A1F18' }}>
+              {fallbackBoardUrl && (
+                <Image
+                  src={fallbackBoardUrl}
+                  mode="scaleToFill"
+                  className="w-full h-full block"
+                  style={{ width: '100%', height: '100%' }}
+                />
+              )}
+            </View>
+          );
+        })()}
         {slowLoading && !ready && !error && !suppressNativeCanvas && (
           <View className="absolute inset-0 z-20 flex items-center justify-center bg-[#16110E]/55">
             <Text className="text-xs text-[#D4AF37]">加载像素锁定图集…</Text>

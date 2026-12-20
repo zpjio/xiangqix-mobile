@@ -13,6 +13,7 @@ import {
 import { AppTheme, MobileTab, SyncStatus, XiangqiThemeId } from '@xiangqix/core';
 import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
 import { getAppearanceClassName } from '@/styles/appearance';
+import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
 
 interface NavigationShellProps {
   activeTab: MobileTab;
@@ -83,6 +84,14 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   useEffect(() => {
     setSwitcherOpen(false);
   }, [activeTab, immersive]);
+
+  useEffect(() => {
+    if (!immersive || !switcherOpen) return;
+    incrementOpenModalCount();
+    return () => {
+      decrementOpenModalCount();
+    };
+  }, [immersive, switcherOpen]);
 
   useEffect(() => {
     if (!switcherOpen || IS_WEAPP || typeof window === 'undefined') return;
