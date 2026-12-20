@@ -26,6 +26,7 @@ import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import {
   handleDeleteRecentGame,
   handlePromoteRecentGame,
+  hydrateSavedGame,
   MOBILE_RECENT_GAMES_CAP,
   useAppStoreSelector,
 } from '@/store/appStore';
@@ -195,6 +196,22 @@ function buildPgnFromSaved(item: SavedGameItem): string {
   });
 }
 
+const classicParsedCache = new Map<string, { movesIccs: string[]; baseFen: string }>();
+
+function getCachedClassicParsed(id: string, pgnText: string): { movesIccs: string[]; baseFen: string } {
+  const hit = classicParsedCache.get(id);
+  if (hit) return hit;
+  const parsed = parseBranchedPgn(pgnText);
+  const entry = {
+    movesIccs: parsed.mainLineIds
+      .map((nodeId) => parsed.nodes[nodeId]?.iccs)
+      .filter((iccs): iccs is string => Boolean(iccs)),
+    baseFen: parsed.baseFen || STANDARD_FEN,
+  };
+  classicParsedCache.set(id, entry);
+  return entry;
+}
+
 function inferSavedCategory(item: SavedGameItem): SavedGameCategory {
   if (item.category) return item.category;
   if (item.source === 'cloud') return 'cloud';
@@ -238,6 +255,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
   // 行内展开操作与重命名
   const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null);
   const [confirmDeleteGameId, setConfirmDeleteGameId] = useState<string | null>(null);
+  const [hydratingRowKey, setHydratingRowKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -337,12 +355,9 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
       });
     }
 
-    // 2. 现代名局 & 古谱名局（内置档案）
+    // 2. 现代名局 & 古谱名局（内置档案，复用模块级解析缓存，避免每次打开棋谱库重复 parseBranchedPgn）
     for (const g of CLASSIC_ARCHIVE_GAMES) {
-      const parsed = parseBranchedPgn(g.pgnText);
-      const movesIccs = parsed.mainLineIds
-        .map((id) => parsed.nodes[id]?.iccs)
-        .filter((iccs): iccs is string => Boolean(iccs));
+      const { movesIccs, baseFen } = getCachedClassicParsed(g.id, g.pgnText);
       const linked = savedByCatalogId.get(g.id);
       rows.push({
         rowKey: `builtin:${g.id}`,
@@ -357,7 +372,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
         resultLabel: g.resultLabel,
         movesCount: movesIccs.length,
         subtitle: `${g.openingName} · ${g.event}`,
-        baseFen: parsed.baseFen || STANDARD_FEN,
+        baseFen,
         movesIccs,
         pgnText: g.pgnText,
         createdAt: linked?.createdAt || 1000,
@@ -569,7 +584,33 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
     flashToast(`已收藏「${row.title}」`);
   };
 
-  const handleLoadRow = (row: UnifiedArchiveRow) => {
+  const handleLoadRow = async (row: UnifiedArchiveRow) => {
+    if (row.savedItem?.needsHydration) {
+      if (hydratingRowKey) return;
+      setHydratingRowKey(row.rowKey);
+      try {
+        const hydrated = await hydrateSavedGame(row.savedItem.id);
+        if (!hydrated || hydrated.needsHydration) {
+          flashToast(isOnline ? '拉取完整棋谱失败，请稍后重试' : '离线状态下暂无法加载未缓存着法');
+          return;
+        }
+        onLoadToStudy({
+          baseFen: hydrated.baseFen,
+          movesIccs: hydrated.movesIccs,
+          pgnText: hydrated.pgnText,
+          currentPly: hydrated.movesIccs.length,
+          title: hydrated.title,
+          redName: hydrated.redName,
+          blackName: hydrated.blackName,
+          autoRunReview: hydrated.movesIccs.length >= 2,
+        });
+      } catch {
+        flashToast('拉取云端完整棋谱失败，请检查网络');
+      } finally {
+        setHydratingRowKey(null);
+      }
+      return;
+    }
     onLoadToStudy({
       baseFen: row.baseFen,
       movesIccs: row.movesIccs,
@@ -1392,10 +1433,11 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
 
                           <button
                             type="button"
-                            onClick={() => handleLoadRow(row)}
-                            className="min-h-[36px] px-3 rounded-lg xq-btn-primary text-xs font-semibold whitespace-nowrap cursor-pointer"
+                            disabled={hydratingRowKey === row.rowKey}
+                            onClick={() => void handleLoadRow(row)}
+                            className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg xq-btn-primary text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-60"
                           >
-                            载入
+                            {hydratingRowKey === row.rowKey ? '拉取中…' : '载入'}
                           </button>
 
                           {row.recentItem && (

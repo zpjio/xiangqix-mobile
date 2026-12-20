@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+/**
+ * 象棋X 移动端静态防回归守卫：
+ * 1. 禁止微信小程序 WXSS 不兼容的 Tailwind divide-x / divide-y 类名；
+ * 2. 禁止低于 12px 的微小字号（text-[8px] ~ text-[11.9px]）；
+ * 3. 禁止在弹层/抽屉中硬编码 z-50 / z-[60] / z-[70]（须使用 --xq-z-* 语义令牌）。
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const APP_SRC = path.resolve(process.cwd(), 'packages/app/src');
+const violations = [];
+
+const RULES = [
+  {
+    name: 'wxss-no-divide',
+    regex: /\bdivide-[xy](?:-\d+)?\b/,
+    message: '禁止使用 divide-x/y（微信小程序 WXSS 不支持相邻兄弟通配选择器），请改用显式 border-t / border-l',
+  },
+  {
+    name: 'min-font-12px',
+    regex: /\btext-\[(?:[0-9]|10|11)(?:\.\d+)?px\]/,
+    message: '字号低于 12px 底线，请至少使用 text-xs（12px）',
+  },
+  {
+    name: 'tokenized-overlay-zindex',
+    regex: /\b(?:z-50|z-\[60\]|z-\[70\])\b/,
+    message: '请使用 --xq-z-drawer / --xq-z-sheet / --xq-z-dialog 语义层级令牌替代硬编码 z-index',
+  },
+];
+
+function walk(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walk(full);
+    } else if (entry.isFile() && /\.(tsx|ts|css)$/.test(entry.name)) {
+      const rel = path.relative(process.cwd(), full);
+      const lines = fs.readFileSync(full, 'utf8').split(/\r?\n/);
+      lines.forEach((line, idx) => {
+        for (const rule of RULES) {
+          if (rule.regex.test(line)) {
+            violations.push(`${rel}:${idx + 1} [${rule.name}] ${rule.message}`);
+          }
+        }
+      });
+    }
+  }
+}
+
+walk(APP_SRC);
+
+if (violations.length > 0) {
+  console.error(`\n[guard:mobile] 检测到 ${violations.length} 处移动端规范违规：\n`);
+  for (const v of violations) {
+    console.error(`  - ${v}`);
+  }
+  console.error('');
+  process.exit(1);
+}
+
+console.log('[guard:mobile] 静态防回归检查全部通过 (0 violations)');

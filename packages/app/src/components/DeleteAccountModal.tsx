@@ -6,7 +6,7 @@ import {
   mapDeleteAccountErrorCode,
 } from '@xiangqix/core';
 import { ApiProblemError } from '@/adapters/backendApi';
-import { BottomSheetModal } from './ui';
+import { BottomSheetModal, Button } from './ui';
 
 interface DeleteAccountModalProps {
   open: boolean;
@@ -217,24 +217,24 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
         )}
 
         <div className="flex flex-col gap-2 pt-1">
-          <button
-            type="button"
+          <Button
+            variant="danger"
+            fullWidth
             disabled={!acknowledged || submitting || !profile}
             onClick={() => void handleConfirm()}
-            className="w-full min-h-[46px] px-4 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            style={{ backgroundColor: 'var(--xq-accent-crimson)' }}
+            className="min-h-[46px]"
           >
             <Trash2 className="w-4 h-4 shrink-0" />
             <span>{submitting ? '正在永久注销…' : '确认永久注销账号'}</span>
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="secondary"
+            fullWidth
             disabled={submitting}
             onClick={onClose}
-            className="w-full min-h-[44px] px-4 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer disabled:opacity-60"
           >
             取消
-          </button>
+          </Button>
         </div>
       </div>
     </BottomSheetModal>

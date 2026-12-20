@@ -1147,7 +1147,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         style={{ backgroundColor: 'var(--xq-bg-hover)' }}
                       >
                         <div
-                          className="h-full rounded-full transition-all duration-300"
+                          className="h-full rounded-full transition-[width] duration-300"
                           style={{
                             width: `${rankInfo.progressPct}%`,
                             backgroundColor: 'var(--xq-accent-gold)',

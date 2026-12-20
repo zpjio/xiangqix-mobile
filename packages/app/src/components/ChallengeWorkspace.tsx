@@ -693,7 +693,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   style={{ backgroundColor: 'var(--xq-bg-hover)' }}
                 >
                   <div
-                    className="h-full rounded-full transition-all duration-300"
+                    className="h-full rounded-full transition-[width] duration-300"
                     style={{
                       width: `${progressSummary.pct}%`,
                       backgroundColor: progressSummary.accent,
@@ -1186,7 +1186,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 style={{ backgroundColor: 'var(--xq-border-subtle)' }}
               >
                 <div
-                  className="h-full rounded-full transition-all duration-300"
+                  className="h-full rounded-full transition-[width] duration-300"
                   style={{
                     width: `${promotionTarget ? 100 : rankInfo.progressPct}%`,
                     backgroundColor: 'var(--xq-accent-gold)',
@@ -1323,7 +1323,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 </div>
                 <div className="w-full h-[3px] rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-border-subtle)' }}>
                   <div
-                    className="h-full rounded-full transition-all duration-300"
+                    className="h-full rounded-full transition-[width] duration-300"
                     style={{ width: `${tile.pct}%`, backgroundColor: 'var(--xq-accent-jade)' }}
                   />
                 </div>

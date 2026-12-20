@@ -39,7 +39,7 @@ export const WeappContactButton: React.FC<WeappContactButtonProps> = ({ classNam
           <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
           <span className="truncate">在线客服与反馈</span>
         </span>
-        <span className="text-[11px] xq-text-muted shrink-0">使用咨询 · 桌面安装协助</span>
+        <span className="text-xs xq-text-muted shrink-0">使用咨询 · 桌面安装协助</span>
       </TaroButton>
     );
   }
@@ -68,7 +68,7 @@ export const WeappContactButton: React.FC<WeappContactButtonProps> = ({ classNam
         )}
         <span className="truncate">{copiedHelp ? '已复制官网帮助地址' : '帮助与意见反馈'}</span>
       </span>
-      <span className="text-[11px] xq-text-muted shrink-0">xiangqix.com</span>
+      <span className="text-xs xq-text-muted shrink-0">xiangqix.com</span>
     </button>
   );
 };

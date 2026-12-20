@@ -84,7 +84,7 @@ export const PosterPreviewModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label={poster.title || '分享海报预览'}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 animate-backdrop-fade"
+      className="fixed inset-0 z-[var(--xq-z-dialog,70)] flex items-center justify-center p-3 sm:p-5 animate-backdrop-fade"
       style={{ backgroundColor: 'rgba(16, 14, 12, 0.82)' }}
       onClick={() => setPoster(null)}
     >
@@ -102,7 +102,7 @@ export const PosterPreviewModal: React.FC = () => {
             <div className="text-xs font-bold font-serif-sc xq-text-primary truncate">
               {poster.title || '象棋X · 高清战报海报'}
             </div>
-            <div className="text-[11px] xq-text-secondary truncate">
+            <div className="text-xs xq-text-secondary truncate">
               微信与手机 App 内可直接长按下方图片保存或转发
             </div>
           </div>
@@ -151,13 +151,13 @@ export const PosterPreviewModal: React.FC = () => {
           className="px-4 py-3 border-t flex flex-col gap-2 shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]"
           style={{ borderColor: 'var(--xq-border-subtle)', backgroundColor: 'var(--xq-bg-surface)' }}
         >
-          <div className="flex items-center justify-between gap-2 text-[11px] xq-text-secondary">
+          <div className="flex items-center justify-between gap-2 text-xs xq-text-secondary">
             <span className="flex items-center gap-1 font-medium" style={{ color: 'var(--xq-accent-jade)' }}>
               <Smartphone className="w-3.5 h-3.5 shrink-0" />
               <span>长按上方图片：一键发微信好友 / 保存相册</span>
             </span>
             {saveNotice && (
-              <span className="flex items-center gap-1 text-[11px] shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
+              <span className="flex items-center gap-1 text-xs shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
                 <Check className="w-3 h-3" />
                 <span>已就绪</span>
               </span>
@@ -165,7 +165,7 @@ export const PosterPreviewModal: React.FC = () => {
           </div>
 
           {saveNotice && (
-            <div className="text-[11px] xq-text-muted leading-snug">{saveNotice}</div>
+            <div className="text-xs xq-text-muted leading-snug">{saveNotice}</div>
           )}
 
           <div className="grid grid-cols-2 gap-2">

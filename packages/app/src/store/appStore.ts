@@ -62,6 +62,7 @@ import {
   getStoredRefreshToken,
   logoutRemoteAccount,
   mapRemoteDeviceToLinkedDevice,
+  fetchSyncRecord,
   pullSyncRecords,
   pushSyncMutations,
   redeemMembershipCode,
@@ -718,6 +719,34 @@ export function handlePromoteRecentGame(
   saveRecentGames(nextRecent);
   scheduleSaveProgress(nextProgress);
   return promoted;
+}
+
+export async function hydrateSavedGame(gameId: string): Promise<SavedGameItem | null> {
+  const existing = state.progress.savedGames.find((g) => g.id === gameId);
+  if (!existing) return null;
+  if (!existing.needsHydration) return existing;
+  if (!state.accountSession.isLoggedIn || !getStoredAccessToken() || !onlineState) {
+    return null;
+  }
+  const rec = await fetchSyncRecord('game', gameId);
+  const ledger = loadSyncLedger();
+  const merged = mergePulledRecords({
+    ledger,
+    records: [rec],
+    nextCursor: ledger.cursor,
+    progress: state.progress,
+    prefs: state.prefs,
+    isSummary: false,
+    maxGames: MOBILE_MAX_SYNCED_GAMES,
+    maxMistakes: MOBILE_MAX_SYNCED_MISTAKES,
+  });
+  saveSyncLedger(merged.nextLedger);
+  if (merged.changedProgress) {
+    setState({ progress: merged.nextProgress });
+    scheduleSaveProgressLocalOnly(merged.nextProgress);
+  }
+  const hydrated = merged.nextProgress.savedGames.find((g) => g.id === gameId) ?? null;
+  return hydrated;
 }
 
 export function handleDeleteRecentGame(recentId: string): void {
@@ -1459,13 +1488,15 @@ async function runRealCloudSync(): Promise<void> {
     }
 
     // 2. Pull incremental deltas capped for mobile storage and yielding between pages
+    // 小程序启用服务端 summary 摘要拉取，大幅降低首登流量与 PGN 解析开销；点开单局时由 hydrateSavedGame 按需水合
     const isWeapp = process.env.TARO_ENV === 'weapp';
-    const pullPageSize = isWeapp ? 15 : 25;
-    const pageYieldMs = isWeapp ? 60 : 30;
+    const pullMode = isWeapp ? 'summary' : 'full';
+    const pullPageSize = isWeapp ? 20 : 25;
+    const pageYieldMs = isWeapp ? 50 : 30;
     let pullHasMore = false;
     for (let page = 0; page < 6; page++) {
       const prevCursor = ledger.cursor;
-      const pullResp = await pullSyncRecords(prevCursor, pullPageSize, 'full');
+      const pullResp = await pullSyncRecords(prevCursor, pullPageSize, pullMode);
       if (syncEpoch !== authEpoch) return;
       const pulled = mergePulledRecords({
         ledger,
@@ -1473,7 +1504,7 @@ async function runRealCloudSync(): Promise<void> {
         nextCursor: pullResp.nextCursor,
         progress: curProgress,
         prefs: curPrefs,
-        isSummary: false,
+        isSummary: isWeapp,
         maxGames: MOBILE_MAX_SYNCED_GAMES,
         maxMistakes: MOBILE_MAX_SYNCED_MISTAKES,
       });

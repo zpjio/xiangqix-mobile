@@ -2968,7 +2968,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             style={{ backgroundColor: 'var(--xq-eval-black)' }}
           >
             <div
-              className="h-full transition-all duration-300"
+              className="h-full transition-[width] duration-300"
               style={{
                 width: `${winRed}%`,
                 backgroundColor: 'var(--xq-eval-red)',

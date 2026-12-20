@@ -144,7 +144,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
 
           <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-bg-hover)' }}>
             <div
-              className="h-full rounded-full transition-all duration-200"
+              className="h-full rounded-full transition-[width] duration-200"
               style={{
                 width: `${((quizIndex + 1) / MBTI_QUIZ_SCENARIOS.length) * 100}%`,
                 backgroundColor: 'var(--xq-accent-gold)',
@@ -251,7 +251,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
                   </div>
                   <div className="h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-bg-hover)' }}>
                     <div
-                      className="h-full rounded-full transition-all duration-300"
+                      className="h-full rounded-full transition-[width] duration-300"
                       style={{ width: `${d.val}%`, backgroundColor: d.color }}
                     />
                   </div>
