@@ -87,6 +87,8 @@ const TAB_ROUTES: Record<MobileTab, string> = {
 export interface AppStoreState {
   isOnline: boolean;
   activeTab: MobileTab;
+  returnTab: MobileTab | null;
+  challengeImmersive: boolean;
   visitedTabs: Record<MobileTab, boolean>;
   prefs: UserPreferences;
   progress: UserProgress;
@@ -104,6 +106,7 @@ export interface AppStoreState {
   challengeShortcut: {
     id: number;
     target: 'daily' | 'mistakes' | 'onboarding' | 'path' | 'repertoire';
+    repertoirePayload?: { repertoireId: string; branchIndex: number; cursorPly: number };
   } | null;
   studioShortcut: {
     id: number;
@@ -158,6 +161,8 @@ let state: AppStoreState = {
         ? navigator.onLine
         : true,
   activeTab: 'challenge',
+  returnTab: null,
+  challengeImmersive: false,
   visitedTabs: {
     challenge: true,
     play: false,
@@ -409,8 +414,21 @@ export function setActiveTab(tab: MobileTab): void {
   setState((prev) => ({
     ...prev,
     activeTab: tab,
+    returnTab: tab === prev.activeTab ? prev.returnTab : null,
     visitedTabs: prev.visitedTabs[tab] ? prev.visitedTabs : { ...prev.visitedTabs, [tab]: true },
   }));
+}
+
+export function setChallengeImmersive(immersive: boolean): void {
+  if (state.challengeImmersive === immersive) return;
+  setState({ challengeImmersive: immersive });
+}
+
+export function handleReturnFromImmersive(): void {
+  const target = state.returnTab;
+  if (!target) return;
+  setState({ returnTab: null });
+  setActiveTab(target);
 }
 
 export function handleOpenChallengeShortcut(
@@ -433,12 +451,19 @@ export function handleConsumeStudioShortcut(): void {
   setState({ studioShortcut: null });
 }
 
-export function handleJumpToRepertoire(_payload: {
+export function handleJumpToRepertoire(payload: {
   repertoireId: string;
   branchIndex: number;
   cursorPly: number;
 }): void {
-  handleOpenChallengeShortcut('repertoire');
+  setState({
+    challengeShortcut: {
+      id: Date.now(),
+      target: 'repertoire',
+      repertoirePayload: payload,
+    },
+  });
+  setActiveTab('challenge');
 }
 
 export function handleConsumeFeature(_params: {
@@ -482,13 +507,17 @@ export function handleUpdatePrefs(patch: Partial<UserPreferences>): void {
 }
 
 export function handleRouteToPlay(payload: Omit<ExternalLoadPayload, 'id'>): void {
+  const originTab = state.activeTab !== 'play' ? state.activeTab : state.returnTab;
   setState({ externalLoad: { ...payload, id: Date.now() } });
   setActiveTab('play');
+  if (originTab) setState({ returnTab: originTab });
 }
 
 export function handleTransferToStudy(payload: Omit<StudyLoadPayload, 'id'>): void {
+  const originTab = state.activeTab !== 'opening' ? state.activeTab : state.returnTab;
   setState({ studyLoad: { ...payload, id: Date.now() } });
   setActiveTab('opening');
+  if (originTab) setState({ returnTab: originTab });
 }
 
 export function handleChallengeSendToAnalysis(payload: {

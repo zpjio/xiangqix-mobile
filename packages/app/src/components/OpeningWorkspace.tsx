@@ -285,6 +285,28 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   const [commentDraft, setCommentDraft] = useState<string>('');
   const ribbonRef = useRef<HTMLDivElement | null>(null);
   const activeRibbonChipRef = useRef<HTMLButtonElement | null>(null);
+  const stepHoldDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stepHoldIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopStepHold = () => {
+    if (stepHoldDelayRef.current) {
+      clearTimeout(stepHoldDelayRef.current);
+      stepHoldDelayRef.current = null;
+    }
+    if (stepHoldIntervalRef.current) {
+      clearInterval(stepHoldIntervalRef.current);
+      stepHoldIntervalRef.current = null;
+    }
+  };
+  const startStepHold = (delta: -1 | 1) => {
+    stopStepHold();
+    stepHoldDelayRef.current = setTimeout(() => {
+      stepHoldIntervalRef.current = setInterval(() => {
+        setSelectedSquare(null);
+        setActivePly((p) => (delta < 0 ? Math.max(0, p - 1) : Math.min(moves.length, p + 1)));
+      }, 140);
+    }, 350);
+  };
+  useEffect(() => () => stopStepHold(), []);
 
   const activeMove = activePly > 0 && activePly <= moves.length ? moves[activePly - 1] : null;
 
@@ -1835,7 +1857,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             </div>
           </div>
 
-          <div className="px-2.5 sm:px-0 flex flex-col gap-1.5 pt-1">
+          <div className="px-2.5 sm:px-0 flex flex-col gap-2 pt-1">
             {/* 移动端极简单行实时主变/失着摘要条（左侧统一打开分析抽屉，消除误走子陷阱；右侧显式走主变） */}
             <div
               className="lg:hidden xq-board-stage min-h-[44px] px-2.5 py-1 rounded-xl border xq-elevated flex items-center justify-between gap-2"
@@ -1847,7 +1869,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   if (mistakeList.length > 0) setStudyDockTab('review');
                   setMobileSheetMode('analysis');
                 }}
-                className="flex-1 min-w-0 min-h-[40px] sm:min-h-[36px] text-left flex items-center gap-2 cursor-pointer"
+                className="flex-1 min-w-0 min-h-[44px] sm:min-h-[38px] text-left flex items-center gap-2 cursor-pointer"
               >
                 {!analysisEnabled ? (
                   <span className="text-xs xq-text-muted truncate">引擎已关闭 · 点击查看算路与复盘</span>
@@ -1883,7 +1905,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     const firstPv = evaluation.pvs[0]?.movesIccs?.[0];
                     if (firstPv) executeMoveIccs(firstPv);
                   }}
-                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>走一手</span>
                 </button>
@@ -1894,7 +1916,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     if (mistakeList.length > 0) setStudyDockTab('review');
                     setMobileSheetMode('analysis');
                   }}
-                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Maximize2 className="w-3.5 h-3.5 shrink-0" />
                   <span>{mistakeList.length > 0 ? `失着 ${mistakeList.length}` : '算路/复盘'}</span>
@@ -1911,6 +1933,10 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   setSelectedSquare(null);
                   setActivePly((p) => Math.max(0, p - 1));
                 }}
+                onPointerDown={() => startStepHold(-1)}
+                onPointerUp={stopStepHold}
+                onPointerLeave={stopStepHold}
+                onPointerCancel={stopStepHold}
                 className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-[12.5px] font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
               >
                 <ChevronLeft className="w-4 h-4 shrink-0" />
@@ -1923,6 +1949,10 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   setSelectedSquare(null);
                   setActivePly((p) => Math.min(moves.length, p + 1));
                 }}
+                onPointerDown={() => startStepHold(1)}
+                onPointerUp={stopStepHold}
+                onPointerLeave={stopStepHold}
+                onPointerCancel={stopStepHold}
                 className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-[12.5px] font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
               >
                 <span>下步</span>

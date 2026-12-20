@@ -518,11 +518,11 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             <button
               type="button"
               onClick={() => (activePane !== 'home' ? setActivePane('home') : onClose())}
-              aria-label={activePane !== 'home' ? '返回个人中心' : '返回首页'}
+              aria-label={activePane !== 'home' ? '返回个人中心' : '关闭个人中心'}
               className="min-h-[44px] min-w-[44px] -ml-1.5 px-2 rounded-xl xq-text-primary hover:bg-[var(--xq-bg-hover)] inline-flex items-center gap-0.5 text-[13px] font-semibold cursor-pointer shrink-0 transition-colors"
             >
               <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
-              <span>{activePane !== 'home' ? '返回' : '首页'}</span>
+              <span>返回</span>
             </button>
             <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">
               {activePane !== 'home' ? PANE_TITLES[activePane] : '个人中心'}

@@ -23,6 +23,7 @@ import {
 } from '@xiangqix/core/data/assessmentPack';
 import { ENDGAME_THEORY_LIST } from '@xiangqix/core/data/endgameTheory';
 import { AI_PROFILE_MAP, getRankForElo, XIANGQI_RANK_TIERS } from '@xiangqix/core/data/rankSystem';
+import { setChallengeImmersive } from '@/store/appStore';
 import { TACTIC_ENCYCLOPEDIA } from '@xiangqix/core/data/tacticEncyclopedia';
 import {
   getMistakeReviewRank,
@@ -115,6 +116,36 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     setTopicFilter(nextTab === 'mistakes' ? 'due' : 'all');
     setConfirmClearMastered(false);
   };
+
+  // 棋盘沉浸态同步：进入微实战/3分钟快测/盲棋/入门教学时隐藏底部 Tab 栏，释放 64px 棋盘视野
+  useEffect(() => {
+    const isBoardRunner =
+      subView === 'micro-practice' ||
+      subView === 'quick-test' ||
+      subView === 'blindfold' ||
+      subView === 'onboarding';
+    setChallengeImmersive(isBoardRunner);
+    return () => setChallengeImmersive(false);
+  }, [subView]);
+
+  // H5 浏览器侧滑/返回键子视图堆栈支持：避免从二级题库直接退出应用
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.history?.pushState !== 'function') return;
+    if (subView === 'hub') return;
+    const stateKey = `xq-challenge-${subView}`;
+    if (window.history.state?.xqSubView !== stateKey) {
+      try {
+        window.history.pushState({ xqSubView: stateKey }, '');
+      } catch {
+        // ignore restricted history environments
+      }
+    }
+    const onPopState = () => {
+      setSubView((curr) => (curr === 'micro-practice' ? practiceOrigin : 'hub'));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [subView, practiceOrigin]);
 
   useEffect(() => {
     if (!quickShortcut) return;
@@ -1065,7 +1096,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-[1.45fr_1fr] gap-2.5 shrink-0 lg:min-w-[310px]">
+          <div className="grid grid-cols-1 sm:grid-cols-[1.45fr_1fr] gap-2.5 shrink-0 lg:min-w-[310px]">
             <button
               type="button"
               onClick={() => setSubView('quick-test')}
@@ -1278,14 +1309,14 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       <div
         className={`rounded-2xl xq-surface border grid ${
           isCalibrated ? 'grid-cols-3' : 'grid-cols-2'
-        } divide-x overflow-hidden text-xs font-medium xq-text-secondary`}
+        } overflow-hidden text-xs font-medium xq-text-secondary`}
         style={{ borderColor: 'var(--xq-border-subtle)' }}
       >
         {isCalibrated && (
           <button
             type="button"
             onClick={() => setSubView('quick-test')}
-            className="min-h-[44px] px-2 inline-flex items-center justify-center gap-1.5 hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
+            className="min-h-[44px] px-2 border-r inline-flex items-center justify-center gap-1.5 hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             <Compass className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -1295,7 +1326,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         <button
           type="button"
           onClick={() => setSubView('blindfold')}
-          className="min-h-[44px] px-2 inline-flex items-center justify-center gap-1.5 hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
+          className="min-h-[44px] px-2 border-r inline-flex items-center justify-center gap-1.5 hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           <EyeOff className="w-3.5 h-3.5 shrink-0" />
