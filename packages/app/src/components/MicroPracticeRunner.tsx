@@ -359,7 +359,11 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
 
       if (stage === 'solve') {
         const expectedIccs = task.solutionIccs[solutionCursor];
-        if (expectedIccs && iccs !== expectedIccs) {
+        const { nextBoard, captured } = applyMoveOnBoard(board, fromRow, fromCol, toRow, toCol);
+        const nextTurn: Camp = turn === 'red' ? 'black' : 'red';
+        const directWinStatus = evaluateBoardEndState(nextBoard, nextTurn, 0);
+        const deliversCheckmate = Boolean(directWinStatus && directWinStatus.winner === task.camp);
+        if (expectedIccs && iccs !== expectedIccs && !deliversCheckmate) {
           setAttempts((n) => n + 1);
           setWrongMoveIccs(iccs);
           setSelectedSquare(null);
@@ -367,9 +371,6 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           setStatusMessage(`「${notation}」未切中要害（红虚线箭头），可再试一手或点击「看提示」对比正着。`);
           return;
         }
-
-        const { nextBoard, captured } = applyMoveOnBoard(board, fromRow, fromCol, toRow, toCol);
-        const nextTurn: Camp = turn === 'red' ? 'black' : 'red';
         setBoard(nextBoard);
         setTurn(nextTurn);
         setLastMove({ fromRow, fromCol, toRow, toCol });
@@ -550,7 +551,10 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
     <div className="w-full max-w-5xl mx-auto flex flex-col lg:grid lg:grid-cols-[minmax(0,520px)_minmax(300px,1fr)] lg:items-start gap-3 lg:gap-5 py-1">
       {/* 左侧/主视区：紧凑顶栏 + 棋盘 + 底部拇指栏 */}
       <div className="flex flex-col gap-2 w-full">
-        <div className="flex items-center justify-between gap-2 min-h-[44px]">
+        <div
+          className="flex items-center justify-between gap-2 min-h-[44px]"
+          style={{ paddingRight: 'var(--xq-capsule-right-inset, 0px)' }}
+        >
           <button
             type="button"
             onClick={onExit}

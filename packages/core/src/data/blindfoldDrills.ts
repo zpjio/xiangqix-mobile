@@ -89,9 +89,9 @@ export const BLINDFOLD_DRILLS: BlindfoldDrillItem[] = [
     mode: 'full-blind',
     difficulty: '高阶',
     description: '在隐子棋盘中连续协调马车两子联攻，黑将移位后盲算八路车沉底路线。',
-    baseFen: '3k1a3/3pp4/9/9/3N5/9/9/9/1R7/4K4 w - - 0 1',
+    baseFen: '4ka3/4a4/3P5/1N7/9/9/9/9/1R7/5K3 w - - 0 1',
     sequenceIccs: [],
-    promptText: '全盲状态下先以红马跃七路卧槽将军，待语音播报黑将平中后，挥八路车直沉底线绝杀。',
-    solutionIccs: ['d5c7', 'd9e9', 'b1b9'],
+    promptText: '全盲状态下先以红马八进七跃卧槽将军，待黑将平四后，挥八路车直沉底线绝杀。',
+    solutionIccs: ['b6c8', 'e9d9', 'b1b9'],
   },
 ];
