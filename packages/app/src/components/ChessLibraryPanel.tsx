@@ -227,6 +227,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
 
   // 行内展开操作与重命名
   const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null);
+  const [confirmDeleteGameId, setConfirmDeleteGameId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -941,7 +942,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                               onDeleteFolder(folder.id);
                             }}
                             aria-label={`删除专题 ${folder.name}`}
-                            className="w-7 h-7 rounded-lg xq-text-muted hover:text-[var(--xq-eval-red)] flex items-center justify-center shrink-0 cursor-pointer"
+                            className="min-w-[44px] min-h-[44px] sm:min-w-[32px] sm:min-h-[32px] rounded-lg xq-text-muted hover:text-[var(--xq-eval-red)] flex items-center justify-center shrink-0 cursor-pointer"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -1424,18 +1425,48 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                         </div>
 
                         {isUserOwned && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDeleteSavedGame(row.savedItem!.id);
-                              setExpandedRowKey(null);
-                            }}
-                            className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
-                            style={{ color: 'var(--xq-eval-red)' }}
+                          <div
+                            className="w-full sm:w-auto sm:ml-auto pt-2 sm:pt-0 mt-1 sm:mt-0 border-t sm:border-t-0 flex items-center justify-end gap-1.5"
+                            style={{ borderColor: 'var(--xq-border-subtle)' }}
                           >
-                            <Trash2 className="w-3 h-3" />
-                            <span>删除</span>
-                          </button>
+                            {confirmDeleteGameId === row.savedItem!.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteGameId(null)}
+                                  className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer"
+                                >
+                                  取消
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onDeleteSavedGame(row.savedItem!.id);
+                                    setConfirmDeleteGameId(null);
+                                    setExpandedRowKey(null);
+                                  }}
+                                  className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                  style={{
+                                    backgroundColor: 'var(--xq-accent-crimson)',
+                                    color: 'var(--xq-text-on-danger)',
+                                  }}
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>确认删除</span>
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteGameId(row.savedItem!.id)}
+                                className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                                style={{ color: 'var(--xq-eval-red)' }}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>删除棋谱</span>
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                     )}

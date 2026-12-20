@@ -6,7 +6,7 @@ const IS_WEAPP = process.env.TARO_ENV === 'weapp';
 
 let activeSheetCount = 0;
 
-function syncSheetBodyScrollLock(delta: 1 | -1): void {
+export function syncSheetBodyScrollLock(delta: 1 | -1): void {
   activeSheetCount = Math.max(0, activeSheetCount + delta);
   if (IS_WEAPP || typeof document === 'undefined' || !document.body) return;
   document.body.style.overflow = activeSheetCount > 0 ? 'hidden' : '';

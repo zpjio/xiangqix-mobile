@@ -62,6 +62,7 @@ import {
 import { analyzeMistakeWeaknessProfile } from '@xiangqix/core';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
+import { syncSheetBodyScrollLock } from './ui/BottomSheetModal';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { MembershipSheet } from './MembershipSheet';
 import { ToggleSwitch } from './ui';
@@ -360,14 +361,12 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       }
     };
     incrementOpenModalCount();
-    const body = typeof document !== 'undefined' ? document.body : null;
-    const prevOverflow = body?.style.overflow;
-    if (body) body.style.overflow = 'hidden';
+    syncSheetBodyScrollLock(1);
     const hasWinEvents = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
     if (hasWinEvents) window.addEventListener('keydown', handleKeyDown);
     return () => {
       decrementOpenModalCount();
-      if (body && prevOverflow !== undefined) body.style.overflow = prevOverflow;
+      syncSheetBodyScrollLock(-1);
       if (hasWinEvents && typeof window.removeEventListener === 'function') {
         window.removeEventListener('keydown', handleKeyDown);
       }
@@ -495,7 +494,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="个人中心"
-      className="fixed inset-0 z-50 flex items-end lg:items-stretch lg:justify-end animate-backdrop-fade backdrop-blur-[2px]"
+      className="fixed inset-0 z-[var(--xq-z-drawer,50)] flex items-end lg:items-stretch lg:justify-end animate-backdrop-fade backdrop-blur-[2px]"
       style={{ backgroundColor: 'var(--xq-bg-backdrop)' }}
       onClick={onClose}
     >

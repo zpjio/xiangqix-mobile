@@ -2304,7 +2304,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         return [
           {
             iccs: currentGuidedNode.bestMoveIccs,
-            color: 'var(--xq-accent-jade)',
+            color: '#2A7053',
             label: currentGuidedNode.bestMoveNotation,
           },
         ];

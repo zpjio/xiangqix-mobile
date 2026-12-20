@@ -179,7 +179,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
               className="absolute -translate-x-1/2 -translate-y-1/2"
               style={{ left: pct.left, top: pct.top }}
             >
-              <Text className="text-[11px] font-bold text-[var(--xq-foul-text)]">
+              <Text className="text-xs font-bold text-[var(--xq-foul-text)]">
                 {info.level === 'loss' ? '禁' : '危'}
               </Text>
             </View>
@@ -248,7 +248,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
           className="absolute z-30 left-1/2 bottom-3 -translate-x-1/2 px-3 py-1.5 rounded-lg pointer-events-none"
           style={{ backgroundColor: 'var(--xq-toast-bg)' }}
         >
-          <Text className="text-[11px] font-medium text-[var(--xq-toast-text)]">{blockedHintSquare.label}</Text>
+          <Text className="text-xs font-medium text-[var(--xq-toast-text)]">{blockedHintSquare.label}</Text>
         </View>
       )}
 

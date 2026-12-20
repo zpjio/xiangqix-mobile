@@ -86,7 +86,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
       }
       closeLabel="关闭注销账号窗口"
       maxWidthClass="sm:max-w-[420px]"
-      zIndexClass="z-[70]"
+      zIndexClass="z-[var(--xq-z-dialog,70)]"
     >
       <div className="flex flex-col gap-3.5 pt-0.5">
         {profile && (
@@ -153,7 +153,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
                 ? {
                     backgroundColor: 'var(--xq-accent-gold)',
                     borderColor: 'var(--xq-accent-gold)',
-                    color: '#FFFFFF',
+                    color: 'var(--xq-text-on-danger)',
                   }
                 : {
                     backgroundColor: 'var(--xq-bg-elevated)',
@@ -191,7 +191,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
                 ? {
                     backgroundColor: 'var(--xq-accent-crimson)',
                     borderColor: 'var(--xq-accent-crimson)',
-                    color: '#FFFFFF',
+                    color: 'var(--xq-text-on-danger)',
                   }
                 : {
                     backgroundColor: 'var(--xq-bg-elevated)',
