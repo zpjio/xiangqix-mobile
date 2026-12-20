@@ -302,7 +302,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         role="radio"
                         aria-checked={active}
                         onClick={() => onUpdatePrefs({ theme: m.id })}
-                        className={`min-h-[40px] px-4 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-150 ${
+                        className={`min-h-[40px] px-4 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-[background-color,color,box-shadow] duration-150 ${
                           active ? 'xq-text-primary xq-segment-shadow' : 'xq-text-secondary'
                         }`}
                         style={active ? { backgroundColor: 'var(--xq-bg-elevated)' } : undefined}
@@ -393,7 +393,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     role="radio"
                     aria-checked={opt.active}
                     onClick={() => onUpdatePrefs(opt.patch)}
-                    className={`min-h-[44px] px-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-150 ${
+                    className={`min-h-[44px] px-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-[background-color,color,box-shadow] duration-150 ${
                       opt.active
                         ? 'xq-text-primary xq-segment-shadow'
                         : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'

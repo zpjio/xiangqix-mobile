@@ -27,6 +27,8 @@ jobs:
           cache: pnpm
       - name: install
         run: pnpm install --frozen-lockfile
+      - name: mobile static guards
+        run: pnpm guard:mobile
       - name: check
         run: pnpm check
 

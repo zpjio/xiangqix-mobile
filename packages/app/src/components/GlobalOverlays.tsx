@@ -127,11 +127,13 @@ export const GlobalOverlays: React.FC = React.memo(() => {
         />
       )}
 
-      <DesktopHandoffModal
-        open={overlay.handoffPayload != null}
-        payload={overlay.handoffPayload}
-        onClose={closeHandoffModal}
-      />
+      {overlay.handoffPayload != null && (
+        <DesktopHandoffModal
+          open
+          payload={overlay.handoffPayload}
+          onClose={closeHandoffModal}
+        />
+      )}
 
       <PosterPreviewModal />
     </div>
