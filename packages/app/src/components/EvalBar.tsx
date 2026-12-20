@@ -32,7 +32,7 @@ export const EvalBar: React.FC<EvalBarProps> = React.memo(({
 
   return (
     <div className="xq-board-stage flex flex-col gap-0.5">
-      <div className="flex items-center justify-between text-[11px] sm:text-xs px-0.5 leading-tight">
+      <div className="flex items-center justify-between text-xs px-0.5 leading-tight">
         <div className="flex items-center gap-1.5 font-medium">
           <span style={{ color: 'var(--xq-eval-red)' }} className="font-mono-tabular font-semibold">
             红 {clampedRed}%
@@ -40,7 +40,7 @@ export const EvalBar: React.FC<EvalBarProps> = React.memo(({
           <span className="xq-text-muted" aria-hidden="true">·</span>
           <span className="font-mono-tabular font-semibold xq-text-primary">{formatScore()}</span>
         </div>
-        <div className="flex items-center gap-1.5 xq-text-muted text-[11px] font-mono-tabular">
+        <div className="flex items-center gap-1.5 xq-text-muted text-xs font-mono-tabular">
           {isEvaluating ? (
             <span>算路中…</span>
           ) : depth ? (

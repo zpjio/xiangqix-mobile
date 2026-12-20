@@ -32,7 +32,7 @@ export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = React.memo(({
 
   const renderCapturedGlyphs = (pieces: Piece[], viewerCamp: Camp) => {
     if (pieces.length === 0) {
-      return <span className="text-[11px] xq-text-muted">无吃子</span>;
+      return <span className="text-xs xq-text-muted">无吃子</span>;
     }
     const maxVisible = 7;
     const shown = pieces.slice(0, maxVisible);
@@ -51,7 +51,7 @@ export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = React.memo(({
             {PIECE_LABELS[p.camp][p.type]}
           </span>
         ))}
-        {overflow > 0 && <span className="text-[11px] font-mono-tabular xq-text-muted">+{overflow}</span>}
+        {overflow > 0 && <span className="text-xs font-mono-tabular xq-text-muted">+{overflow}</span>}
       </span>
     );
   };
@@ -67,7 +67,7 @@ export const CapturedPiecesBar: React.FC<CapturedPiecesBarProps> = React.memo(({
 
   return (
     <div
-      className="xq-board-stage px-1 py-0.5 flex items-center justify-between gap-2 text-[11px]"
+      className="xq-board-stage px-1 py-0.5 flex items-center justify-between gap-2 text-xs"
     >
       <div className="flex items-center gap-2 min-w-0 truncate">
         {visibleOpening ? (

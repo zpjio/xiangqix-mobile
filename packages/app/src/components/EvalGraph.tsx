@@ -118,7 +118,7 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({ moves, activePl
 
   return (
     <div className="w-full rounded-xl p-2.5 xq-elevated select-none">
-      <div className="flex items-center justify-between text-[11px] xq-text-muted mb-1 px-0.5">
+      <div className="flex items-center justify-between text-xs xq-text-muted mb-1 px-0.5">
         <span>局势胜率曲线（按住左右拖动快进）</span>
         <span className="font-mono-tabular">第 {activePt.ply} 手 · 红 {activePt.winRateRed}%</span>
       </div>

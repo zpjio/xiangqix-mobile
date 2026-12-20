@@ -179,8 +179,9 @@ export default function QrConfirmPage() {
 
         {showFallbackHome && (
           <View
+            hoverClass="button-hover"
             onClick={handleGoHome}
-            className="w-full min-h-[46px] mt-2 px-4 rounded-xl xq-btn-secondary flex items-center justify-center text-sm font-medium"
+            className="w-full min-h-[46px] mt-2 px-4 rounded-xl xq-btn-secondary flex items-center justify-center text-sm font-medium cursor-pointer active:scale-[0.98] transition-[opacity,transform] duration-150"
           >
             <Text>返回象棋X 首页</Text>
           </View>
@@ -199,8 +200,9 @@ export default function QrConfirmPage() {
               <Text>{doneMessage}</Text>
             </View>
             <View
+              hoverClass="button-hover"
               onClick={handleGoHome}
-              className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary flex items-center justify-center text-sm font-semibold"
+              className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary flex items-center justify-center text-sm font-semibold cursor-pointer active:scale-[0.98] transition-[opacity,transform] duration-150"
             >
               <Text>返回象棋X 首页</Text>
             </View>
@@ -218,22 +220,31 @@ export default function QrConfirmPage() {
                 <Text className="block text-xs xq-text-secondary">
                   {platformText(preview.platform)} · 版本 v{preview.appVersion}
                 </Text>
+                <Text className="block text-xs xq-text-muted pt-1">
+                  单次授权码有效期约 2 分钟，仅限本人设备确认
+                </Text>
               </View>
 
               <View className="space-y-2.5 pt-2">
                 <View
+                  hoverClass={submitting ? '' : 'button-hover'}
                   onClick={() => {
                     if (!submitting) void handleDecision(true);
                   }}
-                  className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary flex items-center justify-center text-sm font-semibold"
+                  className={`w-full min-h-[46px] px-4 rounded-xl xq-btn-primary flex items-center justify-center text-sm font-semibold transition-[opacity,transform] duration-150 ${
+                    submitting ? 'opacity-60 pointer-events-none' : 'cursor-pointer active:scale-[0.98]'
+                  }`}
                 >
-                  <Text>{submitting ? '处理中…' : '确认登录电脑端'}</Text>
+                  <Text>{submitting ? '正在确认授权…' : '确认登录电脑端'}</Text>
                 </View>
                 <View
+                  hoverClass={submitting ? '' : 'button-hover'}
                   onClick={() => {
                     if (!submitting) void handleDecision(false);
                   }}
-                  className="w-full min-h-[46px] px-4 rounded-xl xq-btn-secondary flex items-center justify-center text-sm font-medium"
+                  className={`w-full min-h-[46px] px-4 rounded-xl xq-btn-secondary flex items-center justify-center text-sm font-medium transition-[opacity,transform] duration-150 ${
+                    submitting ? 'opacity-50 pointer-events-none' : 'cursor-pointer active:scale-[0.98]'
+                  }`}
                 >
                   <Text>取消</Text>
                 </View>
