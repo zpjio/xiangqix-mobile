@@ -636,7 +636,18 @@ export function handleSaveGame(payload: {
       saveSyncLedger(trimmed.nextLedger);
     }
   }
-  setState({ progress: nextProgress });
+  const saveSig = `${newItem.baseFen}|${newItem.movesIccs.join(',')}`;
+  const dedupedRecent = state.recentGames.filter(
+    (g) => `${g.baseFen}|${g.movesIccs.join(',')}` !== saveSig
+  );
+  const recentChanged = dedupedRecent.length !== state.recentGames.length;
+  setState({
+    progress: nextProgress,
+    ...(recentChanged ? { recentGames: dedupedRecent } : {}),
+  });
+  if (recentChanged) {
+    saveRecentGames(dedupedRecent);
+  }
   scheduleSaveProgress(nextProgress);
 }
 
@@ -1492,10 +1503,12 @@ async function runRealCloudSync(): Promise<void> {
       syncThemeToDom(curPrefs);
     }
 
-    const [ent, devs] = await Promise.all([
-      fetchRemoteEntitlements().catch(() => state.cloudEntitlements),
-      fetchRemoteDevices().catch(() => []),
-    ]);
+    const [ent, devs] = pullHasMore
+      ? ([state.cloudEntitlements, []] as const)
+      : await Promise.all([
+          fetchRemoteEntitlements().catch(() => state.cloudEntitlements),
+          fetchRemoteDevices().catch(() => []),
+        ]);
     if (syncEpoch !== authEpoch) return;
 
     const finalProgress = pulledProgressChanged ? curProgress : state.progress;
@@ -1775,9 +1788,16 @@ export async function handleDeleteAccount(options?: {
   const nextSession = createDefaultAccountSession();
   saveAccountSession(nextSession);
   const nextProgress = options?.clearLocalData ? clearLocalProgress() : undefined;
+  if (options?.clearLocalData) {
+    try {
+      getCoreStorage().removeItem(RECENT_GAMES_STORAGE_KEY);
+    } catch {
+      // ignore storage cleanup errors
+    }
+  }
 
   setState({
-    ...(nextProgress ? { progress: nextProgress } : {}),
+    ...(nextProgress ? { progress: nextProgress, recentGames: [] } : {}),
     accountSession: nextSession,
     cloudEntitlements: null,
     cloudSyncError: null,
