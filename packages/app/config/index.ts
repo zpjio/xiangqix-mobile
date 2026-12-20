@@ -98,6 +98,10 @@ export default defineConfig<'webpack5'>(async (merge) => {
     mini: {
       // WeChat main package ≤1.5MB — never ship source maps in weapp dist.
       enableSourceMap: false,
+      // Move subpackage-only modules out of main-package common.js to reduce main bundle size.
+      optimizeMainPackage: {
+        enable: true,
+      },
       postcss: {
         pxtransform: {
           enable: true,
