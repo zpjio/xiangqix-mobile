@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 象棋X 移动端静态防回归守卫（8 项硬规则）：
+ * 象棋X 移动端静态防回归守卫（9 项硬规则）：
  * 1. 禁止微信小程序 WXSS 不兼容的 Tailwind divide-x / divide-y 类名；
  * 2. 禁止低于 12px 的微小字号（text-[8px] ~ text-[11.9px]）；
  * 3. 禁止在弹层/抽屉中硬编码 z-50 / z-[60] / z-[70]（须使用 --xq-z-* 语义令牌）；
@@ -9,6 +9,7 @@
  * 6. 禁止组件层调用 window.confirm / window.alert（微信小程序不兼容）；
  * 7. 禁止对自定义 xq-* 类名拼接 Tailwind 透明度修饰符（如 xq-border/60，暗色模式会回退刺眼亮线）；
  * 8. 禁止使用微信小程序 WXSS 不兼容的 Tailwind space-x / space-y 类名（须改用 flex + gap）。
+ * 9. 禁止从 lucide-react 导入未在 lucideWeappShim.tsx 中导出或缺少 ICON_NODES 定义的图标。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -99,6 +100,55 @@ function walk(dir) {
 }
 
 walk(APP_SRC);
+
+// 规则 9：weapp-lucide-shim-coverage
+const LUCIDE_SHIM = path.join(APP_SRC, 'components/icons/lucideWeappShim.tsx');
+if (fs.existsSync(LUCIDE_SHIM)) {
+  const shimContent = fs.readFileSync(LUCIDE_SHIM, 'utf8');
+  const shimExports = new Set();
+  for (const m of shimContent.matchAll(/export\s+const\s+([A-Za-z0-9_]+)\s*=/g)) {
+    shimExports.add(m[1]);
+  }
+  const shimNodes = new Set();
+  const nodesBlockMatch = shimContent.match(/const\s+ICON_NODES[^=]*=\s*\{([\s\S]*?)\n\};/);
+  if (nodesBlockMatch) {
+    for (const m of nodesBlockMatch[1].matchAll(/^\s*"([A-Za-z0-9_]+)"\s*:/gm)) {
+      shimNodes.add(m[1]);
+    }
+  }
+
+  function walkLucideImports(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walkLucideImports(full);
+      } else if (entry.isFile() && /\.(tsx|ts)$/.test(entry.name) && full !== LUCIDE_SHIM) {
+        const content = fs.readFileSync(full, 'utf8');
+        const rel = path.relative(process.cwd(), full);
+        for (const m of content.matchAll(/import\s+(?!type\s)\{([^}]+)\}\s*from\s*['"]lucide-react['"]/g)) {
+          const lineNo = content.slice(0, m.index).split(/\r?\n/).length;
+          const items = m[1].split(',').map((s) => s.trim()).filter(Boolean);
+          for (const rawItem of items) {
+            if (/^type\s+/.test(rawItem)) continue;
+            const iconName = rawItem.split(/\s+as\s+/)[0].trim();
+            if (!iconName) continue;
+            if (!shimExports.has(iconName)) {
+              violations.push(
+                `${rel}:${lineNo} [weapp-lucide-shim-coverage] 图标 ${iconName} 未在 lucideWeappShim.tsx 中导出（会导致 build:weapp 报错）`
+              );
+            } else if (shimNodes.size > 0 && !shimNodes.has(iconName)) {
+              violations.push(
+                `${rel}:${lineNo} [weapp-lucide-shim-coverage] 图标 ${iconName} 已导出但缺少 ICON_NODES 定义（小程序会渲染为空白）`
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+  walkLucideImports(APP_SRC);
+}
 
 if (violations.length > 0) {
   console.error(`\n[guard:mobile] 检测到 ${violations.length} 处移动端规范违规：\n`);

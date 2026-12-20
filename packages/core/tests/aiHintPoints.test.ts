@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getLocalDateKey } from '../src/data/dailyPuzzles';
 import {
   POINTS_CONFIG,
   consumeAiHintPoints,
@@ -6,6 +7,8 @@ import {
   createDefaultPointsWallet,
   getAiHintQuotaInfo,
   getFeatureQuotaInfo,
+  grantIdempotentReward,
+  normalizePointsWallet,
 } from '../src/state/pointsLedger';
 
 describe('AI 支招积分与免费额度扣减', () => {
@@ -155,5 +158,104 @@ describe('通用积分消费（局后复盘 game_review 与残局提示 puzzle_h
     expect(r3.cost).toBe(POINTS_CONFIG.FEATURE_COSTS.puzzle_hint);
     expect(r3.nextWallet.balance).toBe(wallet.balance - POINTS_CONFIG.FEATURE_COSTS.puzzle_hint);
     expect(r3.nextWallet.ledger[0]?.action).toBe('puzzle_hint');
+  });
+});
+
+describe('每日赚分任务与 dailyTasksClaimed 跨天清理', () => {
+  it('三条每日任务（对弈/残局/错题）按日发奖且同日重复触发幂等拦截', () => {
+    const today = getLocalDateKey();
+    const initial = createDefaultPointsWallet(true);
+
+    const play1 = grantIdempotentReward(initial, {
+      action: 'daily_play',
+      title: '今日对弈一局',
+      amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_play,
+      idempotencyKey: `daily_play:${today}:game-1`,
+      dailyTaskId: 'daily_play',
+    });
+    expect(play1.granted).toBe(true);
+    expect(play1.amount).toBe(POINTS_CONFIG.DAILY_TASK_REWARDS.daily_play);
+    expect(play1.nextWallet.dailyTasksClaimed[`${today}:daily_play`]).toBe(true);
+
+    // 换用不同 idempotencyKey 但同一 dailyTaskId，同日仍应拦截
+    const play2 = grantIdempotentReward(play1.nextWallet, {
+      action: 'daily_play',
+      title: '今日对弈第二局',
+      amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_play,
+      idempotencyKey: `daily_play:${today}:game-2`,
+      dailyTaskId: 'daily_play',
+    });
+    expect(play2.granted).toBe(false);
+    expect(play2.amount).toBe(0);
+    expect(play2.nextWallet.balance).toBe(play1.nextWallet.balance);
+
+    const puzzle1 = grantIdempotentReward(play1.nextWallet, {
+      action: 'daily_puzzle',
+      title: '完成今日残局/杀法',
+      amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_puzzle,
+      idempotencyKey: `daily_puzzle:${today}:p-1`,
+      dailyTaskId: 'daily_puzzle',
+    });
+    expect(puzzle1.granted).toBe(true);
+    expect(puzzle1.amount).toBe(POINTS_CONFIG.DAILY_TASK_REWARDS.daily_puzzle);
+    expect(puzzle1.nextWallet.dailyTasksClaimed[`${today}:daily_puzzle`]).toBe(true);
+
+    const puzzleDup = grantIdempotentReward(puzzle1.nextWallet, {
+      action: 'daily_puzzle',
+      title: '再次完成今日残局/杀法',
+      amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_puzzle,
+      idempotencyKey: `daily_puzzle:${today}:p-2`,
+      dailyTaskId: 'daily_puzzle',
+    });
+    expect(puzzleDup.granted).toBe(false);
+    expect(puzzleDup.amount).toBe(0);
+
+    const mistake1 = grantIdempotentReward(puzzle1.nextWallet, {
+      action: 'daily_mistake',
+      title: '复盘今日错题',
+      amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_mistake,
+      idempotencyKey: `daily_mistake:${today}:m-1`,
+      dailyTaskId: 'daily_mistake',
+    });
+    expect(mistake1.granted).toBe(true);
+    expect(mistake1.amount).toBe(POINTS_CONFIG.DAILY_TASK_REWARDS.daily_mistake);
+    expect(mistake1.nextWallet.dailyTasksClaimed[`${today}:daily_mistake`]).toBe(true);
+
+    // 相同 idempotencyKey 再次触发也应拦截
+    const mistakeSameKey = grantIdempotentReward(mistake1.nextWallet, {
+      action: 'daily_mistake',
+      title: '复盘今日错题',
+      amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_mistake,
+      idempotencyKey: `daily_mistake:${today}:m-1`,
+      dailyTaskId: 'daily_mistake',
+    });
+    expect(mistakeSameKey.granted).toBe(false);
+    expect(mistakeSameKey.amount).toBe(0);
+
+    const expectedTotal =
+      initial.balance +
+      POINTS_CONFIG.DAILY_TASK_REWARDS.daily_play +
+      POINTS_CONFIG.DAILY_TASK_REWARDS.daily_puzzle +
+      POINTS_CONFIG.DAILY_TASK_REWARDS.daily_mistake;
+    expect(mistake1.nextWallet.balance).toBe(expectedTotal);
+  });
+
+  it('normalizePointsWallet 跨天时自动清理旧日期 dailyTasksClaimed 键并保留当日键', () => {
+    const wallet = {
+      ...createDefaultPointsWallet(true),
+      dailyTasksClaimed: {
+        '2026-12-19:daily_play': true,
+        '2026-12-19:daily_puzzle': true,
+        '2026-12-20:daily_mistake': true,
+      },
+    };
+
+    const sameDay = normalizePointsWallet(wallet, false, '2026-12-20');
+    expect(sameDay.dailyTasksClaimed).toEqual({
+      '2026-12-20:daily_mistake': true,
+    });
+
+    const nextDay = normalizePointsWallet(wallet, false, '2026-12-21');
+    expect(nextDay.dailyTasksClaimed).toEqual({});
   });
 });
