@@ -155,11 +155,11 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
       {pairedMoves.length === 0 ? (
         <div className="py-6 text-center text-xs xq-text-muted">在棋盘执子走棋，着法将按中文纵线实时记录</div>
       ) : (
-        <div className={`${maxHeightClass} overflow-y-auto divide-y`} style={{ borderColor: 'var(--xq-border-subtle)' }}>
-          {pairedMoves.map((pair) => (
+        <div className={`${maxHeightClass} overflow-y-auto`}>
+          {pairedMoves.map((pair, idx) => (
             <div
               key={pair.round}
-              className="grid grid-cols-[32px_1fr_1fr] sm:grid-cols-[40px_1fr_1fr] items-center px-2 sm:px-3 py-1 text-sm"
+              className={`grid grid-cols-[32px_1fr_1fr] sm:grid-cols-[40px_1fr_1fr] items-center px-2 sm:px-3 py-1 text-sm ${idx > 0 ? 'border-t' : ''}`}
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               <span className="font-mono-tabular text-xs xq-text-muted">{pair.round}.</span>
@@ -347,13 +347,14 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                   )}
                 </div>
               )}
-              <div className="rounded-xl overflow-hidden xq-elevated divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              {evaluation.pvs.map((pv) => (
+              <div className="rounded-xl overflow-hidden xq-elevated">
+              {evaluation.pvs.map((pv, idx) => (
                 <button
                   key={pv.rank}
                   type="button"
                   onClick={() => pv.movesIccs[0] && onPlayPvMove(pv.movesIccs[0])}
-                  className="w-full text-left p-3 hover:bg-[var(--xq-bg-hover)] transition-colors cursor-pointer flex items-center justify-between gap-2"
+                  className={`w-full text-left p-3 hover:bg-[var(--xq-bg-hover)] transition-colors cursor-pointer flex items-center justify-between gap-2 ${idx > 0 ? 'border-t' : ''}`}
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 text-xs">
@@ -378,7 +379,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                 </button>
               ))}
               {evaluation.threatMoveNotation && (
-                <div className="px-3 py-2.5 text-xs flex items-center justify-between">
+                <div
+                  className="px-3 py-2.5 text-xs border-t flex items-center justify-between"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
                   <span className="xq-text-secondary">对方潜在威胁着法</span>
                   <span className="font-serif-sc font-semibold" style={{ color: 'var(--xq-eval-red)' }}>
                     {evaluation.threatMoveNotation}
@@ -511,7 +515,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                 })()}
 
           {highlights.length > 0 && (
-            <div className="rounded-xl overflow-hidden divide-y xq-elevated" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+            <div className="rounded-xl overflow-hidden xq-elevated">
               <div className="px-3 py-2 text-xs font-medium xq-text-secondary flex items-center gap-1.5">
                 <Flame className="w-3.5 h-3.5" style={{ color: 'var(--xq-eval-red)' }} />
                 <span>对局高光时刻抓拍（点选直达关键手）</span>
@@ -521,7 +525,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                   key={h.id}
                   type="button"
                   onClick={() => onSelectPly(h.ply)}
-                  className="w-full px-3 py-2.5 text-left hover:bg-[var(--xq-bg-hover)] transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                  className="w-full px-3 py-2.5 border-t text-left hover:bg-[var(--xq-bg-hover)] transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-serif-sc font-bold xq-text-primary truncate">{h.title}</div>
@@ -537,8 +542,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
             <div className="flex flex-col gap-2.5">
               {/* 合并精准度数据面板，单层级克制呈现 */}
               <div className="rounded-xl xq-card overflow-hidden">
-                <div className="grid grid-cols-2 divide-x" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  <div className="p-3">
+                <div className="grid grid-cols-2">
+                  <div className="p-3 border-r" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                     <div className="text-xs xq-text-muted">红方整局精准度</div>
                     <div className="text-lg font-bold font-mono-tabular mt-0.5" style={{ color: 'var(--xq-eval-red)' }}>
                       {reviewStats.redAccuracy}%
@@ -578,7 +583,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
               </div>
 
               {reviewStats.mistakes.length > 0 ? (
-                <div className="rounded-xl divide-y xq-card" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                <div className="rounded-xl xq-card">
                   <div className="px-3 py-2 text-xs font-medium xq-text-secondary flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5">
                       <BarChart3 className="w-3.5 h-3.5" />
@@ -623,7 +628,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                     </div>
                   </div>
                   {displayedMistakes.length === 0 ? (
-                    <div className="px-3 py-4 text-center text-xs xq-text-muted">
+                    <div
+                      className="px-3 py-4 border-t text-center text-xs xq-text-muted"
+                      style={{ borderColor: 'var(--xq-border-subtle)' }}
+                    >
                       {mistakeSideFilter === 'red' ? '红方' : '黑方'}本局无明显疑着或漏着
                     </div>
                   ) : (
@@ -639,8 +647,11 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                     return (
                       <div
                         key={m.id}
-                        className="px-3 py-2.5 flex flex-col gap-2 transition-colors"
-                        style={isFocused ? { backgroundColor: 'var(--xq-bg-active)' } : undefined}
+                        className="px-3 py-2.5 border-t flex flex-col gap-2 transition-colors"
+                        style={{
+                          borderColor: 'var(--xq-border-subtle)',
+                          ...(isFocused ? { backgroundColor: 'var(--xq-bg-active)' } : {}),
+                        }}
                       >
                         <button
                           type="button"
