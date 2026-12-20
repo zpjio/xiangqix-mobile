@@ -455,11 +455,11 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   </div>
 
                   {isEditingProfile && (
-                    <form
-                      onSubmit={handleSaveProfile}
-                      className="pt-3.5 border-t flex flex-col gap-3"
-                      style={{ borderColor: 'var(--xq-border-subtle)' }}
-                    >
+                    <form onSubmit={handleSaveProfile}>
+                      <div
+                        className="pt-3.5 border-t flex flex-col gap-3"
+                        style={{ borderColor: 'var(--xq-border-subtle)' }}
+                      >
                       <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between text-xs">
                           <label className="font-medium xq-text-secondary">棋手昵称</label>
@@ -532,6 +532,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           <Check className="w-4 h-4" />
                           <span>保存修改</span>
                         </Button>
+                      </div>
                       </div>
                     </form>
                   )}

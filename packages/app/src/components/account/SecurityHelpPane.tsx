@@ -195,7 +195,8 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
               )}
 
               {showBindEmail && (
-                <form onSubmit={(e) => void handleBindSubmit(e)} className="flex flex-col gap-2 pb-1">
+                <form onSubmit={(e) => void handleBindSubmit(e)}>
+                  <div className="flex flex-col gap-2.5 pb-1">
                   <div className="flex items-center gap-2">
                     <input
                       type="email"
@@ -221,7 +222,7 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
                     value={bindCode}
                     onChange={(e) => setBindCode(e.target.value)}
                     placeholder="输入邮箱验证码"
-                    className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm font-mono-tabular xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                    className="w-full box-border min-h-[44px] px-3 rounded-xl xq-elevated border text-sm font-mono-tabular xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
                     style={{ borderColor: 'var(--xq-border-strong)' }}
                   />
                   {bindError && (
@@ -230,6 +231,7 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
                   <Button type="submit" variant="primary" fullWidth disabled={bindSubmitting}>
                     {bindSubmitting ? '提交中...' : emailBound ? '确认换绑' : '确认绑定'}
                   </Button>
+                  </div>
                 </form>
               )}
             </div>

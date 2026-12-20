@@ -311,7 +311,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </p>
           </>
         ) : emailLoginAllowed ? (
-          <form onSubmit={(e) => void handleEmailLogin(e)} className="flex flex-col gap-3">
+          <form onSubmit={(e) => void handleEmailLogin(e)}>
+            <div className="flex flex-col gap-3">
             {/* 防账号分裂引导卡 */}
             <div
               className="rounded-2xl border px-3.5 py-2.5 flex items-start gap-2.5 text-xs leading-relaxed"
@@ -411,6 +412,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               <KeyRound className="w-4 h-4 shrink-0" />
               <span>{isSubmitting ? '正在验证并同步…' : '登录并启用云同步'}</span>
             </button>
+            </div>
           </form>
         ) : (
           <div

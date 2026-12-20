@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 象棋X 移动端静态防回归守卫（9 项硬规则）：
+ * 象棋X 移动端静态防回归守卫（10 项硬规则）：
  * 1. 禁止微信小程序 WXSS 不兼容的 Tailwind divide-x / divide-y 类名；
  * 2. 禁止低于 12px 的微小字号（text-[8px] ~ text-[11.9px]）；
  * 3. 禁止在弹层/抽屉中硬编码 z-50 / z-[60] / z-[70]（须使用 --xq-z-* 语义令牌）；
@@ -10,6 +10,7 @@
  * 7. 禁止对自定义 xq-* 类名拼接 Tailwind 透明度修饰符（如 xq-border/60，暗色模式会回退刺眼亮线）；
  * 8. 禁止使用微信小程序 WXSS 不兼容的 Tailwind space-x / space-y 类名（须改用 flex + gap）。
  * 9. 禁止从 lucide-react 导入未在 lucideWeappShim.tsx 中导出或缺少 ICON_NODES 定义的图标。
+ * 10. 禁止直接在 <form> 标签上使用 flex / grid / gap-*（微信小程序原生 <form> 不生效 flex/gap，须在内部包一层 <div>）。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -149,6 +150,32 @@ if (fs.existsSync(LUCIDE_SHIM)) {
   }
   walkLucideImports(APP_SRC);
 }
+
+// 规则 10：weapp-no-flex-on-form
+function walkFormTags(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walkFormTags(full);
+    } else if (entry.isFile() && /\.tsx$/.test(entry.name)) {
+      const content = fs.readFileSync(full, 'utf8');
+      const rel = path.relative(process.cwd(), full);
+      for (const m of content.matchAll(/<form\b(?:=>|"[^"]*"|'[^']*'|[^>"'])*>/g)) {
+        const tag = m[0];
+        const classMatch = tag.match(/className\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*`([^`]*)`\s*\})/);
+        const cls = classMatch ? (classMatch[1] || classMatch[2] || classMatch[3] || '') : '';
+        if (/\b(?:flex|grid|gap-)\b/.test(cls)) {
+          const lineNo = content.slice(0, m.index).split(/\r?\n/).length;
+          violations.push(
+            `${rel}:${lineNo} [weapp-no-flex-on-form] 禁止直接在 <form> 上使用 flex/grid/gap-*（微信小程序原生 <form> 不生效），请在 <form> 内部包一层 <div>`
+          );
+        }
+      }
+    }
+  }
+}
+walkFormTags(APP_SRC);
 
 if (violations.length > 0) {
   console.error(`\n[guard:mobile] 检测到 ${violations.length} 处移动端规范违规：\n`);
