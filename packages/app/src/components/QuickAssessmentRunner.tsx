@@ -269,7 +269,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
     return (
       <div className="w-full max-w-xl mx-auto py-4">
         <div
-          className="rounded-2xl border xq-elevated p-5 space-y-4"
+          className="rounded-2xl border xq-elevated p-5 flex flex-col gap-4"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           <div className="flex items-center justify-between gap-2">
@@ -433,7 +433,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           {!currentFeedback ? (
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <div className="xq-text-primary font-medium">{question.prompt}</div>
               {showHint && (
                 <div
@@ -450,7 +450,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               )}
             </div>
           ) : (
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <div
                 className="font-bold inline-flex items-center gap-1.5"
                 style={{

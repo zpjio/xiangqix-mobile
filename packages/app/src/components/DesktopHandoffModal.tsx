@@ -67,7 +67,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
       titleIcon={<Monitor className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />}
       maxWidthClass="sm:max-w-md"
     >
-      <div className="space-y-3.5">
+      <div className="flex flex-col gap-3.5">
         {/* 当前棋局单行摘要 */}
         <div
           className="rounded-xl border xq-surface px-3.5 py-3"

@@ -117,7 +117,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
         )}
 
         <div
-          className="rounded-2xl border px-3.5 py-3 space-y-2 text-xs leading-relaxed"
+          className="rounded-2xl border px-3.5 py-3 flex flex-col gap-2 text-xs leading-relaxed"
           style={{
             borderColor: 'rgba(182, 54, 47, 0.36)',
             backgroundColor: 'rgba(182, 54, 47, 0.08)',
@@ -130,7 +130,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>注销前请确认以下不可逆影响：</span>
           </div>
-          <div className="space-y-1.5 xq-text-secondary">
+          <div className="flex flex-col gap-1.5 xq-text-secondary">
             <div>• 云端保存的全部棋谱、错题档案、段位战绩及绑定微信/邮箱身份将被永久删除且无法恢复。</div>
             <div>• 当前已登录的所有手机、网页与桌面端设备会话会立即下线失效。</div>
             <div>• 账号下剩余的会员时长、权益配额与站内消息将一并清除且不可退还或找回。</div>

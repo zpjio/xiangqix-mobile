@@ -102,7 +102,7 @@ export class WorkspaceErrorBoundary extends React.Component<
         >
           <AlertTriangle className="w-5 h-5" />
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <div className="text-sm font-bold font-serif-sc xq-text-primary">
             {scope}遇到临时异常
           </div>

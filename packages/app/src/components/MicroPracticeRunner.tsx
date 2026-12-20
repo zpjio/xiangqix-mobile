@@ -746,7 +746,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
         ) : (
           /* 第 3 幕：真实定量成长回执 */
           <div
-            className="rounded-xl border xq-elevated p-4 space-y-3"
+            className="rounded-xl border xq-elevated p-4 flex flex-col gap-3"
             style={{
               borderColor:
                 lostByCheckmate && !isMistakeTask ? 'var(--xq-accent-crimson)' : 'var(--xq-accent-jade)',
@@ -887,7 +887,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
         </div>
 
         <div
-          className="space-y-2 text-[12.5px] xq-text-secondary border-t pt-3"
+          className="flex flex-col gap-2 text-[12.5px] xq-text-secondary border-t pt-3"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           <div className="font-semibold xq-text-primary">三幕训练流程</div>
@@ -907,7 +907,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
 
         {(task.badMoveLabel || task.bestMoveLabel) && (
           <div
-            className="border-t pt-3 space-y-1.5 text-[12px]"
+            className="border-t pt-3 flex flex-col gap-1.5 text-[12px]"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             {task.badMoveLabel && (

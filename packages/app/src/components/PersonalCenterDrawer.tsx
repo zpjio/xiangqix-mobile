@@ -373,7 +373,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         </div>
 
         {/* 主体滚动区（使用块级流式排布 + min-h-0，防止小屏手机弹性压扁裁切顶部签到区） */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3.5 pb-[calc(1.25rem+max(env(safe-area-inset-bottom,0px),var(--xq-safe-bottom,0px)))] space-y-3.5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3.5 pb-[calc(1.25rem+max(env(safe-area-inset-bottom,0px),var(--xq-safe-bottom,0px)))]">
           {/* 首页总览：身份卡 + iOS 分组导航清单 */}
           {activePane === 'home' && (
             <div className="flex flex-col gap-3.5">

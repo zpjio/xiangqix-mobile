@@ -74,7 +74,7 @@ export const ProfileArchivePane: React.FC<ProfileArchivePaneProps> = ({
           </div>
 
           {isCalibrated ? (
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <div
                 className="w-full h-1.5 rounded-full overflow-hidden"
                 style={{ backgroundColor: 'var(--xq-bg-hover)' }}

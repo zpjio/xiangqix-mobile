@@ -236,7 +236,7 @@ const MembershipSheetBody: React.FC<{
       closeLabel="关闭会员升级窗口"
       maxWidthClass="sm:max-w-md"
     >
-      <div className="space-y-3.5">
+      <div className="flex flex-col gap-3.5">
 
         {error && (
           <div className="p-2.5 rounded-lg text-xs border border-[var(--xq-crimson-border)] bg-[var(--xq-crimson-soft-bg)] text-[var(--xq-accent-crimson)]">
@@ -245,7 +245,7 @@ const MembershipSheetBody: React.FC<{
         )}
 
         {order?.status === 'paid' ? (
-          <div className="py-6 text-center space-y-2.5">
+          <div className="py-6 text-center flex flex-col items-center gap-2.5">
             <CheckCircle2 className="w-10 h-10 mx-auto text-[var(--xq-accent-jade)]" />
             <div className="text-sm font-semibold xq-text-primary">象棋X Pro 已生效</div>
             <div className="text-xs xq-text-secondary">
@@ -260,7 +260,7 @@ const MembershipSheetBody: React.FC<{
             </button>
           </div>
         ) : order?.status === 'expired' || order?.status === 'rejected' ? (
-          <div className="py-5 text-center space-y-2.5">
+          <div className="py-5 text-center flex flex-col items-center gap-2.5">
             <div className="text-sm font-semibold xq-text-primary">
               {order.status === 'rejected' ? '订单核销未通过（已驳回）' : '订单已超时关闭'}
             </div>
@@ -282,7 +282,7 @@ const MembershipSheetBody: React.FC<{
             </button>
           </div>
         ) : order ? (
-          <div className="space-y-3">
+          <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold xq-text-primary">
                 {order.skuName} · ¥{order.amountYuan}
@@ -360,7 +360,7 @@ const MembershipSheetBody: React.FC<{
             {(() => {
               const summary = deriveMembershipBenefits(plans);
               return (
-                <div className="p-2.5 rounded-xl border xq-border xq-elevated text-xs xq-text-secondary space-y-1">
+                <div className="p-2.5 rounded-xl border xq-border xq-elevated text-xs xq-text-secondary flex flex-col gap-1">
                   <div className="font-semibold xq-text-primary">
                     双端通用权益（当前：{currentPlanName || '免费账号'}）
                   </div>

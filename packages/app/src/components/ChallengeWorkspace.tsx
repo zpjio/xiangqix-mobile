@@ -406,7 +406,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   // 次级入口：盲棋心算
   if (subView === 'blindfold') {
     return (
-      <div className="space-y-3">
+      <div className="flex flex-col gap-3">
         <button
           type="button"
           onClick={() => setSubView('hub')}
@@ -673,7 +673,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               };
 
         return (
-          <section className="space-y-2.5">
+          <section className="flex flex-col gap-2.5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <SegmentedTabs<TopicTab>
                 value={topicTab}
@@ -745,7 +745,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             {topicTab === 'mistakes' && (
               <>
                 {sortedMistakes.length === 0 ? (
-                  <div className="rounded-2xl xq-card p-6 text-center space-y-3">
+                  <div className="rounded-2xl xq-card p-6 text-center flex flex-col items-center gap-3">
                     <div className="text-[14px] font-semibold xq-text-primary">暂无错题记录</div>
                     <p className="text-[13px] xq-text-muted max-w-md mx-auto">
                       快测或复盘中发现的关键失误将自动收入这里。
@@ -768,7 +768,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                     </div>
                   </div>
                 ) : filteredMistakes.length === 0 && topicFilter === 'due' ? (
-                  <div className="rounded-2xl xq-card p-6 text-center space-y-3">
+                  <div className="rounded-2xl xq-card p-6 text-center flex flex-col items-center gap-3">
                     <div
                       className="inline-flex items-center justify-center gap-1.5 text-[14px] font-semibold"
                       style={{ color: 'var(--xq-accent-jade)' }}
@@ -801,7 +801,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                     </div>
                   </div>
                 ) : filteredMistakes.length === 0 ? (
-                  <div className="rounded-2xl xq-card p-6 text-center space-y-2.5">
+                  <div className="rounded-2xl xq-card p-6 text-center flex flex-col items-center gap-2.5">
                     <div className="text-xs xq-text-muted">当前筛选下暂无错题</div>
                     <button
                       type="button"
@@ -812,7 +812,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
+                  <div className="flex flex-col gap-2.5">
                     {/* 已巩固归档页头：清晰告知保留意义 + 安全二次确认一键清理已掌握 */}
                     {topicFilter === 'archived' &&
                       masteredMistakes.length > 0 &&
@@ -951,7 +951,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             {topicTab === 'antitrap' &&
               (filteredAntiTraps.length === 0 ? (
                 <div
-                  className="rounded-2xl border xq-elevated p-6 text-center space-y-2.5"
+                  className="rounded-2xl border xq-elevated p-6 text-center flex flex-col items-center gap-2.5"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div className="text-xs xq-text-muted">当前筛选下暂无防飞刀关卡</div>
@@ -1004,7 +1004,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             {topicTab === 'tactics' &&
               (filteredTactics.length === 0 ? (
                 <div
-                  className="rounded-2xl border xq-elevated p-6 text-center space-y-2.5"
+                  className="rounded-2xl border xq-elevated p-6 text-center flex flex-col items-center gap-2.5"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div className="text-xs xq-text-muted">该分类下杀法已全部掌握</div>
@@ -1054,7 +1054,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             {topicTab === 'endgame' &&
               (filteredEndgames.length === 0 ? (
                 <div
-                  className="rounded-2xl border xq-elevated p-6 text-center space-y-2.5"
+                  className="rounded-2xl border xq-elevated p-6 text-center flex flex-col items-center gap-2.5"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div className="text-xs xq-text-muted">该分类下残局已全部通关</div>
@@ -1119,7 +1119,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           className="rounded-2xl xq-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 lg:gap-6"
           style={{ borderColor: 'var(--xq-selection-border)' }}
         >
-          <div className="space-y-1.5 min-w-0">
+          <div className="flex flex-col gap-1.5 min-w-0">
             <div className="flex items-center justify-between lg:justify-start gap-2.5 text-[12px] font-semibold xq-text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <Award className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -1160,7 +1160,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           style={{ borderColor: 'var(--xq-selection-border)' }}
         >
           {/* 左/上：段位坐标 + 进度条 + 单行精简战绩 */}
-          <div className="space-y-2.5 min-w-0">
+          <div className="flex flex-col gap-2.5 min-w-0">
             <div className="flex items-baseline justify-between gap-3">
               <div className="flex items-baseline gap-2 min-w-0">
                 <h1 className="text-[24px] font-bold font-serif-sc xq-text-primary leading-tight truncate">
@@ -1191,7 +1191,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <div
                 className="w-full h-1.5 rounded-full overflow-hidden"
                 style={{ backgroundColor: 'var(--xq-border-subtle)' }}

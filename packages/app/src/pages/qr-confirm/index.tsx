@@ -188,7 +188,7 @@ export default function QrConfirmPage() {
         )}
 
         {doneMessage ? (
-          <View className="py-4 space-y-4">
+          <View className="py-4 flex flex-col gap-4">
             <View
               className="p-3 rounded-xl border text-sm font-medium"
               style={{
@@ -210,9 +210,9 @@ export default function QrConfirmPage() {
         ) : (
           preview &&
           !loading && (
-            <View className="space-y-4">
+            <View className="flex flex-col gap-4">
               <View
-                className="p-3.5 rounded-xl xq-elevated border space-y-1"
+                className="p-3.5 rounded-xl xq-elevated border flex flex-col gap-1"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               >
                 <Text className="block text-xs xq-text-muted">请求登录设备</Text>
@@ -225,7 +225,7 @@ export default function QrConfirmPage() {
                 </Text>
               </View>
 
-              <View className="space-y-2.5 pt-2">
+              <View className="flex flex-col gap-2.5 pt-2">
                 <View
                   hoverClass={submitting ? '' : 'button-hover'}
                   onClick={() => {

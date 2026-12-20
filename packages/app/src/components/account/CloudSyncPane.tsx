@@ -98,7 +98,7 @@ export const CloudSyncPane: React.FC<CloudSyncPaneProps> = ({
         {session.isLoggedIn ? (
           <>
             {entitlements && (
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between text-xs gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-semibold xq-text-primary whitespace-nowrap">{entitlements.planName}</span>
@@ -141,7 +141,7 @@ export const CloudSyncPane: React.FC<CloudSyncPaneProps> = ({
                 </div>
                 {showEntitlementDetails && (
                   <div
-                    className="p-2.5 rounded-xl xq-elevated border text-xs xq-text-secondary space-y-1"
+                    className="p-2.5 rounded-xl xq-elevated border text-xs xq-text-secondary flex flex-col gap-1"
                     style={{ borderColor: 'var(--xq-border-subtle)' }}
                   >
                     <div>• 云同步棋谱上限：{entitlements.features.maxSyncedGames} 局（本机无限保存）</div>
