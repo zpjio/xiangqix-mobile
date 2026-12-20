@@ -2982,14 +2982,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={handleResumeDraft}
-                className="min-h-[40px] px-3 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-3 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
                 继续对局
               </button>
               <button
                 type="button"
                 onClick={handleDiscardDraft}
-                className="min-h-[40px] px-2.5 rounded-lg xq-btn-secondary text-xs cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-2.5 rounded-lg xq-btn-secondary text-xs cursor-pointer whitespace-nowrap"
               >
                 放弃
               </button>
@@ -3541,7 +3541,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             3) 自由切磋局中：极简 3 键（悔棋 / 支招 / 更多） */}
         <div className="px-2.5 sm:px-0 pt-1">
         {endState && !sandboxBranch && !guidedActive ? (
-          <div className="xq-board-stage grid grid-cols-3 gap-2">
+          <div
+            className={`xq-board-stage grid gap-2 ${
+              onTransferToStudy && moves.length >= 2
+                ? 'grid-cols-[1.25fr_1fr_46px_1fr] lg:grid-cols-3'
+                : 'grid-cols-3'
+            }`}
+          >
             {onTransferToStudy && moves.length >= 2 ? (
               <button
                 type="button"
@@ -3586,11 +3592,22 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setMobileSheetOpen(true)}
-              className="flex lg:hidden min-h-[46px] rounded-xl xq-btn-secondary items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
+              className="flex lg:hidden min-w-0 min-h-[46px] px-2 rounded-xl xq-btn-secondary items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap cursor-pointer"
             >
               <ListOrdered className="w-4 h-4 shrink-0" />
-              <span>{moves.length > 0 ? `棋谱 ${moves.length}` : '查看棋谱'}</span>
+              <span className="truncate">{moves.length > 0 ? `棋谱 ${moves.length}` : '棋谱'}</span>
             </button>
+            {onTransferToStudy && moves.length >= 2 && (
+              <button
+                type="button"
+                onClick={handleSaveToArchive}
+                title="收藏本局"
+                aria-label="收藏本局"
+                className="flex lg:hidden min-w-[46px] min-h-[46px] rounded-xl xq-btn-secondary items-center justify-center shrink-0 cursor-pointer"
+              >
+                <BookmarkPlus className="w-4 h-4 shrink-0" />
+              </button>
+            )}
             <button
               type="button"
               onClick={handleSaveToArchive}
@@ -3625,7 +3642,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setMoreSheetOpen(true)}
-              className="min-h-[40px] px-3.5 rounded-xl xq-btn-secondary inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               <MoreHorizontal className="w-4 h-4 shrink-0" />
               <span>对局菜单</span>

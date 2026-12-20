@@ -996,7 +996,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       opponentMode: 'ai',
                     })
                   }
-                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 >
                   续战AI
                 </button>
@@ -1014,14 +1014,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     });
                     setSetupHint('已存入收藏谱库');
                   }}
-                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 >
                   收藏
                 </button>
                 <button
                   type="button"
                   onClick={() => copyText('setup-fen', setupFen)}
-                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
                 >
                   {copiedKey === 'setup-fen' ? '已复制' : 'FEN'}
                 </button>
@@ -1521,7 +1521,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => void handlePasteFromClipboard()}
-                    className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                       importInput.trim() ? 'xq-btn-secondary' : 'xq-btn-primary'
                     }`}
                   >
@@ -1531,7 +1531,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={handlePickStudyFile}
-                    className="min-h-[38px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    className="min-h-[44px] px-3 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     <FileUp className="w-3.5 h-3.5 shrink-0" />
                     <span>上传文件</span>

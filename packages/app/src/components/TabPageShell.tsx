@@ -5,6 +5,7 @@ import { getLocalDateKey } from '@xiangqix/core/data/dailyPuzzles';
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import {
   handleOpenAccount,
+  handleReturnFromImmersive,
   handleTriggerTopDesktopHandoff,
   setActiveTab,
   setSettingsOpen,
@@ -29,6 +30,8 @@ const TAB_LABEL: Record<MobileTab, string> = {
 export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchTab, children }) => {
   const shell = useAppStoreSelector((s) => ({
     activeTab: s.activeTab,
+    returnTab: s.returnTab,
+    challengeImmersive: s.challengeImmersive,
     theme: s.prefs.theme,
     suite: s.prefs.boardThemeId || s.prefs.themeId,
     isOnline: s.isOnline,
@@ -51,7 +54,11 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
   }, [shell.pointsWallet, shell.dayKey]);
 
   const tab = pageTab ?? shell.activeTab;
-  const immersive = tab === 'play' || tab === 'opening' || tab === 'studio';
+  const immersive =
+    tab === 'play' ||
+    tab === 'opening' ||
+    tab === 'studio' ||
+    (tab === 'challenge' && shell.challengeImmersive);
   const topActionSlot = useMemo(() => {
     if (tab !== 'opening' && tab !== 'studio') return null;
     return (
@@ -83,6 +90,8 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         showCheckInDot={showCheckInDot}
         topContextLabel={TAB_LABEL[tab]}
         topActionSlot={topActionSlot}
+        returnTab={immersive && shell.returnTab && shell.returnTab !== tab ? shell.returnTab : null}
+        onReturnBack={handleReturnFromImmersive}
         onChangeTab={setActiveTab}
         onPrefetchTab={onPrefetchTab}
         onOpenSettings={() => setSettingsOpen(true)}
