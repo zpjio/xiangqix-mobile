@@ -27,8 +27,10 @@ interface NavigationShellProps {
   showCheckInDot?: boolean;
   topContextLabel?: string;
   topActionSlot?: React.ReactNode;
-  /** 移动端沉浸式棋盘舞台模式：隐藏 52px 全局底栏、移除主区左右留白并切换顶栏左侧为返回首页 */
+  /** 移动端沉浸式棋盘舞台模式：隐藏 52px 全局底栏、移除主区左右留白并切换顶栏左侧为返回来源页/首页 */
   immersive?: boolean;
+  returnTab?: MobileTab | null;
+  onReturnBack?: () => void;
   onChangeTab: (tab: MobileTab) => void;
   onPrefetchTab?: (tab: MobileTab) => void;
   onOpenSettings: () => void;
@@ -64,6 +66,8 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   topContextLabel,
   topActionSlot,
   immersive = false,
+  returnTab = null,
+  onReturnBack,
   onChangeTab,
   onPrefetchTab,
   onOpenSettings,
@@ -106,7 +110,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
         ['--xq-safe-bottom' as string]: `${insets.safeBottomPx}px`,
       }}
     >
-      {/* 极简成熟顶栏：左个人头像/返回首页 · 中导航/可点快切页名 · 右情境轻按钮 + 小齿轮设置 */}
+      {/* 极简成熟顶栏：左个人头像/返回来源页 · 中导航/可点快切页名 · 右情境轻按钮 + 小齿轮设置 */}
       <header
         className={
           IS_WEAPP
@@ -119,27 +123,37 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
         }}
       >
         <div
-          className="relative max-w-6xl mx-auto h-11 sm:h-[50px] pl-3 sm:pl-6 pr-3 sm:pr-6 flex items-center justify-between gap-2 sm:gap-8"
+          className="relative max-w-6xl mx-auto h-12 sm:h-[50px] pl-3 sm:pl-6 pr-3 sm:pr-6 flex items-center justify-between gap-2 sm:gap-8"
           style={{
             paddingRight: 'max(0.75rem, calc(0.5rem + var(--xq-capsule-right-inset, 0px)))',
           }}
         >
-          {/* 左：沉浸式棋盘页移动端显示返回首页，其余场景显示个人中心头像入口 */}
-          {immersive && (
-            <button
-              type="button"
-              onClick={() => {
-                setSwitcherOpen(false);
-                onChangeTab('challenge');
-              }}
-              aria-label="返回练棋首页"
-              title="返回练棋首页"
-              className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 px-2 rounded-xl flex items-center gap-0.5 text-[13px] font-semibold xq-text-primary whitespace-nowrap shrink-0 cursor-pointer hover:bg-[var(--xq-bg-hover)]/60 active:scale-[0.97] transition-[background-color,transform] duration-150"
-            >
-              <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
-              <span>首页</span>
-            </button>
-          )}
+          {/* 左：沉浸式棋盘页移动端优先返回来源页，其余场景显示个人中心头像入口 */}
+          {immersive && (() => {
+            const backTarget = returnTab && returnTab !== activeTab ? returnTab : 'challenge';
+            const backLabel = backTarget === 'challenge'
+              ? '首页'
+              : `返回${TABS.find((t) => t.id === backTarget)?.shortLabel ?? '上页'}`;
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  setSwitcherOpen(false);
+                  if (onReturnBack) {
+                    onReturnBack();
+                  } else {
+                    onChangeTab('challenge');
+                  }
+                }}
+                aria-label={backTarget === 'challenge' ? '返回练棋首页' : backLabel}
+                title={backTarget === 'challenge' ? '返回练棋首页' : backLabel}
+                className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 px-2 rounded-xl flex items-center gap-0.5 text-[13px] font-semibold xq-text-primary whitespace-nowrap shrink-0 cursor-pointer hover:bg-[var(--xq-bg-hover)]/60 active:scale-[0.97] transition-[background-color,transform] duration-150"
+              >
+                <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+                <span>{backLabel}</span>
+              </button>
+            );
+          })()}
           <button
             type="button"
             onClick={onOpenAccount}
@@ -222,7 +236,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
                   aria-expanded={switcherOpen}
                   aria-haspopup="menu"
                   aria-label={`当前${topContextLabel}，点击快速切换工作区`}
-                  className="min-h-[40px] px-2.5 rounded-xl inline-flex items-center gap-1 text-[15px] font-semibold tracking-tight xq-text-primary whitespace-nowrap cursor-pointer hover:bg-[var(--xq-bg-hover)]/60 active:scale-[0.97] transition-[background-color,transform] duration-150"
+                  className="min-h-[44px] px-2.5 rounded-xl inline-flex items-center gap-1 text-[15px] font-semibold tracking-tight xq-text-primary whitespace-nowrap cursor-pointer hover:bg-[var(--xq-bg-hover)]/60 active:scale-[0.97] transition-[background-color,transform] duration-150"
                 >
                   <span className="truncate">{topContextLabel}</span>
                   <ChevronDown
@@ -268,7 +282,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
             })}
           </nav>
 
-          {/* 右：单情境轻按钮（如「电脑续拆」/「静心」）+ 小齿轮设置图标 */}
+          {/* 右：单情境轻按钮（如「电脑续拆」/「静心」）+ 36px 视觉盒/44px 触控热区小齿轮设置 */}
           <div className="flex items-center gap-2 shrink-0">
             {!isOnline && (
               <span className="hidden min-[390px]:inline text-xs font-medium xq-text-muted whitespace-nowrap mr-0.5">
@@ -286,9 +300,11 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
               }}
               aria-label="设置"
               title="设置"
-              className="min-w-[44px] min-h-[44px] rounded-xl xq-btn-secondary flex items-center justify-center shrink-0 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] -mr-1 flex items-center justify-center shrink-0 cursor-pointer group"
             >
-              <Settings className="w-[17px] h-[17px]" strokeWidth={1.9} />
+              <span className="w-9 h-9 rounded-[10px] xq-btn-secondary flex items-center justify-center transition-transform duration-150 group-active:scale-[0.95]">
+                <Settings className="w-[17px] h-[17px]" strokeWidth={1.9} />
+              </span>
             </button>
           </div>
         </div>
@@ -306,11 +322,11 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
           <div
             role="menu"
             aria-label="快速切换工作区"
-            className={`lg:hidden fixed z-50 w-44 rounded-2xl border xq-surface shadow-xl p-1.5 flex flex-col gap-0.5 ${
-              IS_WEAPP ? 'left-12' : 'left-1/2 -translate-x-1/2'
+            className={`lg:hidden fixed z-[48] w-48 rounded-2xl border xq-surface shadow-xl p-1.5 flex flex-col gap-0.5 ${
+              IS_WEAPP ? 'left-[72px]' : 'left-1/2 -translate-x-1/2'
             }`}
             style={{
-              top: 'calc(50px + var(--xq-status-bar-top, env(safe-area-inset-top, 0px)))',
+              top: 'calc(54px + var(--xq-status-bar-top, env(safe-area-inset-top, 0px)))',
               borderColor: 'var(--xq-border-strong)',
             }}
           >
@@ -350,6 +366,35 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
                 </button>
               );
             })}
+            <div className="my-1 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }} />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setSwitcherOpen(false);
+                onOpenAccount();
+              }}
+              className="w-full min-h-[44px] px-3 rounded-xl flex items-center justify-between gap-2 text-sm font-medium xq-text-secondary hover:bg-[var(--xq-bg-hover)] cursor-pointer transition-colors"
+            >
+              <span className="inline-flex items-center gap-2.5 min-w-0">
+                <User className="w-4 h-4 shrink-0" strokeWidth={1.8} />
+                <span className="truncate">个人中心</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                {rankShortName && (
+                  <span className="text-xs font-mono-tabular font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+                    {rankShortName}
+                  </span>
+                )}
+                {showCheckInDot && (
+                  <span
+                    aria-hidden="true"
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: 'var(--xq-accent-crimson)' }}
+                  />
+                )}
+              </span>
+            </button>
           </div>
         </>
       )}
