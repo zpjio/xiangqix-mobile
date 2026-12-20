@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Award,
@@ -73,10 +73,9 @@ import {
 import { AnalysisPanel } from './AnalysisPanel';
 import { CapturedPiecesBar } from './CapturedPiecesBar';
 import {
-  ChessLibraryPanel,
-  LibraryLoadToStudyPayload,
-  LibraryShareTarget,
-  LibrarySourceTab,
+  type LibraryLoadToStudyPayload,
+  type LibraryShareTarget,
+  type LibrarySourceTab,
 } from './ChessLibraryPanel';
 import { DesktopHandoffPayload } from './DesktopHandoffModal';
 import { EvalBar } from './EvalBar';
@@ -85,13 +84,10 @@ import { OpeningAnalysisDock } from './opening/OpeningAnalysisDock';
 import { OpeningBranchBar } from './opening/OpeningBranchBar';
 import { OpeningMoveRibbon } from './opening/OpeningMoveRibbon';
 import { OpeningMoreToolsSheet } from './opening/OpeningMoreToolsSheet';
+import { OpeningOverlays } from './opening/OpeningOverlays';
 import { OpeningDesktopStepBar, OpeningMobileStepBar } from './opening/OpeningStepControls';
-import { BottomSheetModal, SegmentedTabs } from './ui';
+import { SegmentedTabs } from './ui';
 import { BoardArrow, XiangqiBoard } from '@/components/board/XiangqiBoard';
-
-const ShareChallengeModal = lazy(() =>
-  import('./ShareChallengeModal').then((m) => ({ default: m.ShareChallengeModal }))
-);
 
 export interface StudyLoadPayload {
   id: number;
@@ -1967,96 +1963,6 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           </aside>
         </div>
 
-      {/* 移动端底部抽屉 1：与桌面端完全一致的 算路 / 复盘 / 定式 聚合分析舱 */}
-      <BottomSheetModal
-        open={mobileSheetMode === 'analysis'}
-        onClose={() => setMobileSheetMode('none')}
-        mobileOnly
-        title="拆棋分析舱"
-        closeLabel="关闭分析舱"
-        headerExtra={
-          <SegmentedTabs
-            size="sm"
-            ariaLabel="移动端拆棋分析舱切换"
-            value={studyDockTab}
-            onChange={setStudyDockTab}
-            items={[
-              { id: 'engine', label: '算路' },
-              {
-                id: 'review',
-                label: mistakeList.length > 0 ? `复盘(${mistakeList.length})` : '复盘',
-              },
-              {
-                id: 'book',
-                label:
-                  bookLookup.continuations.length > 0
-                    ? `定式(${bookLookup.continuations.length})`
-                    : '定式',
-              },
-            ]}
-          />
-        }
-      >
-        <OpeningAnalysisDock
-          variant="mobile"
-          tab={studyDockTab}
-          moves={moves}
-          activePly={activePly}
-          evaluation={evaluation}
-          analysisEnabled={analysisEnabled}
-          isEvaluating={isEvaluating}
-          isReviewing={isReviewing}
-          reviewProgress={reviewProgress}
-          savedMistakeIds={savedMistakeIds}
-          highlights={highlights}
-          reviewFocusCamp={reviewFocusCamp}
-          mistakeList={mistakeList}
-          retryMistake={retryMistake}
-          board={currentPosition.board}
-          bookLookup={bookLookup}
-          openingDeviation={openingDeviation}
-          onCollectAllMistakes={handleCollectAllMistakes}
-          onCollectSingleMistake={handleCollectSingleMistake}
-          onStartRetryMistake={(m) => {
-            handleStartRetryMistake(m);
-            setMobileSheetMode('none');
-          }}
-          onSelectPly={(ply) => {
-            setSelectedSquare(null);
-            setActivePly(ply);
-            setMobileSheetMode('none');
-          }}
-          onPlayPvMove={(iccs) => {
-            executeMoveIccs(iccs);
-            setMobileSheetMode('none');
-          }}
-          onRunReview={() => void runFullReview(baseFen, moves)}
-          onToggleAnalysis={() => setAnalysisEnabled((v) => !v)}
-          onTryBestMove={(m) => {
-            handleTryBestMoveVariation(m);
-            setMobileSheetMode('none');
-          }}
-          onExportReport={handleExportStudyReport}
-          isExportingReport={isExportingReport}
-          onPlayBookMove={(iccs) => {
-            executeMoveIccs(iccs);
-            setMobileSheetMode('none');
-          }}
-          onOpenCloudLibrary={() => {
-            setMobileSheetMode('none');
-            setLibraryModal({ open: true, tab: 'cloud' });
-          }}
-          onOpenRepertoireLibrary={
-            onOpenRepertoireLibrary
-              ? () => {
-                  setMobileSheetMode('none');
-                  onOpenRepertoireLibrary();
-                }
-              : undefined
-          }
-        />
-      </BottomSheetModal>
-
       {/* 通用拆棋工具抽屉（移动与桌面统一承载批注、收藏、续战、电脑续拆与导出） */}
       <OpeningMoreToolsSheet
         open={mobileSheetMode === 'more'}
@@ -2134,75 +2040,98 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         onExportKillPoster={() => void handleExportKillPoster()}
       />
 
-      {/* 统一棋谱档案库抽屉（与桌面端同名同分类，同账号自动同步） */}
-      <BottomSheetModal
-        open={libraryModal.open}
-        onClose={() => setLibraryModal((prev) => ({ ...prev, open: false }))}
-        title="棋谱档案库"
-        subtitle="跨端同账号实时同步 · 分类检索与一键载入"
-        closeLabel="关闭棋谱档案库"
-        maxWidthClass="sm:max-w-3xl"
-      >
-        <ChessLibraryPanel
-          variant="drawer"
-          initialTab={libraryModal.tab}
-          progress={progress}
-          accountSession={accountSession}
-          isOnline={isOnline}
-          onLoadToStudy={handleLoadFromLibrary}
-          onSaveGame={(payload) => onSaveGame?.(payload)}
-          onToggleStarSavedGame={onToggleStarSavedGame}
-          onRenameSavedGame={(id, title) => onRenameSavedGame?.(id, title)}
-          onDeleteSavedGame={(id) => onDeleteSavedGame?.(id)}
-          onCreateFolder={onCreateFolder}
-          onDeleteFolder={onDeleteFolder}
-          onAssignGameFolder={onAssignGameFolder}
-          onTriggerSync={onTriggerSync}
-          onOpenLogin={onOpenLogin}
-          onShareGame={(target) => {
-            setLibraryModal((prev) => ({ ...prev, open: false }));
-            setLibraryShareTarget(target);
-          }}
-        />
-      </BottomSheetModal>
-
-      {shareOpen && (
-        <Suspense fallback={null}>
-          <ShareChallengeModal
-            open
-            title={studyTitle}
-            subtitle={`${redName} vs ${blackName} · 第 ${activePly}/${moves.length} 手`}
-            fen={baseFen}
-            movesIccs={moves.map((m) => m.iccs)}
-            redName={redName}
-            blackName={blackName}
-            board={currentPosition.board}
-            flipped={flipped}
-            boardMaterial={prefs.boardMaterial}
-            rankLabel={getRankForElo(progress.rankProfile.elo).current.name}
-            onClose={() => setShareOpen(false)}
-          />
-        </Suspense>
-      )}
-
-      {libraryShareTarget && (
-        <Suspense fallback={null}>
-          <ShareChallengeModal
-            open
-            title={libraryShareTarget.title}
-            subtitle={libraryShareTarget.subtitle}
-            fen={libraryShareTarget.fen}
-            movesIccs={libraryShareTarget.movesIccs}
-            redName={libraryShareTarget.redName}
-            blackName={libraryShareTarget.blackName}
-            board={libraryShareTarget.board}
-            boardMaterial={prefs.boardMaterial}
-            rankLabel={getRankForElo(progress.rankProfile.elo).current.name}
-            allowMysteryToggle
-            onClose={() => setLibraryShareTarget(null)}
-          />
-        </Suspense>
-      )}
+      <OpeningOverlays
+        analysisSheetOpen={mobileSheetMode === 'analysis'}
+        onCloseAnalysisSheet={() => setMobileSheetMode('none')}
+        studyDockTab={studyDockTab}
+        onChangeStudyDockTab={setStudyDockTab}
+        analysisDockProps={{
+          moves,
+          activePly,
+          evaluation,
+          analysisEnabled,
+          isEvaluating,
+          isReviewing,
+          reviewProgress,
+          savedMistakeIds,
+          highlights,
+          reviewFocusCamp,
+          mistakeList,
+          retryMistake,
+          board: currentPosition.board,
+          bookLookup,
+          openingDeviation,
+          onCollectAllMistakes: handleCollectAllMistakes,
+          onCollectSingleMistake: handleCollectSingleMistake,
+          onStartRetryMistake: (m) => {
+            handleStartRetryMistake(m);
+            setMobileSheetMode('none');
+          },
+          onSelectPly: (ply) => {
+            setSelectedSquare(null);
+            setActivePly(ply);
+            setMobileSheetMode('none');
+          },
+          onPlayPvMove: (iccs) => {
+            executeMoveIccs(iccs);
+            setMobileSheetMode('none');
+          },
+          onRunReview: () => void runFullReview(baseFen, moves),
+          onToggleAnalysis: () => setAnalysisEnabled((v) => !v),
+          onTryBestMove: (m) => {
+            handleTryBestMoveVariation(m);
+            setMobileSheetMode('none');
+          },
+          onExportReport: handleExportStudyReport,
+          isExportingReport,
+          onPlayBookMove: (iccs) => {
+            executeMoveIccs(iccs);
+            setMobileSheetMode('none');
+          },
+          onOpenCloudLibrary: () => {
+            setMobileSheetMode('none');
+            setLibraryModal({ open: true, tab: 'cloud' });
+          },
+          onOpenRepertoireLibrary: onOpenRepertoireLibrary
+            ? () => {
+                setMobileSheetMode('none');
+                onOpenRepertoireLibrary();
+              }
+            : undefined,
+        }}
+        libraryModal={libraryModal}
+        onCloseLibraryModal={() => setLibraryModal((prev) => ({ ...prev, open: false }))}
+        progress={progress}
+        accountSession={accountSession}
+        isOnline={isOnline}
+        onLoadFromLibrary={handleLoadFromLibrary}
+        onSaveGame={onSaveGame}
+        onToggleStarSavedGame={onToggleStarSavedGame}
+        onRenameSavedGame={onRenameSavedGame}
+        onDeleteSavedGame={onDeleteSavedGame}
+        onCreateFolder={onCreateFolder}
+        onDeleteFolder={onDeleteFolder}
+        onAssignGameFolder={onAssignGameFolder}
+        onTriggerSync={onTriggerSync}
+        onOpenLogin={onOpenLogin}
+        onShareLibraryGame={(target) => {
+          setLibraryModal((prev) => ({ ...prev, open: false }));
+          setLibraryShareTarget(target);
+        }}
+        shareOpen={shareOpen}
+        onCloseShare={() => setShareOpen(false)}
+        studyTitle={studyTitle}
+        redName={redName}
+        blackName={blackName}
+        activePly={activePly}
+        moves={moves}
+        baseFen={baseFen}
+        currentBoard={currentPosition.board}
+        flipped={flipped}
+        boardMaterial={prefs.boardMaterial}
+        libraryShareTarget={libraryShareTarget}
+        onCloseLibraryShare={() => setLibraryShareTarget(null)}
+      />
     </div>
   );
 };
