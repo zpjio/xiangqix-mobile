@@ -14,6 +14,7 @@ import {
   DeviceInfo,
   DevicePlatform,
   EntitlementsResponse,
+  EntityType,
   generateUuidV4,
   getCoreStorage,
   InboxListResponse,
@@ -28,6 +29,7 @@ import {
   ProblemDetails,
   PullMode,
   PullResponse,
+  SyncRecord,
   PushResponse,
   QrTicketPollResponse,
   QrTicketPreviewResponse,
@@ -746,6 +748,28 @@ export function buildBillingQrImageUrl(channel: BillingChannel): string {
   return buildCloudUrl(`/v1/billing/qrcode/${channel}`);
 }
 
+export interface BillingCatalogPlanFeatures {
+  maxGames?: number;
+  maxDevices?: number;
+  snapshotDays?: number;
+  syncReview?: boolean;
+  cloudBookChannel?: string;
+  aiCoachDaily?: number;
+  aiOcrDaily?: number;
+  linkAutoPlay?: boolean;
+  liveBroadcast?: boolean;
+}
+
+export interface BillingCatalogPlanDto {
+  code: string;
+  name?: string;
+  features?: BillingCatalogPlanFeatures;
+}
+
+export interface BillingCatalogResponse extends BillingSkusResponse {
+  plans?: BillingCatalogPlanDto[];
+}
+
 export async function fetchBillingSkus(): Promise<BillingSkusResponse> {
   const res = await httpRequestCrossPlatform<BillingSkusResponse>({
     url: buildCloudUrl('/v1/billing/skus'),
@@ -755,6 +779,22 @@ export async function fetchBillingSkus(): Promise<BillingSkusResponse> {
     throw new Error(parseProblemMessage(res.status, res.data, '获取会员方案失败'));
   }
   return res.data;
+}
+
+export async function fetchBillingCatalog(): Promise<BillingCatalogResponse> {
+  try {
+    const res = await httpRequestCrossPlatform<BillingCatalogResponse>({
+      url: buildCloudUrl('/v1/billing/catalog'),
+      method: 'GET',
+    });
+    if (res.ok && res.data && Array.isArray(res.data.skus)) {
+      return res.data;
+    }
+  } catch {
+    // 兼容旧版服务端，自动回退 /v1/billing/skus
+  }
+  const fallback = await fetchBillingSkus();
+  return { ...fallback, plans: [] };
 }
 
 export async function createBillingOrder(
@@ -863,6 +903,17 @@ export async function pullSyncRecords(
     )}&mode=${effectiveMode}`,
     method: 'GET',
     fallbackError: '拉取云端增量数据失败',
+  });
+}
+
+export async function fetchSyncRecord(
+  entityType: EntityType,
+  entityId: string
+): Promise<SyncRecord> {
+  return await authorizedJson<SyncRecord>({
+    path: `/v1/sync/records/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`,
+    method: 'GET',
+    fallbackError: '按需拉取完整棋谱失败',
   });
 }
 

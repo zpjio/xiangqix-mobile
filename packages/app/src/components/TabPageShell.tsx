@@ -79,6 +79,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
       <NavigationShell
         activeTab={tab}
         immersive={immersive}
+        hideMobileHeader={tab === 'challenge' && shell.challengeImmersive}
         theme={shell.theme}
         suite={shell.suite}
         isOnline={shell.isOnline}

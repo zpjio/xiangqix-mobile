@@ -163,7 +163,7 @@ export const DeviceLimitPanel: React.FC<DeviceLimitPanelProps> = ({
                         <span
                           className="text-xs px-1.5 py-0.5 rounded font-medium shrink-0"
                           style={{
-                            backgroundColor: 'rgba(196, 134, 42, 0.14)',
+                            backgroundColor: 'var(--xq-gold-soft-bg)',
                             color: 'var(--xq-accent-gold)',
                           }}
                         >

@@ -698,7 +698,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                   y="15"
                   textAnchor="middle"
                   fill="#F4EFE6"
-                  className="xq-font-serif text-[10px] font-bold"
+                  className="xq-font-serif text-xs font-bold"
                 >
                   {useTraditionalChar ? '觀棋' : '观棋'}
                 </text>
@@ -707,7 +707,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                   y="28"
                   textAnchor="middle"
                   fill="#F4EFE6"
-                  className="xq-font-serif text-[10px] font-bold"
+                  className="xq-font-serif text-xs font-bold"
                 >
                   {useTraditionalChar ? '不語' : '不语'}
                 </text>

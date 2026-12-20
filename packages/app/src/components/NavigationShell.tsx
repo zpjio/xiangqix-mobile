@@ -29,6 +29,8 @@ interface NavigationShellProps {
   topActionSlot?: React.ReactNode;
   /** 移动端沉浸式棋盘舞台模式：隐藏 52px 全局底栏、移除主区左右留白并切换顶栏左侧为返回来源页/首页 */
   immersive?: boolean;
+  /** 移动端隐藏全局顶栏（由训练器单行顶栏直接承接返回与进度，消除双顶栏 48px 冗余） */
+  hideMobileHeader?: boolean;
   returnTab?: MobileTab | null;
   onReturnBack?: () => void;
   onChangeTab: (tab: MobileTab) => void;
@@ -66,6 +68,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   topContextLabel,
   topActionSlot,
   immersive = false,
+  hideMobileHeader = false,
   returnTab = null,
   onReturnBack,
   onChangeTab,
@@ -116,9 +119,11 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
       {/* 极简成熟顶栏：左个人头像/返回来源页 · 中导航/可点快切页名 · 右情境轻按钮 + 小齿轮设置 */}
       <header
         className={
-          IS_WEAPP
-            ? 'fixed top-0 left-0 right-0 z-40 pt-safe border-b select-none xq-shell-header xq-weapp-glass'
-            : 'sticky top-0 z-40 pt-safe border-b backdrop-blur-md select-none shrink-0 xq-shell-header'
+          `${hideMobileHeader ? 'hidden lg:block ' : ''}${
+            IS_WEAPP
+              ? 'fixed top-0 left-0 right-0 z-40 pt-safe border-b select-none xq-shell-header xq-weapp-glass'
+              : 'sticky top-0 z-40 pt-safe border-b backdrop-blur-md select-none shrink-0 xq-shell-header'
+          }`
         }
         style={{
           backgroundColor: IS_WEAPP ? 'var(--xq-bg-surface)' : 'var(--xq-bg-glass)',
@@ -318,7 +323,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
         <>
           <div
             className="lg:hidden fixed inset-0 z-[45]"
-            style={{ backgroundColor: 'rgba(0,0,0,0.28)' }}
+            style={{ backgroundColor: 'var(--xq-bg-backdrop)' }}
             onClick={() => setSwitcherOpen(false)}
             aria-hidden="true"
           />
@@ -406,13 +411,15 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
       <main
         className={`flex-1 w-full max-w-6xl mx-auto flex flex-col ${
           immersive
-            ? 'px-0 sm:px-6 pt-2.5 sm:pt-4 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-8'
+            ? `px-0 sm:px-6 ${hideMobileHeader ? 'pt-safe lg:pt-4' : 'pt-2.5 sm:pt-4'} pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-8`
             : 'px-3 sm:px-6 pt-3 sm:pt-4 pb-[calc(3.95rem+env(safe-area-inset-bottom,0px))] lg:pb-8'
         }`}
         style={
           IS_WEAPP
             ? {
-                paddingTop: immersive
+                paddingTop: hideMobileHeader
+                  ? 'calc(6px + var(--xq-status-bar-top, 0px))'
+                  : immersive
                   ? 'calc(58px + var(--xq-status-bar-top, 0px))'
                   : 'calc(62px + var(--xq-status-bar-top, 0px))',
                 paddingBottom: immersive

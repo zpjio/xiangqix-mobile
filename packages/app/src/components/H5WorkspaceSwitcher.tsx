@@ -20,6 +20,7 @@ import {
   handleDeleteMistake,
   handleDeleteSavedGame,
   handleGoToPlayTab,
+  handleReturnFromImmersive,
   handleIncomingDuelUrl,
   handleJumpToRepertoire,
   handleMasterTactic,
@@ -40,6 +41,7 @@ import {
   handleTriggerSync,
   handleUpdatePrefs,
   handleUpdateStyleProfile,
+  setActiveTab,
   setHandoffPayload,
   setLoginModalOpen,
   useAppStoreSelector,
@@ -94,6 +96,39 @@ export const H5WorkspaceSwitcher: React.FC = () => {
     externalLoad: s.externalLoad,
     studyLoad: s.studyLoad,
   }));
+
+  // H5 / Capacitor 顶层 Tab 历史栈同步：从对弈/复盘/摆谱侧滑返回时退回来源页或首页，不再直接退出应用
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.history?.pushState !== 'function') return;
+    const tab = store.activeTab;
+    const currentTabForHistory: MobileTab = tab;
+    const currentHash = window.location.hash || '';
+    if (tab !== 'challenge' && !currentHash.startsWith('#share=') && !currentHash.startsWith('#duel=')) {
+      const targetHash = `#/tab/${tab}`;
+      if (window.location.hash !== targetHash && window.history.state?.xqTab !== tab) {
+        try {
+          window.history.pushState({ xqTab: tab }, '', targetHash);
+        } catch {
+          // ignore restricted history environments
+        }
+      }
+    }
+    const onPopState = (ev: PopStateEvent) => {
+      const nextTab = ev.state?.xqTab as MobileTab | undefined;
+      if (nextTab && ['challenge', 'play', 'opening', 'studio'].includes(nextTab)) {
+        if (nextTab !== currentTabForHistory) {
+          setActiveTab(nextTab);
+        }
+        return;
+      }
+      if (!ev.state?.xqSubView && currentTabForHistory !== 'challenge') {
+        handleReturnFromImmersive();
+        setActiveTab('challenge');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [store.activeTab]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

@@ -20,18 +20,21 @@ export interface PaletteSwatch {
 }
 
 /** 与 app.css 6 套色板同步；日间色板已下沉明度，避免背景亮于棋盘。 */
+/**
+ * 与 app.css 严格同步的双主题色卡（暗色 + 护眼）；界面统一收敛为双模式，棋具套系仅决定盘面材质纹理。
+ */
 export const PALETTE_SWATCHES: Record<PaletteKey, PaletteSwatch> = {
-  'light-xuan-rosewood': { canvas: '#DFD4C0', surface: '#F2EBE0', accent: '#8A5A1C' },
-  'dark-xuan-rosewood': { canvas: '#15110E', surface: '#27201A', accent: '#D8B26C' },
-  'light-imperial-lacquer': { canvas: '#DDD6CA', surface: '#F0EBE2', accent: '#7C5B1D' },
-  'dark-imperial-lacquer': { canvas: '#0F0A09', surface: '#211816', accent: '#D9B05C' },
-  'light-song-celadon': { canvas: '#D4DDD5', surface: '#EAF0EB', accent: '#23555E' },
-  'dark-song-celadon': { canvas: '#0E1312', surface: '#1C2423', accent: '#7FB3B5' },
+  'light-xuan-rosewood': { canvas: '#DDD3BF', surface: '#F1E9DC', accent: '#7A4F17' },
+  'dark-xuan-rosewood': { canvas: '#15110E', surface: '#26201B', accent: '#D4AA61' },
+  'light-imperial-lacquer': { canvas: '#DDD3BF', surface: '#F1E9DC', accent: '#7A4F17' },
+  'dark-imperial-lacquer': { canvas: '#15110E', surface: '#26201B', accent: '#D4AA61' },
+  'light-song-celadon': { canvas: '#DDD3BF', surface: '#F1E9DC', accent: '#7A4F17' },
+  'dark-song-celadon': { canvas: '#15110E', surface: '#26201B', accent: '#D4AA61' },
 };
 
 export const APPEARANCE_MODES: { id: AppTheme; label: string; desc: string }[] = [
-  { id: 'dark', label: '暗色', desc: '柔光暗案' },
-  { id: 'light', label: '日间', desc: '低眩光茶案' },
+  { id: 'dark', label: '暗色', desc: '深木柔光 · 夜间沉浸' },
+  { id: 'light', label: '护眼', desc: '低蓝光熟宣 · 久看舒目' },
 ];
 
 const SUITES: readonly XiangqiThemeId[] = ['xuan-rosewood', 'imperial-lacquer', 'song-celadon'];

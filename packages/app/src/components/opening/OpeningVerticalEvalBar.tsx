@@ -35,8 +35,8 @@ export const OpeningVerticalEvalBar: React.FC<OpeningVerticalEvalBarProps> = Rea
         style={{ backgroundColor: bottomColor }}
       >
         <div
-          className="w-full transition-all duration-300"
-          style={{ height: `${topPct}%`, backgroundColor: topColor }}
+          className="w-full h-full origin-top transition-transform duration-300 will-change-transform"
+          style={{ transform: `scaleY(${topPct / 100})`, backgroundColor: topColor }}
         />
         <span
           aria-hidden="true"

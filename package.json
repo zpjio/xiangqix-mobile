@@ -15,8 +15,9 @@
     "dev:server": "pnpm --filter @xiangqix/server dev",
     "test:core": "pnpm --filter @xiangqix/core test",
     "test:wasm-parity": "pnpm --filter @xiangqix/core test:wasm-parity",
+    "guard:mobile": "node scripts/check-mobile-guards.mjs",
     "typecheck": "pnpm -r typecheck",
-    "check": "pnpm --filter @xiangqix/core build && pnpm test:core && pnpm typecheck && pnpm --filter @xiangqix/app engine:verify && pnpm build:h5 && pnpm build:weapp",
+    "check": "pnpm guard:mobile && pnpm --filter @xiangqix/core build && pnpm test:core && pnpm typecheck && pnpm --filter @xiangqix/app engine:verify && pnpm build:h5 && pnpm build:weapp",
     "check:native": "env -u NODE_OPTIONS CODEBUDDY_BROKERED_FS_HOOK_ENABLED=0 pnpm check",
     "build:h5:native": "env -u NODE_OPTIONS CODEBUDDY_BROKERED_FS_HOOK_ENABLED=0 pnpm build:h5",
     "build:weapp:native": "env -u NODE_OPTIONS CODEBUDDY_BROKERED_FS_HOOK_ENABLED=0 pnpm build:weapp"

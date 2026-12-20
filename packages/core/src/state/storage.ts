@@ -248,10 +248,36 @@ export function loadProgress(): UserProgress {
 }
 
 export function saveProgress(progress: UserProgress) {
+  const storage = getCoreStorage();
   try {
-    getCoreStorage().setItem(PROGRESS_KEY, JSON.stringify(progress));
+    storage.setItem(PROGRESS_KEY, JSON.stringify(progress));
   } catch {
-    // ignore
+    // 存储配额不足时降级瘦身：剥离已有着法的冗余 PGN 并收紧本地缓存上限，避免进度整包丢失
+    try {
+      const slimGames = [...(progress.savedGames || [])]
+        .sort((a, b) => {
+          const starDiff = (b.starred ? 1 : 0) - (a.starred ? 1 : 0);
+          return starDiff !== 0 ? starDiff : (b.createdAt || 0) - (a.createdAt || 0);
+        })
+        .slice(0, 30)
+        .map((g) => (g.pgnText && g.movesIccs?.length > 0 ? { ...g, pgnText: undefined } : g));
+      const slimMistakes = [...(progress.mistakeBook || [])]
+        .sort((a, b) => {
+          const solvedDiff = (a.solved ? 1 : 0) - (b.solved ? 1 : 0);
+          return solvedDiff !== 0 ? solvedDiff : (b.createdAt || 0) - (a.createdAt || 0);
+        })
+        .slice(0, 50);
+      storage.setItem(
+        PROGRESS_KEY,
+        JSON.stringify({
+          ...progress,
+          savedGames: slimGames,
+          mistakeBook: slimMistakes,
+        })
+      );
+    } catch {
+      // ignore unrecoverable storage quota error
+    }
   }
 }
 

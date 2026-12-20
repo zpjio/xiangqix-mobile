@@ -3,13 +3,15 @@ import { Award, Check, CheckCircle2, RefreshCw } from 'lucide-react';
 import { BottomSheetModal } from './ui/BottomSheetModal';
 import type { BillingChannel, BillingOrderDto, BillingSkuDto } from '@xiangqix/core';
 import {
+  BillingCatalogPlanDto,
   buildBillingQrImageUrl,
   createBillingOrder,
+  fetchBillingCatalog,
   fetchBillingOrderStatus,
-  fetchBillingSkus,
   markBillingOrderPaid,
 } from '@/adapters/backendApi';
 import { detectPlatformEnvironment } from '@/adapters/platformBridge';
+import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 
 export interface MembershipSheetProps {
   open: boolean;
@@ -21,6 +23,70 @@ export interface MembershipSheetProps {
 function formatYuan(cents: number): string {
   const yuan = cents / 100;
   return Number.isInteger(yuan) ? String(yuan) : yuan.toFixed(2);
+}
+
+function formatPlanRange(a: number | undefined, b: number | undefined, suffix: string): string | null {
+  const nums = [a, b].filter((v): v is number => typeof v === 'number' && v > 0);
+  if (nums.length === 0) return null;
+  const lo = Math.min(...nums);
+  const hi = Math.max(...nums);
+  return lo === hi
+    ? `${lo.toLocaleString()}${suffix}`
+    : `${lo.toLocaleString()}–${hi.toLocaleString()}${suffix}`;
+}
+
+function deriveMembershipBenefits(plans: BillingCatalogPlanDto[]): {
+  allTierLines: string[];
+  yearlyOnlyLine: string | null;
+} {
+  const member = plans.find((p) => p.code === 'member')?.features;
+  const yearly = plans.find((p) => p.code === 'member_yearly')?.features;
+  if (!member && !yearly) {
+    return {
+      allTierLines: ['云端棋谱同步 · 多设备登录 · 整局复盘跨端同步'],
+      yearlyOnlyLine: '年卡 / 早鸟终身版专属解锁桌面版进阶能力',
+    };
+  }
+
+  const baseParts: string[] = [];
+  const gamesRange = formatPlanRange(member?.maxGames, yearly?.maxGames, ' 局云同步棋谱');
+  if (gamesRange) baseParts.push(gamesRange);
+  const devRange = formatPlanRange(member?.maxDevices, yearly?.maxDevices, ' 台设备');
+  if (devRange) baseParts.push(devRange);
+  if (member?.syncReview || yearly?.syncReview) baseParts.push('整局复盘跨端同步');
+  if (member?.cloudBookChannel === 'pro' || yearly?.cloudBookChannel === 'pro') baseParts.push('Pro 云谱库');
+
+  const aiParts: string[] = [];
+  const coachRange = formatPlanRange(member?.aiCoachDaily, yearly?.aiCoachDaily, ' 次/日 AI 教练');
+  if (coachRange) aiParts.push(coachRange);
+  const ocrRange = formatPlanRange(member?.aiOcrDaily, yearly?.aiOcrDaily, ' 次/日 AI 识谱');
+  if (ocrRange) aiParts.push(ocrRange);
+
+  const proAllAdvanced: string[] = [];
+  const yearlyExclusive: string[] = [];
+  if (member?.linkAutoPlay && yearly?.linkAutoPlay) {
+    proAllAdvanced.push('桌面连线自动走棋');
+  } else if (yearly?.linkAutoPlay) {
+    yearlyExclusive.push('桌面连线自动走棋');
+  }
+  if (member?.liveBroadcast && yearly?.liveBroadcast) {
+    proAllAdvanced.push('数字人直播讲棋');
+  } else if (yearly?.liveBroadcast) {
+    yearlyExclusive.push('数字人直播讲棋');
+  }
+
+  const allTierLines: string[] = [];
+  if (baseParts.length > 0) allTierLines.push(baseParts.join(' · '));
+  if (aiParts.length > 0) allTierLines.push(aiParts.join(' · '));
+  if (proAllAdvanced.length > 0) allTierLines.push(`Pro 全档位包含：${proAllAdvanced.join('、')}`);
+
+  return {
+    allTierLines: allTierLines.length > 0 ? allTierLines : ['双端云同步与进阶棋力分析'],
+    yearlyOnlyLine:
+      yearlyExclusive.length > 0
+        ? `年卡 / 早鸟终身版专属：${yearlyExclusive.join('、')}`
+        : null,
+  };
 }
 
 /**
@@ -56,6 +122,7 @@ const MembershipSheetBody: React.FC<{
   onPaidSuccess: () => void;
 }> = ({ currentPlanName, onClose, onPaidSuccess }) => {
   const [skus, setSkus] = useState<BillingSkuDto[]>([]);
+  const [plans, setPlans] = useState<BillingCatalogPlanDto[]>([]);
   const [loadingSkus, setLoadingSkus] = useState(true);
   const [selectedSku, setSelectedSku] = useState('pro_yearly');
   const [channel, setChannel] = useState<BillingChannel>('alipay');
@@ -71,10 +138,11 @@ const MembershipSheetBody: React.FC<{
     let alive = true;
     setLoadingSkus(true);
     setError(null);
-    fetchBillingSkus()
+    fetchBillingCatalog()
       .then((res) => {
         if (!alive) return;
         setSkus(res.skus);
+        setPlans(res.plans ?? []);
         const rec = res.skus.find((s) => s.recommended) ?? res.skus[0];
         if (rec) setSelectedSku(rec.code);
       })
@@ -131,11 +199,11 @@ const MembershipSheetBody: React.FC<{
 
   const handleCopyRemark = async () => {
     if (!order?.remarkCode) return;
-    try {
-      await navigator.clipboard.writeText(order.remarkCode);
+    const ok = await copyTextCrossPlatform(order.remarkCode);
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
+    } else {
       setNotice(`请手动复制付款口令：${order.remarkCode}`);
     }
   };
@@ -171,7 +239,7 @@ const MembershipSheetBody: React.FC<{
       <div className="space-y-3.5">
 
         {error && (
-          <div className="p-2.5 rounded-lg text-xs border border-red-500/30 bg-red-500/10 text-red-400">
+          <div className="p-2.5 rounded-lg text-xs border border-[var(--xq-crimson-border)] bg-[var(--xq-crimson-soft-bg)] text-[var(--xq-accent-crimson)]">
             {error}
           </div>
         )}
@@ -186,7 +254,7 @@ const MembershipSheetBody: React.FC<{
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
             >
               完成
             </button>
@@ -208,7 +276,7 @@ const MembershipSheetBody: React.FC<{
                 setNotice(null);
                 setError(null);
               }}
-              className="min-h-[40px] px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
             >
               重新下单
             </button>
@@ -226,7 +294,7 @@ const MembershipSheetBody: React.FC<{
                   setNotice(null);
                   setError(null);
                 }}
-                className="min-h-[36px] px-2 text-xs xq-text-muted underline cursor-pointer"
+                className="min-h-[44px] px-2 text-xs xq-text-muted underline cursor-pointer"
               >
                 更换套餐
               </button>
@@ -238,7 +306,7 @@ const MembershipSheetBody: React.FC<{
                 alt={order.channel === 'alipay' ? '支付宝收款码' : '微信收款码'}
                 className="w-44 h-44 object-contain"
               />
-              <div className="mt-1.5 text-xs text-neutral-600 text-center">
+              <div className="mt-1.5 text-xs xq-text-muted text-center">
                 长按保存二维码，打开{order.channel === 'alipay' ? '支付宝' : '微信'}扫一扫付款 ¥
                 {order.amountYuan}
               </div>
@@ -254,7 +322,7 @@ const MembershipSheetBody: React.FC<{
               <button
                 type="button"
                 onClick={() => void handleCopyRemark()}
-                className="min-h-[40px] px-3 py-1.5 rounded-lg xq-btn-secondary text-xs flex items-center gap-1 cursor-pointer"
+                className="min-h-[44px] px-3 py-1.5 rounded-lg xq-btn-secondary text-xs flex items-center gap-1 cursor-pointer"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-[var(--xq-accent-jade)]" /> : null}
                 <span>{copied ? '已复制' : '复制口令'}</span>
@@ -289,15 +357,22 @@ const MembershipSheetBody: React.FC<{
           </div>
         ) : (
           <>
-            <div className="p-2.5 rounded-xl border xq-border xq-elevated text-xs xq-text-secondary space-y-1">
-              <div className="font-semibold xq-text-primary">
-                双端通用权益（当前：{currentPlanName || '免费账号'}）
-              </div>
-              <div>• 5,000 局云同步棋谱 · 5 台设备 · 整局复盘跨端同步</div>
-              <div className="text-[var(--xq-accent-gold)]">
-                • 年卡 / 早鸟终身版专属解锁桌面版连线自动下棋
-              </div>
-            </div>
+            {(() => {
+              const summary = deriveMembershipBenefits(plans);
+              return (
+                <div className="p-2.5 rounded-xl border xq-border xq-elevated text-xs xq-text-secondary space-y-1">
+                  <div className="font-semibold xq-text-primary">
+                    双端通用权益（当前：{currentPlanName || '免费账号'}）
+                  </div>
+                  {summary.allTierLines.map((line) => (
+                    <div key={line}>• {line}</div>
+                  ))}
+                  {summary.yearlyOnlyLine && (
+                    <div className="text-[var(--xq-accent-gold)]">• {summary.yearlyOnlyLine}</div>
+                  )}
+                </div>
+              );
+            })()}
 
             {loadingSkus ? (
               <div className="py-6 text-center text-xs xq-text-muted flex items-center justify-center gap-1.5">
@@ -351,7 +426,7 @@ const MembershipSheetBody: React.FC<{
               <button
                 type="button"
                 onClick={() => setChannel('alipay')}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
                   channel === 'alipay'
                     ? 'border-[var(--xq-accent-gold)] xq-text-primary font-semibold'
                     : 'xq-border xq-text-secondary'
@@ -362,7 +437,7 @@ const MembershipSheetBody: React.FC<{
               <button
                 type="button"
                 onClick={() => setChannel('wechat')}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
                   channel === 'wechat'
                     ? 'border-[var(--xq-accent-gold)] xq-text-primary font-semibold'
                     : 'xq-border xq-text-secondary'

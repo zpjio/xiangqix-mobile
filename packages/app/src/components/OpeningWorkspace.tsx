@@ -1405,7 +1405,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               </div>
             </div>
 
-            {/* 移动端紧凑控制条（36px 达标热区）+ 贴边 4px 胜率细线 */}
+            {/* 移动端紧凑控制条（40px 触控热区）+ 左侧 6px 纵向胜率条 */}
             <div className="lg:hidden xq-board-stage px-2.5 sm:px-0 flex flex-col gap-1">
               <div className="flex items-center gap-1.5 min-h-[40px] sm:min-h-[36px]">
                 <button
@@ -1549,7 +1549,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             )}
 
             {/* 棋盘主体（移动端左侧嵌 6px Lichess 风格纵向胜率条，零垂直高度占用） */}
-            <div className="flex items-stretch gap-1 lg:block">
+            <div className="xq-board-stage xq-chrome-opening flex items-stretch gap-1 lg:block">
               {analysisEnabled && (
                 <div className="flex lg:hidden py-1 pl-1">
                   <OpeningVerticalEvalBar
@@ -1960,7 +1960,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 onTouchStart={process.env.TARO_ENV === 'weapp' ? () => startStepHold(-1) : undefined}
                 onTouchEnd={process.env.TARO_ENV === 'weapp' ? stopStepHold : undefined}
                 onTouchCancel={process.env.TARO_ENV === 'weapp' ? stopStepHold : undefined}
-                className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-[12.5px] font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-[12.5px] font-semibold whitespace-nowrap cursor-pointer active:scale-[0.96] transition-[background-color,transform] duration-150 disabled:opacity-40 disabled:pointer-events-none"
               >
                 <ChevronLeft className="w-4 h-4 shrink-0" />
                 <span>上步</span>
@@ -1983,7 +1983,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 onTouchStart={process.env.TARO_ENV === 'weapp' ? () => startStepHold(1) : undefined}
                 onTouchEnd={process.env.TARO_ENV === 'weapp' ? stopStepHold : undefined}
                 onTouchCancel={process.env.TARO_ENV === 'weapp' ? stopStepHold : undefined}
-                className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-[12.5px] font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-[12.5px] font-semibold whitespace-nowrap cursor-pointer active:scale-[0.96] transition-[background-color,transform] duration-150 disabled:opacity-40 disabled:pointer-events-none"
               >
                 <span>下步</span>
                 <ChevronRight className="w-4 h-4 shrink-0" />

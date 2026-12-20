@@ -873,7 +873,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   );
 
   return (
-    <div className="xq-stage-compact w-full flex-1 min-w-0 flex flex-col gap-2 sm:gap-3.5 max-w-6xl mx-auto">
+    <div className="xq-stage-compact xq-chrome-studio w-full flex-1 min-w-0 flex flex-col gap-2 sm:gap-3.5 max-w-6xl mx-auto">
       <input
         ref={visionInputRef}
         type="file"

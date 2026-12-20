@@ -62,6 +62,7 @@ import {
 import { analyzeMistakeWeaknessProfile } from '@xiangqix/core';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
+import { syncSheetBodyScrollLock } from './ui/BottomSheetModal';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { MembershipSheet } from './MembershipSheet';
 import { ToggleSwitch } from './ui';
@@ -360,14 +361,12 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       }
     };
     incrementOpenModalCount();
-    const body = typeof document !== 'undefined' ? document.body : null;
-    const prevOverflow = body?.style.overflow;
-    if (body) body.style.overflow = 'hidden';
+    syncSheetBodyScrollLock(1);
     const hasWinEvents = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
     if (hasWinEvents) window.addEventListener('keydown', handleKeyDown);
     return () => {
       decrementOpenModalCount();
-      if (body && prevOverflow !== undefined) body.style.overflow = prevOverflow;
+      syncSheetBodyScrollLock(-1);
       if (hasWinEvents && typeof window.removeEventListener === 'function') {
         window.removeEventListener('keydown', handleKeyDown);
       }
@@ -495,7 +494,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="个人中心"
-      className="fixed inset-0 z-50 flex items-end lg:items-stretch lg:justify-end animate-backdrop-fade backdrop-blur-[2px]"
+      className="fixed inset-0 z-[var(--xq-z-drawer,50)] flex items-end lg:items-stretch lg:justify-end animate-backdrop-fade backdrop-blur-[2px]"
       style={{ backgroundColor: 'var(--xq-bg-backdrop)' }}
       onClick={onClose}
     >
@@ -682,7 +681,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                                 key={ch}
                                 type="button"
                                 onClick={() => setDraftSeal(ch)}
-                                className={`min-w-[36px] min-h-[36px] rounded-lg text-xs font-serif-sc font-bold cursor-pointer shrink-0 transition-colors ${
+                                className={`min-w-[40px] min-h-[40px] rounded-lg text-xs font-serif-sc font-bold cursor-pointer shrink-0 transition-colors ${
                                   draftSeal.trim() === ch ? 'xq-option-selected' : 'xq-btn-secondary'
                                 }`}
                               >
@@ -866,7 +865,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {session.isLoggedIn && inboxUnreadCount > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[var(--xq-accent-crimson)] text-white leading-none">
+                        <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[var(--xq-accent-crimson)] text-[var(--xq-text-on-danger)] leading-none">
                           {inboxUnreadCount > 9 ? '9+' : inboxUnreadCount}
                         </span>
                       ) : (
@@ -1148,7 +1147,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         style={{ backgroundColor: 'var(--xq-bg-hover)' }}
                       >
                         <div
-                          className="h-full rounded-full transition-all duration-300"
+                          className="h-full rounded-full transition-[width] duration-300"
                           style={{
                             width: `${rankInfo.progressPct}%`,
                             backgroundColor: 'var(--xq-accent-gold)',
@@ -1483,7 +1482,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             `已合并双端记录，棋力分对齐至 ${Math.max(progress.rankProfile.elo, remoteElo)}`
                           );
                         }}
-                        className="w-full min-h-[42px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
+                        className="w-full min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
                       >
                         保留双端全部记录
                       </button>
@@ -1494,7 +1493,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                           onResolveConflict('cloud-override');
                           setSyncNotice(`已按其他设备对齐，棋力分同步为 ${remoteElo}`);
                         }}
-                        className="w-full min-h-[42px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
+                        className="w-full min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
                       >
                         以另一台设备为准
                       </button>
@@ -1586,7 +1585,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             setConfirmRemoveAllOthers(false);
                           }}
                           className="px-2 py-0.5 rounded-md text-xs font-semibold cursor-pointer"
-                          style={{ backgroundColor: 'var(--xq-accent-crimson)', color: '#fff' }}
+                          style={{ backgroundColor: 'var(--xq-accent-crimson)', color: 'var(--xq-text-on-danger)' }}
                         >
                           确认全下线
                         </button>
@@ -1644,7 +1643,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setConfirmRemoveDeviceId(null)}
-                                className="min-h-[32px] px-2 rounded-lg xq-btn-secondary text-xs cursor-pointer"
+                                className="min-h-[44px] px-2 rounded-lg xq-btn-secondary text-xs cursor-pointer"
                               >
                                 取消
                               </button>
@@ -1654,8 +1653,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                                   setConfirmRemoveDeviceId(null);
                                   onRemoveDevice(dev.id);
                                 }}
-                                className="min-h-[32px] px-2 rounded-lg text-xs font-semibold cursor-pointer"
-                                style={{ backgroundColor: 'var(--xq-accent-crimson)', color: '#fff' }}
+                                className="min-h-[44px] px-2 rounded-lg text-xs font-semibold cursor-pointer"
+                                style={{ backgroundColor: 'var(--xq-accent-crimson)', color: 'var(--xq-text-on-danger)' }}
                               >
                                 确认下线
                               </button>
@@ -1665,7 +1664,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                               type="button"
                               onClick={() => setConfirmRemoveDeviceId(dev.id)}
                               aria-label={`移除终端 ${dev.name}`}
-                              className="min-w-[42px] min-h-[42px] -mr-1.5 rounded-xl xq-text-muted hover:text-[var(--xq-accent-crimson)] flex items-center justify-center shrink-0 cursor-pointer"
+                              className="min-w-[42px] min-h-[44px] -mr-1.5 rounded-xl xq-text-muted hover:text-[var(--xq-accent-crimson)] flex items-center justify-center shrink-0 cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -1847,7 +1846,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmLogout(false)}
-                          className="min-h-[42px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
+                          className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
                         >
                           取消
                         </button>
@@ -1857,7 +1856,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                             setConfirmLogout(false);
                             onLogout();
                           }}
-                          className="min-h-[42px] px-3 rounded-xl text-xs font-semibold cursor-pointer"
+                          className="min-h-[44px] px-3 rounded-xl text-xs font-semibold cursor-pointer"
                           style={{ backgroundColor: 'var(--xq-accent-crimson)', color: 'var(--xq-text-on-accent)' }}
                         >
                           确认退出登录
@@ -1930,7 +1929,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       setTimeout(() => setCopiedDesktopUrl(false), 2200);
                     });
                   }}
-                  className="w-full min-h-[42px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {copiedDesktopUrl ? (
                     <>

@@ -43,7 +43,11 @@ import { SegmentedTabs } from './ui';
 interface ChallengeWorkspaceProps {
   prefs: UserPreferences;
   progress: UserProgress;
-  quickShortcut?: { id: number; target: 'daily' | 'mistakes' | 'onboarding' | 'path' | 'repertoire' } | null;
+  quickShortcut?: {
+    id: number;
+    target: 'daily' | 'mistakes' | 'onboarding' | 'path' | 'repertoire';
+    repertoirePayload?: { repertoireId: string; branchIndex: number; cursorPly: number };
+  } | null;
   onConsumeQuickShortcut?: () => void;
   onReviewMistakeOutcome: (id: string, success: boolean) => void;
   onMistakeSparringOutcome?: (id: string, survived: boolean, usedDifficulty?: DifficultyLevel) => void;
@@ -147,11 +151,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     const stateKey = `xq-challenge-${subView}`;
     if (!poppingFromBrowserRef.current && window.history.state?.xqSubView !== stateKey) {
       try {
-        if (window.history.state?.xqSubView) {
-          window.history.replaceState({ xqSubView: stateKey }, '');
-        } else {
-          window.history.pushState({ xqSubView: stateKey }, '');
-        }
+        // 深入二级/三级训练页时保留上一层历史帧，避免返回两次直接退出 H5/Capacitor 应用
+        window.history.pushState({ xqSubView: stateKey }, '');
       } catch {
         // ignore restricted history environments
       }
@@ -178,6 +179,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       setSubView('topics');
       setTopicTab('antitrap');
       setTopicFilter('all');
+      const targetId = quickShortcut.repertoirePayload?.repertoireId;
+      if (targetId) {
+        const matchedIdx = ANTI_TRAP_SCENARIOS.findIndex(
+          (item) => item.id === targetId || item.title.includes(targetId)
+        );
+        if (matchedIdx >= 0) {
+          launchMicroPractice(ANTI_TRAP_SCENARIOS.map(antiTrapToTask), matchedIdx);
+        }
+      }
     } else {
       setSubView('hub');
     }
@@ -683,7 +693,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   style={{ backgroundColor: 'var(--xq-bg-hover)' }}
                 >
                   <div
-                    className="h-full rounded-full transition-all duration-300"
+                    className="h-full rounded-full transition-[width] duration-300"
                     style={{
                       width: `${progressSummary.pct}%`,
                       backgroundColor: progressSummary.accent,
@@ -1176,7 +1186,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 style={{ backgroundColor: 'var(--xq-border-subtle)' }}
               >
                 <div
-                  className="h-full rounded-full transition-all duration-300"
+                  className="h-full rounded-full transition-[width] duration-300"
                   style={{
                     width: `${promotionTarget ? 100 : rankInfo.progressPct}%`,
                     backgroundColor: 'var(--xq-accent-gold)',
@@ -1313,7 +1323,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 </div>
                 <div className="w-full h-[3px] rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-border-subtle)' }}>
                   <div
-                    className="h-full rounded-full transition-all duration-300"
+                    className="h-full rounded-full transition-[width] duration-300"
                     style={{ width: `${tile.pct}%`, backgroundColor: 'var(--xq-accent-jade)' }}
                   />
                 </div>

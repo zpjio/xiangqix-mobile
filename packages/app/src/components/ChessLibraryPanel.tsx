@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  CalendarDays,
   Cloud,
   Copy,
   Folder,
@@ -22,6 +23,13 @@ import { ENDGAME_THEORY_LIST } from '@xiangqix/core/data/endgameTheory';
 import { ALL_BUILTIN_REPERTOIRE_TREES } from '@xiangqix/core/data/proRepertoires';
 import { fetchCloudLibraryCatalog } from '@/adapters/backendApi';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
+import {
+  handleDeleteRecentGame,
+  handlePromoteRecentGame,
+  hydrateSavedGame,
+  MOBILE_RECENT_GAMES_CAP,
+  useAppStoreSelector,
+} from '@/store/appStore';
 import {
   AccountSessionState,
   CustomArchiveFolder,
@@ -47,6 +55,7 @@ import {
 
 export type ArchiveCategoryId =
   | 'all'
+  | 'recent'
   | 'starred'
   | 'mistakes'
   | 'modern'
@@ -118,6 +127,7 @@ interface UnifiedArchiveRow {
   rowKey: string;
   catalogId?: string;
   savedItem?: SavedGameItem;
+  recentItem?: SavedGameItem;
   category: SavedGameCategory;
   title: string;
   redName: string;
@@ -186,6 +196,22 @@ function buildPgnFromSaved(item: SavedGameItem): string {
   });
 }
 
+const classicParsedCache = new Map<string, { movesIccs: string[]; baseFen: string }>();
+
+function getCachedClassicParsed(id: string, pgnText: string): { movesIccs: string[]; baseFen: string } {
+  const hit = classicParsedCache.get(id);
+  if (hit) return hit;
+  const parsed = parseBranchedPgn(pgnText);
+  const entry = {
+    movesIccs: parsed.mainLineIds
+      .map((nodeId) => parsed.nodes[nodeId]?.iccs)
+      .filter((iccs): iccs is string => Boolean(iccs)),
+    baseFen: parsed.baseFen || STANDARD_FEN,
+  };
+  classicParsedCache.set(id, entry);
+  return entry;
+}
+
 function inferSavedCategory(item: SavedGameItem): SavedGameCategory {
   if (item.category) return item.category;
   if (item.source === 'cloud') return 'cloud';
@@ -210,6 +236,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
   onOpenLogin,
   onShareGame,
 }) => {
+  const recentGames = useAppStoreSelector((s) => s.recentGames);
   const [activeCategory, setActiveCategory] = useState<ArchiveCategoryId>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [resultFilter, setResultFilter] = useState<'all' | 'red' | 'black' | 'draw'>('all');
@@ -227,6 +254,8 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
 
   // 行内展开操作与重命名
   const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null);
+  const [confirmDeleteGameId, setConfirmDeleteGameId] = useState<string | null>(null);
+  const [hydratingRowKey, setHydratingRowKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -326,12 +355,9 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
       });
     }
 
-    // 2. 现代名局 & 古谱名局（内置档案）
+    // 2. 现代名局 & 古谱名局（内置档案，复用模块级解析缓存，避免每次打开棋谱库重复 parseBranchedPgn）
     for (const g of CLASSIC_ARCHIVE_GAMES) {
-      const parsed = parseBranchedPgn(g.pgnText);
-      const movesIccs = parsed.mainLineIds
-        .map((id) => parsed.nodes[id]?.iccs)
-        .filter((iccs): iccs is string => Boolean(iccs));
+      const { movesIccs, baseFen } = getCachedClassicParsed(g.id, g.pgnText);
       const linked = savedByCatalogId.get(g.id);
       rows.push({
         rowKey: `builtin:${g.id}`,
@@ -346,7 +372,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
         resultLabel: g.resultLabel,
         movesCount: movesIccs.length,
         subtitle: `${g.openingName} · ${g.event}`,
-        baseFen: parsed.baseFen || STANDARD_FEN,
+        baseFen,
         movesIccs,
         pgnText: g.pgnText,
         createdAt: linked?.createdAt || 1000,
@@ -446,11 +472,37 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
   }, [progress.savedGames, progress.customRepertoires, progress.mistakeBook, progress.customArchiveFolders, cloudTrees, savedByCatalogId]);
 
   // 过滤与排序后的当前列表
+  const recentGameRows = useMemo<UnifiedArchiveRow[]>(() => {
+    return recentGames.map((g) => {
+      const metaParts = [g.event || '最近对局', formatShortTime(g.createdAt)].filter(Boolean);
+      return {
+        rowKey: `recent:${g.id}`,
+        recentItem: g,
+        category: 'saved',
+        title: g.title,
+        redName: g.redName || '红方',
+        blackName: g.blackName || '黑方',
+        showVersusHeader: true,
+        result: g.result,
+        resultLabel: g.result ? RESULT_LABELS[g.result] : undefined,
+        movesCount: g.movesIccs.length,
+        subtitle: `${g.title} · ${metaParts.join(' · ')}`,
+        baseFen: g.baseFen,
+        movesIccs: g.movesIccs,
+        pgnText: g.pgnText,
+        createdAt: g.createdAt,
+        starred: false,
+        searchBlob: `${g.title} ${g.redName} ${g.blackName} ${g.event || ''}`.toLowerCase(),
+      };
+    });
+  }, [recentGames]);
+
   const filteredRows = useMemo(() => {
     if (activeCategory === 'mistakes') return [];
     const q = searchQuery.trim().toLowerCase();
+    const sourceRows = activeCategory === 'recent' ? recentGameRows : allGameRows;
 
-    const list = allGameRows.filter((row) => {
+    const list = sourceRows.filter((row) => {
       if (activeCategory === 'starred' && !row.starred) return false;
       if (activeCategory === 'modern' && row.category !== 'modern') return false;
       if (activeCategory === 'ancient' && row.category !== 'ancient') return false;
@@ -481,7 +533,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
       });
     }
     return sorted;
-  }, [allGameRows, activeCategory, searchQuery, resultFilter, sortMode]);
+  }, [allGameRows, recentGameRows, activeCategory, searchQuery, resultFilter, sortMode]);
 
   const filteredMistakes = useMemo(() => {
     if (activeCategory !== 'mistakes') return [];
@@ -506,6 +558,11 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
   }, [filteredRows]);
 
   const handleToggleStar = (row: UnifiedArchiveRow) => {
+    if (row.recentItem) {
+      handlePromoteRecentGame(row.recentItem.id, { starred: true });
+      flashToast(`已收藏「${row.title}」并转存至云端棋谱库`);
+      return;
+    }
     if (row.savedItem && onToggleStarSavedGame) {
       onToggleStarSavedGame(row.savedItem.id);
       return;
@@ -527,7 +584,44 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
     flashToast(`已收藏「${row.title}」`);
   };
 
-  const handleLoadRow = (row: UnifiedArchiveRow) => {
+  const ensureHydratedSavedItem = async (
+    item: SavedGameItem,
+    rowKey: string
+  ): Promise<SavedGameItem | null> => {
+    if (!item.needsHydration) return item;
+    if (hydratingRowKey) return null;
+    setHydratingRowKey(rowKey);
+    try {
+      const hydrated = await hydrateSavedGame(item.id);
+      if (!hydrated || hydrated.needsHydration) {
+        flashToast(isOnline ? '拉取完整棋谱失败，请稍后重试' : '离线状态下暂无法加载未缓存着法');
+        return null;
+      }
+      return hydrated;
+    } catch {
+      flashToast('拉取云端完整棋谱失败，请检查网络');
+      return null;
+    } finally {
+      setHydratingRowKey(null);
+    }
+  };
+
+  const handleLoadRow = async (row: UnifiedArchiveRow) => {
+    if (row.savedItem?.needsHydration) {
+      const hydrated = await ensureHydratedSavedItem(row.savedItem, row.rowKey);
+      if (!hydrated) return;
+      onLoadToStudy({
+        baseFen: hydrated.baseFen,
+        movesIccs: hydrated.movesIccs,
+        pgnText: hydrated.pgnText,
+        currentPly: hydrated.movesIccs.length,
+        title: hydrated.title,
+        redName: hydrated.redName,
+        blackName: hydrated.blackName,
+        autoRunReview: hydrated.movesIccs.length >= 2,
+      });
+      return;
+    }
     onLoadToStudy({
       baseFen: row.baseFen,
       movesIccs: row.movesIccs,
@@ -647,9 +741,10 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
     id: ArchiveCategoryId;
     label: string;
     countLabel?: string;
-    icon: 'folder' | 'star' | 'target' | 'cloud';
+    icon: 'folder' | 'clock' | 'star' | 'target' | 'cloud';
   }[] = [
     { id: 'all', label: '全部对局', countLabel: String(counts.all), icon: 'folder' },
+    { id: 'recent', label: '最近对局', countLabel: String(recentGames.length), icon: 'clock' },
     { id: 'starred', label: '我的收藏', countLabel: String(counts.starred), icon: 'star' },
     {
       id: 'mistakes',
@@ -665,8 +760,16 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
     { id: 'cloud', label: '云端精选谱包', countLabel: cloudLoading ? '…' : String(counts.cloud), icon: 'cloud' },
   ];
 
-  const renderCategoryIcon = (icon: 'folder' | 'star' | 'target' | 'cloud', active: boolean) => {
+  const renderCategoryIcon = (icon: 'folder' | 'clock' | 'star' | 'target' | 'cloud', active: boolean) => {
     const cls = 'w-3.5 h-3.5 shrink-0';
+    if (icon === 'clock') {
+      return (
+        <CalendarDays
+          className={cls}
+          style={{ color: active ? 'var(--xq-accent-gold)' : 'var(--xq-text-muted)' }}
+        />
+      );
+    }
     if (icon === 'star') {
       return (
         <Star
@@ -941,7 +1044,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                               onDeleteFolder(folder.id);
                             }}
                             aria-label={`删除专题 ${folder.name}`}
-                            className="w-7 h-7 rounded-lg xq-text-muted hover:text-[var(--xq-eval-red)] flex items-center justify-center shrink-0 cursor-pointer"
+                            className="min-w-[44px] min-h-[44px] sm:min-w-[32px] sm:min-h-[32px] rounded-lg xq-text-muted hover:text-[var(--xq-eval-red)] flex items-center justify-center shrink-0 cursor-pointer"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -1191,6 +1294,8 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
               <div className="text-sm font-semibold xq-text-primary">
                 {searchQuery
                   ? '未找到匹配的棋谱'
+                  : activeCategory === 'recent'
+                  ? '暂无最近对局记录'
                   : activeCategory === 'starred'
                   ? '暂无星标收藏棋谱'
                   : activeCategory === 'saved'
@@ -1198,7 +1303,9 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                   : '当前分类暂无棋谱'}
               </div>
               <p className="text-xs xq-text-secondary max-w-sm">
-                {activeCategory === 'starred'
+                {activeCategory === 'recent'
+                  ? `完赛满 3 回合的对局会自动留存本机（最多 ${MOBILE_RECENT_GAMES_CAP} 局，不占云端配额），随时可一键转存至云端棋谱库。`
+                  : activeCategory === 'starred'
                   ? '点击任意棋谱右侧星标即可加入「我的收藏」，同账号自动同步至桌面端。'
                   : '可在对弈或拆棋时保存对局，或点击右上角「导入」粘贴棋谱链接与 PGN。'}
               </p>
@@ -1206,6 +1313,19 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
           ) : (
             /* 紧凑单行棋谱档案流（对齐桌面版每行：红方 vs 黑方 · 赛果 · 步数 + 副标题 + 星标 + 载入） */
             <div className="flex flex-col gap-1.5">
+              {activeCategory === 'recent' && (
+                <div
+                  className="rounded-xl border px-3 py-2 text-xs xq-text-secondary flex items-center justify-between gap-2"
+                  style={{
+                    backgroundColor: 'var(--xq-gold-soft-bg)',
+                    borderColor: 'var(--xq-gold-border)',
+                  }}
+                >
+                  <span>
+                    本机自动留存最近 {MOBILE_RECENT_GAMES_CAP} 局（满 3 回合收录，不占云端配额），点「转存」或收藏即可永久同步。
+                  </span>
+                </div>
+              )}
               {filteredRows.slice(0, visibleLimit).map((row) => {
                 const isUserOwned = Boolean(row.savedItem && !row.catalogId);
                 const isExpanded = expandedRowKey === row.rowKey;
@@ -1308,13 +1428,42 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                             />
                           </button>
 
+                          {row.recentItem && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handlePromoteRecentGame(row.recentItem!.id);
+                                flashToast('已转存至「自存对局」并同步云端');
+                              }}
+                              className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Cloud className="w-3.5 h-3.5 shrink-0" />
+                              <span>转存</span>
+                            </button>
+                          )}
+
                           <button
                             type="button"
-                            onClick={() => handleLoadRow(row)}
-                            className="min-h-[36px] px-3 rounded-lg xq-btn-primary text-xs font-semibold whitespace-nowrap cursor-pointer"
+                            disabled={hydratingRowKey === row.rowKey}
+                            onClick={() => void handleLoadRow(row)}
+                            className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg xq-btn-primary text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-60"
                           >
-                            载入
+                            {hydratingRowKey === row.rowKey ? '拉取中…' : '载入'}
                           </button>
+
+                          {row.recentItem && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleDeleteRecentGame(row.recentItem!.id);
+                                flashToast('已移除本机最近对局记录');
+                              }}
+                              aria-label={`移除最近对局 ${row.title}`}
+                              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-lg flex items-center justify-center xq-text-muted hover:text-[var(--xq-eval-red)] hover:bg-[var(--xq-bg-hover)] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
                           {(isUserOwned || (row.savedItem && customFolders.length > 0)) && (
                             <button
@@ -1347,7 +1496,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                                 setEditingTitle(row.savedItem!.title);
                                 setExpandedRowKey(null);
                               }}
-                              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                              className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Pencil className="w-3 h-3" />
                               <span>改名</span>
@@ -1356,10 +1505,15 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
 
                           <button
                             type="button"
-                            onClick={() =>
-                              copyText(`pgn-${row.savedItem!.id}`, buildPgnFromSaved(row.savedItem!))
-                            }
-                            className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                            disabled={hydratingRowKey === row.rowKey}
+                            onClick={() => {
+                              void (async () => {
+                                const ready = await ensureHydratedSavedItem(row.savedItem!, row.rowKey);
+                                if (!ready) return;
+                                copyText(`pgn-${ready.id}`, buildPgnFromSaved(ready));
+                              })();
+                            }}
+                            className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                           >
                             {copiedId === `pgn-${row.savedItem.id}` ? (
                               <>
@@ -1380,18 +1534,23 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                           {onShareGame && (
                             <button
                               type="button"
-                              onClick={() =>
-                                onShareGame({
-                                  title: row.savedItem!.title,
-                                  subtitle: `${row.savedItem!.redName} vs ${row.savedItem!.blackName} · ${row.savedItem!.movesIccs.length} 手`,
-                                  fen: row.savedItem!.baseFen,
-                                  movesIccs: row.savedItem!.movesIccs.slice(0, 24),
-                                  redName: row.savedItem!.redName,
-                                  blackName: row.savedItem!.blackName,
-                                  board: parseFen(row.savedItem!.baseFen).board,
-                                })
-                              }
-                              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                              disabled={hydratingRowKey === row.rowKey}
+                              onClick={() => {
+                                void (async () => {
+                                  const ready = await ensureHydratedSavedItem(row.savedItem!, row.rowKey);
+                                  if (!ready) return;
+                                  onShareGame({
+                                    title: ready.title,
+                                    subtitle: `${ready.redName} vs ${ready.blackName} · ${ready.movesIccs.length} 手`,
+                                    fen: ready.baseFen,
+                                    movesIccs: ready.movesIccs.slice(0, 24),
+                                    redName: ready.redName,
+                                    blackName: ready.blackName,
+                                    board: parseFen(ready.baseFen).board,
+                                  });
+                                })();
+                              }}
+                              className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                             >
                               <QrCode
                                 className="w-3 h-3"
@@ -1410,7 +1569,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                                 onAssignGameFolder(row.savedItem!.id, val);
                                 flashToast(val ? '已更新所属专题' : '已移出专题');
                               }}
-                              className="min-h-[34px] px-2 rounded-lg border text-xs xq-elevated xq-text-primary cursor-pointer"
+                              className="min-h-[44px] sm:min-h-[36px] px-2 rounded-lg border text-xs xq-elevated xq-text-primary cursor-pointer"
                               style={{ borderColor: 'var(--xq-border-subtle)' }}
                             >
                               <option value="">归入专题…</option>
@@ -1424,18 +1583,48 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                         </div>
 
                         {isUserOwned && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDeleteSavedGame(row.savedItem!.id);
-                              setExpandedRowKey(null);
-                            }}
-                            className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
-                            style={{ color: 'var(--xq-eval-red)' }}
+                          <div
+                            className="w-full sm:w-auto sm:ml-auto pt-2 sm:pt-0 mt-1 sm:mt-0 border-t sm:border-t-0 flex items-center justify-end gap-1.5"
+                            style={{ borderColor: 'var(--xq-border-subtle)' }}
                           >
-                            <Trash2 className="w-3 h-3" />
-                            <span>删除</span>
-                          </button>
+                            {confirmDeleteGameId === row.savedItem!.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteGameId(null)}
+                                  className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer"
+                                >
+                                  取消
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onDeleteSavedGame(row.savedItem!.id);
+                                    setConfirmDeleteGameId(null);
+                                    setExpandedRowKey(null);
+                                  }}
+                                  className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                  style={{
+                                    backgroundColor: 'var(--xq-accent-crimson)',
+                                    color: 'var(--xq-text-on-danger)',
+                                  }}
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>确认删除</span>
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteGameId(row.savedItem!.id)}
+                                className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                                style={{ color: 'var(--xq-eval-red)' }}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>删除棋谱</span>
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                     )}
