@@ -17,6 +17,7 @@ import {
   DifficultyLevel,
   EntitlementsResponse,
   extractDuelFromTextOrUrl,
+  getCoreStorage,
   loadAccountSession,
   loadPreferences,
   loadProgress,
@@ -92,6 +93,7 @@ export interface AppStoreState {
   visitedTabs: Record<MobileTab, boolean>;
   prefs: UserPreferences;
   progress: UserProgress;
+  recentGames: SavedGameItem[];
   accountSession: AccountSessionState;
   cloudEntitlements: EntitlementsResponse | null;
   cloudSyncError: string | null;
@@ -117,6 +119,37 @@ export interface AppStoreState {
 
 const MOBILE_MAX_SYNCED_GAMES = 60;
 const MOBILE_MAX_SYNCED_MISTAKES = 100;
+const RECENT_GAMES_STORAGE_KEY = 'xiangqix_recent_games_v1';
+export const MOBILE_RECENT_GAMES_CAP = 30;
+export const MIN_RECENT_ARCHIVE_PLIES = 6;
+
+function loadRecentGames(): SavedGameItem[] {
+  try {
+    const raw = getCoreStorage().getItem(RECENT_GAMES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SavedGameItem[]).slice(0, MOBILE_RECENT_GAMES_CAP) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentGames(items: SavedGameItem[]): void {
+  try {
+    getCoreStorage().setItem(
+      RECENT_GAMES_STORAGE_KEY,
+      JSON.stringify(items.slice(0, MOBILE_RECENT_GAMES_CAP))
+    );
+  } catch {
+    try {
+      // 存储紧张时降级保留最近 12 局纯着法，不阻塞主流程
+      const slim = items.slice(0, 12).map((g) => ({ ...g, pgnText: undefined }));
+      getCoreStorage().setItem(RECENT_GAMES_STORAGE_KEY, JSON.stringify(slim));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+}
 
 const initialPrefs = loadPreferences();
 const rawInitialProgress = loadProgress();
@@ -171,6 +204,7 @@ let state: AppStoreState = {
   },
   prefs: initialPrefs,
   progress: initialProgress,
+  recentGames: loadRecentGames(),
   accountSession: initialAccountSession,
   cloudEntitlements: getCachedEntitlements(),
   cloudSyncError: null,
@@ -584,12 +618,101 @@ export function handleSaveGame(payload: {
     blackName: payload.blackName,
     pgnText: payload.pgnText,
   };
-  const nextProgress: UserProgress = {
+  const candidateGames = [newItem, ...state.progress.savedGames];
+  let nextProgress: UserProgress = {
     ...state.progress,
-    savedGames: [newItem, ...state.progress.savedGames].slice(0, 60),
+    savedGames: candidateGames,
   };
+  if (candidateGames.length > MOBILE_MAX_SYNCED_GAMES) {
+    // 复用移动端裁剪保护：星标棋谱优先保留，被挤出的条目在账本标记 archivedOnMobile，防止下次同步误删云端棋谱
+    const trimmed = trimSyncedCollectionsForMobile({
+      progress: nextProgress,
+      ledger: loadSyncLedger(),
+      maxGames: MOBILE_MAX_SYNCED_GAMES,
+      maxMistakes: MOBILE_MAX_SYNCED_MISTAKES,
+    });
+    nextProgress = trimmed.nextProgress;
+    if (trimmed.changed) {
+      saveSyncLedger(trimmed.nextLedger);
+    }
+  }
   setState({ progress: nextProgress });
   scheduleSaveProgress(nextProgress);
+}
+
+export function handleRecordRecentGame(payload: {
+  title: string;
+  baseFen: string;
+  movesIccs: string[];
+  redName: string;
+  blackName: string;
+  result?: SavedGameItem['result'];
+  event?: string;
+}): void {
+  if (!payload.movesIccs || payload.movesIccs.length < MIN_RECENT_ARCHIVE_PLIES) return;
+  const sig = `${payload.baseFen}|${payload.movesIccs.join(',')}`;
+  const deduped = state.recentGames.filter(
+    (g) => `${g.baseFen}|${g.movesIccs.join(',')}` !== sig
+  );
+  const newItem: SavedGameItem = {
+    id: `recent-${Date.now()}`,
+    title: payload.title,
+    source: 'play',
+    createdAt: Date.now(),
+    baseFen: payload.baseFen,
+    movesIccs: payload.movesIccs,
+    redName: payload.redName,
+    blackName: payload.blackName,
+    result: payload.result,
+    event: payload.event || '最近对局',
+  };
+  const nextRecent = [newItem, ...deduped].slice(0, MOBILE_RECENT_GAMES_CAP);
+  setState({ recentGames: nextRecent });
+  saveRecentGames(nextRecent);
+}
+
+export function handlePromoteRecentGame(
+  recentId: string,
+  opts?: { starred?: boolean; folderId?: string; title?: string }
+): SavedGameItem | null {
+  const target = state.recentGames.find((g) => g.id === recentId);
+  if (!target) return null;
+  const promoted: SavedGameItem = {
+    ...target,
+    id: `game-${Date.now()}`,
+    title: opts?.title?.trim() || target.title,
+    starred: opts?.starred ? true : target.starred,
+    folderId: opts?.folderId || target.folderId,
+    category: 'saved',
+  };
+  const candidateGames = [promoted, ...state.progress.savedGames];
+  let nextProgress: UserProgress = {
+    ...state.progress,
+    savedGames: candidateGames,
+  };
+  if (candidateGames.length > MOBILE_MAX_SYNCED_GAMES) {
+    const trimmed = trimSyncedCollectionsForMobile({
+      progress: nextProgress,
+      ledger: loadSyncLedger(),
+      maxGames: MOBILE_MAX_SYNCED_GAMES,
+      maxMistakes: MOBILE_MAX_SYNCED_MISTAKES,
+    });
+    nextProgress = trimmed.nextProgress;
+    if (trimmed.changed) {
+      saveSyncLedger(trimmed.nextLedger);
+    }
+  }
+  const nextRecent = state.recentGames.filter((g) => g.id !== recentId);
+  setState({ progress: nextProgress, recentGames: nextRecent });
+  saveRecentGames(nextRecent);
+  scheduleSaveProgress(nextProgress);
+  return promoted;
+}
+
+export function handleDeleteRecentGame(recentId: string): void {
+  const nextRecent = state.recentGames.filter((g) => g.id !== recentId);
+  setState({ recentGames: nextRecent });
+  saveRecentGames(nextRecent);
 }
 
 export function handleDeleteSavedGame(id: string): void {
@@ -1325,9 +1448,13 @@ async function runRealCloudSync(): Promise<void> {
     }
 
     // 2. Pull incremental deltas capped for mobile storage and yielding between pages
+    const isWeapp = process.env.TARO_ENV === 'weapp';
+    const pullPageSize = isWeapp ? 15 : 25;
+    const pageYieldMs = isWeapp ? 60 : 30;
+    let pullHasMore = false;
     for (let page = 0; page < 6; page++) {
       const prevCursor = ledger.cursor;
-      const pullResp = await pullSyncRecords(prevCursor, 25, 'full');
+      const pullResp = await pullSyncRecords(prevCursor, pullPageSize, 'full');
       if (syncEpoch !== authEpoch) return;
       const pulled = mergePulledRecords({
         ledger,
@@ -1348,8 +1475,12 @@ async function runRealCloudSync(): Promise<void> {
         curPrefs = pulled.nextPrefs;
         pulledPrefsChanged = true;
       }
-      if (!pullResp.hasMore || pullResp.nextCursor <= prevCursor) break;
-      await new Promise<void>((resolve) => setTimeout(resolve, 30));
+      pullHasMore = Boolean(pullResp.hasMore && pullResp.nextCursor > prevCursor);
+      if (!pullHasMore) break;
+      await new Promise<void>((resolve) => setTimeout(resolve, pageYieldMs));
+    }
+    if (pullHasMore) {
+      syncRescheduleNeeded = true;
     }
 
     saveSyncLedger(ledger);
@@ -1383,7 +1514,7 @@ async function runRealCloudSync(): Promise<void> {
       ...state.accountSession,
       sync: {
         ...state.accountSession.sync,
-        status: 'synced',
+        status: pullHasMore ? 'syncing' : 'synced',
         lastSyncedAt: Date.now(),
         pendingChangesCount: remainingDirty,
         devices: devs.length > 0 ? devs.map(mapRemoteDeviceToLinkedDevice) : state.accountSession.sync.devices,

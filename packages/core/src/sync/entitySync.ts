@@ -357,7 +357,24 @@ export function loadSyncLedger(storage?: PlatformStorage): SyncLedgerV1 {
 
 export function saveSyncLedger(ledger: SyncLedgerV1, storage?: PlatformStorage): void {
   const s = storage ?? getCoreStorage();
-  s.setItem(SYNC_LEDGER_STORAGE_KEY, JSON.stringify(ledger));
+  try {
+    s.setItem(SYNC_LEDGER_STORAGE_KEY, JSON.stringify(ledger));
+  } catch {
+    // 小程序 1MB 单 key / 10MB 总存储兜底：压缩 archivedOnMobile 哈希并清理 30 天前软删除记录后重试，防止游标丢失
+    try {
+      const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+      const compacted: Record<string, SyncLedgerEntry> = {};
+      for (const [k, entry] of Object.entries(ledger.entries)) {
+        if (entry.deleted && entry.updatedAt < cutoff) continue;
+        compacted[k] = entry.archivedOnMobile
+          ? { ...entry, contentHash: 'a' }
+          : entry;
+      }
+      s.setItem(SYNC_LEDGER_STORAGE_KEY, JSON.stringify({ ...ledger, entries: compacted }));
+    } catch {
+      // ignore unrecoverable storage quota error
+    }
+  }
 }
 
 export function clearSyncLedger(storage?: PlatformStorage): void {
@@ -617,7 +634,7 @@ function markEntriesArchivedOnMobile(
       entityType,
       entityId,
       serverVersion: prev?.serverVersion ?? 1,
-      contentHash: prev?.contentHash ?? 'archived_on_mobile',
+      contentHash: 'a',
       updatedAt: prev?.updatedAt ?? nowMs,
       deleted: false,
       archivedOnMobile: true,
@@ -765,7 +782,7 @@ export function mergePulledRecords(args: {
             entityType: 'game',
             entityId: rec.entityId,
             serverVersion: rec.serverVersion,
-            contentHash: stableHashPayload(gp),
+            contentHash: 'a',
             updatedAt: rec.clientUpdatedAt || nowMs,
             deleted: false,
             archivedOnMobile: true,

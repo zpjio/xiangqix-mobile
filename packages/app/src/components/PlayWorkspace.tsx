@@ -1,3 +1,4 @@
+import { handleRecordRecentGame, MIN_RECENT_ARCHIVE_PLIES } from '@/store/appStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -310,6 +311,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [promotedBanner, setPromotedBanner] = useState<{ rankName: string; delta: number } | null>(null);
   const rankedRecordedRef = useRef(false);
   const playMatchRewardedRef = useRef(false);
+  const recentArchivedRef = useRef(false);
 
   // 棋钟状态
   const [redClockMs, setRedClockMs] = useState(CLOCK_PRESETS[prefs.clockPreset].initialMs);
@@ -568,6 +570,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     rankedRecordedRef.current = !!extEnd;
     styleRecordedRef.current = !!extEnd;
     playMatchRewardedRef.current = !!extEnd;
+    recentArchivedRef.current = !!extEnd;
     humanThinkMsRef.current = [];
     evalScoreByPlyRef.current.clear();
     lastHumanMoveForEvalRef.current = null;
@@ -786,6 +789,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     rankedRecordedRef.current = !!restoredEnd;
     styleRecordedRef.current = !!restoredEnd;
     playMatchRewardedRef.current = !!restoredEnd;
+    recentArchivedRef.current = !!restoredEnd;
     humanThinkMsRef.current = [];
     evalScoreByPlyRef.current.clear();
     lastHumanMoveForEvalRef.current = null;
@@ -856,6 +860,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       rankedRecordedRef.current = false;
       styleRecordedRef.current = false;
       playMatchRewardedRef.current = false;
+      recentArchivedRef.current = false;
       humanThinkMsRef.current = [];
       evalScoreByPlyRef.current.clear();
       lastHumanMoveForEvalRef.current = null;
@@ -1318,6 +1323,24 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     playMatchRewardedRef.current = true;
     onCompletePlayMatch(moves.length);
   }, [endState, moves.length, onCompletePlayMatch]);
+
+  // 终局后自动收录至本地「最近对局」（满 6 半回合 / 3 回合，不占云端配额；用户转存或收藏后自动晋升云端）
+  useEffect(() => {
+    if (!endState || recentArchivedRef.current || sandboxBranch || guidedActive) return;
+    if (moves.length < MIN_RECENT_ARCHIVE_PLIES) return;
+    recentArchivedRef.current = true;
+    const result: 'red' | 'black' | 'draw' =
+      endState.winner === 'red' ? 'red' : endState.winner === 'black' ? 'black' : 'draw';
+    handleRecordRecentGame({
+      title: `${redName} 对 ${blackName}（${moves.length}手）`,
+      baseFen,
+      movesIccs: moves.map((m) => m.iccs),
+      redName,
+      blackName,
+      result,
+      event: isRatedExam ? '段位评测' : opponentMode === 'ai' ? '人机对弈' : '双人同屏',
+    });
+  }, [endState, sandboxBranch, guidedActive, moves, baseFen, redName, blackName, isRatedExam, opponentMode]);
 
   // 实战终局后空闲自动轻量诊断：
   // 1) 为「战报」补齐胜率曲线与精准度；2) 精准仅收录玩家阵营失着到「错题档案」；3) 转入复盘时直接复用结果

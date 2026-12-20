@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  CalendarDays,
   Cloud,
   Copy,
   Folder,
@@ -22,6 +23,12 @@ import { ENDGAME_THEORY_LIST } from '@xiangqix/core/data/endgameTheory';
 import { ALL_BUILTIN_REPERTOIRE_TREES } from '@xiangqix/core/data/proRepertoires';
 import { fetchCloudLibraryCatalog } from '@/adapters/backendApi';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
+import {
+  handleDeleteRecentGame,
+  handlePromoteRecentGame,
+  MOBILE_RECENT_GAMES_CAP,
+  useAppStoreSelector,
+} from '@/store/appStore';
 import {
   AccountSessionState,
   CustomArchiveFolder,
@@ -47,6 +54,7 @@ import {
 
 export type ArchiveCategoryId =
   | 'all'
+  | 'recent'
   | 'starred'
   | 'mistakes'
   | 'modern'
@@ -118,6 +126,7 @@ interface UnifiedArchiveRow {
   rowKey: string;
   catalogId?: string;
   savedItem?: SavedGameItem;
+  recentItem?: SavedGameItem;
   category: SavedGameCategory;
   title: string;
   redName: string;
@@ -210,6 +219,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
   onOpenLogin,
   onShareGame,
 }) => {
+  const recentGames = useAppStoreSelector((s) => s.recentGames);
   const [activeCategory, setActiveCategory] = useState<ArchiveCategoryId>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [resultFilter, setResultFilter] = useState<'all' | 'red' | 'black' | 'draw'>('all');
@@ -447,11 +457,37 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
   }, [progress.savedGames, progress.customRepertoires, progress.mistakeBook, progress.customArchiveFolders, cloudTrees, savedByCatalogId]);
 
   // 过滤与排序后的当前列表
+  const recentGameRows = useMemo<UnifiedArchiveRow[]>(() => {
+    return recentGames.map((g) => {
+      const metaParts = [g.event || '最近对局', formatShortTime(g.createdAt)].filter(Boolean);
+      return {
+        rowKey: `recent:${g.id}`,
+        recentItem: g,
+        category: 'saved',
+        title: g.title,
+        redName: g.redName || '红方',
+        blackName: g.blackName || '黑方',
+        showVersusHeader: true,
+        result: g.result,
+        resultLabel: g.result ? RESULT_LABELS[g.result] : undefined,
+        movesCount: g.movesIccs.length,
+        subtitle: `${g.title} · ${metaParts.join(' · ')}`,
+        baseFen: g.baseFen,
+        movesIccs: g.movesIccs,
+        pgnText: g.pgnText,
+        createdAt: g.createdAt,
+        starred: false,
+        searchBlob: `${g.title} ${g.redName} ${g.blackName} ${g.event || ''}`.toLowerCase(),
+      };
+    });
+  }, [recentGames]);
+
   const filteredRows = useMemo(() => {
     if (activeCategory === 'mistakes') return [];
     const q = searchQuery.trim().toLowerCase();
+    const sourceRows = activeCategory === 'recent' ? recentGameRows : allGameRows;
 
-    const list = allGameRows.filter((row) => {
+    const list = sourceRows.filter((row) => {
       if (activeCategory === 'starred' && !row.starred) return false;
       if (activeCategory === 'modern' && row.category !== 'modern') return false;
       if (activeCategory === 'ancient' && row.category !== 'ancient') return false;
@@ -482,7 +518,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
       });
     }
     return sorted;
-  }, [allGameRows, activeCategory, searchQuery, resultFilter, sortMode]);
+  }, [allGameRows, recentGameRows, activeCategory, searchQuery, resultFilter, sortMode]);
 
   const filteredMistakes = useMemo(() => {
     if (activeCategory !== 'mistakes') return [];
@@ -507,6 +543,11 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
   }, [filteredRows]);
 
   const handleToggleStar = (row: UnifiedArchiveRow) => {
+    if (row.recentItem) {
+      handlePromoteRecentGame(row.recentItem.id, { starred: true });
+      flashToast(`已收藏「${row.title}」并转存至云端棋谱库`);
+      return;
+    }
     if (row.savedItem && onToggleStarSavedGame) {
       onToggleStarSavedGame(row.savedItem.id);
       return;
@@ -648,9 +689,10 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
     id: ArchiveCategoryId;
     label: string;
     countLabel?: string;
-    icon: 'folder' | 'star' | 'target' | 'cloud';
+    icon: 'folder' | 'clock' | 'star' | 'target' | 'cloud';
   }[] = [
     { id: 'all', label: '全部对局', countLabel: String(counts.all), icon: 'folder' },
+    { id: 'recent', label: '最近对局', countLabel: String(recentGames.length), icon: 'clock' },
     { id: 'starred', label: '我的收藏', countLabel: String(counts.starred), icon: 'star' },
     {
       id: 'mistakes',
@@ -666,8 +708,16 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
     { id: 'cloud', label: '云端精选谱包', countLabel: cloudLoading ? '…' : String(counts.cloud), icon: 'cloud' },
   ];
 
-  const renderCategoryIcon = (icon: 'folder' | 'star' | 'target' | 'cloud', active: boolean) => {
+  const renderCategoryIcon = (icon: 'folder' | 'clock' | 'star' | 'target' | 'cloud', active: boolean) => {
     const cls = 'w-3.5 h-3.5 shrink-0';
+    if (icon === 'clock') {
+      return (
+        <CalendarDays
+          className={cls}
+          style={{ color: active ? 'var(--xq-accent-gold)' : 'var(--xq-text-muted)' }}
+        />
+      );
+    }
     if (icon === 'star') {
       return (
         <Star
@@ -1192,6 +1242,8 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
               <div className="text-sm font-semibold xq-text-primary">
                 {searchQuery
                   ? '未找到匹配的棋谱'
+                  : activeCategory === 'recent'
+                  ? '暂无最近对局记录'
                   : activeCategory === 'starred'
                   ? '暂无星标收藏棋谱'
                   : activeCategory === 'saved'
@@ -1199,7 +1251,9 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                   : '当前分类暂无棋谱'}
               </div>
               <p className="text-xs xq-text-secondary max-w-sm">
-                {activeCategory === 'starred'
+                {activeCategory === 'recent'
+                  ? `完赛满 3 回合的对局会自动留存本机（最多 ${MOBILE_RECENT_GAMES_CAP} 局，不占云端配额），随时可一键转存至云端棋谱库。`
+                  : activeCategory === 'starred'
                   ? '点击任意棋谱右侧星标即可加入「我的收藏」，同账号自动同步至桌面端。'
                   : '可在对弈或拆棋时保存对局，或点击右上角「导入」粘贴棋谱链接与 PGN。'}
               </p>
@@ -1207,6 +1261,19 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
           ) : (
             /* 紧凑单行棋谱档案流（对齐桌面版每行：红方 vs 黑方 · 赛果 · 步数 + 副标题 + 星标 + 载入） */
             <div className="flex flex-col gap-1.5">
+              {activeCategory === 'recent' && (
+                <div
+                  className="rounded-xl border px-3 py-2 text-xs xq-text-secondary flex items-center justify-between gap-2"
+                  style={{
+                    backgroundColor: 'var(--xq-gold-soft-bg)',
+                    borderColor: 'var(--xq-gold-soft-border)',
+                  }}
+                >
+                  <span>
+                    本机自动留存最近 {MOBILE_RECENT_GAMES_CAP} 局（满 3 回合收录，不占云端配额），点「转存」或收藏即可永久同步。
+                  </span>
+                </div>
+              )}
               {filteredRows.slice(0, visibleLimit).map((row) => {
                 const isUserOwned = Boolean(row.savedItem && !row.catalogId);
                 const isExpanded = expandedRowKey === row.rowKey;
@@ -1309,6 +1376,20 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                             />
                           </button>
 
+                          {row.recentItem && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handlePromoteRecentGame(row.recentItem!.id);
+                                flashToast('已转存至「自存对局」并同步云端');
+                              }}
+                              className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Cloud className="w-3.5 h-3.5 shrink-0" />
+                              <span>转存</span>
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => handleLoadRow(row)}
@@ -1316,6 +1397,20 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                           >
                             载入
                           </button>
+
+                          {row.recentItem && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleDeleteRecentGame(row.recentItem!.id);
+                                flashToast('已移除本机最近对局记录');
+                              }}
+                              aria-label={`移除最近对局 ${row.title}`}
+                              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-lg flex items-center justify-center xq-text-muted hover:text-[var(--xq-eval-red)] hover:bg-[var(--xq-bg-hover)] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
                           {(isUserOwned || (row.savedItem && customFolders.length > 0)) && (
                             <button
