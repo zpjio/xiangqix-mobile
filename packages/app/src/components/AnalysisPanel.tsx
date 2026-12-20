@@ -167,7 +167,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => onSelectPly(pair.red!.ply)}
-                  className={`min-h-[38px] sm:min-h-[34px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
+                  className={`min-h-[38px] sm:min-h-[44px] sm:min-h-[36px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
                     activePly === pair.red.ply ? 'font-bold' : 'hover:bg-[var(--xq-bg-hover)]'
                   }`}
                   style={
@@ -204,7 +204,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => onSelectPly(pair.black!.ply)}
-                  className={`min-h-[38px] sm:min-h-[34px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
+                  className={`min-h-[38px] sm:min-h-[44px] sm:min-h-[36px] px-1.5 sm:px-2 py-1 rounded-md text-left flex items-center justify-between gap-1 min-w-0 cursor-pointer transition-colors ${
                     activePly === pair.black.ply ? 'font-bold' : 'hover:bg-[var(--xq-bg-hover)]'
                   }`}
                   style={
@@ -280,7 +280,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
             <button
               type="button"
               onClick={onToggleAnalysis}
-              className={`min-h-[40px] sm:min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                 analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
               }`}
             >
@@ -317,7 +317,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                           key={tag}
                           className="px-1.5 py-0.5 rounded-md text-xs font-semibold"
                           style={{
-                            backgroundColor: 'rgba(42, 112, 83, 0.14)',
+                            backgroundColor: 'var(--xq-jade-soft-bg)',
                             color: 'var(--xq-accent-jade)',
                           }}
                         >
@@ -426,7 +426,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                   type="button"
                   disabled={moves.length === 0 || isExportingReport}
                   onClick={onExportReport}
-                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                  className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
                   <ImageDown className="w-3.5 h-3.5" />
                   <span>{isExportingReport ? '生成中…' : '分享战报图'}</span>
@@ -437,7 +437,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                   type="button"
                   disabled={moves.length === 0 || isReviewing}
                   onClick={onRunReview}
-                  className="min-h-[40px] sm:min-h-[36px] px-3 rounded-lg text-xs font-medium xq-btn-primary whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                  className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg text-xs font-medium xq-btn-primary whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>
@@ -496,7 +496,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                         <button
                           type="button"
                           onClick={() => onSelectPly(Math.max(0, prevTp.ply - 1))}
-                          className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                          className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
                         >
                           <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
                           <span>上一拐点</span>
@@ -504,7 +504,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                         <button
                           type="button"
                           onClick={() => onSelectPly(Math.max(0, nextTp.ply - 1))}
-                          className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                          className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
                         >
                           <span>下一拐点</span>
                           <ChevronRight className="w-3.5 h-3.5 shrink-0" />
@@ -605,7 +605,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                             key={opt.id}
                             type="button"
                             onClick={() => setMistakeSideFilter(opt.id)}
-                            className={`min-h-[34px] px-2.5 py-1 rounded-md cursor-pointer whitespace-nowrap transition-colors ${
+                            className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md cursor-pointer whitespace-nowrap transition-colors ${
                               mistakeSideFilter === opt.id
                                 ? 'xq-option-selected font-semibold'
                                 : 'xq-text-muted hover:text-[var(--xq-text-primary)]'
@@ -619,7 +619,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                         <button
                           type="button"
                           onClick={onCollectAllMistakes}
-                          className="min-h-[40px] sm:min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                          className="min-h-[40px] sm:min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                         >
                           <BookMarked className="w-3 h-3" />
                           <span>全收错题本</span>
@@ -663,7 +663,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                               className="px-1 py-0.5 rounded text-xs font-semibold leading-none"
                               style={{
                                 backgroundColor:
-                                  m.camp === 'red' ? 'rgba(166, 46, 40, 0.14)' : 'rgba(120, 120, 128, 0.16)',
+                                  m.camp === 'red' ? 'var(--xq-crimson-soft-bg)' : 'rgba(120, 120, 128, 0.16)',
                                 color: m.camp === 'red' ? 'var(--xq-eval-red)' : 'var(--xq-text-secondary)',
                               }}
                             >
@@ -715,7 +715,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                               <button
                                 type="button"
                                 onClick={() => onTryBestMove(m)}
-                                className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                 style={{ color: 'var(--xq-accent-jade)' }}
                               >
                                 <GitBranch className="w-3.5 h-3.5 shrink-0" />
@@ -725,7 +725,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                             <button
                               type="button"
                               onClick={() => onSelectPly(Math.max(0, m.ply - 1))}
-                              className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                              className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
                             >
                               <span>回看盘面</span>
                               <ChevronRight className="w-3.5 h-3.5 shrink-0" />

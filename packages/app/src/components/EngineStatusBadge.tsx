@@ -30,8 +30,8 @@ function getStatusMeta(status: NnueBackendStatus, lastBackend?: 'nnue' | 'wasm-h
       backendLabel: 'NNUE 神经网络引擎',
       dotColor: 'var(--xq-accent-jade)',
       textColor: 'var(--xq-accent-jade)',
-      borderColor: 'rgba(42, 112, 83, 0.32)',
-      bgColor: 'rgba(42, 112, 83, 0.08)',
+      borderColor: 'var(--xq-jade-border)',
+      bgColor: 'var(--xq-jade-soft-bg)',
       canRetry: false,
       isLoading: false,
     };
@@ -46,8 +46,8 @@ function getStatusMeta(status: NnueBackendStatus, lastBackend?: 'nnue' | 'wasm-h
       backendLabel: isHce ? '标准加速引擎' : '基础引擎',
       dotColor: 'var(--xq-accent-gold)',
       textColor: 'var(--xq-accent-gold)',
-      borderColor: 'rgba(196, 134, 42, 0.34)',
-      bgColor: 'rgba(196, 134, 42, 0.08)',
+      borderColor: 'var(--xq-gold-border)',
+      bgColor: 'var(--xq-gold-soft-bg)',
       canRetry: false,
       isLoading: true,
     };
@@ -62,8 +62,8 @@ function getStatusMeta(status: NnueBackendStatus, lastBackend?: 'nnue' | 'wasm-h
       backendLabel: hasHce ? '标准加速引擎' : '基础引擎',
       dotColor: hasHce ? 'var(--xq-accent-gold)' : 'var(--xq-eval-red)',
       textColor: hasHce ? 'var(--xq-accent-gold)' : 'var(--xq-eval-red)',
-      borderColor: hasHce ? 'rgba(196, 134, 42, 0.34)' : 'rgba(181, 61, 51, 0.32)',
-      bgColor: hasHce ? 'rgba(196, 134, 42, 0.08)' : 'rgba(181, 61, 51, 0.08)',
+      borderColor: hasHce ? 'var(--xq-gold-border)' : 'var(--xq-crimson-border)',
+      bgColor: hasHce ? 'var(--xq-gold-soft-bg)' : 'var(--xq-crimson-soft-bg)',
       canRetry: true,
       isLoading: false,
     };

@@ -179,7 +179,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
               className="absolute -translate-x-1/2 -translate-y-1/2"
               style={{ left: pct.left, top: pct.top }}
             >
-              <Text className="text-[11px] font-bold text-[#C8372D]">
+              <Text className="text-[11px] font-bold text-[var(--xq-foul-text)]">
                 {info.level === 'loss' ? '禁' : '危'}
               </Text>
             </View>
@@ -246,9 +246,9 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
       {blockedHintSquare && (
         <View
           className="absolute z-30 left-1/2 bottom-3 -translate-x-1/2 px-3 py-1.5 rounded-lg pointer-events-none"
-          style={{ backgroundColor: 'rgba(38, 32, 24, 0.92)' }}
+          style={{ backgroundColor: 'var(--xq-toast-bg)' }}
         >
-          <Text className="text-[11px] font-medium text-[#FAF6EE]">{blockedHintSquare.label}</Text>
+          <Text className="text-[11px] font-medium text-[var(--xq-toast-text)]">{blockedHintSquare.label}</Text>
         </View>
       )}
 
@@ -375,11 +375,16 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     flipped,
   };
 
+  const nowMonotonicMs = () =>
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+
   useEffect(() => {
-    if (impactEffect) impactStartRef.current = Date.now();
+    if (impactEffect) impactStartRef.current = nowMonotonicMs();
   }, [impactEffect?.id]);
   useEffect(() => {
-    if (combatEffect) combatStartRef.current = Date.now();
+    if (combatEffect) combatStartRef.current = nowMonotonicMs();
   }, [combatEffect?.id]);
 
   const draw = () => {
@@ -404,7 +409,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       checkedCamp: snap.checkedCamp,
       impactEffect: snap.impactEffect,
       combatEffect: snap.combatEffect,
-      nowMs: Date.now(),
+      nowMs: nowMonotonicMs(),
       impactStartMs: impactStartRef.current,
       combatStartMs: combatStartRef.current,
     });
@@ -559,19 +564,25 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       }
     };
 
-    // 持续态呼吸动画（选子/将军）在无撞击特效时智能降帧，显著降低微信 Canvas 2D 持续重绘开销与机身发热
-    const idleIntervalMs = getTaroSystemSafeInsets().isLowEndDevice ? 66 : 42;
-    let lastDrawAt = Date.now();
+    // 仅在存在瞬态撞击/将军特效时以 60fps rAF 驱动；纯选子/将军呼吸态改用按需定时节流，避免每 16ms 空转唤醒 JS 线程
+    const idleIntervalMs = getTaroSystemSafeInsets().isLowEndDevice ? 84 : 48;
+    const scheduleIdle = (cb: () => void) => {
+      fallbackTimer = setTimeout(cb, idleIntervalMs);
+    };
     const tick = () => {
       if (!active) return;
-      const now = Date.now();
-      if (hasOneShotAnim || now - lastDrawAt >= idleIntervalMs) {
-        lastDrawAt = now;
-        draw();
+      draw();
+      if (hasOneShotAnim) {
+        scheduleNext(tick);
+      } else {
+        scheduleIdle(tick);
       }
-      scheduleNext(tick);
     };
-    scheduleNext(tick);
+    if (hasOneShotAnim) {
+      scheduleNext(tick);
+    } else {
+      scheduleIdle(tick);
+    }
 
     const stopTimer =
       !hasContinuousAnim && hasOneShotAnim
@@ -634,7 +645,23 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   useEffect(() => {
     if (!ready) return;
     measureBoardBox();
-  }, [ready, hitId, viewH]);
+    const handleResize = () => {
+      boardBoxRef.current = null;
+      measureBoardBox();
+    };
+    if (typeof Taro.onWindowResize === 'function') {
+      Taro.onWindowResize(handleResize);
+    }
+    return () => {
+      if (typeof Taro.offWindowResize === 'function') {
+        Taro.offWindowResize(handleResize);
+      }
+    };
+  }, [ready, hitId, viewH, showCoordinates]);
+
+  const onTouchCancel = () => {
+    touchStartRef.current = null;
+  };
 
   const onTouchStart = (e: unknown) => {
     const ev = e as {
@@ -734,6 +761,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
         style={{ aspectRatio: `${BOARD_VIEW_W} / ${viewH}`, backgroundColor: 'var(--xq-board-shell-bg)' }}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouch}
+        onTouchCancel={onTouchCancel}
       >
         <Canvas
           id={canvasId}

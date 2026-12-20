@@ -290,8 +290,8 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
     : null;
 
   return (
-    <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 items-start">
-      <div className="w-full lg:col-span-7 flex flex-col gap-2.5 sm:gap-3">
+    <div className="xq-chrome-onboarding flex flex-col lg:grid lg:grid-cols-12 gap-3 lg:gap-4 items-start">
+      <div className="w-full lg:col-span-7 flex flex-col gap-2 sm:gap-3">
         <BoardStageHeader
           backLabel="返回棋力评测"
           onBack={onExitToLibrary}
@@ -299,8 +299,8 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           subtitle={`破冰进度 ${completedTotal}/${ONBOARDING_LESSONS.length}`}
         />
 
-        {/* 12 关 6×2 紧凑点选网格（兼顾 360px 窄屏触控热区） */}
-        <div className="grid grid-cols-6 gap-1.5 xq-board-stage">
+        {/* 12 关：移动端单行横向滚动胶囊轨（省 54px 纵向空间），桌面端保留 6×2 网格 */}
+        <div className="flex overflow-x-auto no-scrollbar gap-1.5 px-2.5 sm:px-0 pb-0.5 lg:grid lg:grid-cols-6 xq-board-stage">
           {ONBOARDING_LESSONS.map((item, idx) => {
             const done = !!progress.onboardingCompleted[item.id];
             const active = idx === lessonIndex;
@@ -311,7 +311,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
                 onClick={() => setLessonIndex(idx)}
                 title={item.title}
                 aria-label={`${item.title}${done ? '（已通关）' : ''}`}
-                className={`relative min-h-[42px] rounded-xl text-xs font-serif-sc font-bold border flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                className={`relative shrink-0 min-w-[54px] lg:min-w-0 min-h-[38px] lg:min-h-[42px] px-2 lg:px-1 rounded-xl text-xs font-serif-sc font-bold border flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                   active
                     ? 'xq-btn-primary'
                     : done

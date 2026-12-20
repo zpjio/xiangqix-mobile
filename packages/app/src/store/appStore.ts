@@ -396,6 +396,8 @@ export function syncActiveTabFromRoute(tab: MobileTab): void {
   setState((prev) => ({
     ...prev,
     activeTab: tab,
+    // 外部重入或分享卡片冷启至不同分包时清空陈旧 returnTab，避免顶栏返回指向错误来源页
+    returnTab: prev.activeTab !== tab && prev.returnTab === tab ? null : prev.returnTab,
     visitedTabs: prev.visitedTabs[tab] ? prev.visitedTabs : { ...prev.visitedTabs, [tab]: true },
   }));
 }
@@ -435,8 +437,12 @@ export function handleReturnFromImmersive(): void {
 export function handleOpenChallengeShortcut(
   target: 'daily' | 'mistakes' | 'onboarding' | 'path' | 'repertoire'
 ): void {
+  const originTab = state.activeTab !== 'challenge' ? state.activeTab : state.returnTab;
   setState({ challengeShortcut: { id: Date.now(), target } });
   setActiveTab('challenge');
+  if (originTab && (target === 'mistakes' || target === 'repertoire')) {
+    setState({ returnTab: originTab });
+  }
 }
 
 export function handleConsumeChallengeShortcut(): void {
@@ -457,6 +463,7 @@ export function handleJumpToRepertoire(payload: {
   branchIndex: number;
   cursorPly: number;
 }): void {
+  const originTab = state.activeTab !== 'challenge' ? state.activeTab : state.returnTab;
   setState({
     challengeShortcut: {
       id: Date.now(),
@@ -465,6 +472,7 @@ export function handleJumpToRepertoire(payload: {
     },
   });
   setActiveTab('challenge');
+  if (originTab) setState({ returnTab: originTab });
 }
 
 export function handleConsumeFeature(_params: {

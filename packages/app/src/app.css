@@ -121,21 +121,35 @@ image {
 html[data-theme="light"],
 .xq-theme-light {
   color-scheme: light;
-  --xq-bg-canvas: #DFD4C0;
-  --xq-bg-surface: #E9DFCE;
-  --xq-bg-elevated: #F2EBE0;
+  --xq-bg-canvas: #DDD3BF;
+  --xq-bg-surface: #E8DFCE;
+  --xq-bg-elevated: #F1E9DC;
   --xq-bg-glass: rgba(233, 223, 206, 0.90);
   --xq-bg-hover: #D4C7B0;
   --xq-bg-active: #C8B99E;
   --xq-bg-backdrop: rgba(32, 26, 18, 0.44);
-  --xq-text-primary: #241D16;
-  --xq-text-secondary: #4E4236;
-  --xq-text-muted: #6C5F50;
+  --xq-text-primary: #262018;
+  --xq-text-secondary: #4A3E32;
+  --xq-text-muted: #645749;
   --xq-text-inverse: #F6F1E7;
   --xq-text-on-accent: #F6F1E7;
+  --xq-text-on-danger: #FFFFFF;
+  --xq-foul-text: #8C1D18;
+  --xq-jade-soft-bg: rgba(30, 107, 78, 0.10);
+  --xq-jade-border: rgba(30, 107, 78, 0.34);
+  --xq-gold-soft-bg: rgba(122, 79, 23, 0.10);
+  --xq-gold-border: rgba(122, 79, 23, 0.34);
+  --xq-crimson-soft-bg: rgba(158, 46, 39, 0.10);
+  --xq-crimson-border: rgba(158, 46, 39, 0.34);
+  --xq-toast-bg: rgba(38, 32, 24, 0.94);
+  --xq-toast-text: #FAF6EE;
+  --xq-z-popover: 48;
+  --xq-z-drawer: 50;
+  --xq-z-sheet: 60;
+  --xq-z-dialog: 70;
   --xq-border-subtle: rgba(54, 40, 24, 0.10);
   --xq-border-strong: rgba(54, 40, 24, 0.18);
-  --xq-board-shell-bg: #D5C6AE;
+  --xq-board-shell-bg: #D3C4AA;
   --xq-board-shell-border: rgba(108, 82, 50, 0.34);
   --xq-board-shell-shadow: 0 4px 16px -4px rgba(42, 30, 16, 0.16), 0 1px 3px rgba(42, 30, 16, 0.08);
   --xq-board-night-veil: transparent;
@@ -143,7 +157,7 @@ html[data-theme="light"],
   --xq-shadow-float: 0 8px 28px -6px rgba(32, 24, 14, 0.16), 0 2px 6px rgba(32, 24, 14, 0.06);
   --xq-shadow-segment: 0 1px 3px rgba(38, 30, 18, 0.09), 0 0.5px 1px rgba(38, 30, 18, 0.06);
 
-  --xq-accent-primary: #8A5A1C;
+  --xq-accent-primary: #7A4F17;
   --xq-accent-gold: #8A5A1C;
   --xq-accent-jade: #1F7052;
   --xq-accent-crimson: #A33029;
@@ -206,16 +220,30 @@ html[data-theme="dark"],
   --xq-bg-backdrop: rgba(8, 6, 4, 0.72);
   --xq-text-primary: #EEE6D9;
   --xq-text-secondary: #C0B5A6;
-  --xq-text-muted: #958A7C;
+  --xq-text-muted: #9E9283;
   --xq-text-inverse: #15110E;
   --xq-text-on-accent: #FAF6EE;
+  --xq-text-on-danger: #1A120E;
+  --xq-foul-text: #F28B82;
+  --xq-jade-soft-bg: rgba(54, 170, 128, 0.12);
+  --xq-jade-border: rgba(54, 170, 128, 0.36);
+  --xq-gold-soft-bg: rgba(212, 170, 97, 0.12);
+  --xq-gold-border: rgba(212, 170, 97, 0.36);
+  --xq-crimson-soft-bg: rgba(217, 96, 86, 0.14);
+  --xq-crimson-border: rgba(217, 96, 86, 0.38);
+  --xq-toast-bg: rgba(38, 32, 24, 0.95);
+  --xq-toast-text: #FAF6EE;
+  --xq-z-popover: 48;
+  --xq-z-drawer: 50;
+  --xq-z-sheet: 60;
+  --xq-z-dialog: 70;
   --xq-border-subtle: rgba(238, 230, 217, 0.08);
   --xq-border-strong: rgba(238, 230, 217, 0.16);
   --xq-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 8px 24px -10px rgba(0, 0, 0, 0.45);
   --xq-shadow-float: 0 14px 36px -8px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.35);
   --xq-shadow-segment: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 0.5px 0 rgba(255, 255, 255, 0.06);
 
-  --xq-accent-primary: #CFA35A;
+  --xq-accent-primary: #D4AA61;
   --xq-accent-gold: #CFA35A;
   --xq-accent-jade: #36AA80;
   --xq-accent-crimson: #D96056;
@@ -548,29 +576,53 @@ html[data-palette="dark-song-celadon"],
   color: var(--xq-text-muted);
 }
 
-/* 响应式棋盘动态视口尺度（兼容微信小程序紧凑 WebView、全面屏 App 与 1440px 宽屏一屏完整呈现） */
+/* 响应式棋盘动态视口尺度（参数化 --xq-chrome-v，确保 375x667 等小屏按真实控件高度等比收敛，零纵向溢出） */
 .xq-board-stage {
   width: 100%;
   --xq-safe-v: calc(var(--xq-status-bar-top, 0px) + max(env(safe-area-inset-bottom, 0px), var(--xq-safe-bottom, 0px)));
-  max-width: clamp(276px, min(100%, calc((100vh - 196px - var(--xq-safe-v)) * 0.9)), 540px);
-  max-width: clamp(276px, min(100%, calc((100dvh - 196px - var(--xq-safe-v)) * 0.9)), 540px);
+  max-width: clamp(248px, min(100%, calc((100vh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.9)), 540px);
+  max-width: clamp(248px, min(100%, calc((100dvh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.9)), 540px);
   margin-inline: auto;
 }
 
+.xq-stage-compact {
+  --xq-chrome-v: 248px;
+}
+
+.xq-chrome-play {
+  --xq-chrome-v: 236px;
+}
+
+.xq-chrome-opening {
+  --xq-chrome-v: 230px;
+}
+
+.xq-chrome-studio {
+  --xq-chrome-v: 300px;
+}
+
+.xq-chrome-drill {
+  --xq-chrome-v: 244px;
+}
+
+.xq-chrome-onboarding {
+  --xq-chrome-v: 268px;
+}
+
 .xq-stage-compact .xq-board-stage {
-  max-width: clamp(268px, min(100%, calc((100vh - 210px - var(--xq-safe-v)) * 0.9)), 520px);
-  max-width: clamp(268px, min(100%, calc((100dvh - 210px - var(--xq-safe-v)) * 0.9)), 520px);
+  max-width: clamp(244px, min(100%, calc((100vh - var(--xq-chrome-v, 248px) - var(--xq-safe-v)) * 0.9)), 520px);
+  max-width: clamp(244px, min(100%, calc((100dvh - var(--xq-chrome-v, 248px) - var(--xq-safe-v)) * 0.9)), 520px);
 }
 
 @media (max-height: 700px) and (max-width: 639px) {
-  /* 针对微信小程序顶栏压缩后的紧凑视口或小屏手机（如 iPhone SE / 紧凑安卓屏）自动收敛棋盘高度，严格计入状态栏与安全区 */
+  /* 针对微信小程序紧凑视口与 iPhone SE（375x667）等小屏手机，按各工作区 --xq-chrome-v 精确收敛棋盘尺寸 */
   .xq-board-stage {
-    max-width: clamp(256px, min(100%, calc((100vh - 188px - var(--xq-safe-v)) * 0.89)), 420px);
-    max-width: clamp(256px, min(100%, calc((100dvh - 188px - var(--xq-safe-v)) * 0.89)), 420px);
+    max-width: clamp(240px, min(100%, calc((100vh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.89)), 420px);
+    max-width: clamp(240px, min(100%, calc((100dvh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.89)), 420px);
   }
   .xq-stage-compact .xq-board-stage {
-    max-width: clamp(260px, min(100%, calc((100vh - 224px - var(--xq-safe-v)) * 0.89)), 408px);
-    max-width: clamp(260px, min(100%, calc((100dvh - 224px - var(--xq-safe-v)) * 0.89)), 408px);
+    max-width: clamp(236px, min(100%, calc((100vh - var(--xq-chrome-v, 256px) - var(--xq-safe-v)) * 0.89)), 408px);
+    max-width: clamp(236px, min(100%, calc((100dvh - var(--xq-chrome-v, 256px) - var(--xq-safe-v)) * 0.89)), 408px);
   }
 }
 

@@ -1347,7 +1347,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                                 setEditingTitle(row.savedItem!.title);
                                 setExpandedRowKey(null);
                               }}
-                              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                              className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Pencil className="w-3 h-3" />
                               <span>改名</span>
@@ -1359,7 +1359,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                             onClick={() =>
                               copyText(`pgn-${row.savedItem!.id}`, buildPgnFromSaved(row.savedItem!))
                             }
-                            className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                           >
                             {copiedId === `pgn-${row.savedItem.id}` ? (
                               <>
@@ -1391,7 +1391,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                                   board: parseFen(row.savedItem!.baseFen).board,
                                 })
                               }
-                              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                              className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                             >
                               <QrCode
                                 className="w-3 h-3"
@@ -1410,7 +1410,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                                 onAssignGameFolder(row.savedItem!.id, val);
                                 flashToast(val ? '已更新所属专题' : '已移出专题');
                               }}
-                              className="min-h-[34px] px-2 rounded-lg border text-xs xq-elevated xq-text-primary cursor-pointer"
+                              className="min-h-[44px] sm:min-h-[36px] px-2 rounded-lg border text-xs xq-elevated xq-text-primary cursor-pointer"
                               style={{ borderColor: 'var(--xq-border-subtle)' }}
                             >
                               <option value="">归入专题…</option>
@@ -1430,7 +1430,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                               onDeleteSavedGame(row.savedItem!.id);
                               setExpandedRowKey(null);
                             }}
-                            className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                             style={{ color: 'var(--xq-eval-red)' }}
                           >
                             <Trash2 className="w-3 h-3" />

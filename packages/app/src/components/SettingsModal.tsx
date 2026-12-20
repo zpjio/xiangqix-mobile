@@ -136,7 +136,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <button
             type="button"
             onClick={() => setSubview('main')}
-            className="self-start inline-flex items-center gap-1 min-h-[40px] pr-3 text-sm font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] cursor-pointer"
+            className="self-start inline-flex items-center gap-1 min-h-[44px] pr-3 text-sm font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4 shrink-0" />
             <span>返回设置</span>
@@ -272,47 +272,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          {/* 明暗 */}
-          <div>
-            <div className="text-xs font-semibold xq-text-secondary mb-2">主题明暗</div>
-            <div className="grid grid-cols-2 gap-2">
-              {APPEARANCE_MODES.map((m) => {
-                const active = activeMode === m.id;
-                const swatch = getPaletteSwatch(m.id, activeThemeId);
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onUpdatePrefs({ theme: m.id })}
-                    className={`min-h-[52px] px-3 py-2 rounded-xl text-left flex items-center gap-2.5 cursor-pointer transition-colors ${
-                      active ? 'xq-option-selected' : 'xq-btn-secondary'
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center"
-                      style={{
-                        backgroundColor: swatch.canvas,
-                        boxShadow: 'inset 0 0 0 1px var(--xq-border-strong)',
-                      }}
-                    >
-                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: swatch.accent }} />
-                    </span>
-                    <span className="flex flex-col min-w-0">
-                      <span className="text-xs font-semibold whitespace-nowrap">{m.label}</span>
-                      <span className={`text-xs truncate ${active ? 'opacity-85' : 'xq-text-muted'}`}>
-                        {m.id === 'dark' ? '柔光暗案' : '低眩光茶案'}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           <p className="text-xs xq-text-muted leading-relaxed">
-            日间模式采用低眩光护眼茶案明度；暗色模式自动轻度柔化盘面高光，长时间对弈更舒适。
+            棋具套系仅切换盘面与棋子材质纹理；暗色与护眼模式可在设置首页一键切换。
           </p>
         </div>
       ) : (
@@ -341,7 +302,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         role="radio"
                         aria-checked={active}
                         onClick={() => onUpdatePrefs({ theme: m.id })}
-                        className={`min-h-[34px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-150 ${
+                        className={`min-h-[40px] px-4 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-150 ${
                           active ? 'xq-text-primary xq-segment-shadow' : 'xq-text-secondary'
                         }`}
                         style={active ? { backgroundColor: 'var(--xq-bg-elevated)' } : undefined}
@@ -432,7 +393,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     role="radio"
                     aria-checked={opt.active}
                     onClick={() => onUpdatePrefs(opt.patch)}
-                    className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-150 ${
+                    className={`min-h-[44px] px-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-150 ${
                       opt.active
                         ? 'xq-text-primary xq-segment-shadow'
                         : 'xq-text-secondary hover:text-[var(--xq-text-primary)]'
@@ -443,19 +404,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 ))}
               </div>
-              <p className="text-xs leading-relaxed xq-text-muted">
-                {prefs.confirmMove
-                  ? '每步先预览落点再点一次确认，适合严谨慢棋。'
-                  : prefs.blunderGuardEnabled
-                  ? '常规步零延迟直落，大子白送或险招时轻量提示确认。'
-                  : '关闭拦截，点击即刻落子。'}
-              </p>
+
             </div>
 
             <div className="flex flex-col rounded-2xl xq-card">
               <SwitchRow
                 label="落子音效"
-                description="木纹落子与战局提示音"
                 checked={prefs.soundEnabled}
                 onChange={(next) => onUpdatePrefs({ soundEnabled: next })}
               />
@@ -477,7 +431,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <button
                     type="button"
                     onClick={handleTestVoice}
-                    className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg text-xs font-medium whitespace-nowrap xq-btn-secondary cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-medium whitespace-nowrap xq-btn-secondary cursor-pointer"
                     title="试听中文着法语音"
                   >
                     <Volume2 className="w-3.5 h-3.5 shrink-0" />
@@ -522,22 +476,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 checked={prefs.showCoordinates}
                 onChange={(next) => onUpdatePrefs({ showCoordinates: next })}
               />
-              <div className="border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              <SwitchRow
-                label="威胁箭头"
-                description="拆棋时标出对手直接威胁"
-                checked={prefs.showThreatArrow}
-                onChange={(next) => onUpdatePrefs({ showThreatArrow: next })}
-              />
-              </div>
-              <div className="border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              <SwitchRow
-                label="战局特效"
-                description="吃子朱印、将军微震与尘粒"
-                checked={prefs.inkEffectsEnabled !== false}
-                onChange={(next) => onUpdatePrefs({ inkEffectsEnabled: next })}
-              />
-              </div>
+
             </div>
 
             {!isInstalled && (isInstallable || isIOS) && (
@@ -586,14 +525,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmReset(false)}
-                    className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs cursor-pointer"
+                    className="min-h-[44px] px-3 rounded-lg xq-btn-secondary text-xs cursor-pointer"
                   >
                     取消
                   </button>
                   <button
                     type="button"
                     onClick={handleResetDefaults}
-                    className="min-h-[38px] px-3 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer"
+                    className="min-h-[44px] px-3 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer"
                   >
                     确认恢复
                   </button>
@@ -605,7 +544,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="min-h-[38px] px-2.5 rounded-lg text-xs font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-2.5 rounded-lg text-xs font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>恢复默认设置</span>

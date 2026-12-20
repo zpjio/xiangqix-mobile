@@ -106,7 +106,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
               <span
                 className="px-2 py-0.5 rounded-full text-xs font-semibold shrink-0"
                 style={{
-                  backgroundColor: 'rgba(182, 54, 47, 0.14)',
+                  backgroundColor: 'var(--xq-crimson-soft-bg)',
                   color: 'var(--xq-accent-crimson)',
                 }}
               >

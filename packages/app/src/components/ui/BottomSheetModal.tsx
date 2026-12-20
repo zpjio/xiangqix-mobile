@@ -36,7 +36,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   headerExtra,
   closeLabel = '关闭窗口',
   maxWidthClass = 'sm:max-w-md',
-  zIndexClass = 'z-[60]',
+  zIndexClass = 'z-[var(--xq-z-sheet,60)]',
   mobileOnly = false,
   alignMobileCenter = false,
   children,
@@ -44,16 +44,48 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  const [dragOffsetY, setDragOffsetY] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
+  // weapp 无直接 DOM style 句柄，保留轻量 state 回退；H5 全程通过 ref + rAF 零重渲染跟手拖拽
+  const [weappDragOffsetY, setWeappDragOffsetY] = useState(0);
+  const [weappIsDragging, setWeappIsDragging] = useState(false);
+
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
   const dragStartYRef = useRef<number | null>(null);
   const dragStartTimeRef = useRef<number>(0);
+  const dragOffsetYRef = useRef<number>(0);
+  const dragRafRef = useRef<number | null>(null);
+
+  const cancelPendingDragFrame = () => {
+    if (dragRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = null;
+    }
+  };
+
+  const applyH5DragStyles = (offsetY: number, dragging: boolean) => {
+    const backdrop = backdropRef.current;
+    const sheet = sheetRef.current;
+    if (backdrop) {
+      backdrop.style.transition = dragging ? 'none' : 'opacity 200ms ease-out';
+      backdrop.style.opacity = offsetY > 0 ? String(Math.max(0.25, 1 - offsetY / 320)) : '1';
+    }
+    if (sheet && !alignMobileCenter) {
+      sheet.style.transition = dragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)';
+      sheet.style.transform = `translate3d(0, ${offsetY}px, 0)`;
+    }
+  };
 
   useEffect(() => {
     if (!open) {
-      setDragOffsetY(0);
-      setIsDragging(false);
+      cancelPendingDragFrame();
       dragStartYRef.current = null;
+      dragOffsetYRef.current = 0;
+      if (IS_WEAPP) {
+        setWeappDragOffsetY(0);
+        setWeappIsDragging(false);
+      } else {
+        applyH5DragStyles(0, false);
+      }
       return;
     }
     incrementOpenModalCount();
@@ -70,6 +102,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
     if (hasWinEvents) window.addEventListener('keydown', handleKeyDown);
 
     return () => {
+      cancelPendingDragFrame();
       decrementOpenModalCount();
       syncSheetBodyScrollLock(-1);
       if (hasWinEvents && typeof window.removeEventListener === 'function') {
@@ -84,7 +117,12 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
     if (typeof y === 'number') {
       dragStartYRef.current = y;
       dragStartTimeRef.current = Date.now();
-      setIsDragging(true);
+      dragOffsetYRef.current = 0;
+      if (IS_WEAPP) {
+        setWeappIsDragging(true);
+      } else {
+        applyH5DragStyles(0, true);
+      }
     }
   };
 
@@ -93,17 +131,40 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
     const y = e.touches?.[0]?.clientY;
     if (typeof y !== 'number') return;
     const delta = Math.max(0, y - dragStartYRef.current);
-    setDragOffsetY(delta);
+    dragOffsetYRef.current = delta;
+    if (IS_WEAPP) {
+      setWeappDragOffsetY(delta);
+      return;
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      if (dragRafRef.current === null) {
+        dragRafRef.current = requestAnimationFrame(() => {
+          dragRafRef.current = null;
+          if (dragStartYRef.current !== null) {
+            applyH5DragStyles(dragOffsetYRef.current, true);
+          }
+        });
+      }
+    } else {
+      applyH5DragStyles(delta, true);
+    }
   };
 
   const handleSheetTouchEnd = () => {
     if (dragStartYRef.current === null) return;
+    cancelPendingDragFrame();
+    const offsetY = dragOffsetYRef.current;
     const elapsedMs = Math.max(1, Date.now() - dragStartTimeRef.current);
-    const velocityY = dragOffsetY / elapsedMs;
-    const shouldClose = dragOffsetY >= 72 || (dragOffsetY >= 24 && velocityY >= 0.45);
+    const velocityY = offsetY / elapsedMs;
+    const shouldClose = offsetY >= 72 || (offsetY >= 24 && velocityY >= 0.45);
     dragStartYRef.current = null;
-    setIsDragging(false);
-    setDragOffsetY(0);
+    dragOffsetYRef.current = 0;
+    if (IS_WEAPP) {
+      setWeappIsDragging(false);
+      setWeappDragOffsetY(0);
+    } else {
+      applyH5DragStyles(0, false);
+    }
     if (shouldClose) {
       onCloseRef.current();
     }
@@ -113,6 +174,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
 
   return (
     <div
+      ref={backdropRef}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -121,20 +183,24 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       } justify-center animate-backdrop-fade ${IS_WEAPP ? '' : 'backdrop-blur-[2px]'}`}
       style={{
         backgroundColor: 'var(--xq-bg-backdrop)',
-        opacity: dragOffsetY > 0 ? Math.max(0.25, 1 - dragOffsetY / 320) : 1,
-        transition: isDragging ? 'none' : 'opacity 200ms ease-out',
+        opacity: IS_WEAPP && weappDragOffsetY > 0 ? Math.max(0.25, 1 - weappDragOffsetY / 320) : 1,
+        transition: IS_WEAPP && weappIsDragging ? 'none' : 'opacity 200ms ease-out',
       }}
       onClick={onClose}
     >
       <div
+        ref={sheetRef}
         className={`w-full ${maxWidthClass} ${
           alignMobileCenter ? 'rounded-2xl' : 'rounded-t-3xl sm:rounded-2xl'
         } max-h-[90dvh] flex flex-col xq-float animate-sheet-up overflow-hidden`}
         style={
           !alignMobileCenter
             ? {
-                transform: `translate3d(0, ${dragOffsetY}px, 0)`,
-                transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
+                transform: `translate3d(0, ${IS_WEAPP ? weappDragOffsetY : 0}px, 0)`,
+                transition:
+                  IS_WEAPP && weappIsDragging
+                    ? 'none'
+                    : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
               }
             : undefined
         }

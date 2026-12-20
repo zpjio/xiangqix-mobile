@@ -171,7 +171,7 @@ const MembershipSheetBody: React.FC<{
       <div className="space-y-3.5">
 
         {error && (
-          <div className="p-2.5 rounded-lg text-xs border border-red-500/30 bg-red-500/10 text-red-400">
+          <div className="p-2.5 rounded-lg text-xs border border-[var(--xq-crimson-border)] bg-[var(--xq-crimson-soft-bg)] text-[var(--xq-accent-crimson)]">
             {error}
           </div>
         )}
@@ -186,7 +186,7 @@ const MembershipSheetBody: React.FC<{
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
             >
               完成
             </button>
@@ -208,7 +208,7 @@ const MembershipSheetBody: React.FC<{
                 setNotice(null);
                 setError(null);
               }}
-              className="min-h-[40px] px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
             >
               重新下单
             </button>
@@ -226,7 +226,7 @@ const MembershipSheetBody: React.FC<{
                   setNotice(null);
                   setError(null);
                 }}
-                className="min-h-[36px] px-2 text-xs xq-text-muted underline cursor-pointer"
+                className="min-h-[44px] px-2 text-xs xq-text-muted underline cursor-pointer"
               >
                 更换套餐
               </button>
@@ -238,7 +238,7 @@ const MembershipSheetBody: React.FC<{
                 alt={order.channel === 'alipay' ? '支付宝收款码' : '微信收款码'}
                 className="w-44 h-44 object-contain"
               />
-              <div className="mt-1.5 text-xs text-neutral-600 text-center">
+              <div className="mt-1.5 text-xs xq-text-muted text-center">
                 长按保存二维码，打开{order.channel === 'alipay' ? '支付宝' : '微信'}扫一扫付款 ¥
                 {order.amountYuan}
               </div>
@@ -254,7 +254,7 @@ const MembershipSheetBody: React.FC<{
               <button
                 type="button"
                 onClick={() => void handleCopyRemark()}
-                className="min-h-[40px] px-3 py-1.5 rounded-lg xq-btn-secondary text-xs flex items-center gap-1 cursor-pointer"
+                className="min-h-[44px] px-3 py-1.5 rounded-lg xq-btn-secondary text-xs flex items-center gap-1 cursor-pointer"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-[var(--xq-accent-jade)]" /> : null}
                 <span>{copied ? '已复制' : '复制口令'}</span>
@@ -351,7 +351,7 @@ const MembershipSheetBody: React.FC<{
               <button
                 type="button"
                 onClick={() => setChannel('alipay')}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
                   channel === 'alipay'
                     ? 'border-[var(--xq-accent-gold)] xq-text-primary font-semibold'
                     : 'xq-border xq-text-secondary'
@@ -362,7 +362,7 @@ const MembershipSheetBody: React.FC<{
               <button
                 type="button"
                 onClick={() => setChannel('wechat')}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
                   channel === 'wechat'
                     ? 'border-[var(--xq-accent-gold)] xq-text-primary font-semibold'
                     : 'xq-border xq-text-secondary'

@@ -570,8 +570,9 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           </span>
         </div>
 
-        {/* 棋盘舞台 */}
-        <div className="xq-board-stage mx-auto w-full max-w-[min(100%,calc(100dvh-236px))] lg:max-w-[520px]">
+        {/* 棋盘舞台（交由 --xq-chrome-v 参数化缩放，严格计入 0.89 宽高比与安全区） */}
+        <div className="xq-chrome-drill w-full">
+        <div className="xq-board-stage mx-auto w-full">
           <XiangqiBoard
             board={board}
             flipped={flipped}
@@ -595,6 +596,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
             onDropMove={executeHumanMove}
             onSquareClick={handleSquareClick}
           />
+        </div>
         </div>
 
         {/* 棋盘下极简讲解条 */}

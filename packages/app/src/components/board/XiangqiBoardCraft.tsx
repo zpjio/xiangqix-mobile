@@ -228,7 +228,7 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
               className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
               style={{ left: pct.left, top: pct.top }}
             >
-              <Text className="text-xs font-bold text-[#C8372D]">
+              <Text className="text-xs font-bold text-[var(--xq-foul-text)]">
                 {info.level === 'loss' ? '禁' : '危'}
               </Text>
             </View>
@@ -302,9 +302,9 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
       {blockedHintSquare && (
         <View
           className="absolute z-30 left-1/2 bottom-3 -translate-x-1/2 px-3 py-1.5 rounded-lg pointer-events-none"
-          style={{ backgroundColor: 'rgba(38, 32, 24, 0.92)' }}
+          style={{ backgroundColor: 'var(--xq-toast-bg)' }}
         >
-          <Text className="text-xs font-medium text-[#FAF6EE]">{blockedHintSquare.label}</Text>
+          <Text className="text-xs font-medium text-[var(--xq-toast-text)]">{blockedHintSquare.label}</Text>
         </View>
       )}
 

@@ -109,6 +109,7 @@ import {
 import { CapturedPiecesBar } from './CapturedPiecesBar';
 import { ChessStyleModal } from './ChessStyleModal';
 import { PlaySetupSheetModal } from './play/PlaySetupSheetModal';
+import { PLAY_BANNER_PRIORITY, PlayStatusBannerSlot } from './play/PlayStatusBannerSlot';
 import { BottomSheetModal } from './ui';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from '@/components/board/XiangqiBoard';
@@ -2957,7 +2958,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   };
 
   return (
-    <div className="w-full flex-1 min-w-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 lg:items-start">
+    <div className="xq-chrome-play w-full flex-1 min-w-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 lg:items-start">
       {/* 左侧主舞台：移动端全宽棋盘 + 贴底拇指操作坞，消除大屏底部悬空 */}
       <div className="min-w-0 flex-1 flex flex-col justify-between lg:justify-start gap-1.5 sm:gap-2">
         <div className="flex flex-col gap-1 sm:gap-2">
@@ -3066,51 +3067,15 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
         {renderSeatBar(bottomCamp)}
 
-        <div className="px-2.5 sm:px-0 flex flex-col gap-1.5 sm:gap-2">
-        {/* 按需事件提示条：仅在真正触发棋规禁手或受攻预警时显现，常规行棋保持棋盘零冗余噪音 */}
-        {(() => {
-          const threats = !isRatedExam && !guidedActive && radarEnabled && tacticalOverlay
-            ? tacticalOverlay.threatenedSquares
-            : [];
-          if (turnFoulRisk) {
-            return (
-              <div
-                className="xq-board-stage min-h-[38px] px-3 py-1.5 rounded-xl border flex items-center gap-2 xq-elevated text-xs"
-                style={{ borderColor: 'var(--xq-eval-red)' }}
-              >
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
-                <span className="font-semibold truncate" style={{ color: 'var(--xq-eval-red)' }}>
-                  棋规预警：{turnFoulRisk.label}
-                </span>
-              </div>
-            );
-          }
-          if (threats.length > 0) {
-            const fullDetailTip = `受攻预警：${threats[0].reason}${
-              threats.length > 1 ? `（另有 ${threats.length - 1} 处子力受攻）` : ''
-            }`;
-            return (
-              <button
-                type="button"
-                onClick={() => showToast(fullDetailTip)}
-                title={fullDetailTip}
-                className="xq-board-stage w-full min-h-[38px] px-3 py-1.5 rounded-xl border xq-elevated flex items-center gap-1.5 text-xs text-left cursor-pointer"
-                style={{ borderColor: 'var(--xq-radar-warn)' }}
-              >
-                <Radar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
-                <span className="font-semibold shrink-0" style={{ color: 'var(--xq-eval-red)' }}>
-                  受攻预警
-                </span>
-                <span className="xq-text-muted shrink-0">·</span>
-                <span className="font-medium xq-text-primary truncate">{threats[0].reason}</span>
-              </button>
-            );
-          }
-          return null;
-        })()}
-
-        {/* 智能防误触轻量内联确认条（不遮挡棋盘，盘面同步标出红虚线威胁箭头） */}
-        {pendingBlunderGuard && (
+        {/* 互斥单槽位状态横幅：按优先级仅渲染 1 条，防止多横幅叠加击穿 375x667 小屏视口 */}
+        <PlayStatusBannerSlot
+          className="px-2.5 sm:px-0"
+          items={[
+            {
+              id: 'blunder-guard',
+              priority: PLAY_BANNER_PRIORITY.BLUNDER_GUARD,
+              active: Boolean(pendingBlunderGuard),
+              node: (pendingBlunderGuard && (
           <div
             role="alertdialog"
             aria-label="智能防误触确认"
@@ -3208,10 +3173,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               </button>
             </div>
           </div>
-        )}
-
-        {/* 二次确认落子提醒 */}
-        {pendingTapTarget && (
+        )),
+            },
+            {
+              id: 'tap-confirm',
+              priority: PLAY_BANNER_PRIORITY.BLUNDER_GUARD + 5,
+              active: Boolean(pendingTapTarget),
+              node: (pendingTapTarget && (
           <div
             className="xq-board-stage px-3.5 py-1.5 rounded-xl xq-card flex items-center justify-between gap-2 text-xs"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
@@ -3225,10 +3193,58 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               取消选择
             </button>
           </div>
-        )}
-
-        {/* 试下分支沙盒状态条（带教复盘期间隐藏普通回看提示） */}
-        {sandboxBranch ? (
+        )),
+            },
+            {
+              id: 'foul-or-threat',
+              priority: PLAY_BANNER_PRIORITY.FOUL_ALERT,
+              active: Boolean(turnFoulRisk) || (!isRatedExam && !guidedActive && radarEnabled && Boolean(tacticalOverlay?.threatenedSquares?.length)),
+              node: ((() => {
+          const threats = !isRatedExam && !guidedActive && radarEnabled && tacticalOverlay
+            ? tacticalOverlay.threatenedSquares
+            : [];
+          if (turnFoulRisk) {
+            return (
+              <div
+                className="xq-board-stage min-h-[38px] px-3 py-1.5 rounded-xl border flex items-center gap-2 xq-elevated text-xs"
+                style={{ borderColor: 'var(--xq-eval-red)' }}
+              >
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
+                <span className="font-semibold truncate" style={{ color: 'var(--xq-eval-red)' }}>
+                  棋规预警：{turnFoulRisk.label}
+                </span>
+              </div>
+            );
+          }
+          if (threats.length > 0) {
+            const fullDetailTip = `受攻预警：${threats[0].reason}${
+              threats.length > 1 ? `（另有 ${threats.length - 1} 处子力受攻）` : ''
+            }`;
+            return (
+              <button
+                type="button"
+                onClick={() => showToast(fullDetailTip)}
+                title={fullDetailTip}
+                className="xq-board-stage w-full min-h-[38px] px-3 py-1.5 rounded-xl border xq-elevated flex items-center gap-1.5 text-xs text-left cursor-pointer"
+                style={{ borderColor: 'var(--xq-radar-warn)' }}
+              >
+                <Radar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
+                <span className="font-semibold shrink-0" style={{ color: 'var(--xq-eval-red)' }}>
+                  受攻预警
+                </span>
+                <span className="xq-text-muted shrink-0">·</span>
+                <span className="font-medium xq-text-primary truncate">{threats[0].reason}</span>
+              </button>
+            );
+          }
+          return null;
+        })()),
+            },
+            {
+              id: 'sandbox-or-history',
+              priority: PLAY_BANNER_PRIORITY.SANDBOX,
+              active: Boolean(sandboxBranch) || (!guidedActive && activePly < moves.length && !endState),
+              node: (sandboxBranch ? (
           <div
             className="xq-board-stage px-3 py-1.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 xq-elevated text-xs"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
@@ -3278,10 +3294,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               </button>
             </div>
           )
-        )}
-
-        {/* P0-A 带教复盘（错招原局重走交互条） */}
-        {guidedActive && currentGuidedNode && (
+        )),
+            },
+            {
+              id: 'guided-replay',
+              priority: PLAY_BANNER_PRIORITY.GUIDED_REPLAY,
+              active: Boolean(guidedActive && currentGuidedNode),
+              node: (guidedActive && currentGuidedNode && (
           <div
             className="xq-board-stage p-3 rounded-xl border xq-elevated flex flex-col gap-2"
             style={{
@@ -3371,10 +3390,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               )}
             </div>
           </div>
-        )}
-
-        {/* 晋级大吉贺卡 */}
-        {promotedBanner && (
+        )),
+            },
+            {
+              id: 'promoted-banner',
+              priority: PLAY_BANNER_PRIORITY.HINT_CARD - 5,
+              active: Boolean(promotedBanner),
+              node: (promotedBanner && (
           <div
             className="xq-board-stage p-3 rounded-xl border xq-elevated flex items-center justify-between gap-2"
             style={{ borderColor: 'var(--xq-accent-gold)' }}
@@ -3398,15 +3420,18 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               收起
             </button>
           </div>
-        )}
-
-        {/* 支招锦囊卡（强引擎推荐 + 为什么是最佳招法 + 主变预览） */}
-        {activeHint && activeHint.fen === currentPosition.fen && !endState && (
+        )),
+            },
+            {
+              id: 'hint-card',
+              priority: PLAY_BANNER_PRIORITY.HINT_CARD,
+              active: Boolean(activeHint && activeHint.fen === currentPosition.fen && !endState),
+              node: (activeHint && activeHint.fen === currentPosition.fen && !endState && (
           <div
             className="xq-board-stage rounded-xl border p-3 xq-elevated flex flex-col gap-1.5"
             style={{
-              borderColor: 'rgba(42, 112, 83, 0.36)',
-              backgroundColor: 'rgba(42, 112, 83, 0.06)',
+              borderColor: 'var(--xq-jade-border)',
+              backgroundColor: 'var(--xq-jade-soft-bg)',
             }}
           >
             <div className="flex items-center justify-between gap-2">
@@ -3420,7 +3445,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                     key={tag}
                     className="px-1.5 py-0.5 rounded-md text-xs font-semibold"
                     style={{
-                      backgroundColor: 'rgba(42, 112, 83, 0.14)',
+                      backgroundColor: 'var(--xq-jade-soft-bg)',
                       color: 'var(--xq-accent-jade)',
                     }}
                   >
@@ -3458,10 +3483,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               </div>
             )}
           </div>
-        )}
-
-        {/* 终局结算摘要（轻量信息条，行动按钮统一承接在下方终局 3 键栏） */}
-        {endState && !sandboxBranch && !guidedActive && (
+        )),
+            },
+            {
+              id: 'endgame-summary',
+              priority: PLAY_BANNER_PRIORITY.ENDGAME_SUMMARY,
+              active: Boolean(endState && !sandboxBranch && !guidedActive),
+              node: (endState && !sandboxBranch && !guidedActive && (
           <div
             className="xq-board-stage px-3.5 py-2.5 rounded-xl border flex flex-col gap-2 xq-elevated"
             style={{
@@ -3530,9 +3558,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               </div>
             )}
           </div>
-        )}
-
-        </div>
+        )),
+            },
+          ]}
+        />
         </div>
 
         {/* 状态驱动底部操作栏（移动端贴底安全区，横向 px-2.5 与全宽棋盘视觉对齐）：

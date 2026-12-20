@@ -393,8 +393,9 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
           })}
         </div>
 
-        {/* 棋盘 */}
-        <div className="xq-board-stage mx-auto w-full max-w-[min(100%,calc(100dvh-280px))] lg:max-w-[520px]">
+        {/* 棋盘（交由 --xq-chrome-v 参数化缩放，严格计入 0.89 宽高比与安全区） */}
+        <div className="xq-chrome-drill w-full">
+        <div className="xq-board-stage mx-auto w-full">
           <XiangqiBoard
             board={displayBoard}
             flipped={question.camp === 'black'}
@@ -423,6 +424,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
             onIllegalDrop={submitMove}
             onSquareClick={handleSquareClick}
           />
+        </div>
         </div>
 
         {/* 题目说明 / 判题解析 */}
