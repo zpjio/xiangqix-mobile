@@ -10,6 +10,7 @@ import {
   handleClearEndgame,
   handleCompleteOnboarding,
   handleConsumeChallengeShortcut,
+  handleConsumeFeature,
   handleClearMasteredMistakes,
   handleDeleteMistake,
   handleGoToPlayTab,
@@ -67,6 +68,7 @@ const WeappChallengePage: React.FC = () => {
         onStartRatedExam={handleStartRatedExam}
         onStartEscortMatch={handleStartEscortMatch}
         onApplyQuickAssessment={handleApplyQuickAssessment}
+        onConsumeFeature={handleConsumeFeature}
       />
     </TabPageShell>
   );

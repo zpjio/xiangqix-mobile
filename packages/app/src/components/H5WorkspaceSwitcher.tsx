@@ -175,6 +175,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
           onStartRatedExam={handleStartRatedExam}
           onStartEscortMatch={handleStartEscortMatch}
           onApplyQuickAssessment={handleApplyQuickAssessment}
+          onConsumeFeature={handleConsumeFeature}
         />
       </TabActivityBoundary>
 

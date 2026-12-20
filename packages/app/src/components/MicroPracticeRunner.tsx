@@ -9,7 +9,7 @@ import {
   Swords,
   XCircle,
 } from 'lucide-react';
-import { Camp, DifficultyLevel, UserPreferences } from '@xiangqix/core';
+import { Camp, DifficultyLevel, getFeatureQuotaInfo, PointsWalletState, QuotaFeatureId, UserPreferences } from '@xiangqix/core';
 import { engineClient } from '@/adapters/engineClient';
 import {
   applyMoveOnBoard,
@@ -56,6 +56,14 @@ export interface MicroPracticeReceipt {
 interface MicroPracticeRunnerProps {
   task: MicroPracticeTask;
   prefs: UserPreferences;
+  pointsWallet?: PointsWalletState;
+  onConsumeFeature?: (params: {
+    feature: QuotaFeatureId;
+    gameFingerprint?: string;
+    isExemptFree?: boolean;
+    exemptReason?: string;
+    customTitle?: string;
+  }) => boolean;
   onExit: () => void;
   onComplete: (receipt: MicroPracticeReceipt) => void;
   /** 错题「可选加练」结束后的难度信号回调（正着命中时巩固已即时成立，此处只回报稳守/被反杀） */
@@ -78,6 +86,8 @@ function formatPawnScore(cp: number, camp: Camp): string {
 export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
   task,
   prefs,
+  pointsWallet,
+  onConsumeFeature,
   onExit,
   onComplete,
   onBonusSparringOutcome,
@@ -94,6 +104,9 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
   const [lastMove, setLastMove] = useState<{ fromRow: number; fromCol: number; toRow: number; toCol: number } | null>(null);
   const [wrongMoveIccs, setWrongMoveIccs] = useState<string | null>(null);
   const [showHintArrow, setShowHintArrow] = useState(false);
+  const [unlockedHintSteps, setUnlockedHintSteps] = useState<Record<number, boolean>>({});
+  const puzzleQuota = useMemo(() => getFeatureQuotaInfo(pointsWallet, 'puzzle_hint'), [pointsWallet]);
+  const isCurrentStepHintUnlocked = Boolean(unlockedHintSteps[solutionCursor]);
   const [attempts, setAttempts] = useState(0);
   const [statusMessage, setStatusMessage] = useState<string>(task.principle);
 
@@ -675,11 +688,51 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
               <button
                 type="button"
                 disabled={stage !== 'solve'}
-                onClick={() => setShowHintArrow((v) => !v)}
-                className="min-h-[44px] rounded-xl xq-btn-secondary text-[13px] font-semibold disabled:opacity-40 inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                onClick={() => {
+                  if (showHintArrow) {
+                    setShowHintArrow(false);
+                    return;
+                  }
+                  if (isCurrentStepHintUnlocked || !onConsumeFeature) {
+                    setShowHintArrow(true);
+                    return;
+                  }
+                  const willSpendPoints = puzzleQuota.freeRemaining === 0;
+                  const ok = onConsumeFeature({
+                    feature: 'puzzle_hint',
+                    customTitle: `残局提示 · ${task.title}`,
+                  });
+                  if (!ok) {
+                    setStatusMessage(
+                      `积分不足（提示需 ${puzzleQuota.cost} 积分，当前 ${puzzleQuota.balance} 积分），可前往个人中心每日签到领取。`
+                    );
+                    return;
+                  }
+                  setUnlockedHintSteps((prev) => ({ ...prev, [solutionCursor]: true }));
+                  setShowHintArrow(true);
+                  if (willSpendPoints) {
+                    setStatusMessage(`已消耗 ${puzzleQuota.cost} 积分，已用绿色箭头标出本步正着。`);
+                  }
+                }}
+                title={
+                  isCurrentStepHintUnlocked
+                    ? '本步提示已解锁，可免费反复查看'
+                    : puzzleQuota.freeRemaining > 0
+                    ? `今日剩余 ${puzzleQuota.freeRemaining} 次免费残局提示`
+                    : `本次提示消耗 ${puzzleQuota.cost} 积分（当前余额 ${puzzleQuota.balance}）`
+                }
+                className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-semibold disabled:opacity-40 inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
               >
-                <Eye className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} />
-                {showHintArrow ? '隐藏正着' : '看提示'}
+                <Eye className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                <span>
+                  {showHintArrow
+                    ? '隐藏正着'
+                    : isCurrentStepHintUnlocked || !onConsumeFeature
+                    ? '看提示'
+                    : puzzleQuota.freeRemaining > 0
+                    ? `提示 · 免${puzzleQuota.freeRemaining}`
+                    : `提示 · -${puzzleQuota.cost}分`}
+                </span>
               </button>
             )}
             <button

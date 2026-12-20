@@ -1,3 +1,4 @@
+import type { QuotaFeatureId } from '@xiangqix/core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -63,6 +64,13 @@ interface ChallengeWorkspaceProps {
   onStartRatedExam?: () => void;
   onStartEscortMatch?: () => void;
   onApplyQuickAssessment?: (outcome: QuickAssessmentOutcome, missedMistakes: MistakePuzzleItem[]) => void;
+  onConsumeFeature?: (params: {
+    feature: QuotaFeatureId;
+    gameFingerprint?: string;
+    isExemptFree?: boolean;
+    exemptReason?: string;
+    customTitle?: string;
+  }) => boolean;
 }
 
 type TopicTab = 'mistakes' | 'antitrap' | 'tactics' | 'endgame';
@@ -100,6 +108,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onStartRatedExam,
   onStartEscortMatch,
   onApplyQuickAssessment,
+  onConsumeFeature,
 }) => {
   const [topicTab, setTopicTab] = useState<TopicTab>(() =>
     progress.mistakeBook.length > 0 ? 'mistakes' : 'antitrap'
@@ -383,6 +392,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         key={`${activeTask.id}-${queueIndex}`}
         task={activeTask}
         prefs={prefs}
+        pointsWallet={progress.pointsWallet}
+        onConsumeFeature={onConsumeFeature}
         onExit={() => setSubView(practiceOrigin)}
         onComplete={handleCompleteMicroPractice}
         onBonusSparringOutcome={onMistakeSparringOutcome}
