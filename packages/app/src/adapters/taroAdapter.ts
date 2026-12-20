@@ -12,53 +12,82 @@ import {
 
 const isWeappEnv = (): boolean => process.env.TARO_ENV === 'weapp' || Taro.getEnv() === Taro.ENV_TYPE.WEAPP;
 
-const memFallback = new Map<string, string>();
+const memCache = new Map<string, string | null>();
 
 export const taroStorage: PlatformStorage = {
   getItem(key: string): string | null {
+    if (memCache.has(key)) {
+      return memCache.get(key) ?? null;
+    }
     try {
       if (isWeappEnv()) {
         const val = Taro.getStorageSync(key);
-        if (val === '' || val === undefined || val === null) return null;
-        return typeof val === 'string' ? val : JSON.stringify(val);
+        const parsed =
+          val === '' || val === undefined || val === null
+            ? null
+            : typeof val === 'string'
+            ? val
+            : JSON.stringify(val);
+        memCache.set(key, parsed);
+        return parsed;
       }
       if (typeof localStorage !== 'undefined') {
-        return localStorage.getItem(key);
+        const val = localStorage.getItem(key);
+        memCache.set(key, val);
+        return val;
       }
     } catch {
       // fallback
     }
-    return memFallback.has(key) ? memFallback.get(key)! : null;
+    return null;
   },
   setItem(key: string, value: string): void {
+    memCache.set(key, value);
     try {
       if (isWeappEnv()) {
-        Taro.setStorageSync(key, value);
+        if (typeof Taro.setStorage === 'function') {
+          void Taro.setStorage({ key, data: value }).catch(() => {
+            try {
+              Taro.setStorageSync(key, value);
+            } catch {
+              // ignore storage quota errors
+            }
+          });
+        } else {
+          Taro.setStorageSync(key, value);
+        }
         return;
       }
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(key, value);
-        return;
       }
     } catch {
-      // fallback
+      // memCache already holds latest value
     }
-    memFallback.set(key, value);
   },
   removeItem(key: string): void {
+    memCache.set(key, null);
     try {
       if (isWeappEnv()) {
-        Taro.removeStorageSync(key);
+        if (typeof Taro.removeStorage === 'function') {
+          void Taro.removeStorage({ key }).catch(() => {
+            try {
+              Taro.removeStorageSync(key);
+            } catch {
+              // ignore
+            }
+          });
+        } else {
+          Taro.removeStorageSync(key);
+        }
         return;
       }
       if (typeof localStorage !== 'undefined') {
         localStorage.removeItem(key);
-        return;
       }
     } catch {
-      // fallback
+      // ignore
     }
-    memFallback.delete(key);
   },
 };
 

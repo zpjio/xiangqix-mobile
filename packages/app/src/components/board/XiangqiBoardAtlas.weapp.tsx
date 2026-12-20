@@ -34,7 +34,7 @@ import {
   resolveLegalMoves,
   resolveSelectedPieceId,
 } from './atlas/bridgeBoardProps';
-import { getWeappBoardPreviewUrl, loadWeappPrebakedAtlas } from './atlas/loadWeappAtlas';
+import { getCachedWeappAtlas, getWeappBoardPreviewUrl, loadWeappPrebakedAtlas } from './atlas/loadWeappAtlas';
 
 const ATLAS_SCALE = 1 as const;
 
@@ -571,6 +571,14 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
             return;
           }
           canvasRef.current = node;
+          const cachedBundle = getCachedWeappAtlas(atlasKey);
+          if (cachedBundle) {
+            bundleRef.current = cachedBundle;
+            setReady(true);
+            setError(null);
+            draw();
+            return;
+          }
           void loadWeappPrebakedAtlas(atlasKey, node)
             .then((bundle) => {
               if (cancelled) return;
@@ -585,7 +593,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
             });
         });
     };
-    Taro.nextTick(() => attemptLoad(0));
+    attemptLoad(0);
     return () => {
       cancelled = true;
       if (retryTimer) clearTimeout(retryTimer);
@@ -627,8 +635,8 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       }
     };
 
-    // 仅在存在瞬态撞击/将军特效时以 60fps rAF 驱动；纯选子/将军呼吸态改用按需定时节流，避免每 16ms 空转唤醒 JS 线程
-    const idleIntervalMs = getTaroSystemSafeInsets().isLowEndDevice ? 84 : 48;
+    // 仅在存在瞬态滑行/撞击/将军特效时以 60fps rAF 驱动；纯选子/将军呼吸态降频节流且 8s 无操作自动休眠省电
+    const idleIntervalMs = getTaroSystemSafeInsets().isLowEndDevice ? 140 : 80;
     const scheduleIdle = (cb: () => void) => {
       fallbackTimer = setTimeout(cb, idleIntervalMs);
     };
@@ -647,13 +655,13 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       scheduleIdle(tick);
     }
 
-    const stopTimer =
-      !hasContinuousAnim && hasOneShotAnim
-        ? setTimeout(() => {
-            active = false;
-            cancelPending();
-          }, 1500)
-        : null;
+    const stopTimer = setTimeout(
+      () => {
+        active = false;
+        cancelPending();
+      },
+      !hasContinuousAnim && hasOneShotAnim ? 1500 : 8000
+    );
 
     return () => {
       active = false;
@@ -854,7 +862,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
         {(!ready || suppressNativeCanvas) && (() => {
           const fallbackBoardUrl = (suppressNativeCanvas && snapshotUrl) || boardPreviewUrl;
           return (
-            <View className="absolute inset-0 z-20" style={{ backgroundColor: '#2A1F18' }}>
+            <View className="absolute inset-0 z-20" style={{ backgroundColor: 'var(--xq-board-shell-bg, #2A1F18)' }}>
               {fallbackBoardUrl && (
                 <Image
                   src={fallbackBoardUrl}

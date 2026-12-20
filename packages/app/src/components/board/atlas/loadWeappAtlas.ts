@@ -17,9 +17,9 @@ type WxImage = {
   onerror: ((this: WxImage, ev?: unknown) => unknown) | null;
 };
 
-function loadImage(canvas: HTMLCanvasElement, src: string): Promise<WxImage> {
+function loadImage(canvas: HTMLCanvasElement | null, src: string): Promise<WxImage> {
   return new Promise((resolve, reject) => {
-    const createImage = (canvas as unknown as { createImage?: () => WxImage }).createImage;
+    const createImage = (canvas as unknown as { createImage?: () => WxImage } | null)?.createImage;
     const img =
       typeof createImage === 'function'
         ? createImage.call(canvas)
@@ -32,7 +32,7 @@ function loadImage(canvas: HTMLCanvasElement, src: string): Promise<WxImage> {
   });
 }
 
-async function imageToCanvas(hostCanvas: HTMLCanvasElement, src: string): Promise<HTMLCanvasElement> {
+async function imageToCanvas(hostCanvas: HTMLCanvasElement | null, src: string): Promise<HTMLCanvasElement> {
   const img = await loadImage(hostCanvas, src);
   const w = Math.max(1, img.width || 1);
   const h = Math.max(1, img.height || 1);
@@ -44,7 +44,40 @@ async function imageToCanvas(hostCanvas: HTMLCanvasElement, src: string): Promis
   return canvas;
 }
 
+const MAX_ATLAS_CACHE_ENTRIES = 2;
 const cache = new Map<string, Promise<RuntimeAtlasSource>>();
+const syncCache = new Map<string, RuntimeAtlasSource>();
+
+function resolveCacheKey(key: AtlasBundleKey): {
+  packageRoot: string;
+  resolvedKey: ReturnType<typeof resolvePackagedAtlasKey>;
+  cacheKey: string;
+} {
+  const packageRoot = currentWeappPackageRoot();
+  const resolvedKey = resolvePackagedAtlasKey({ ...key, scale: key.scale ?? 1 });
+  return {
+    packageRoot,
+    resolvedKey,
+    cacheKey: `${packageRoot}:${atlasBundleDirName(resolvedKey)}`,
+  };
+}
+
+function touchCacheEntry(cacheKey: string, task: Promise<RuntimeAtlasSource>): void {
+  cache.delete(cacheKey);
+  cache.set(cacheKey, task);
+  while (cache.size > MAX_ATLAS_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (!oldest) break;
+    cache.delete(oldest);
+    syncCache.delete(oldest);
+  }
+}
+
+/** 同步读取已解码完毕的图集，避免切入棋盘页时多绕一轮微任务导致闪空底板 */
+export function getCachedWeappAtlas(key: AtlasBundleKey): RuntimeAtlasSource | null {
+  const { cacheKey } = resolveCacheKey(key);
+  return syncCache.get(cacheKey) ?? null;
+}
 
 /**
  * Weapp prebaked atlas loader — same PNG bytes as H5 `loadPrebakedAtlas`,
@@ -53,13 +86,14 @@ const cache = new Map<string, Promise<RuntimeAtlasSource>>();
  */
 export function loadWeappPrebakedAtlas(
   key: AtlasBundleKey,
-  hostCanvas: HTMLCanvasElement,
+  hostCanvas: HTMLCanvasElement | null = null,
 ): Promise<RuntimeAtlasSource> {
-  const packageRoot = currentWeappPackageRoot();
-  const resolvedKey = resolvePackagedAtlasKey({ ...key, scale: key.scale ?? 1 });
-  const cacheKey = `${packageRoot}:${atlasBundleDirName(resolvedKey)}`;
+  const { packageRoot, resolvedKey, cacheKey } = resolveCacheKey(key);
   const hit = cache.get(cacheKey);
-  if (hit) return hit;
+  if (hit) {
+    touchCacheEntry(cacheKey, hit);
+    return hit;
+  }
 
   const task = (async () => {
     const manifest = getPackagedAtlasManifest(resolvedKey);
@@ -75,7 +109,7 @@ export function loadWeappPrebakedAtlas(
       imageToCanvas(hostCanvas, piecesUrl),
       imageToCanvas(hostCanvas, fxUrl),
     ]);
-    return {
+    const bundle: RuntimeAtlasSource = {
       options: {
         themeId: manifest.themeId,
         fontScheme: manifest.fontScheme,
@@ -87,18 +121,31 @@ export function loadWeappPrebakedAtlas(
       piecesCanvas,
       fxCanvas,
       manifest,
-    } satisfies RuntimeAtlasSource;
+    };
+    syncCache.set(cacheKey, bundle);
+    return bundle;
   })().catch((err) => {
     cache.delete(cacheKey);
+    syncCache.delete(cacheKey);
     throw err;
   });
 
-  cache.set(cacheKey, task);
+  touchCacheEntry(cacheKey, task);
   return task;
+}
+
+/** 首页空闲期无 Canvas 预解码当前主题图集，进入棋盘页零等待 */
+export function preloadWeappPrebakedAtlas(key: AtlasBundleKey): void {
+  if (process.env.TARO_ENV !== 'weapp') return;
+  if (typeof Taro.createOffscreenCanvas !== 'function') return;
+  void loadWeappPrebakedAtlas(key, null).catch(() => {
+    // 预热失败静默忽略，真正进棋盘时仍会正常加载
+  });
 }
 
 export function clearWeappAtlasCache() {
   cache.clear();
+  syncCache.clear();
 }
 
 export function getWeappBoardPreviewUrl(key: AtlasBundleKey): string | null {
