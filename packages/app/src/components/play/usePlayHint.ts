@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BoardMatrix,
+  Camp,
+  EngineEvaluation,
+  explainBestMove,
+  GameEndState,
+  getAiHintQuotaInfo,
+  isCampInCheck,
+  PlayOpponentMode,
+  PointsWalletState,
+  QuotaFeatureId,
+} from '@xiangqix/core';
+import { engineClient } from '@/adapters/engineClient';
+import type { ActiveHintState } from './PlayStatusBanners';
+
+export const MAX_HINTS_PER_GAME = 3;
+
+export interface UsePlayHintParams {
+  currentFen: string;
+  currentBoard: BoardMatrix;
+  currentTurn: Camp;
+  endState: GameEndState | null;
+  isExploringVariation: boolean;
+  isBotThinking: boolean;
+  opponentMode: PlayOpponentMode;
+  humanCamp: Camp;
+  escortMode: boolean;
+  analysisEnabled: boolean;
+  pointsWallet?: PointsWalletState;
+  onConsumeFeature?: (params: {
+    feature: QuotaFeatureId;
+    gameFingerprint?: string;
+    isExemptFree?: boolean;
+    exemptReason?: string;
+    customTitle?: string;
+  }) => boolean;
+  onSetIsEvaluating: (evaluating: boolean) => void;
+  onSetEvaluation: (evaluation: EngineEvaluation) => void;
+  onFenChange?: () => void;
+  showToast: (msg: string) => void;
+}
+
+export function usePlayHint({
+  currentFen,
+  currentBoard,
+  currentTurn,
+  endState,
+  isExploringVariation,
+  isBotThinking,
+  opponentMode,
+  humanCamp,
+  escortMode,
+  analysisEnabled,
+  pointsWallet,
+  onConsumeFeature,
+  onSetIsEvaluating,
+  onSetEvaluation,
+  onFenChange,
+  showToast,
+}: UsePlayHintParams) {
+  const [activeHint, setActiveHint] = useState<ActiveHintState | null>(null);
+  const [hintsUsedInGame, setHintsUsedInGame] = useState(0);
+
+  // 局面变化时自动收起旧支招锦囊，并同步追踪最新 FEN 防止异步支招结果回写到过期局面
+  const latestFenRef = useRef(currentFen);
+  latestFenRef.current = currentFen;
+  const onFenChangeRef = useRef(onFenChange);
+  onFenChangeRef.current = onFenChange;
+
+  useEffect(() => {
+    setActiveHint((prev) => (prev && prev.fen !== currentFen ? null : prev));
+    onFenChangeRef.current?.();
+  }, [currentFen]);
+
+  const hintQuota = useMemo(() => getAiHintQuotaInfo(pointsWallet), [pointsWallet]);
+  const hintLimitReached = !escortMode && hintsUsedInGame >= MAX_HINTS_PER_GAME;
+
+  const resetHintsUsed = useCallback(() => {
+    setHintsUsedInGame(0);
+  }, []);
+
+  const handleHint = async () => {
+    if (endState && !isExploringVariation) return;
+    if (isBotThinking || (opponentMode === 'ai' && currentTurn !== humanCamp && !isExploringVariation)) {
+      showToast('请等待电脑应手后再使用支招');
+      return;
+    }
+    if (activeHint && activeHint.fen === currentFen) {
+      showToast('当前局面已给出支招提示，不重复扣分');
+      return;
+    }
+    if (hintLimitReached) {
+      showToast(`本局支招已达上限（${MAX_HINTS_PER_GAME}/${MAX_HINTS_PER_GAME}），局后可一键转入拆棋复盘`);
+      return;
+    }
+    const willSpendPoints = !escortMode && hintQuota.freeRemaining === 0;
+    if (onConsumeFeature) {
+      const ok = onConsumeFeature({
+        feature: 'ai_hint',
+        isExemptFree: escortMode,
+        exemptReason: '护航首战支招免扣积分',
+      });
+      if (!ok) {
+        showToast(
+          `积分不足（支招需 ${hintQuota.cost} 积分，当前 ${hintQuota.balance} 积分），可前往个人中心每日签到领取`
+        );
+        return;
+      }
+      if (willSpendPoints) {
+        showToast(`已消耗 ${hintQuota.cost} 积分，正在推演最佳着法…`);
+      }
+    }
+    if (!escortMode) {
+      setHintsUsedInGame((c) => c + 1);
+    }
+    const targetFen = currentFen;
+    onSetIsEvaluating(true);
+    try {
+      const res = await engineClient.analyze(targetFen, {
+        maxDepth: 0,
+        timeLimitMs: 1350,
+        multiPv: 2,
+        tier: 'hint',
+      });
+
+      // 非被将军时做一次极轻量空着探测（45ms），识别对手真实威胁用于原理解释
+      let nullMoveThreat: {
+        bestMoveIccs: string | null;
+        bestMoveNotation: string | null;
+        scoreCp: number;
+        mateIn?: number | null;
+      } | null = null;
+      if (!isCampInCheck(currentBoard, currentTurn)) {
+        const fenParts = targetFen.split(' ');
+        if (fenParts.length >= 2) {
+          const flippedTurnFen = [
+            fenParts[0],
+            fenParts[1] === 'w' ? 'b' : 'w',
+            ...fenParts.slice(2),
+          ].join(' ');
+          try {
+            const threatEval = await engineClient.analyze(flippedTurnFen, {
+              maxDepth: 3,
+              timeLimitMs: 45,
+              multiPv: 1,
+              tier: 'realtime',
+            });
+            nullMoveThreat = {
+              bestMoveIccs: threatEval.bestMoveIccs,
+              bestMoveNotation: threatEval.bestMoveNotation,
+              scoreCp: threatEval.scoreCp,
+              mateIn: threatEval.mateIn,
+            };
+          } catch {
+            // 空着探测失败不影响主支招
+          }
+        }
+      }
+
+      if (latestFenRef.current !== targetFen) return;
+
+      const explanation = explainBestMove({
+        fen: targetFen,
+        evaluation: res,
+        nullMoveThreat,
+      });
+
+      if (analysisEnabled) {
+        onSetEvaluation(res);
+      }
+      setActiveHint({ fen: targetFen, evaluation: res, explanation });
+      if (res.bestMoveNotation && !explanation) {
+        showToast(`引擎推荐：${res.bestMoveNotation}`);
+      }
+    } catch {
+      showToast('支招计算超时，请稍后重试');
+    } finally {
+      onSetIsEvaluating(false);
+    }
+  };
+
+  return {
+    activeHint,
+    setActiveHint,
+    hintsUsedInGame,
+    hintQuota,
+    hintLimitReached,
+    resetHintsUsed,
+    handleHint,
+  };
+}

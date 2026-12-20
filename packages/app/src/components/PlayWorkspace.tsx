@@ -34,10 +34,7 @@ import { ALL_BUILTIN_REPERTOIRE_TREES } from '@xiangqix/core/data/proRepertoires
 import { AI_PROFILE_MAP, getRankForElo } from '@xiangqix/core/data/rankSystem';
 import { detectOpeningDeviation } from '@xiangqix/core';
 import {
-  ActiveMatchDraft,
   clearActiveMatchDraft,
-  loadActiveMatchDraft,
-  saveActiveMatchDraft,
 } from '@xiangqix/core';
 import { buildDuelShareUrl, encodeDuelToken } from '@xiangqix/core';
 import {
@@ -48,7 +45,6 @@ import {
   CoachPersona,
   DifficultyLevel,
   EngineEvaluation,
-  explainBestMove,
   GameEndState,
   HandicapMode,
   MistakePuzzleItem,
@@ -67,7 +63,6 @@ import { engineClient, extractMistakeCandidates } from '@/adapters/engineClient'
 import { detectGameHighlights } from '@xiangqix/core';
 import {
   formatGameFingerprint,
-  getAiHintQuotaInfo,
   getFeatureQuotaInfo,
   QuotaFeatureId,
 } from '@xiangqix/core';
@@ -114,10 +109,11 @@ import { PlaySeatBar } from './play/PlaySeatBar';
 import { PlaySetupSheetModal } from './play/PlaySetupSheetModal';
 import { PlayMoveList } from './play/PlayMoveList';
 import { PlayOverlays, type PlayPendingConfirm } from './play/PlayOverlays';
+import { usePlayMatchDraft } from './play/usePlayMatchDraft';
+import { MAX_HINTS_PER_GAME, usePlayHint } from './play/usePlayHint';
 import { PlayMoreActionsSheet } from './play/PlayMoreActionsSheet';
 import { PLAY_BANNER_PRIORITY, PlayStatusBannerSlot } from './play/PlayStatusBannerSlot';
 import {
-  type ActiveHintState,
   BlunderGuardBanner,
   EndgameSummaryBanner,
   FoulOrThreatBanner,
@@ -257,18 +253,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [sealDismissed, setSealDismissed] = useState(false);
   const [isBotThinking, setIsBotThinking] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [resumeDraft, setResumeDraft] = useState<ActiveMatchDraft | null>(() => {
-    const draft = loadActiveMatchDraft();
-    if (!draft) return null;
-    // 少于 4 手（不足 2 回合）多为随手试走，静默清理避免弹窗打扰
-    if (draft.movesIccs.length < 4) {
-      clearActiveMatchDraft();
-      return null;
-    }
-    return draft;
-  });
-  const [activeHint, setActiveHint] = useState<ActiveHintState | null>(null);
-  const [hintsUsedInGame, setHintsUsedInGame] = useState(0);
+
   const [undosUsedInGame, setUndosUsedInGame] = useState(0);
   const lastUndoAtRef = useRef<number>(0);
   const [postGameReviewedMoves, setPostGameReviewedMoves] = useState<MoveRecord[] | null>(null);
@@ -503,10 +488,61 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     };
   }, [baseFen, moves, activePly, sandboxBranch]);
 
+  // 提和异步引擎分析回写前的局面校验（支招逻辑已抽到 usePlayHint，其同名 ref 不在此作用域）
+  const latestFenRef = useRef(currentPosition.fen);
+  latestFenRef.current = currentPosition.fen;
+
   const openingMatch = useMemo(() => {
     const iccsList = currentPosition.playedMoves.map((m) => m.iccs);
     return identifyOpeningName(iccsList);
   }, [currentPosition.playedMoves]);
+
+  const { resumeDraft, setResumeDraft, handleDiscardDraft } = usePlayMatchDraft({
+    endState,
+    movesLength: moves.length,
+    payload: {
+      opponentMode,
+      humanCamp,
+      handicap,
+      difficulty: prefs.difficulty,
+      clockPreset: prefs.clockPreset,
+      escortMode,
+      isPromotionTrial,
+      baseFen,
+      movesIccs: moves.map((m) => m.iccs),
+      redName,
+      blackName,
+      redClockMs,
+      blackClockMs,
+    },
+  });
+
+  const {
+    activeHint,
+    setActiveHint,
+    hintsUsedInGame,
+    hintQuota,
+    hintLimitReached,
+    resetHintsUsed,
+    handleHint,
+  } = usePlayHint({
+    currentFen: currentPosition.fen,
+    currentBoard: currentPosition.board,
+    currentTurn: currentPosition.turn,
+    endState,
+    isExploringVariation: Boolean(sandboxBranch),
+    isBotThinking,
+    opponentMode,
+    humanCamp,
+    escortMode,
+    analysisEnabled,
+    pointsWallet,
+    onConsumeFeature,
+    onSetIsEvaluating: setIsEvaluating,
+    onSetEvaluation: setEvaluation,
+    onFenChange: () => setPendingBlunderGuard(null),
+    showToast,
+  });
 
   // 接收外部摆盘/导入/开局/残局载入
   const lastExternalIdRef = useRef<number>(0);
@@ -594,7 +630,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setMoveEffect(null);
     setEndState(extEnd);
     setSealDismissed(false);
-    setHintsUsedInGame(0);
+    resetHintsUsed();
     setUndosUsedInGame(0);
     setLastMatchDelta(null);
     setPromotedBanner(null);
@@ -631,109 +667,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   }, [externalLoad, onUpdatePrefs, prefs.coachPersona, showToast]);
 
   // 自动断点续盘：未完结实战按落子与设定变更落盘，计时变化仅在切后台/关闭前刷新，避免每秒写 localStorage
-  const draftStateRef = useRef<{
-    active: boolean;
-    payload: Omit<ActiveMatchDraft, 'updatedAt'>;
-  }>({
-    active: false,
-    payload: {
-      opponentMode,
-      humanCamp,
-      handicap,
-      difficulty: prefs.difficulty,
-      clockPreset: prefs.clockPreset,
-      escortMode,
-      isPromotionTrial,
-      baseFen,
-      movesIccs: [],
-      redName,
-      blackName,
-      redClockMs,
-      blackClockMs,
-    },
-  });
-
-  draftStateRef.current = {
-    active: !endState && moves.length > 0,
-    payload: {
-      opponentMode,
-      humanCamp,
-      handicap,
-      difficulty: prefs.difficulty,
-      clockPreset: prefs.clockPreset,
-      escortMode,
-      isPromotionTrial,
-      baseFen,
-      movesIccs: moves.map((m) => m.iccs),
-      redName,
-      blackName,
-      redClockMs,
-      blackClockMs,
-    },
-  };
-
-  useEffect(() => {
-    if (endState) {
-      clearActiveMatchDraft();
-      setResumeDraft(null);
-      return;
-    }
-    if (moves.length === 0) return;
-    setResumeDraft(null);
-    const timer = window.setTimeout(() => {
-      if (draftStateRef.current.active) {
-        saveActiveMatchDraft({
-          ...draftStateRef.current.payload,
-          updatedAt: Date.now(),
-        });
-      }
-    }, 160);
-    return () => window.clearTimeout(timer);
-  }, [
-    opponentMode,
-    humanCamp,
-    handicap,
-    prefs.difficulty,
-    prefs.clockPreset,
-    escortMode,
-    isPromotionTrial,
-    baseFen,
-    moves,
-    redName,
-    blackName,
-    endState,
-  ]);
-
-  useEffect(() => {
-    const flushDraft = () => {
-      if (draftStateRef.current.active) {
-        saveActiveMatchDraft({
-          ...draftStateRef.current.payload,
-          updatedAt: Date.now(),
-        });
-      }
-    };
-    const onVisibility = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') flushDraft();
-    };
-    const hasWin = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
-    const hasDoc = typeof document !== 'undefined' && typeof document.addEventListener === 'function';
-    if (hasWin) {
-      window.addEventListener('pagehide', flushDraft);
-    }
-    if (hasDoc) {
-      document.addEventListener('visibilitychange', onVisibility);
-    }
-    return () => {
-      if (hasWin) {
-        window.removeEventListener('pagehide', flushDraft);
-      }
-      if (hasDoc) {
-        document.removeEventListener('visibilitychange', onVisibility);
-      }
-    };
-  }, []);
-
   const handleResumeDraft = useCallback(() => {
     if (!resumeDraft) return;
     const parsedInit = parseFen(resumeDraft.baseFen);
@@ -813,7 +746,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setSealDismissed(false);
     setIsBotThinking(false);
     setResumeDraft(null);
-    setHintsUsedInGame(0);
+    resetHintsUsed();
     setUndosUsedInGame(0);
     onUpdatePrefs({
       difficulty: resumeDraft.difficulty,
@@ -821,11 +754,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     });
     showToast(`已恢复未完结对局（第 ${builtMoves.length} 手）`);
   }, [resumeDraft, onUpdatePrefs, showToast]);
-
-  const handleDiscardDraft = useCallback(() => {
-    clearActiveMatchDraft();
-    setResumeDraft(null);
-  }, []);
 
   // 开新局重置（自动匹配开启时跟随玩家当前棋力段位；支持显式覆盖评测态避免闭包覆盖）
   const startNewGame = useCallback(
@@ -854,7 +782,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       const nextFen = serializeFen(board, turn, 0, 1);
       clearActiveMatchDraft();
       setResumeDraft(null);
-      setHintsUsedInGame(0);
+      resetHintsUsed();
       setUndosUsedInGame(0);
       rankedRecordedRef.current = false;
       styleRecordedRef.current = false;
@@ -2239,119 +2167,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setSealDismissed(false);
     if (nextEnd) setClockRunning(false);
     showToast('已将沙盒演练分支为主线棋谱');
-  };
-
-  // 局面变化时自动收起旧支招锦囊，并同步追踪最新 FEN 防止异步支招结果回写到过期局面
-  const latestFenRef = useRef(currentPosition.fen);
-  latestFenRef.current = currentPosition.fen;
-  useEffect(() => {
-    setActiveHint((prev) => (prev && prev.fen !== currentPosition.fen ? null : prev));
-    setPendingBlunderGuard(null);
-  }, [currentPosition.fen]);
-
-  // 支招（采用强棋力深搜 + 原理解释 + 持久棋盘箭头）
-  const MAX_HINTS_PER_GAME = 3;
-  const hintQuota = useMemo(() => getAiHintQuotaInfo(pointsWallet), [pointsWallet]);
-  const hintLimitReached = !escortMode && hintsUsedInGame >= MAX_HINTS_PER_GAME;
-
-  const handleHint = async () => {
-    if (endState && !isExploringVariation) return;
-    if (isBotThinking || (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)) {
-      showToast('请等待电脑应手后再使用支招');
-      return;
-    }
-    if (activeHint && activeHint.fen === currentPosition.fen) {
-      showToast('当前局面已给出支招提示，不重复扣分');
-      return;
-    }
-    if (hintLimitReached) {
-      showToast(`本局支招已达上限（${MAX_HINTS_PER_GAME}/${MAX_HINTS_PER_GAME}），局后可一键转入拆棋复盘`);
-      return;
-    }
-    const willSpendPoints = !escortMode && hintQuota.freeRemaining === 0;
-    if (onConsumeFeature) {
-      const ok = onConsumeFeature({
-        feature: 'ai_hint',
-        isExemptFree: escortMode,
-        exemptReason: '护航首战支招免扣积分',
-      });
-      if (!ok) {
-        showToast(
-          `积分不足（支招需 ${hintQuota.cost} 积分，当前 ${hintQuota.balance} 积分），可前往个人中心每日签到领取`
-        );
-        return;
-      }
-      if (willSpendPoints) {
-        showToast(`已消耗 ${hintQuota.cost} 积分，正在推演最佳着法…`);
-      }
-    }
-    if (!escortMode) {
-      setHintsUsedInGame((c) => c + 1);
-    }
-    const targetFen = currentPosition.fen;
-    setIsEvaluating(true);
-    try {
-      const res = await engineClient.analyze(targetFen, {
-        maxDepth: 0,
-        timeLimitMs: 1350,
-        multiPv: 2,
-        tier: 'hint',
-      });
-
-      // 非被将军时做一次极轻量空着探测（45ms），识别对手真实威胁用于原理解释
-      let nullMoveThreat: {
-        bestMoveIccs: string | null;
-        bestMoveNotation: string | null;
-        scoreCp: number;
-        mateIn?: number | null;
-      } | null = null;
-      if (!isCampInCheck(currentPosition.board, currentPosition.turn)) {
-        const fenParts = targetFen.split(' ');
-        if (fenParts.length >= 2) {
-          const flippedTurnFen = [
-            fenParts[0],
-            fenParts[1] === 'w' ? 'b' : 'w',
-            ...fenParts.slice(2),
-          ].join(' ');
-          try {
-            const threatEval = await engineClient.analyze(flippedTurnFen, {
-              maxDepth: 3,
-              timeLimitMs: 45,
-              multiPv: 1,
-              tier: 'realtime',
-            });
-            nullMoveThreat = {
-              bestMoveIccs: threatEval.bestMoveIccs,
-              bestMoveNotation: threatEval.bestMoveNotation,
-              scoreCp: threatEval.scoreCp,
-              mateIn: threatEval.mateIn,
-            };
-          } catch {
-            // 空着探测失败不影响主支招
-          }
-        }
-      }
-
-      if (latestFenRef.current !== targetFen) return;
-
-      const explanation = explainBestMove({
-        fen: targetFen,
-        evaluation: res,
-        nullMoveThreat,
-      });
-
-      if (analysisEnabled) {
-        setEvaluation(res);
-      }
-      setActiveHint({ fen: targetFen, evaluation: res, explanation });
-      if (res.bestMoveNotation && !explanation) {
-        showToast(`引擎推荐：${res.bestMoveNotation}`);
-      }
-    } catch {
-      showToast('支招计算超时，请稍后重试');
-    } finally {
-      setIsEvaluating(false);
-    }
   };
 
   // 棋盘箭头计算（智能防误触拦截时优先标出敌方威胁与待确认落点）
