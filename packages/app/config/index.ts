@@ -40,6 +40,15 @@ export default defineConfig<'webpack5'>(async (merge) => {
       'process.env.TARO_APP_DESKTOP_DEEP_LINK_SCHEME': JSON.stringify(
         process.env.TARO_APP_DESKTOP_DEEP_LINK_SCHEME || 'xiangqix-desktop'
       ),
+      'process.env.TARO_APP_WX_TMPL_DAILY_TRAIN': JSON.stringify(
+        process.env.TARO_APP_WX_TMPL_DAILY_TRAIN || ''
+      ),
+      'process.env.TARO_APP_WX_TMPL_CHALLENGE': JSON.stringify(
+        process.env.TARO_APP_WX_TMPL_CHALLENGE || ''
+      ),
+      'process.env.TARO_APP_WX_TMPL_ACCOUNT': JSON.stringify(
+        process.env.TARO_APP_WX_TMPL_ACCOUNT || ''
+      ),
     },
     copy: {
       patterns: [

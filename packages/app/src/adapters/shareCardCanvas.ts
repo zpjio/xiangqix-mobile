@@ -36,7 +36,7 @@ async function drawQrToContext(
 ): Promise<void> {
   const qr = QRCode.create(text, { errorCorrectionLevel: 'M' });
   const count = qr.modules.size;
-  const quiet = 1;
+  const quiet = 2;
   const total = count + quiet * 2;
   const cell = size / total;
   ctx.fillStyle = light;
@@ -49,6 +49,31 @@ async function drawQrToContext(
       }
     }
   }
+}
+
+/** 跨端生成二维码 DataURL：H5 走 QRCode.toDataURL，小程序走 OffscreenCanvas 避免 document.createElement 报错 */
+export async function renderQrDataUrlCrossPlatform(
+  text: string,
+  size = 240,
+  dark = '#2D2821',
+  light = '#FAF6EE'
+): Promise<string> {
+  if (process.env.TARO_ENV !== 'weapp' && typeof document !== 'undefined') {
+    return await QRCode.toDataURL(text, {
+      width: size,
+      margin: 2,
+      color: { dark, light },
+    });
+  }
+  const canvas = createCanvasCompat(size, size);
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D | null;
+  if (!ctx) throw new Error('无法初始化二维码离屏画布');
+  await drawQrToContext(ctx, text, 0, 0, size, dark, light);
+  const dataUrl = (canvas as unknown as { toDataURL?: (t?: string) => string }).toDataURL?.('image/png') || '';
+  if (!dataUrl.startsWith('data:image/')) {
+    throw new Error('二维码图片生成失败');
+  }
+  return dataUrl;
 }
 
 function writeWeappPosterTempFile(dataUrl: string, filename: string): string | undefined {

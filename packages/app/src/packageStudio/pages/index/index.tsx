@@ -1,4 +1,5 @@
-import { useDidShow, useShareAppMessage } from '@tarojs/taro';
+import { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
+import { getActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { StudioWorkspace } from '@/components/StudioWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
@@ -35,9 +36,17 @@ export default function PackageStudioPage() {
     syncActiveTabFromRoute('studio');
   });
 
-  useShareAppMessage(() => ({
+  useShareAppMessage(() => {
+    const active = getActiveWeappSharePayload();
+    if (active) return active;
+    return {
+      title: '象棋X · 摆局工坊与棋谱档案',
+      path: '/pages/index/index',
+    };
+  });
+
+  useShareTimeline(() => ({
     title: '象棋X · 摆局工坊与棋谱档案',
-    path: '/pages/index/index',
   }));
 
   return (

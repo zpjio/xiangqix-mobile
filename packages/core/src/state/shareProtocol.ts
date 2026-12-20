@@ -173,38 +173,50 @@ export function decodeDesktopShareToken(rawB64Url: string): DuelSharePayload | n
   }
 }
 
+export const DEFAULT_PUBLIC_SHARE_BASE_URL = 'https://xiangqix.com';
+
 type UrlConstructorLike = new (u: string) => { search: string; hash: string; toString(): string };
 
-export function buildDuelShareUrl(token: string, baseHref?: string): string {
-  const href =
+function resolveShareBaseHref(baseHref?: string): string {
+  const raw =
     baseHref ||
     ((globalThis as unknown as { location?: { href?: string } }).location?.href ?? '');
+  if (raw && /^https?:\/\//i.test(raw)) return raw;
+  return DEFAULT_PUBLIC_SHARE_BASE_URL;
+}
+
+export function buildDuelShareUrl(token: string, baseHref?: string): string {
+  const href = resolveShareBaseHref(baseHref);
   const UrlCtor = (globalThis as unknown as { URL?: UrlConstructorLike }).URL;
-  if (!href || typeof UrlCtor !== 'function') return `?xqx=${encodeURIComponent(token)}`;
+  if (typeof UrlCtor !== 'function') {
+    const origin = href.replace(/[?#].*$/, '').replace(/\/+$/, '');
+    return `${origin}/?xqx=${encodeURIComponent(token)}`;
+  }
   try {
     const url = new UrlCtor(href);
     url.search = `?xqx=${encodeURIComponent(token)}`;
     url.hash = '';
     return url.toString();
   } catch {
-    return `?xqx=${encodeURIComponent(token)}`;
+    return `${DEFAULT_PUBLIC_SHARE_BASE_URL}/?xqx=${encodeURIComponent(token)}`;
   }
 }
 
 export function buildDesktopShareUrl(payload: DuelSharePayload, baseHref?: string): string {
   const desktopToken = encodeDesktopShareToken(payload);
-  const href =
-    baseHref ||
-    ((globalThis as unknown as { location?: { href?: string } }).location?.href ?? '');
+  const href = resolveShareBaseHref(baseHref);
   const UrlCtor = (globalThis as unknown as { URL?: UrlConstructorLike }).URL;
-  if (!href || typeof UrlCtor !== 'function') return `#share=${desktopToken}`;
+  if (typeof UrlCtor !== 'function') {
+    const origin = href.replace(/[?#].*$/, '').replace(/\/+$/, '');
+    return `${origin}/#share=${desktopToken}`;
+  }
   try {
     const url = new UrlCtor(href);
     url.search = '';
     url.hash = `share=${desktopToken}`;
     return url.toString();
   } catch {
-    return `#share=${desktopToken}`;
+    return `${DEFAULT_PUBLIC_SHARE_BASE_URL}/#share=${desktopToken}`;
   }
 }
 

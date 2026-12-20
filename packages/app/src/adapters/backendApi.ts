@@ -876,6 +876,26 @@ export async function markInboxMessagesRead(params: {
   });
 }
 
+export async function reportWeappSubscriptions(
+  subscriptions: Array<{ templateId: string; scene: string }>
+): Promise<boolean> {
+  if (subscriptions.length === 0) return false;
+  try {
+    await authorizedJson<{ ok?: boolean }>({
+      path: '/v1/messages/subscribe',
+      method: 'POST',
+      data: {
+        platform: getClientPlatform(),
+        subscriptions,
+      },
+      fallbackError: '上报订阅消息状态失败',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function deleteInboxMessage(
   source: MessageSource,
   id: string

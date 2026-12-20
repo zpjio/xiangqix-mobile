@@ -1,4 +1,5 @@
-import { useDidShow, useShareAppMessage } from '@tarojs/taro';
+import { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
+import { getActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { OpeningWorkspace } from '@/components/OpeningWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
@@ -35,9 +36,17 @@ export default function PackageOpeningPage() {
     syncActiveTabFromRoute('opening');
   });
 
-  useShareAppMessage(() => ({
+  useShareAppMessage(() => {
+    const active = getActiveWeappSharePayload();
+    if (active) return active;
+    return {
+      title: '象棋X · 拆棋复盘与全盘诊断',
+      path: '/pages/index/index',
+    };
+  });
+
+  useShareTimeline(() => ({
     title: '象棋X · 拆棋复盘与全盘诊断',
-    path: '/pages/index/index',
   }));
 
   return (

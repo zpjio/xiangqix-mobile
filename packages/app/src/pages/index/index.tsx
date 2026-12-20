@@ -1,5 +1,6 @@
 import React from 'react';
-import { useDidShow, useLoad, useShareAppMessage } from '@tarojs/taro';
+import { useDidShow, useLoad, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
+import { getActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { ChallengeWorkspace } from '@/components/ChallengeWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
@@ -42,9 +43,17 @@ const WeappChallengePage: React.FC = () => {
     syncActiveTabFromRoute('challenge');
   });
 
-  useShareAppMessage(() => ({
-    title: '象棋X — 棋力评测与口袋拆棋',
-    path: '/pages/index/index',
+  useShareAppMessage(() => {
+    const active = getActiveWeappSharePayload();
+    if (active) return active;
+    return {
+      title: '象棋X — 3 分钟测棋力，口袋拆棋复盘',
+      path: '/pages/index/index',
+    };
+  });
+
+  useShareTimeline(() => ({
+    title: '象棋X — 3 分钟测棋力，口袋拆棋复盘',
   }));
 
   return (

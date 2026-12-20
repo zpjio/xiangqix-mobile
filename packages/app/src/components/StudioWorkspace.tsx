@@ -775,6 +775,15 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     [isRecognizingImage, runVisionRecognitionFromDataUrl]
   );
 
+  useEffect(() => {
+    if (!accountSession?.isLoggedIn) return;
+    setVisionStatus((cur) =>
+      cur && cur.tone === 'err' && (cur.title.includes('登录') || cur.detail.includes('登录'))
+        ? null
+        : cur
+    );
+  }, [accountSession?.isLoggedIn]);
+
   const handlePickVisionImage = useCallback(() => {
     if (!accountSession?.isLoggedIn) {
       setVisionStatus({

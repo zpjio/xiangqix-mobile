@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, ImageDown, Link2, QrCode } from 'lucide-react';
-import QRCode from 'qrcode';
+import { Button as TaroButton } from '@tarojs/components';
+import { Check, Copy, ImageDown, Link2, QrCode, Share2 } from 'lucide-react';
 import { BoardMaterial } from '@xiangqix/core';
 import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
-import { shareOrDownloadDuelPoster } from '@/adapters/shareCardCanvas';
+import { renderQrDataUrlCrossPlatform, shareOrDownloadDuelPoster } from '@/adapters/shareCardCanvas';
+import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { buildDuelCommandText } from '@xiangqix/core';
 import { BoardMatrix } from '@xiangqix/core';
@@ -89,13 +90,27 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   }, [open, fen, movesIccs, flipped, title, redName, blackName, shareMode, isMystery, hintIdea]);
 
   useEffect(() => {
+    if (!open || !shareInfo.token) {
+      setActiveWeappSharePayload(null);
+      return;
+    }
+    setActiveWeappSharePayload({
+      title: isMystery
+        ? `【悬念残局】${title}，你能几步破局？`
+        : `【象棋X】${title} · 点开直接拆棋复盘`,
+      path: `/pages/index/index?xqx=${encodeURIComponent(shareInfo.token)}`,
+    });
+    return () => {
+      setActiveWeappSharePayload(null);
+    };
+  }, [open, isMystery, title, shareInfo.token]);
+
+  useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    QRCode.toDataURL(isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url, {
-      width: 240,
-      margin: 2,
-      color: { dark: '#2D2821', light: '#FAF6EE' },
-    })
+    const targetUrl = isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url;
+    if (!targetUrl) return;
+    renderQrDataUrlCrossPlatform(targetUrl, 240, '#2D2821', '#FAF6EE')
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
       })
@@ -243,11 +258,24 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           </button>
         </div>
 
+        {process.env.TARO_ENV === 'weapp' && (
+          <TaroButton
+            openType="share"
+            className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2"
+            style={{ margin: 0, lineHeight: 'normal' }}
+          >
+            <Share2 className="w-4 h-4 shrink-0" />
+            <span>{isMystery ? '直接转发残局给微信好友' : '直接转发棋局给微信好友'}</span>
+          </TaroButton>
+        )}
+
         <button
           type="button"
           disabled={exportingPoster}
           onClick={handleExportPoster}
-          className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40"
+          className={`w-full min-h-[46px] px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 ${
+            process.env.TARO_ENV === 'weapp' ? 'xq-btn-secondary' : 'xq-btn-primary'
+          }`}
         >
           <ImageDown className="w-4 h-4" />
           <span>

@@ -1,4 +1,3 @@
-import Taro from '@tarojs/taro';
 import type { BoardMatrix, FontScheme, XiangqiThemeId } from '@xiangqix/core';
 import {
   BOARD_VIEW_W,
@@ -29,16 +28,6 @@ function shareAtlasKey(
   };
 }
 
-function createHostCanvas(): HTMLCanvasElement {
-  if (process.env.TARO_ENV === 'weapp' || typeof document === 'undefined') {
-    return Taro.createOffscreenCanvas({ type: '2d', width: 8, height: 8 }) as unknown as HTMLCanvasElement;
-  }
-  const c = document.createElement('canvas');
-  c.width = 8;
-  c.height = 8;
-  return c;
-}
-
 /**
  * Load the packaged sRGB atlas used by weapp + share/GIF posters (craft spec §4).
  */
@@ -53,9 +42,9 @@ export function loadShareAtlasBundle(
   if (hit) return hit;
 
   const task = (async () => {
-    const host = createHostCanvas();
     if (process.env.TARO_ENV === 'weapp') {
-      return loadWeappPrebakedAtlas(key, host);
+      // 传 null 使 loadWeappPrebakedAtlas 在同一 targetCanvas 上调用 createImage，避免 iOS 微信跨离屏 Canvas 空纹理
+      return loadWeappPrebakedAtlas(key, null);
     }
     const resolved = resolvePackagedAtlasKey(key);
     return loadPrebakedAtlas(atlasPrebakedInput(resolved));

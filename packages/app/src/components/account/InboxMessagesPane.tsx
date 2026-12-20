@@ -16,6 +16,11 @@ import {
   fetchInboxMessages,
   markInboxMessagesRead,
 } from '@/adapters/backendApi';
+import {
+  getConfiguredWeappSubscribeScenes,
+  hasConfiguredWeappSubscribeTemplates,
+  requestWeappSubscribe,
+} from '@/adapters/weappSubscribe';
 import { Button } from '../ui';
 
 const INBOX_FETCH_LIMIT = 40;
@@ -99,6 +104,21 @@ export const InboxMessagesPane: React.FC<InboxMessagesPaneProps> = React.memo(
     const [error, setError] = useState<string | null>(null);
     const [filter, setFilter] = useState<InboxFilter>('all');
     const [markingAll, setMarkingAll] = useState(false);
+    const [subscribingWeapp, setSubscribingWeapp] = useState(false);
+    const [subscribeFeedback, setSubscribeFeedback] = useState<string | null>(null);
+    const showWeappSubscribeBar = hasConfiguredWeappSubscribeTemplates();
+
+    const handleSubscribeWeappNotice = useCallback(async () => {
+      if (subscribingWeapp) return;
+      setSubscribingWeapp(true);
+      try {
+        const scenes = getConfiguredWeappSubscribeScenes();
+        const res = await requestWeappSubscribe(scenes);
+        setSubscribeFeedback(res.message);
+      } finally {
+        setSubscribingWeapp(false);
+      }
+    }, [subscribingWeapp]);
     const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
 
     const mountedRef = useRef(true);
@@ -272,6 +292,28 @@ export const InboxMessagesPane: React.FC<InboxMessagesPaneProps> = React.memo(
 
     return (
       <div className="flex flex-col gap-3">
+        {showWeappSubscribeBar && (
+          <div
+            className="rounded-xl border px-3 py-2.5 xq-elevated flex items-center justify-between gap-2.5"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold xq-text-primary">微信服务通知提醒</div>
+              <div className="text-xs xq-text-muted mt-0.5 leading-snug">
+                {subscribeFeedback || '订阅后可通过微信接收错题巩固、权益到期与约战提醒'}
+              </div>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={subscribingWeapp}
+              onClick={() => void handleSubscribeWeappNotice()}
+              className="shrink-0"
+            >
+              {subscribingWeapp ? '授权中…' : '开启提醒'}
+            </Button>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5">
             {(['all', 'unread'] as const).map((tab) => {

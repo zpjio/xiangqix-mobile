@@ -1,4 +1,5 @@
-import { useDidShow, useShareAppMessage } from '@tarojs/taro';
+import { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
+import { getActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { PlayWorkspace } from '@/components/PlayWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
@@ -32,9 +33,17 @@ export default function PackagePlayPage() {
     syncActiveTabFromRoute('play');
   });
 
-  useShareAppMessage(() => ({
+  useShareAppMessage(() => {
+    const active = getActiveWeappSharePayload();
+    if (active) return active;
+    return {
+      title: '象棋X · 实战对弈与段位定级',
+      path: '/pages/index/index',
+    };
+  });
+
+  useShareTimeline(() => ({
     title: '象棋X · 实战对弈与段位定级',
-    path: '/pages/index/index',
   }));
 
   return (
