@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { Button as TaroButton } from '@tarojs/components';
-import { Check, MessageSquarePlus } from 'lucide-react';
+import { Check, ChevronRight, MessageSquarePlus } from 'lucide-react';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 
 export const OFFICIAL_WEBSITE_URL = 'https://xiangqix.com';
 
 interface WeappContactButtonProps {
   className?: string;
+  /** 'card-btn' 独立圆角按钮（默认）；'row' 嵌入分组卡片的整行无框列表项 */
+  variant?: 'card-btn' | 'row';
 }
 
 /**
@@ -15,8 +17,12 @@ interface WeappContactButtonProps {
  *   to open the official WeChat customer service session.
  * - In H5 / browser, opens or copies the official website support URL.
  */
-export const WeappContactButton: React.FC<WeappContactButtonProps> = ({ className = '' }) => {
+export const WeappContactButton: React.FC<WeappContactButtonProps> = ({
+  className = '',
+  variant = 'card-btn',
+}) => {
   const [copiedHelp, setCopiedHelp] = useState(false);
+  const isRow = variant === 'row';
 
   if (process.env.TARO_ENV === 'weapp') {
     return (
@@ -26,20 +32,28 @@ export const WeappContactButton: React.FC<WeappContactButtonProps> = ({ classNam
         sendMessagePath="/pages/index/index"
         showMessageCard
         hoverClass="none"
-        className={`w-full min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-between gap-2 cursor-pointer border-0 after:border-0 ${className}`}
+        className={
+          isRow
+            ? `w-full min-h-[52px] px-4 py-3 text-xs font-medium flex items-center justify-between gap-3 cursor-pointer border-0 after:border-0 ${className}`
+            : `w-full min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-between gap-2 cursor-pointer border-0 after:border-0 ${className}`
+        }
         style={{
           margin: 0,
           lineHeight: 'normal',
           textAlign: 'left',
-          background: 'var(--xq-bg-elevated)',
+          background: isRow ? 'transparent' : 'var(--xq-bg-elevated)',
           color: 'var(--xq-text-primary)',
+          borderRadius: isRow ? 0 : undefined,
         }}
       >
-        <span className="flex items-center gap-2 min-w-0">
-          <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-          <span className="truncate">在线客服与反馈</span>
+        <span className="flex items-center gap-2.5 min-w-0">
+          <MessageSquarePlus className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+          <span className="flex flex-col min-w-0">
+            <span className="text-[13px] font-medium xq-text-primary truncate">在线客服与反馈</span>
+            <span className="text-xs xq-text-muted mt-0.5 truncate">使用咨询 · 桌面端安装协助</span>
+          </span>
         </span>
-        <span className="text-xs xq-text-muted shrink-0">使用咨询 · 桌面安装协助</span>
+        <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
       </TaroButton>
     );
   }
@@ -58,17 +72,26 @@ export const WeappContactButton: React.FC<WeappContactButtonProps> = ({ classNam
           window.open(OFFICIAL_WEBSITE_URL, '_blank', 'noopener,noreferrer');
         }
       }}
-      className={`w-full min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-between gap-2 cursor-pointer ${className}`}
+      className={
+        isRow
+          ? `w-full min-h-[52px] px-4 py-3 text-left flex items-center justify-between gap-3 cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors ${className}`
+          : `w-full min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-between gap-2 cursor-pointer ${className}`
+      }
     >
-      <span className="flex items-center gap-2 min-w-0">
+      <span className="flex items-center gap-2.5 min-w-0">
         {copiedHelp ? (
-          <Check className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+          <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
         ) : (
-          <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+          <MessageSquarePlus className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
         )}
-        <span className="truncate">{copiedHelp ? '已复制官网帮助地址' : '帮助与意见反馈'}</span>
+        <span className="flex flex-col min-w-0">
+          <span className="text-[13px] font-medium xq-text-primary truncate">
+            {copiedHelp ? '已复制官网帮助地址' : '帮助与意见反馈'}
+          </span>
+          <span className="text-xs xq-text-muted mt-0.5 truncate">xiangqix.com · 使用咨询与问题反馈</span>
+        </span>
       </span>
-      <span className="text-xs xq-text-muted shrink-0">xiangqix.com</span>
+      <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
     </button>
   );
 };

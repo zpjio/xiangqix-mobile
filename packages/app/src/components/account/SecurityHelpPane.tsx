@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
   Check,
+  Copy,
   LogOut,
   Monitor,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   AccountSessionState,
@@ -134,6 +136,21 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
 
   return (
     <div className="flex flex-col gap-3.5">
+      {!session.isLoggedIn && (
+        <div
+          className="px-4 py-3 rounded-2xl border xq-surface flex items-start gap-2.5"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--xq-accent-jade)' }} />
+          <div className="min-w-0">
+            <div className="text-[13px] font-semibold xq-text-primary">当前为本机游客模式</div>
+            <div className="text-xs xq-text-muted mt-0.5 leading-relaxed">
+              登录账号后可管理找回邮箱、激活码兑换与云端账号安全设置。
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 找回邮箱绑定 & 激活码兑换 */}
       {session.isLoggedIn && ((onBindEmail && showEmailBind) || onRedeemCode) && (
         <div
@@ -348,22 +365,28 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
         </div>
       )}
 
-      {/* 象棋X 电脑桌面端协同 & 官方客服入口（纯功能协同展示） */}
+      {/* 象棋X 电脑桌面端协同卡片（flex-col + gap 确保微信小程序 WXSS 间距生效） */}
       <div
-        className="rounded-2xl border xq-surface p-4 space-y-3"
+        className="rounded-2xl border xq-surface p-4 flex flex-col gap-3"
         style={{ borderColor: 'var(--xq-border-subtle)' }}
       >
         <div className="flex items-start gap-2.5">
           <Monitor className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--xq-accent-gold)' }} />
-          <div className="min-w-0">
-            <div className="text-xs font-semibold xq-text-primary">象棋X 电脑桌面版（Win / macOS / Linux）</div>
-            <div className="text-xs xq-text-secondary mt-0.5 leading-relaxed">
-              支持多路专业引擎深算、整局复盘分析与棋盘自动连线；使用同一账号（微信或已绑定邮箱）登录，手机与电脑棋谱实时互通。
+          <div className="min-w-0 flex-1 flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[13.5px] font-semibold xq-text-primary">象棋X 电脑桌面版</span>
+              <span className="px-2 py-0.5 rounded-full xq-elevated text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
+                Win · macOS · Linux
+              </span>
+            </div>
+            <div className="text-xs xq-text-secondary leading-relaxed">
+              支持多路专业引擎深算、整局复盘与棋盘自动连线；同一账号登录，手机与电脑棋谱实时互通。
             </div>
           </div>
         </div>
         <Button
           variant="secondary"
+          size="sm"
           fullWidth
           onClick={() => {
             void copyTextCrossPlatform(OFFICIAL_WEBSITE_URL).then((ok) => {
@@ -375,15 +398,24 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
         >
           {copiedDesktopUrl ? (
             <>
-              <Check className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />
-              <span>已复制官网 {OFFICIAL_WEBSITE_URL}，在电脑浏览器打开即可</span>
+              <Check className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+              <span>已复制 {OFFICIAL_WEBSITE_URL}，电脑浏览器打开即可</span>
             </>
           ) : (
-            <span>复制桌面端官网地址（xiangqix.com）</span>
+            <>
+              <Copy className="w-3.5 h-3.5 shrink-0 xq-text-muted" />
+              <span>复制官网地址 · xiangqix.com</span>
+            </>
           )}
         </Button>
+      </div>
 
-        <WeappContactButton />
+      {/* 官方客服与帮助反馈独立卡片（整行无框列表项，消除双层边框叠罗汉） */}
+      <div
+        className="rounded-2xl border xq-surface overflow-hidden"
+        style={{ borderColor: 'var(--xq-border-subtle)' }}
+      >
+        <WeappContactButton variant="row" />
       </div>
     </div>
   );

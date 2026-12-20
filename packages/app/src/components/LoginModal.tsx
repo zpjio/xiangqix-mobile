@@ -299,15 +299,15 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               type="button"
               disabled={isSubmitting}
               onClick={() => void handleWeappLogin()}
-              className="w-full min-h-[50px] px-4 rounded-2xl text-[15px] font-semibold text-white flex items-center justify-center gap-2 cursor-pointer transition-opacity active:opacity-90 disabled:opacity-70 shadow-sm"
+              className="w-full min-h-[46px] px-4 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 cursor-pointer transition-opacity active:opacity-90 disabled:opacity-70 shadow-sm"
               style={{ backgroundColor: '#1F9D6B' }}
             >
-              <ShieldCheck className="w-5 h-5 shrink-0" />
+              <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>{isSubmitting ? '正在微信授权并同步…' : '微信一键登录'}</span>
             </button>
 
-            <p className="text-xs xq-text-secondary leading-relaxed">
-              登录后可在「个人中心 → 多端同步」绑定常用邮箱，换设备、iOS/Android App 或网页端均可使用邮箱验证码找回并互通棋谱。
+            <p className="text-xs xq-text-muted leading-relaxed">
+              登录后可在「个人中心 → 账号安全与帮助」绑定常用邮箱，换设备、桌面端或网页端均可使用邮箱验证码找回并互通棋谱。
             </p>
           </>
         ) : emailLoginAllowed ? (
@@ -326,7 +326,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               />
               <div className="min-w-0 xq-text-secondary">
                 <span className="font-semibold xq-text-primary">已在微信小程序用过？</span>
-                请先在小程序「个人中心 → 多端同步」绑定邮箱，再用
+                请先在小程序「个人中心 → 账号安全与帮助」绑定邮箱，再用
                 <span className="font-semibold xq-text-primary">同一邮箱</span>
                 登录即可自动互通棋谱与权益；未绑定过的新邮箱将直接创建云端账号。
               </div>
@@ -470,23 +470,25 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               >
                 我已阅读并同意
               </span>
-              <button
-                type="button"
+              <span
+                role="button"
+                tabIndex={0}
                 onClick={() => setPolicyDoc((d) => (d === 'terms' ? null : 'terms'))}
-                className="font-medium underline-offset-2 hover:underline cursor-pointer mx-0.5"
+                className="inline font-medium underline underline-offset-2 cursor-pointer"
                 style={{ color: 'var(--xq-text-primary)' }}
               >
                 《用户协议》
-              </button>
+              </span>
               <span>与</span>
-              <button
-                type="button"
+              <span
+                role="button"
+                tabIndex={0}
                 onClick={() => setPolicyDoc((d) => (d === 'privacy' ? null : 'privacy'))}
-                className="font-medium underline-offset-2 hover:underline cursor-pointer mx-0.5"
+                className="inline font-medium underline underline-offset-2 cursor-pointer"
                 style={{ color: 'var(--xq-text-primary)' }}
               >
                 《隐私政策》
-              </button>
+              </span>
               <span
                 onClick={() => {
                   setAgreed((v) => !v);
@@ -538,39 +540,41 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           暂不登录，继续离线使用
         </button>
 
-        {/* 同步网关配置（可折叠） */}
-        <div
-          className="pt-3 border-t text-xs xq-text-muted space-y-2"
-          style={{ borderColor: 'var(--xq-border-subtle)' }}
-        >
-          <button
-            type="button"
-            onClick={() => setShowAdvancedServer((v) => !v)}
-            className="flex items-center gap-1.5 xq-text-muted hover:text-[var(--xq-text-primary)] mx-auto cursor-pointer transition-colors"
+        {/* 同步网关配置（微信小程序正式环境隐藏技术入口，H5/开发调试按需折叠展示） */}
+        {(process.env.TARO_ENV !== 'weapp' || process.env.NODE_ENV !== 'production') && (
+          <div
+            className="pt-3 border-t text-xs xq-text-muted flex flex-col gap-2"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
-            <SlidersHorizontal className="w-3 h-3 shrink-0" />
-            <span>同步网关：{endpointLabel}</span>
-          </button>
-          {showAdvancedServer && (
-            <div className="flex items-center gap-2 pt-1">
-              <input
-                type="url"
-                value={apiBaseInput}
-                onChange={(e) => setApiBaseInput(e.target.value)}
-                placeholder="https://api.xiangqix.com"
-                className="flex-1 min-w-0 min-h-[38px] px-2.5 rounded-xl xq-elevated border text-xs font-mono-tabular xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
-                style={{ borderColor: 'var(--xq-border-strong)' }}
-              />
-              <button
-                type="button"
-                onClick={handleSaveServerUrl}
-                className="min-h-[38px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer shrink-0"
-              >
-                保存
-              </button>
-            </div>
-          )}
-        </div>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedServer((v) => !v)}
+              className="flex items-center gap-1.5 xq-text-muted hover:text-[var(--xq-text-primary)] mx-auto cursor-pointer transition-colors"
+            >
+              <SlidersHorizontal className="w-3 h-3 shrink-0" />
+              <span>同步网关：{endpointLabel}</span>
+            </button>
+            {showAdvancedServer && (
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="url"
+                  value={apiBaseInput}
+                  onChange={(e) => setApiBaseInput(e.target.value)}
+                  placeholder="https://api.xiangqix.com"
+                  className="flex-1 min-w-0 min-h-[38px] px-2.5 rounded-xl xq-elevated border text-xs font-mono-tabular xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                  style={{ borderColor: 'var(--xq-border-strong)' }}
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveServerUrl}
+                  className="min-h-[38px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer shrink-0"
+                >
+                  保存
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </BottomSheetModal>
   );
