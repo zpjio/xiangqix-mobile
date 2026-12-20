@@ -33,15 +33,19 @@ function loadImage(canvas: HTMLCanvasElement | null, src: string): Promise<WxIma
 }
 
 async function imageToCanvas(hostCanvas: HTMLCanvasElement | null, src: string): Promise<HTMLCanvasElement> {
-  const img = await loadImage(hostCanvas, src);
+  const hasHostCreateImage =
+    typeof (hostCanvas as unknown as { createImage?: () => WxImage } | null)?.createImage === 'function';
+  const targetCanvas = createOffscreenCanvas(1, 1);
+  const img = await loadImage(hasHostCreateImage ? hostCanvas : targetCanvas, src);
   const w = Math.max(1, img.width || 1);
   const h = Math.max(1, img.height || 1);
-  const canvas = createOffscreenCanvas(w, h);
-  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D | null;
+  targetCanvas.width = w;
+  targetCanvas.height = h;
+  const ctx = targetCanvas.getContext('2d') as CanvasRenderingContext2D | null;
   if (!ctx) throw new Error('Unable to create offscreen canvas for atlas sheet');
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(img as unknown as CanvasImageSource, 0, 0, w, h);
-  return canvas;
+  return targetCanvas;
 }
 
 const MAX_ATLAS_CACHE_ENTRIES = 2;

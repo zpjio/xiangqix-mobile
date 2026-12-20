@@ -3,7 +3,6 @@ import { PropsWithChildren, useEffect } from 'react';
 import Taro, { useDidHide, useDidShow, useLaunch } from '@tarojs/taro';
 import { getTaroSystemSafeInsets, initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import { engineClient } from '@/adapters/engineClient';
-import { preloadWeappPrebakedAtlas } from '@/components/board/atlas/loadWeappAtlas';
 import {
   flushStorePersistence,
   getAppStoreSnapshot,
@@ -54,20 +53,10 @@ export default function App({ children }: PropsWithChildren) {
       document.documentElement?.setAttribute?.('data-perf-tier', 'low');
     }
 
-    // 错峰预热：先在 180ms 预解码当前主题棋盘图集（纯包内资源，不占网络），900ms 再预热 Worker 与引擎，避免首屏抢占主线程
-    setTimeout(() => {
-      const snap = getAppStoreSnapshot();
-      preloadWeappPrebakedAtlas({
-        themeId: snap.prefs.boardThemeId || snap.prefs.themeId || 'xuan-rosewood',
-        fontScheme: 'kaiti-serif',
-        useTraditionalChar: snap.prefs.useTraditionalChar !== false,
-        showCoordinates: true,
-        scale: 1,
-      });
-    }, 180);
+    // 首屏渲染完毕后在后台预热 Worker 与引擎（棋盘图集由实际可见的页面 Canvas 节点按需解码，避免 iOS 离屏跨 Canvas 纹理为空）
     setTimeout(() => {
       engineClient.warmup();
-    }, 900);
+    }, 600);
   });
 
   useDidShow(() => {

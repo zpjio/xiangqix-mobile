@@ -552,8 +552,18 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   };
 
   useEffect(() => {
+    // 弹窗打开期间原生 Canvas 处于 display:none（iOS 微信无有效 GPU 表面），等弹窗关闭后再查询并绑定可见节点
+    if (suppressNativeCanvas) return;
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let repaintTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleSurfaceRepaint = () => {
+      draw();
+      if (repaintTimer) clearTimeout(repaintTimer);
+      repaintTimer = setTimeout(() => {
+        if (!cancelled) draw();
+      }, 60);
+    };
     const attemptLoad = (attempt: number) => {
       if (cancelled) return;
       Taro.createSelectorQuery()
@@ -563,7 +573,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
           if (cancelled) return;
           const node = res?.[0]?.node as HTMLCanvasElement | undefined;
           if (!node) {
-            if (attempt < 3) {
+            if (attempt < 5) {
               retryTimer = setTimeout(() => attemptLoad(attempt + 1), 50);
               return;
             }
@@ -576,7 +586,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
             bundleRef.current = cachedBundle;
             setReady(true);
             setError(null);
-            draw();
+            scheduleSurfaceRepaint();
             return;
           }
           void loadWeappPrebakedAtlas(atlasKey, node)
@@ -585,7 +595,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
               bundleRef.current = bundle;
               setReady(true);
               setError(null);
-              draw();
+              scheduleSurfaceRepaint();
             })
             .catch((err) => {
               if (cancelled) return;
@@ -593,12 +603,20 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
             });
         });
     };
-    attemptLoad(0);
+    Taro.nextTick(() => attemptLoad(0));
     return () => {
       cancelled = true;
       if (retryTimer) clearTimeout(retryTimer);
+      if (repaintTimer) clearTimeout(repaintTimer);
     };
-  }, [atlasKey.themeId, atlasKey.fontScheme, atlasKey.useTraditionalChar, atlasKey.showCoordinates, canvasId]);
+  }, [
+    atlasKey.themeId,
+    atlasKey.fontScheme,
+    atlasKey.useTraditionalChar,
+    atlasKey.showCoordinates,
+    canvasId,
+    suppressNativeCanvas,
+  ]);
 
   useEffect(() => {
     if (!ready || suppressNativeCanvas) return;
@@ -714,7 +732,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   };
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || suppressNativeCanvas) return;
     measureBoardBox();
     const handleResize = () => {
       boardBoxRef.current = null;
@@ -728,7 +746,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
         Taro.offWindowResize(handleResize);
       }
     };
-  }, [ready, hitId, viewH, showCoordinates]);
+  }, [ready, suppressNativeCanvas, hitId, viewH, showCoordinates]);
 
   const onTouchCancel = () => {
     touchStartRef.current = null;
