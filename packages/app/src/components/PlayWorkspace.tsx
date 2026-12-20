@@ -113,6 +113,7 @@ import { ChessStyleModal } from './ChessStyleModal';
 import { PlaySeatBar } from './play/PlaySeatBar';
 import { PlaySetupSheetModal } from './play/PlaySetupSheetModal';
 import { PlayMoveList } from './play/PlayMoveList';
+import { PlayOverlays, type PlayPendingConfirm } from './play/PlayOverlays';
 import { PlayMoreActionsSheet } from './play/PlayMoreActionsSheet';
 import { PLAY_BANNER_PRIORITY, PlayStatusBannerSlot } from './play/PlayStatusBannerSlot';
 import {
@@ -128,7 +129,6 @@ import {
   SandboxOrHistoryBanner,
   TapConfirmBanner,
 } from './play/PlayStatusBanners';
-import { BottomSheetModal } from './ui';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from '@/components/board/XiangqiBoard';
 
@@ -371,12 +371,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setSetupDraftMode(opponentMode);
     setSetupSheetOpen(true);
   }, [opponentMode]);
-  const [pendingConfirm, setPendingConfirm] = useState<{
-    title: string;
-    detail: string;
-    confirmLabel: string;
-    onConfirm: () => void;
-  } | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PlayPendingConfirm | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -3430,110 +3425,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         )}
       </aside>
 
-      {/* 移动端上拉抽屉：着法棋谱与步进回看 */}
-      <BottomSheetModal
-        open={mobileSheetOpen}
-        onClose={() => setMobileSheetOpen(false)}
-        title="着法棋谱记录"
-        subtitle={`第 ${activePly}/${moves.length} 手`}
-        closeLabel="关闭抽屉"
-        maxWidthClass="sm:max-w-md"
-        headerExtra={
-          <div className="flex items-center gap-1.5">
-            {onTransferToStudy && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileSheetOpen(false);
-                  onTransferToStudy({
-                    baseFen,
-                    movesIccs: moves.map((m) => m.iccs),
-                    currentPly: activePly,
-                    flipped,
-                    title: openingMatch?.name ? `拆棋 · ${openingMatch.name}` : '实战转入拆棋',
-                    redName,
-                    blackName,
-                    autoRunReview: moves.length >= 2,
-                  });
-                }}
-                className="min-h-[38px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>拆棋复盘</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleSaveToArchive}
-              className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <BookmarkPlus className="w-3.5 h-3.5" />
-              <span>收藏</span>
-            </button>
-          </div>
-        }
-      >
-        <div className="flex flex-col gap-3">
-          {moves.length > 0 && (
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)}
-                onClick={() => {
-                  setPendingTapTarget(null);
-                  if (sandboxBranch) {
-                    setSandboxBranch((sb) => (sb ? { ...sb, activePly: Math.max(0, sb.activePly - 1) } : null));
-                  } else {
-                    setActivePly((p) => Math.max(0, p - 1));
-                  }
-                }}
-                className="min-h-[42px] rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                <span>上一步</span>
-              </button>
-              <button
-                type="button"
-                disabled={
-                  guidedActive ||
-                  (sandboxBranch
-                    ? sandboxBranch.activePly >= sandboxBranch.moves.length
-                    : activePly >= moves.length)
-                }
-                onClick={() => {
-                  setPendingTapTarget(null);
-                  if (sandboxBranch) {
-                    setSandboxBranch((sb) =>
-                      sb ? { ...sb, activePly: Math.min(sb.moves.length, sb.activePly + 1) } : null
-                    );
-                  } else {
-                    setActivePly((p) => Math.min(moves.length, p + 1));
-                  }
-                }}
-                className="min-h-[42px] rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
-              >
-                <span>下一步</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-          {moves.length === 0 ? (
-            <div className="py-8 text-center text-xs xq-text-muted">
-              当前尚未落子，走子后可在此回看每一回合着法，或一键送入「拆棋复盘」深度审局。
-            </div>
-          ) : (
-            <div className="max-h-[46vh] overflow-y-auto rounded-xl border p-2.5 xq-surface flex flex-col gap-1" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-              <PlayMoveList
-                moves={moves}
-                activePly={activePly}
-                variant="mobile"
-                onSelectPly={handleSelectMovePlyMobile}
-              />
-            </div>
-          )}
-        </div>
-      </BottomSheetModal>
-
       {/* 对局设置与段位匹配抽屉 */}
       <PlaySetupSheetModal
         open={setupSheetOpen}
@@ -3657,86 +3548,54 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         }}
       />
 
-      {/* 未完结对局居中确认弹窗（>=4 手触发，避免误走覆盖残局且不挤压首屏） */}
-      {resumeDraft && moves.length === 0 && !externalLoad && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="检测到未完结对局"
-          className="fixed inset-0 flex items-center justify-center p-4"
-          style={{ zIndex: 'var(--xq-z-sheet)', backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
-        >
-          <div
-            className="w-full max-w-sm rounded-2xl xq-card border p-5 flex flex-col gap-4 shadow-2xl"
-            style={{ borderColor: 'var(--xq-accent-gold)' }}
-          >
-            <div className="flex flex-col gap-1.5">
-              <div className="text-base font-serif-sc font-bold xq-text-primary">
-                检测到未完结对局
-              </div>
-              <div className="text-xs xq-text-secondary leading-relaxed">
-                {resumeDraft.redName} 对 {resumeDraft.blackName} · 已进行至第{' '}
-                <span className="font-mono-tabular font-semibold xq-text-primary">
-                  {resumeDraft.movesIccs.length}
-                </span>{' '}
-                手，是否继续上次对局？
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={handleDiscardDraft}
-                className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
-                开启新局
-              </button>
-              <button
-                type="button"
-                onClick={handleResumeDraft}
-                className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
-                继续对局
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 防误触确认弹窗 */}
-      <BottomSheetModal
-        open={!!pendingConfirm}
-        onClose={() => setPendingConfirm(null)}
-        title={pendingConfirm?.title ?? ''}
-        closeLabel="取消并关闭"
-        maxWidthClass="sm:max-w-sm"
-        alignMobileCenter
-      >
-        {pendingConfirm && (
-          <div className="flex flex-col gap-4">
-            <p className="text-xs xq-text-secondary leading-relaxed">{pendingConfirm.detail}</p>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setPendingConfirm(null)}
-                className="min-h-[44px] rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer"
-              >
-                保留当前对局
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const fn = pendingConfirm.onConfirm;
-                  setPendingConfirm(null);
-                  fn();
-                }}
-                className="min-h-[44px] rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
-              >
-                {pendingConfirm.confirmLabel}
-              </button>
-            </div>
-          </div>
-        )}
-      </BottomSheetModal>
+      <PlayOverlays
+        mobileSheetOpen={mobileSheetOpen}
+        onCloseMobileSheet={() => setMobileSheetOpen(false)}
+        moves={moves}
+        activePly={activePly}
+        guidedActive={guidedActive}
+        sandboxBranch={sandboxBranch}
+        canTransferToStudy={Boolean(onTransferToStudy)}
+        onTransferToStudyClick={() => {
+          setMobileSheetOpen(false);
+          onTransferToStudy?.({
+            baseFen,
+            movesIccs: moves.map((m) => m.iccs),
+            currentPly: activePly,
+            flipped,
+            title: openingMatch?.name ? `拆棋 · ${openingMatch.name}` : '实战转入拆棋',
+            redName,
+            blackName,
+            autoRunReview: moves.length >= 2,
+          });
+        }}
+        onSaveToArchive={handleSaveToArchive}
+        onStepPrev={() => {
+          setPendingTapTarget(null);
+          if (sandboxBranch) {
+            setSandboxBranch((sb) => (sb ? { ...sb, activePly: Math.max(0, sb.activePly - 1) } : null));
+          } else {
+            setActivePly((p) => Math.max(0, p - 1));
+          }
+        }}
+        onStepNext={() => {
+          setPendingTapTarget(null);
+          if (sandboxBranch) {
+            setSandboxBranch((sb) =>
+              sb ? { ...sb, activePly: Math.min(sb.moves.length, sb.activePly + 1) } : null
+            );
+          } else {
+            setActivePly((p) => Math.min(moves.length, p + 1));
+          }
+        }}
+        onSelectMovePlyMobile={handleSelectMovePlyMobile}
+        resumeDraft={resumeDraft}
+        showResumeModal={Boolean(resumeDraft && moves.length === 0 && !externalLoad)}
+        onDiscardDraft={handleDiscardDraft}
+        onResumeDraft={handleResumeDraft}
+        pendingConfirm={pendingConfirm}
+        onClosePendingConfirm={() => setPendingConfirm(null)}
+      />
 
       {styleModalOpen && (
         <ChessStyleModal

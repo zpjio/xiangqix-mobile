@@ -4,16 +4,12 @@ import {
   ArrowRight,
   Award,
   BookMarked,
-  CalendarCheck2,
   Check,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Cloud,
   CloudOff,
-  Coins,
   LogOut,
   Mail,
   Monitor,
@@ -55,6 +51,7 @@ import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
 import { syncSheetBodyScrollLock } from './ui/BottomSheetModal';
 import { InboxMessagesPane } from './account/InboxMessagesPane';
+import { PointsCheckInCard } from './account/PointsCheckInCard';
 import { LinkedDevicesCard } from './account/LinkedDevicesCard';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { MembershipSheet } from './MembershipSheet';
@@ -104,15 +101,6 @@ const PANE_TITLES: Record<Exclude<ActivePane, 'home'>, string> = {
   sync: '云同步与设备',
   security: '账号安全与帮助',
 };
-
-function formatLedgerDate(ts: number): string {
-  const dt = new Date(ts);
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const d = String(dt.getDate()).padStart(2, '0');
-  const hh = String(dt.getHours()).padStart(2, '0');
-  const mm = String(dt.getMinutes()).padStart(2, '0');
-  return `${m}-${d} ${hh}:${mm}`;
-}
 
 function formatExpiryDate(ts: number): string {
   const dt = new Date(ts);
@@ -169,7 +157,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [checkInNotice, setCheckInNotice] = useState<string | null>(null);
-  const [ledgerExpanded, setLedgerExpanded] = useState(false);
   const [showRedeem, setShowRedeem] = useState(false);
   const [redeemInput, setRedeemInput] = useState('');
   const [redeeming, setRedeeming] = useState(false);
@@ -281,7 +268,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const wallet = useMemo(() => normalizePointsWallet(progress.pointsWallet), [progress.pointsWallet]);
   const nextCheckIn = useMemo(() => getNextCheckInReward(wallet), [wallet]);
   const consecutiveDays = useMemo(() => getEffectiveConsecutiveDays(wallet), [wallet]);
-  const recentLedger = useMemo(() => wallet.ledger.slice(0, 5), [wallet.ledger]);
 
   useEffect(() => {
     if (!open) {
@@ -290,7 +276,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       setSyncNotice(null);
       setConfirmLogout(false);
       setCheckInNotice(null);
-      setLedgerExpanded(false);
       setRedeemError(null);
       setBindError(null);
       setShowDeleteAccount(false);
@@ -672,115 +657,14 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               )}
             </div>
 
-            {/* 每日签到领积分区 */}
-            <div
-              className="px-3.5 sm:px-4 py-3 border-t flex flex-col gap-2"
-              style={{ borderColor: 'var(--xq-border-subtle)' }}
-            >
-              <div className="flex items-center justify-between gap-2.5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-xs xq-text-muted min-w-0">
-                    <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <span className="whitespace-nowrap">棋艺积分</span>
-                    <span className="opacity-45 shrink-0">·</span>
-                    <span className="font-mono-tabular truncate">
-                      {consecutiveDays > 0 ? `已连签 ${consecutiveDays} 天` : '每日签到领积分'}
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-2 mt-0.5 font-mono-tabular">
-                    <span
-                      className="text-xl font-extrabold leading-tight"
-                      style={{ color: 'var(--xq-accent-gold)' }}
-                    >
-                      {wallet.balance}
-                    </span>
-                    <span className="text-xs xq-text-muted whitespace-nowrap">
-                      累计获得 {wallet.totalEarned}
-                    </span>
-                  </div>
-                </div>
-
-                {nextCheckIn.alreadyCheckedIn ? (
-                  <div
-                    className="min-h-[40px] px-3 rounded-xl xq-elevated text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                    style={{ color: 'var(--xq-accent-jade)' }}
-                  >
-                    <CalendarCheck2 className="w-4 h-4 shrink-0" />
-                    <span>今日已签</span>
-                  </div>
-                ) : (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={handleDailyCheckInClick}
-                    className="shrink-0 font-bold"
-                  >
-                    <CalendarCheck2 className="w-4 h-4 shrink-0" />
-                    <span className="font-mono-tabular">签到 +{nextCheckIn.rewardAmount}</span>
-                  </Button>
-                )}
-              </div>
-
-              {checkInNotice && (
-                <div
-                  className="text-xs font-medium flex items-center gap-1.5"
-                  style={{ color: 'var(--xq-accent-jade)' }}
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>{checkInNotice}</span>
-                </div>
-              )}
-
-              {/* 轻量可折叠积分明细 */}
-              {recentLedger.length > 0 && (
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setLedgerExpanded((v) => !v)}
-                    className="w-full py-1 flex items-center justify-between text-xs xq-text-muted hover:text-[var(--xq-text-primary)] transition-colors cursor-pointer"
-                  >
-                    <span>近期积分记录（近 {recentLedger.length} 条）</span>
-                    {ledgerExpanded ? (
-                      <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                  </button>
-                  {ledgerExpanded && (
-                    <div
-                      className="mt-1.5 pt-1.5 border-t"
-                      style={{ borderColor: 'var(--xq-border-subtle)' }}
-                    >
-                      {recentLedger.map((tx, idx) => (
-                        <div
-                          key={tx.id}
-                          className={`py-1.5 flex items-center justify-between gap-2 text-xs ${idx > 0 ? 'border-t' : ''}`}
-                          style={{ borderColor: 'var(--xq-border-subtle)' }}
-                        >
-                          <div className="min-w-0">
-                            <div className="xq-text-primary truncate">{tx.title}</div>
-                            <div className="text-xs xq-text-muted font-mono-tabular">
-                              {formatLedgerDate(tx.createdAt)}
-                            </div>
-                          </div>
-                          <span
-                            className="font-mono-tabular font-bold shrink-0"
-                            style={{
-                              color:
-                                tx.type === 'earn'
-                                  ? 'var(--xq-accent-jade)'
-                                  : 'var(--xq-accent-crimson)',
-                            }}
-                          >
-                            {tx.type === 'earn' ? `+${tx.amount}` : `-${tx.amount}`}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            {/* 每日签到与免费额度积分区 */}
+            <PointsCheckInCard
+              wallet={wallet}
+              consecutiveDays={consecutiveDays}
+              nextCheckIn={nextCheckIn}
+              checkInNotice={checkInNotice}
+              onDailyCheckIn={handleDailyCheckInClick}
+            />
           </div>
 
               {/* 2. iOS 分组导航清单：我的棋艺 */}
