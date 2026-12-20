@@ -113,6 +113,7 @@ export interface BackendConnectionInfo {
 
 export interface VisionBoardToFenResult {
   ok: boolean;
+  code?: string;
   fen?: string;
   activeTurn?: Camp;
   wasFlipped?: boolean;
@@ -964,30 +965,75 @@ export async function confirmQrLoginTicket(
 }
 
 export async function recognizeBoardImageToFen(imageDataUrl: string): Promise<VisionBoardToFenResult> {
-  if (!LEGACY_API_BASE) {
+  let token = getStoredAccessToken();
+  if (!token) {
+    token = await tryRefreshTokens();
+  }
+  if (!token) {
     return {
       ok: false,
-      message: '未配置识谱服务地址，请使用纯摆局手动摆盘',
+      code: 'auth_required',
+      message: '请先登录云端账号后使用拍照识谱',
     };
   }
-  try {
-    const res = await httpRequestCrossPlatform<VisionBoardToFenResult>({
-      url: buildLegacyUrl('/api/v1/vision/board-to-fen'),
+
+  const exec = (bearer: string) =>
+    httpRequestCrossPlatform<VisionBoardToFenResult & { detail?: string }>({
+      url: buildCloudUrl('/api/v1/vision/board-to-fen'),
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bearer}`,
+      },
       data: { imageDataUrl },
+      timeoutMs: 25000,
     });
+
+  try {
+    let res = await exec(token);
+    if (res.status === 401) {
+      const nextToken = await tryRefreshTokens();
+      if (!nextToken) {
+        return {
+          ok: false,
+          code: 'auth_required',
+          message: '登录状态已失效，请重新登录后使用拍照识谱',
+        };
+      }
+      res = await exec(nextToken);
+    }
+
+    if (res.status === 401) {
+      return {
+        ok: false,
+        code: 'auth_required',
+        message: '登录状态已失效，请重新登录后使用拍照识谱',
+      };
+    }
+
+    if (res.status === 429 || res.data?.code === 'quota_exceeded') {
+      return {
+        ok: false,
+        code: 'quota_exceeded',
+        message:
+          res.data?.detail ||
+          res.data?.message ||
+          '今日免费识谱次数已用完，明日自动重置，或可在桌面/网页端升级 Pro 解锁更高额度',
+      };
+    }
+
     if (!res.ok || !res.data?.ok) {
       return {
         ok: false,
-        message: res.data?.message || `识谱请求未通过（状态码 ${res.status}）`,
+        code: res.data?.code,
+        message: res.data?.detail || res.data?.message || `识谱请求未通过（状态码 ${res.status}）`,
       };
     }
     return res.data;
   } catch {
     return {
       ok: false,
-      message: '当前处于离线环境，无法连接识谱服务，请检查网络或使用纯摆局手动摆盘',
+      message: '当前处于离线或网络较慢环境，无法连接识谱服务，请检查网络或使用纯摆局手动摆盘',
     };
   }
 }

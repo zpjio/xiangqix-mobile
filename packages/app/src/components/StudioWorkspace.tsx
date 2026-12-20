@@ -702,11 +702,16 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         const res = await recognizeBoardImageToFen(compressedDataUrl);
         if (!res.ok || !res.fen) {
           playInvalidTapSound(prefs.soundEnabled);
+          const isAuthErr = res.code === 'auth_required';
+          const isQuotaErr = res.code === 'quota_exceeded';
           setVisionStatus({
             tone: 'err',
-            title: '识谱未能完成',
+            title: isAuthErr ? '请先登录后使用拍照识谱' : isQuotaErr ? '今日识谱次数已用完' : '识谱未能完成',
             detail: res.message || '请上传清晰完整的十横九纵象棋截图',
           });
+          if (isAuthErr) {
+            onOpenLogin?.();
+          }
           return;
         }
 
@@ -771,6 +776,16 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   );
 
   const handlePickVisionImage = useCallback(() => {
+    if (!accountSession?.isLoggedIn) {
+      setVisionStatus({
+        tone: 'err',
+        title: '登录后可用拍照识谱',
+        detail: '登录后每日可免费使用云端拍照/截图识谱，本地手动摆盘与棋谱导入均免登录。',
+      });
+      showWeappToast('请先登录后使用拍照识谱');
+      onOpenLogin?.();
+      return;
+    }
     if (process.env.TARO_ENV === 'weapp') {
       void pickAndEncodeBoardImageCrossPlatform().then((dataUrl) => {
         if (dataUrl) {
@@ -780,7 +795,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       return;
     }
     visionInputRef.current?.click();
-  }, [runVisionRecognitionFromDataUrl]);
+  }, [accountSession?.isLoggedIn, onOpenLogin, runVisionRecognitionFromDataUrl]);
 
   const handlePickStudyFile = useCallback(() => {
     if (process.env.TARO_ENV === 'weapp') {
@@ -816,6 +831,15 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           const file = item.getAsFile();
           if (file) {
             e.preventDefault();
+            if (!accountSession?.isLoggedIn) {
+              setVisionStatus({
+                tone: 'err',
+                title: '登录后可用拍照识谱',
+                detail: '登录后每日可免费使用云端拍照/截图识谱，本地手动摆盘与棋谱导入均免登录。',
+              });
+              onOpenLogin?.();
+              return;
+            }
             void runVisionRecognition(file);
             return;
           }
@@ -824,7 +848,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [runVisionRecognition]);
+  }, [accountSession?.isLoggedIn, onOpenLogin, runVisionRecognition]);
 
   const renderPaletteRow = (camp: Camp) => (
     <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
