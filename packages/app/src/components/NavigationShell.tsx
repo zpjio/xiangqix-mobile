@@ -99,6 +99,9 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
     }
   };
 
+  const hasReturnTab = Boolean(returnTab && returnTab !== activeTab);
+  const showMobileBackButton = immersive && (activeTab !== 'challenge' || hasReturnTab);
+
   return (
     <div
       className={`xq-root ${getAppearanceClassName(theme, suite)} min-h-dvh flex flex-col xq-canvas ${
@@ -129,8 +132,8 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
           }}
         >
           {/* 左：沉浸式棋盘页移动端优先返回来源页，其余场景显示个人中心头像入口 */}
-          {immersive && (() => {
-            const backTarget = returnTab && returnTab !== activeTab ? returnTab : 'challenge';
+          {showMobileBackButton && (() => {
+            const backTarget = hasReturnTab && returnTab ? returnTab : 'challenge';
             const backLabel = backTarget === 'challenge'
               ? '首页'
               : `返回${TABS.find((t) => t.id === backTarget)?.shortLabel ?? '上页'}`;
@@ -139,7 +142,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
                 type="button"
                 onClick={() => {
                   setSwitcherOpen(false);
-                  if (onReturnBack) {
+                  if (hasReturnTab && onReturnBack) {
                     onReturnBack();
                   } else {
                     onChangeTab('challenge');
@@ -159,7 +162,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
             onClick={onOpenAccount}
             aria-label={isLoggedIn ? `个人中心（${nickname || '棋友'}）` : '打开个人中心'}
             title="个人中心"
-            className={`${immersive ? 'hidden lg:flex' : 'flex'} min-h-[44px] min-w-[44px] pr-2 rounded-xl items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer hover:bg-[var(--xq-bg-hover)]/60 active:scale-[0.97] transition-[background-color,transform] duration-150`}
+            className={`${showMobileBackButton ? 'hidden lg:flex' : 'flex'} min-h-[44px] min-w-[44px] pr-2 rounded-xl items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer hover:bg-[var(--xq-bg-hover)]/60 active:scale-[0.97] transition-[background-color,transform] duration-150`}
           >
             {isLoggedIn ? (
               <span
