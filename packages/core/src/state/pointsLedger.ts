@@ -503,6 +503,42 @@ export async function syncPointsWalletWithMockDb(
   };
 }
 
+const FEATURE_QUOTA_FIELD: Record<QuotaFeatureId, keyof Pick<PointsWalletState['dailyQuota'], 'hintUsed' | 'reviewUsed' | 'puzzleHintUsed'>> = {
+  ai_hint: 'hintUsed',
+  game_review: 'reviewUsed',
+  puzzle_hint: 'puzzleHintUsed',
+};
+
+const FEATURE_DEFAULT_TITLE: Record<QuotaFeatureId, string> = {
+  ai_hint: '实战对弈 · 引擎支招',
+  game_review: '局后复盘 · 全盘分析',
+  puzzle_hint: '残局闯关 · 招法提示',
+};
+
+const MAX_REVIEWED_GAME_KEYS = 80;
+
+export function getFeatureQuotaInfo(
+  rawWallet: Partial<PointsWalletState> | undefined | null,
+  feature: QuotaFeatureId,
+  dateKey = getLocalDateKey()
+): {
+  freeRemaining: number;
+  freeLimit: number;
+  cost: number;
+  balance: number;
+} {
+  const wallet = normalizePointsWallet(rawWallet, false, dateKey);
+  const quotaField = FEATURE_QUOTA_FIELD[feature];
+  const freeLimit = POINTS_CONFIG.DAILY_FREE_QUOTAS[feature];
+  const freeRemaining = Math.max(0, freeLimit - wallet.dailyQuota[quotaField]);
+  return {
+    freeRemaining,
+    freeLimit,
+    cost: POINTS_CONFIG.FEATURE_COSTS[feature],
+    balance: wallet.balance,
+  };
+}
+
 export function getAiHintQuotaInfo(
   rawWallet: Partial<PointsWalletState> | undefined | null,
   dateKey = getLocalDateKey()
@@ -512,54 +548,72 @@ export function getAiHintQuotaInfo(
   cost: number;
   balance: number;
 } {
-  const wallet = normalizePointsWallet(rawWallet, false, dateKey);
-  const freeLimit = POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint;
-  const freeRemaining = Math.max(0, freeLimit - wallet.dailyQuota.hintUsed);
-  return {
-    freeRemaining,
-    freeLimit,
-    cost: POINTS_CONFIG.FEATURE_COSTS.ai_hint,
-    balance: wallet.balance,
-  };
+  return getFeatureQuotaInfo(rawWallet, 'ai_hint', dateKey);
 }
 
-export function consumeAiHintPoints(
+export function consumeFeaturePoints(
   rawWallet: Partial<PointsWalletState> | undefined | null,
   params: {
+    feature: QuotaFeatureId;
+    gameFingerprint?: string;
     isExemptFree?: boolean;
     customTitle?: string;
-  } = {},
+  },
   dateKey = getLocalDateKey()
 ): {
   allowed: boolean;
   usedFreeQuota: boolean;
+  alreadyUnlocked?: boolean;
   cost: number;
   remainingFreeQuota: number;
   reason?: 'insufficient_points';
   nextWallet: PointsWalletState;
 } {
   const wallet = normalizePointsWallet(rawWallet, false, dateKey);
-  const freeLimit = POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint;
-  const cost = POINTS_CONFIG.FEATURE_COSTS.ai_hint;
+  const { feature, gameFingerprint } = params;
+  const quotaField = FEATURE_QUOTA_FIELD[feature];
+  const freeLimit = POINTS_CONFIG.DAILY_FREE_QUOTAS[feature];
+  const cost = POINTS_CONFIG.FEATURE_COSTS[feature];
+  const usedCount = wallet.dailyQuota[quotaField];
 
   if (params.isExemptFree) {
     return {
       allowed: true,
       usedFreeQuota: true,
       cost: 0,
-      remainingFreeQuota: Math.max(0, freeLimit - wallet.dailyQuota.hintUsed),
+      remainingFreeQuota: Math.max(0, freeLimit - usedCount),
       nextWallet: wallet,
     };
   }
 
-  const nextHintUsed = wallet.dailyQuota.hintUsed + 1;
-  if (wallet.dailyQuota.hintUsed < freeLimit) {
+  if (feature === 'game_review' && gameFingerprint && wallet.reviewedGameKeys.includes(gameFingerprint)) {
+    return {
+      allowed: true,
+      usedFreeQuota: true,
+      alreadyUnlocked: true,
+      cost: 0,
+      remainingFreeQuota: Math.max(0, freeLimit - usedCount),
+      nextWallet: wallet,
+    };
+  }
+
+  const nextReviewedGameKeys =
+    feature === 'game_review' && gameFingerprint
+      ? [gameFingerprint, ...wallet.reviewedGameKeys.filter((k) => k !== gameFingerprint)].slice(
+          0,
+          MAX_REVIEWED_GAME_KEYS
+        )
+      : wallet.reviewedGameKeys;
+
+  const nextUsed = usedCount + 1;
+  if (usedCount < freeLimit) {
     const nextWallet: PointsWalletState = {
       ...wallet,
       dailyQuota: {
         ...wallet.dailyQuota,
-        hintUsed: nextHintUsed,
+        [quotaField]: nextUsed,
       },
+      reviewedGameKeys: nextReviewedGameKeys,
       syncMeta: {
         ...wallet.syncMeta,
         version: wallet.syncMeta.version + 1,
@@ -570,7 +624,7 @@ export function consumeAiHintPoints(
       allowed: true,
       usedFreeQuota: true,
       cost: 0,
-      remainingFreeQuota: Math.max(0, freeLimit - nextHintUsed),
+      remainingFreeQuota: Math.max(0, freeLimit - nextUsed),
       nextWallet,
     };
   }
@@ -589,14 +643,14 @@ export function consumeAiHintPoints(
   const now = Date.now();
   const nextBalance = wallet.balance - cost;
   const tx: PointsTransaction = {
-    id: makeTxId('ai_hint'),
+    id: makeTxId(feature),
     type: 'spend',
-    action: 'ai_hint',
-    title: params.customTitle || '实战对弈 · 引擎支招',
+    action: feature,
+    title: params.customTitle || FEATURE_DEFAULT_TITLE[feature],
     amount: -cost,
     balanceAfter: nextBalance,
     createdAt: now,
-    idempotencyKey: `ai_hint:${dateKey}:${nextHintUsed}:${now}`,
+    idempotencyKey: `${feature}:${dateKey}:${nextUsed}:${now}`,
   };
 
   const nextWallet: PointsWalletState = {
@@ -605,8 +659,9 @@ export function consumeAiHintPoints(
     totalSpent: wallet.totalSpent + cost,
     dailyQuota: {
       ...wallet.dailyQuota,
-      hintUsed: nextHintUsed,
+      [quotaField]: nextUsed,
     },
+    reviewedGameKeys: nextReviewedGameKeys,
     ledger: [tx, ...wallet.ledger].slice(0, POINTS_CONFIG.MAX_LEDGER_ITEMS),
     syncMeta: {
       ...wallet.syncMeta,
@@ -621,5 +676,31 @@ export function consumeAiHintPoints(
     cost,
     remainingFreeQuota: 0,
     nextWallet,
+  };
+}
+
+export function consumeAiHintPoints(
+  rawWallet: Partial<PointsWalletState> | undefined | null,
+  params: {
+    isExemptFree?: boolean;
+    customTitle?: string;
+  } = {},
+  dateKey = getLocalDateKey()
+): {
+  allowed: boolean;
+  usedFreeQuota: boolean;
+  cost: number;
+  remainingFreeQuota: number;
+  reason?: 'insufficient_points';
+  nextWallet: PointsWalletState;
+} {
+  const res = consumeFeaturePoints(rawWallet, { feature: 'ai_hint', ...params }, dateKey);
+  return {
+    allowed: res.allowed,
+    usedFreeQuota: res.usedFreeQuota,
+    cost: res.cost,
+    remainingFreeQuota: res.remainingFreeQuota,
+    reason: res.reason,
+    nextWallet: res.nextWallet,
   };
 }

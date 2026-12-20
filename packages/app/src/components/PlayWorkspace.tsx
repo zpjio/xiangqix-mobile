@@ -68,6 +68,7 @@ import { detectGameHighlights } from '@xiangqix/core';
 import {
   formatGameFingerprint,
   getAiHintQuotaInfo,
+  getFeatureQuotaInfo,
   QuotaFeatureId,
 } from '@xiangqix/core';
 import {
@@ -268,6 +269,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   });
   const [activeHint, setActiveHint] = useState<ActiveHintState | null>(null);
   const [hintsUsedInGame, setHintsUsedInGame] = useState(0);
+  const [undosUsedInGame, setUndosUsedInGame] = useState(0);
   const lastUndoAtRef = useRef<number>(0);
   const [postGameReviewedMoves, setPostGameReviewedMoves] = useState<MoveRecord[] | null>(null);
   const [postGameMistakeCount, setPostGameMistakeCount] = useState<number>(0);
@@ -598,6 +600,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setEndState(extEnd);
     setSealDismissed(false);
     setHintsUsedInGame(0);
+    setUndosUsedInGame(0);
     setLastMatchDelta(null);
     setPromotedBanner(null);
     setIsPromotionTrial(!!externalLoad.isPromotionTrial);
@@ -816,6 +819,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setIsBotThinking(false);
     setResumeDraft(null);
     setHintsUsedInGame(0);
+    setUndosUsedInGame(0);
     onUpdatePrefs({
       difficulty: resumeDraft.difficulty,
       clockPreset: resumeDraft.clockPreset,
@@ -856,6 +860,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       clearActiveMatchDraft();
       setResumeDraft(null);
       setHintsUsedInGame(0);
+      setUndosUsedInGame(0);
       rankedRecordedRef.current = false;
       styleRecordedRef.current = false;
       playMatchRewardedRef.current = false;
@@ -1142,6 +1147,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
       setSelectedSquare(null);
       setPendingTapTarget(null);
+      setPendingBlunderGuard(null);
       setBlockedHint(null);
       setMoveEffect({
         id: Date.now(),
@@ -2051,7 +2057,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         gameFingerprint,
         customTitle: '全盘深度复盘',
       });
-      if (!ok) return;
+      if (!ok) {
+        const reviewQuota = getFeatureQuotaInfo(pointsWallet, 'game_review');
+        showToast(
+          `积分不足（全盘复盘需 ${reviewQuota.cost} 积分，当前 ${reviewQuota.balance} 积分），可前往个人中心每日签到领取`
+        );
+        return;
+      }
     }
     setIsReviewing(true);
     setReviewProgress({ completed: 0, total: moves.length + 1 });
@@ -2080,7 +2092,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           gameFingerprint,
           customTitle: '带教复盘（AI 逐手算路）',
         });
-        if (!ok) return;
+        if (!ok) {
+          const reviewQuota = getFeatureQuotaInfo(pointsWallet, 'game_review');
+          showToast(
+            `积分不足（带教复盘需 ${reviewQuota.cost} 积分，当前 ${reviewQuota.balance} 积分），可前往个人中心每日签到领取`
+          );
+          return;
+        }
       }
       setIsReviewing(true);
       setReviewProgress({ completed: 0, total: moves.length + 1 });
@@ -2154,7 +2172,11 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     });
   };
 
-  // 悔棋（沙盒内先退沙盒步，主线退至己方上一步；300ms 防连点误触）
+  // 悔棋（沙盒内先退沙盒步，主线退至己方上一步；300ms 防连点误触；常规局每局限 3 次，护航与沙盒不限）
+  const MAX_UNDOS_PER_GAME = 3;
+  const undoLimitReached = !escortMode && !sandboxBranch && undosUsedInGame >= MAX_UNDOS_PER_GAME;
+  const undosRemaining = Math.max(0, MAX_UNDOS_PER_GAME - undosUsedInGame);
+
   const handleUndo = () => {
     const now = Date.now();
     if (now - lastUndoAtRef.current < 300) return;
@@ -2163,6 +2185,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       setIsBotThinking(false);
     }
     setPendingTapTarget(null);
+    setPendingBlunderGuard(null);
     if (sandboxBranch) {
       if (sandboxBranch.activePly > 1) {
         const nextMoves = sandboxBranch.moves.slice(0, sandboxBranch.activePly - 1);
@@ -2174,6 +2197,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       return;
     }
     if (activePly === 0) return;
+    if (undoLimitReached) {
+      showToast(`本局悔棋已达上限（${MAX_UNDOS_PER_GAME}/${MAX_UNDOS_PER_GAME}）`);
+      return;
+    }
+    if (!escortMode) {
+      setUndosUsedInGame((c) => c + 1);
+    }
     const step = opponentMode === 'ai' && currentPosition.turn === humanCamp && activePly >= 2 ? 2 : 1;
     const targetPly = Math.max(0, activePly - step);
     lastHumanMoveForEvalRef.current = null;
@@ -2221,6 +2251,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   latestFenRef.current = currentPosition.fen;
   useEffect(() => {
     setActiveHint((prev) => (prev && prev.fen !== currentPosition.fen ? null : prev));
+    setPendingBlunderGuard(null);
   }, [currentPosition.fen]);
 
   // 支招（采用强棋力深搜 + 原理解释 + 持久棋盘箭头）
@@ -3101,7 +3132,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         {/* 状态驱动底部操作栏（移动端贴底安全区，横向 px-2.5 与全宽棋盘视觉对齐）：
             1) 终局态：复盘本局 / 看谱或收藏 / 再来一局
             2) 正式评测局中：安静专注条 + 对局菜单（认输/提和/翻转/棋谱均收拢防误触）
-            3) 自由切磋局中：极简 3 键（悔棋 / 支招 / 更多） */}
+            3) 自由切磋局中：极简 3 键（支招 / 悔一步 / 更多） */}
         <div className="px-2.5 sm:px-0 pt-1">
         {endState && !sandboxBranch && !guidedActive ? (
           <div
@@ -3247,12 +3278,29 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             </button>
             <button
               type="button"
-              disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)}
+              disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0 || undoLimitReached)}
               onClick={handleUndo}
-              className="min-h-[46px] px-2 rounded-xl xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              title={
+                sandboxBranch
+                  ? '退回沙盒上一步'
+                  : escortMode
+                  ? '护航首战不限悔棋次数'
+                  : undoLimitReached
+                  ? `本局悔棋次数已用完（${MAX_UNDOS_PER_GAME}/${MAX_UNDOS_PER_GAME}）`
+                  : `本局剩余 ${undosRemaining} 次悔棋`
+              }
+              className="min-h-[46px] px-2 rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
             >
               <Undo2 className="w-4 h-4 shrink-0" />
-              <span>{sandboxBranch ? '退步' : '悔一步'}</span>
+              <span>
+                {sandboxBranch
+                  ? '退步'
+                  : escortMode
+                  ? '悔一步'
+                  : undoLimitReached
+                  ? `悔棋 ${MAX_UNDOS_PER_GAME}/${MAX_UNDOS_PER_GAME}`
+                  : `悔一步 · 剩${undosRemaining}`}
+              </span>
             </button>
             <button
               type="button"

@@ -45,7 +45,7 @@ import {
 } from '@xiangqix/core';
 import { AI_PROFILE_MAP, applyRankedMatchOutcome, getRankForElo } from '@xiangqix/core/data/rankSystem';
 import type { QuickAssessmentOutcome } from '@xiangqix/core/data/assessmentPack';
-import { consumeAiHintPoints, getLocalDateKey, grantIdempotentReward, normalizePointsWallet, performDailyCheckIn, POINTS_CONFIG } from '@xiangqix/core';
+import { consumeFeaturePoints, getLocalDateKey, grantIdempotentReward, normalizePointsWallet, performDailyCheckIn, POINTS_CONFIG } from '@xiangqix/core';
 import { initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import { getPaletteKey, getPaletteSwatch, resolveMode } from '@/styles/appearance';
 import {
@@ -516,12 +516,11 @@ export function handleConsumeFeature(params: {
   exemptReason?: string;
   customTitle?: string;
 }): boolean {
-  if (params.feature !== 'ai_hint') {
-    return true;
-  }
-  const res = consumeAiHintPoints(
+  const res = consumeFeaturePoints(
     state.progress.pointsWallet,
     {
+      feature: params.feature,
+      gameFingerprint: params.gameFingerprint,
       isExemptFree: params.isExemptFree,
       customTitle: params.customTitle,
     },
