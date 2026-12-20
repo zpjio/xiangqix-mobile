@@ -67,6 +67,7 @@ import { engineClient, extractMistakeCandidates } from '@/adapters/engineClient'
 import { detectGameHighlights } from '@xiangqix/core';
 import {
   formatGameFingerprint,
+  getAiHintQuotaInfo,
   QuotaFeatureId,
 } from '@xiangqix/core';
 import {
@@ -255,8 +256,19 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [sealDismissed, setSealDismissed] = useState(false);
   const [isBotThinking, setIsBotThinking] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [resumeDraft, setResumeDraft] = useState<ActiveMatchDraft | null>(() => loadActiveMatchDraft());
+  const [resumeDraft, setResumeDraft] = useState<ActiveMatchDraft | null>(() => {
+    const draft = loadActiveMatchDraft();
+    if (!draft) return null;
+    // 少于 4 手（不足 2 回合）多为随手试走，静默清理避免弹窗打扰
+    if (draft.movesIccs.length < 4) {
+      clearActiveMatchDraft();
+      return null;
+    }
+    return draft;
+  });
   const [activeHint, setActiveHint] = useState<ActiveHintState | null>(null);
+  const [hintsUsedInGame, setHintsUsedInGame] = useState(0);
+  const lastUndoAtRef = useRef<number>(0);
   const [postGameReviewedMoves, setPostGameReviewedMoves] = useState<MoveRecord[] | null>(null);
   const [postGameMistakeCount, setPostGameMistakeCount] = useState<number>(0);
   const [isPostGameScanning, setIsPostGameScanning] = useState<boolean>(false);
@@ -585,6 +597,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setMoveEffect(null);
     setEndState(extEnd);
     setSealDismissed(false);
+    setHintsUsedInGame(0);
     setLastMatchDelta(null);
     setPromotedBanner(null);
     setIsPromotionTrial(!!externalLoad.isPromotionTrial);
@@ -802,6 +815,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setSealDismissed(false);
     setIsBotThinking(false);
     setResumeDraft(null);
+    setHintsUsedInGame(0);
     onUpdatePrefs({
       difficulty: resumeDraft.difficulty,
       clockPreset: resumeDraft.clockPreset,
@@ -841,6 +855,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       const nextFen = serializeFen(board, turn, 0, 1);
       clearActiveMatchDraft();
       setResumeDraft(null);
+      setHintsUsedInGame(0);
       rankedRecordedRef.current = false;
       styleRecordedRef.current = false;
       playMatchRewardedRef.current = false;
@@ -2139,8 +2154,11 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     });
   };
 
-  // 悔棋（沙盒内先退沙盒步，主线退至己方上一步）
+  // 悔棋（沙盒内先退沙盒步，主线退至己方上一步；300ms 防连点误触）
   const handleUndo = () => {
+    const now = Date.now();
+    if (now - lastUndoAtRef.current < 300) return;
+    lastUndoAtRef.current = now;
     if (isBotThinking) {
       setIsBotThinking(false);
     }
@@ -2206,19 +2224,43 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   }, [currentPosition.fen]);
 
   // 支招（采用强棋力深搜 + 原理解释 + 持久棋盘箭头）
+  const MAX_HINTS_PER_GAME = 3;
+  const hintQuota = useMemo(() => getAiHintQuotaInfo(pointsWallet), [pointsWallet]);
+  const hintLimitReached = !escortMode && hintsUsedInGame >= MAX_HINTS_PER_GAME;
+
   const handleHint = async () => {
     if (endState && !isExploringVariation) return;
     if (isBotThinking || (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)) {
       showToast('请等待电脑应手后再使用支招');
       return;
     }
+    if (activeHint && activeHint.fen === currentPosition.fen) {
+      showToast('当前局面已给出支招提示，不重复扣分');
+      return;
+    }
+    if (hintLimitReached) {
+      showToast(`本局支招已达上限（${MAX_HINTS_PER_GAME}/${MAX_HINTS_PER_GAME}），局后可一键转入拆棋复盘`);
+      return;
+    }
+    const willSpendPoints = !escortMode && hintQuota.freeRemaining === 0;
     if (onConsumeFeature) {
       const ok = onConsumeFeature({
         feature: 'ai_hint',
         isExemptFree: escortMode,
         exemptReason: '护航首战支招免扣积分',
       });
-      if (!ok) return;
+      if (!ok) {
+        showToast(
+          `积分不足（支招需 ${hintQuota.cost} 积分，当前 ${hintQuota.balance} 积分），可前往个人中心每日签到领取`
+        );
+        return;
+      }
+      if (willSpendPoints) {
+        showToast(`已消耗 ${hintQuota.cost} 积分，正在推演最佳着法…`);
+      }
+    }
+    if (!escortMode) {
+      setHintsUsedInGame((c) => c + 1);
     }
     const targetFen = currentPosition.fen;
     setIsEvaluating(true);
@@ -2810,42 +2852,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       {/* 左侧主舞台：移动端全宽棋盘 + 贴底拇指操作坞，消除大屏底部悬空 */}
       <div className="min-w-0 flex-1 flex flex-col justify-between lg:justify-start gap-1.5 sm:gap-2">
         <div className="flex flex-col gap-1 sm:gap-2">
-        {/* 自动断点续盘横幅（检测到未完结实战存档时提供一键续弈） */}
-        {resumeDraft && moves.length === 0 && (
-          <div className="px-2.5 sm:px-0">
-          <div
-            className="xq-board-stage px-3.5 py-2.5 rounded-2xl xq-card flex items-center justify-between gap-2 text-xs"
-            style={{ borderColor: 'var(--xq-accent-gold)' }}
-          >
-            <div className="min-w-0 truncate xq-text-primary">
-              <span className="font-serif-sc font-semibold">检测到未完结对局</span>
-              <span className="mx-1.5 xq-text-muted" aria-hidden="true">·</span>
-              <span className="font-mono-tabular xq-text-secondary">
-                第 {resumeDraft.movesIccs.length} 手
-              </span>
-              <span className="hidden sm:inline xq-text-muted">
-                {' '}· {resumeDraft.redName} 对 {resumeDraft.blackName}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={handleResumeDraft}
-                className="min-h-[44px] px-3 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
-                继续对局
-              </button>
-              <button
-                type="button"
-                onClick={handleDiscardDraft}
-                className="min-h-[44px] px-2.5 rounded-lg xq-btn-secondary text-xs cursor-pointer whitespace-nowrap"
-              >
-                放弃
-              </button>
-            </div>
-          </div>
-          </div>
-        )}
+        {/* 未完结对局改为居中轻模态弹窗（>=4 手触发），不再挤压棋盘首屏高度 */}
 
         {/* Row 2 · 融合对手席位栏（内联吃子/定式 + 嵌入式 3px 胜率线） */}
         {renderSeatBar(topCamp, true)}
@@ -3208,32 +3215,49 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           <div className="xq-board-stage grid grid-cols-3 gap-2">
             <button
               type="button"
-              disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)}
-              onClick={handleUndo}
-              className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
-            >
-              <Undo2 className="w-4 h-4 shrink-0" />
-              <span>{sandboxBranch ? '退步' : '悔棋'}</span>
-            </button>
-            <button
-              type="button"
               disabled={
                 guidedActive ||
+                hintLimitReached ||
                 (!!endState && !isExploringVariation) ||
                 isBotThinking ||
                 (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)
               }
               onClick={handleHint}
-              title="本地引擎实时支招"
-              className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              title={
+                hintLimitReached
+                  ? `本局支招次数已用完（${MAX_HINTS_PER_GAME}/${MAX_HINTS_PER_GAME}）`
+                  : escortMode
+                  ? '护航首战支招免扣积分'
+                  : hintQuota.freeRemaining > 0
+                  ? `今日剩余 ${hintQuota.freeRemaining} 次免费支招（本局 ${hintsUsedInGame}/${MAX_HINTS_PER_GAME}）`
+                  : `每次支招消耗 ${hintQuota.cost} 积分（本局 ${hintsUsedInGame}/${MAX_HINTS_PER_GAME}）`
+              }
+              className="min-h-[46px] px-2 rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
             >
               <Lightbulb className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>支招</span>
+              <span>
+                {hintLimitReached
+                  ? `支招 ${MAX_HINTS_PER_GAME}/${MAX_HINTS_PER_GAME}`
+                  : escortMode
+                  ? '支招 · 免费'
+                  : hintQuota.freeRemaining > 0
+                  ? `支招 · 免${hintQuota.freeRemaining}`
+                  : `支招 · -${hintQuota.cost}分`}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)}
+              onClick={handleUndo}
+              className="min-h-[46px] px-2 rounded-xl xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+            >
+              <Undo2 className="w-4 h-4 shrink-0" />
+              <span>{sandboxBranch ? '退步' : '悔一步'}</span>
             </button>
             <button
               type="button"
               onClick={() => setMoreSheetOpen(true)}
-              className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
+              className="min-h-[46px] px-2 rounded-xl xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
             >
               <MoreHorizontal className="w-4 h-4 shrink-0" />
               <span>更多</span>
@@ -3584,6 +3608,51 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           });
         }}
       />
+
+      {/* 未完结对局居中确认弹窗（>=4 手触发，避免误走覆盖残局且不挤压首屏） */}
+      {resumeDraft && moves.length === 0 && !externalLoad && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="检测到未完结对局"
+          className="fixed inset-0 flex items-center justify-center p-4"
+          style={{ zIndex: 'var(--xq-z-sheet)', backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl xq-card border p-5 flex flex-col gap-4 shadow-2xl"
+            style={{ borderColor: 'var(--xq-accent-gold)' }}
+          >
+            <div className="flex flex-col gap-1.5">
+              <div className="text-base font-serif-sc font-bold xq-text-primary">
+                检测到未完结对局
+              </div>
+              <div className="text-xs xq-text-secondary leading-relaxed">
+                {resumeDraft.redName} 对 {resumeDraft.blackName} · 已进行至第{' '}
+                <span className="font-mono-tabular font-semibold xq-text-primary">
+                  {resumeDraft.movesIccs.length}
+                </span>{' '}
+                手，是否继续上次对局？
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleDiscardDraft}
+                className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                开启新局
+              </button>
+              <button
+                type="button"
+                onClick={handleResumeDraft}
+                className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                继续对局
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 防误触确认弹窗 */}
       <BottomSheetModal

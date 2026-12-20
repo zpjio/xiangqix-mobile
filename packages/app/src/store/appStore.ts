@@ -45,7 +45,7 @@ import {
 } from '@xiangqix/core';
 import { AI_PROFILE_MAP, applyRankedMatchOutcome, getRankForElo } from '@xiangqix/core/data/rankSystem';
 import type { QuickAssessmentOutcome } from '@xiangqix/core/data/assessmentPack';
-import { getLocalDateKey, grantIdempotentReward, normalizePointsWallet, performDailyCheckIn, POINTS_CONFIG } from '@xiangqix/core';
+import { consumeAiHintPoints, getLocalDateKey, grantIdempotentReward, normalizePointsWallet, performDailyCheckIn, POINTS_CONFIG } from '@xiangqix/core';
 import { initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import { getPaletteKey, getPaletteSwatch, resolveMode } from '@/styles/appearance';
 import {
@@ -509,13 +509,35 @@ export function handleJumpToRepertoire(payload: {
   if (originTab) setState({ returnTab: originTab });
 }
 
-export function handleConsumeFeature(_params: {
+export function handleConsumeFeature(params: {
   feature: 'ai_hint' | 'game_review' | 'puzzle_hint';
   gameFingerprint?: string;
   isExemptFree?: boolean;
   exemptReason?: string;
   customTitle?: string;
 }): boolean {
+  if (params.feature !== 'ai_hint') {
+    return true;
+  }
+  const res = consumeAiHintPoints(
+    state.progress.pointsWallet,
+    {
+      isExemptFree: params.isExemptFree,
+      customTitle: params.customTitle,
+    },
+    state.dayKey || getLocalDateKey()
+  );
+  if (!res.allowed) {
+    return false;
+  }
+  if (res.nextWallet !== state.progress.pointsWallet) {
+    const nextProgress: UserProgress = {
+      ...state.progress,
+      pointsWallet: res.nextWallet,
+    };
+    setState({ progress: nextProgress });
+    scheduleSaveProgress(nextProgress);
+  }
   return true;
 }
 

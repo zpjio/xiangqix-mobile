@@ -502,3 +502,124 @@ export async function syncPointsWalletWithMockDb(
     },
   };
 }
+
+export function getAiHintQuotaInfo(
+  rawWallet: Partial<PointsWalletState> | undefined | null,
+  dateKey = getLocalDateKey()
+): {
+  freeRemaining: number;
+  freeLimit: number;
+  cost: number;
+  balance: number;
+} {
+  const wallet = normalizePointsWallet(rawWallet, false, dateKey);
+  const freeLimit = POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint;
+  const freeRemaining = Math.max(0, freeLimit - wallet.dailyQuota.hintUsed);
+  return {
+    freeRemaining,
+    freeLimit,
+    cost: POINTS_CONFIG.FEATURE_COSTS.ai_hint,
+    balance: wallet.balance,
+  };
+}
+
+export function consumeAiHintPoints(
+  rawWallet: Partial<PointsWalletState> | undefined | null,
+  params: {
+    isExemptFree?: boolean;
+    customTitle?: string;
+  } = {},
+  dateKey = getLocalDateKey()
+): {
+  allowed: boolean;
+  usedFreeQuota: boolean;
+  cost: number;
+  remainingFreeQuota: number;
+  reason?: 'insufficient_points';
+  nextWallet: PointsWalletState;
+} {
+  const wallet = normalizePointsWallet(rawWallet, false, dateKey);
+  const freeLimit = POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint;
+  const cost = POINTS_CONFIG.FEATURE_COSTS.ai_hint;
+
+  if (params.isExemptFree) {
+    return {
+      allowed: true,
+      usedFreeQuota: true,
+      cost: 0,
+      remainingFreeQuota: Math.max(0, freeLimit - wallet.dailyQuota.hintUsed),
+      nextWallet: wallet,
+    };
+  }
+
+  const nextHintUsed = wallet.dailyQuota.hintUsed + 1;
+  if (wallet.dailyQuota.hintUsed < freeLimit) {
+    const nextWallet: PointsWalletState = {
+      ...wallet,
+      dailyQuota: {
+        ...wallet.dailyQuota,
+        hintUsed: nextHintUsed,
+      },
+      syncMeta: {
+        ...wallet.syncMeta,
+        version: wallet.syncMeta.version + 1,
+        pendingSync: true,
+      },
+    };
+    return {
+      allowed: true,
+      usedFreeQuota: true,
+      cost: 0,
+      remainingFreeQuota: Math.max(0, freeLimit - nextHintUsed),
+      nextWallet,
+    };
+  }
+
+  if (wallet.balance < cost) {
+    return {
+      allowed: false,
+      usedFreeQuota: false,
+      cost,
+      remainingFreeQuota: 0,
+      reason: 'insufficient_points',
+      nextWallet: wallet,
+    };
+  }
+
+  const now = Date.now();
+  const nextBalance = wallet.balance - cost;
+  const tx: PointsTransaction = {
+    id: makeTxId('ai_hint'),
+    type: 'spend',
+    action: 'ai_hint',
+    title: params.customTitle || '实战对弈 · 引擎支招',
+    amount: -cost,
+    balanceAfter: nextBalance,
+    createdAt: now,
+    idempotencyKey: `ai_hint:${dateKey}:${nextHintUsed}:${now}`,
+  };
+
+  const nextWallet: PointsWalletState = {
+    ...wallet,
+    balance: nextBalance,
+    totalSpent: wallet.totalSpent + cost,
+    dailyQuota: {
+      ...wallet.dailyQuota,
+      hintUsed: nextHintUsed,
+    },
+    ledger: [tx, ...wallet.ledger].slice(0, POINTS_CONFIG.MAX_LEDGER_ITEMS),
+    syncMeta: {
+      ...wallet.syncMeta,
+      version: wallet.syncMeta.version + 1,
+      pendingSync: true,
+    },
+  };
+
+  return {
+    allowed: true,
+    usedFreeQuota: false,
+    cost,
+    remainingFreeQuota: 0,
+    nextWallet,
+  };
+}
