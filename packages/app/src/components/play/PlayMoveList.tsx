@@ -12,7 +12,7 @@ export interface PlayMoveListProps {
 /**
  * 实战着法棋谱列表：桌面右栏与移动端棋谱抽屉共用的回合双列排布。
  */
-export const PlayMoveList: React.FC<PlayMoveListProps> = ({
+export const PlayMoveList: React.FC<PlayMoveListProps> = React.memo(({
   moves,
   activePly,
   onSelectPly,
@@ -67,4 +67,4 @@ export const PlayMoveList: React.FC<PlayMoveListProps> = ({
       })}
     </div>
   );
-};
+});

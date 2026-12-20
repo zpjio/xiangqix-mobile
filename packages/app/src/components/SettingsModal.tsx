@@ -511,10 +511,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <>
                 <span className="text-xs xq-text-secondary">仅重置界面与交互偏好</span>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <Button variant="secondary" onClick={() => setConfirmReset(false)}>
+                  <Button variant="secondary" size="sm" onClick={() => setConfirmReset(false)}>
                     取消
                   </Button>
-                  <Button variant="primary" onClick={handleResetDefaults}>
+                  <Button variant="primary" size="sm" onClick={handleResetDefaults}>
                     确认恢复
                   </Button>
                 </div>

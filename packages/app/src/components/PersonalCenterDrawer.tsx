@@ -21,7 +21,6 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  Trash2,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -29,19 +28,14 @@ import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import {
   AccountSessionState,
   EntitlementsResponse,
-  InboxMessageDto,
-  MessageCategory,
   MobileTab,
   UserPreferences,
   UserProgress,
 } from '@xiangqix/core';
 import {
   ApiProblemError,
-  deleteInboxMessage,
-  fetchInboxMessages,
   fetchInboxUnreadCount,
   fetchServerMeta,
-  markInboxMessagesRead,
 } from '@/adapters/backendApi';
 import {
   buildLocalArchiveDigest,
@@ -60,6 +54,7 @@ import { analyzeMistakeWeaknessProfile } from '@xiangqix/core';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
 import { syncSheetBodyScrollLock } from './ui/BottomSheetModal';
+import { InboxMessagesPane } from './account/InboxMessagesPane';
 import { LinkedDevicesCard } from './account/LinkedDevicesCard';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { MembershipSheet } from './MembershipSheet';
@@ -195,10 +190,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [deleteCompletedNotice, setDeleteCompletedNotice] = useState<string | null>(null);
   const [showEntitlementDetails, setShowEntitlementDetails] = useState(false);
   const [copiedDesktopUrl, setCopiedDesktopUrl] = useState(false);
-  const [inboxMessages, setInboxMessages] = useState<InboxMessageDto[]>([]);
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
-  const [inboxLoading, setInboxLoading] = useState(false);
-  const [inboxError, setInboxError] = useState<string | null>(null);
 
   const emailBound = Boolean(session.profile?.providers?.includes('email'));
   // 已绑定邮箱的掩码地址：邮箱登录时用 identifierMask，微信登录时用服务端回填的 maskedEmail。
@@ -306,43 +298,26 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       return;
     }
     setActivePane(initialSection === 'sync' ? 'sync' : 'home');
+    let alive = true;
     if (session.isLoggedIn) {
       setDeleteCompletedNotice(null);
       onRefreshCloud?.();
       void fetchServerMeta().then((m) => {
-        if (!m) return;
+        if (!alive || !m) return;
         setEmailBindEnabled(m.features.emailBindEnabled ?? true);
         setRedeemUiEnabled(Boolean(m.features.redeemUiEnabled));
         setBillingEnabled(Boolean(m.features.billingEnabled));
       });
       void fetchInboxUnreadCount()
-        .then((res) => setInboxUnreadCount(res.unreadCount))
+        .then((res) => {
+          if (alive) setInboxUnreadCount(res.unreadCount);
+        })
         .catch(() => {});
     }
-  }, [open, initialSection, session.isLoggedIn, onRefreshCloud]);
-
-  useEffect(() => {
-    if (!open || activePane !== 'messages' || !session.isLoggedIn) return;
-    let alive = true;
-    setInboxLoading(true);
-    setInboxError(null);
-    void fetchInboxMessages(40)
-      .then((res) => {
-        if (!alive) return;
-        setInboxMessages(res.messages);
-        setInboxUnreadCount(res.unreadCount);
-      })
-      .catch((err) => {
-        if (!alive) return;
-        setInboxError(err instanceof Error ? err.message : '加载消息失败');
-      })
-      .finally(() => {
-        if (alive) setInboxLoading(false);
-      });
     return () => {
       alive = false;
     };
-  }, [open, activePane, session.isLoggedIn]);
+  }, [open, initialSection, session.isLoggedIn, onRefreshCloud]);
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -888,187 +863,15 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
           {/* 板块：站内信消息中心 */}
           {activePane === 'messages' && (
-            <div className="flex flex-col gap-3">
-              {!session.isLoggedIn ? (
-                <div
-                  className="rounded-2xl xq-surface border p-5 text-center space-y-3"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <div className="text-xs xq-text-secondary">
-                    登录后即可查看会员动态、版本通知与双端同步消息。
-                  </div>
-                  <Button variant="primary" size="sm" onClick={onOpenLogin}>
-                    立即登录
-                  </Button>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold xq-text-primary">
-                      站内消息 {inboxUnreadCount > 0 ? `(${inboxUnreadCount} 未读)` : ''}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {inboxUnreadCount > 0 && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            setInboxMessages((prev) => prev.map((m) => ({ ...m, read: true })));
-                            setInboxUnreadCount(0);
-                            void markInboxMessagesRead({ all: true }).catch(() => {});
-                          }}
-                        >
-                          全部已读
-                        </Button>
-                      )}
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={inboxLoading}
-                        onClick={() => {
-                          setInboxLoading(true);
-                          void fetchInboxMessages(40)
-                            .then((res) => {
-                              setInboxMessages(res.messages);
-                              setInboxUnreadCount(res.unreadCount);
-                            })
-                            .finally(() => setInboxLoading(false));
-                        }}
-                        aria-label="刷新消息"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${inboxLoading ? 'animate-spin' : ''}`} />
-                      </Button>
-                    </div>
-                  </div>
-
-                  {inboxError && (
-                    <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>
-                      {inboxError}
-                    </div>
-                  )}
-
-                  {inboxLoading && inboxMessages.length === 0 ? (
-                    <div className="py-10 text-center text-xs xq-text-muted">加载消息中…</div>
-                  ) : inboxMessages.length === 0 ? (
-                    <div
-                      className="rounded-2xl xq-surface border py-10 text-center text-xs xq-text-muted"
-                      style={{ borderColor: 'var(--xq-border-subtle)' }}
-                    >
-                      暂无站内信通知
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {inboxMessages.map((msg) => {
-                        const catLabel: Record<MessageCategory, string> = {
-                          membership: '会员',
-                          promo: '优惠',
-                          content: '谱库',
-                          system: '系统',
-                        };
-                        const allowUpgradeAction =
-                          msg.actionType === 'open_upgrade' && canShowH5Billing;
-                        const allowSyncAction = msg.actionType === 'open_sync';
-                        const allowUrlAction =
-                          msg.actionType === 'open_url' &&
-                          Boolean(msg.actionTarget) &&
-                          process.env.TARO_ENV !== 'weapp';
-
-                        return (
-                          <div
-                            key={`${msg.source}:${msg.id}`}
-                            onClick={() => {
-                              if (!msg.read) {
-                                setInboxMessages((prev) =>
-                                  prev.map((m) =>
-                                    m.id === msg.id && m.source === msg.source
-                                      ? { ...m, read: true }
-                                      : m
-                                  )
-                                );
-                                setInboxUnreadCount((c) => Math.max(0, c - 1));
-                                void markInboxMessagesRead({
-                                  items: [{ id: msg.id, source: msg.source }],
-                                }).catch(() => {});
-                              }
-                            }}
-                            className="rounded-2xl xq-surface border p-3.5 space-y-1.5"
-                            style={{
-                              borderColor: msg.read
-                                ? 'var(--xq-border-subtle)'
-                                : 'var(--xq-accent-gold)',
-                            }}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                {!msg.read && (
-                                  <span
-                                    className="w-2 h-2 rounded-full shrink-0"
-                                    style={{ backgroundColor: 'var(--xq-accent-gold)' }}
-                                  />
-                                )}
-                                <span className="px-1.5 py-0.5 rounded text-xs xq-elevated xq-text-secondary shrink-0">
-                                  {catLabel[msg.category] || '系统'}
-                                </span>
-                                <span className="text-xs font-semibold xq-text-primary truncate">
-                                  {msg.title}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <span className="text-xs xq-text-muted font-mono-tabular">
-                                  {formatLedgerDate(msg.createdAt)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setInboxMessages((prev) =>
-                                      prev.filter(
-                                        (m) => !(m.id === msg.id && m.source === msg.source)
-                                      )
-                                    );
-                                    if (!msg.read) {
-                                      setInboxUnreadCount((c) => Math.max(0, c - 1));
-                                    }
-                                    void deleteInboxMessage(msg.source, msg.id).catch(() => {});
-                                  }}
-                                  className="p-1 xq-text-muted hover:text-[var(--xq-accent-crimson)] cursor-pointer"
-                                  aria-label="删除消息"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                            <div className="text-xs xq-text-secondary leading-relaxed whitespace-pre-wrap">
-                              {msg.body}
-                            </div>
-                            {(allowUpgradeAction || allowSyncAction || allowUrlAction) && (
-                              <div className="pt-1">
-                                <Button
-                                  variant="primary"
-                                  size="sm"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (allowUpgradeAction) {
-                                      setShowMembershipSheet(true);
-                                    } else if (allowSyncAction) {
-                                      setActivePane('sync');
-                                    } else if (allowUrlAction && msg.actionTarget && typeof window !== 'undefined') {
-                                      window.open(msg.actionTarget, '_blank', 'noopener,noreferrer');
-                                    }
-                                  }}
-                                >
-                                  {msg.actionLabel || '前往查看'}
-                                </Button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+            <InboxMessagesPane
+              isLoggedIn={session.isLoggedIn}
+              canShowH5Billing={canShowH5Billing}
+              unreadCount={inboxUnreadCount}
+              onUnreadCountChange={setInboxUnreadCount}
+              onOpenLogin={onOpenLogin}
+              onOpenMembership={() => setShowMembershipSheet(true)}
+              onOpenSync={() => setActivePane('sync')}
+            />
           )}
 
           {/* 板块一：棋力档案与快捷资产 */}

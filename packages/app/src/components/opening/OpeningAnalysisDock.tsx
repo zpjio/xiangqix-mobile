@@ -101,21 +101,15 @@ export const OpeningAnalysisDock: React.FC<OpeningAnalysisDockProps> = (props) =
   } = props;
 
   if (tab !== 'book') {
-    const retryButtons = (mistakeList.length > (variant === 'desktop' ? 6 : 0)
-      ? variant === 'desktop'
-        ? mistakeList.slice(0, 6)
-        : mistakeList
-      : mistakeList
-    ).map((m) => {
-      const isRetryingThis = variant === 'desktop' && retryMistake?.ply === m.ply;
+    const visibleMistakes = variant === 'desktop' ? mistakeList.slice(0, 6) : mistakeList;
+    const retryButtons = visibleMistakes.map((m) => {
+      const isRetryingThis = retryMistake?.ply === m.ply;
       return (
         <button
           key={m.id}
           type="button"
           onClick={() => onStartRetryMistake(m)}
-          className={`${
-            variant === 'desktop' ? 'min-h-[40px] sm:min-h-[36px] px-2.5' : 'min-h-[40px] sm:min-h-[36px] px-2.5'
-          } rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+          className={`min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
             isRetryingThis
               ? 'xq-btn-primary font-semibold'
               : 'xq-surface xq-text-primary hover:bg-[var(--xq-bg-hover)]'

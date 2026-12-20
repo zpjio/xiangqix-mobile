@@ -337,6 +337,19 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
   // 移动端抽屉与防误触确认弹窗
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+
+  const handleSelectMovePlyDesktop = useCallback((ply: number) => {
+    setSandboxBranch(null);
+    setPendingTapTarget(null);
+    setActivePly(ply);
+  }, []);
+
+  const handleSelectMovePlyMobile = useCallback((ply: number) => {
+    setSandboxBranch(null);
+    setPendingTapTarget(null);
+    setActivePly(ply);
+    setMobileSheetOpen(false);
+  }, []);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [setupSheetOpen, setSetupSheetOpen] = useState(false);
   const [setupDraftMode, setSetupDraftMode] = useState<PlayOpponentMode>('ai');
@@ -3295,11 +3308,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               moves={moves}
               activePly={activePly}
               variant="desktop"
-              onSelectPly={(ply) => {
-                setSandboxBranch(null);
-                setPendingTapTarget(null);
-                setActivePly(ply);
-              }}
+              onSelectPly={handleSelectMovePlyDesktop}
             />
           )}
         </div>
@@ -3446,12 +3455,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 moves={moves}
                 activePly={activePly}
                 variant="mobile"
-                onSelectPly={(ply) => {
-                  setSandboxBranch(null);
-                  setPendingTapTarget(null);
-                  setActivePly(ply);
-                  setMobileSheetOpen(false);
-                }}
+                onSelectPly={handleSelectMovePlyMobile}
               />
             </div>
           )}
