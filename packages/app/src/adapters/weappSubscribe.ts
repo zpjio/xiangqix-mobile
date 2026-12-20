@@ -19,6 +19,10 @@ export function hasConfiguredWeappSubscribeTemplates(): boolean {
   return process.env.TARO_ENV === 'weapp' && getConfiguredWeappSubscribeScenes().length > 0;
 }
 
+export function isWeappSubscribeSceneConfigured(scene: WeappSubscribeScene): boolean {
+  return process.env.TARO_ENV === 'weapp' && SCENE_TEMPLATE_IDS[scene].length > 0;
+}
+
 export interface WeappSubscribeResult {
   ok: boolean;
   acceptedScenes: WeappSubscribeScene[];

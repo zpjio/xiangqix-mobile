@@ -17,6 +17,10 @@ import {
   parseFen,
 } from '@xiangqix/core';
 import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '@/adapters/soundEffects';
+import {
+  isWeappSubscribeSceneConfigured,
+  requestWeappSubscribe,
+} from '@/adapters/weappSubscribe';
 import { BoardArrow, XiangqiBoard } from '@/components/board/XiangqiBoard';
 
 interface QuickAssessmentRunnerProps {
@@ -71,6 +75,8 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   } | null>(null);
   const [tapHint, setTapHint] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<QuickAssessmentOutcome | null>(null);
+  const [subscribeNotice, setSubscribeNotice] = useState<string | null>(null);
+  const [subscribing, setSubscribing] = useState(false);
 
   const question = QUICK_ASSESSMENT_QUESTIONS[currentIdx];
   const baseParsed = useMemo(() => parseFen(question.fen), [question.fen]);
@@ -360,6 +366,38 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
           </div>
 
           <p className="text-[13px] leading-relaxed xq-text-secondary">{outcome.weakSummary}</p>
+
+          {isWeappSubscribeSceneConfigured('daily_train') && (
+            <div
+              className="rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5"
+              style={{
+                borderColor: 'var(--xq-border-subtle)',
+                background: 'var(--xq-bg-surface)',
+              }}
+            >
+              <div className="min-w-0 flex flex-col gap-0.5">
+                <div className="text-xs font-semibold xq-text-primary">
+                  每日 3 题巩固错题
+                </div>
+                <div className="text-xs xq-text-muted">
+                  {subscribeNotice || '开启微信服务通知，按复习节奏提醒练棋'}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={subscribing}
+                onClick={() => {
+                  setSubscribing(true);
+                  void requestWeappSubscribe(['daily_train'])
+                    .then((res) => setSubscribeNotice(res.message))
+                    .finally(() => setSubscribing(false));
+                }}
+                className="min-h-[34px] px-3 rounded-lg xq-btn-secondary text-xs font-semibold shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
+              >
+                {subscribing ? '授权中…' : '开启提醒'}
+              </button>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <button

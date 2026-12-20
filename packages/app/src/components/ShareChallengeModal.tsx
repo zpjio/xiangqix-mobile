@@ -5,6 +5,10 @@ import { BoardMaterial } from '@xiangqix/core';
 import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import { renderQrDataUrlCrossPlatform, shareOrDownloadDuelPoster } from '@/adapters/shareCardCanvas';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
+import {
+  isWeappSubscribeSceneConfigured,
+  requestWeappSubscribe,
+} from '@/adapters/weappSubscribe';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { buildDuelCommandText } from '@xiangqix/core';
 import { BoardMatrix } from '@xiangqix/core';
@@ -50,6 +54,8 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedMode, setCopiedMode] = useState<'cmd' | 'url' | 'desktop' | 'err' | null>(null);
   const [exportingPoster, setExportingPoster] = useState(false);
+  const [challengeSubNote, setChallengeSubNote] = useState<string | null>(null);
+  const [subscribingChallenge, setSubscribingChallenge] = useState(false);
   const [shareMode, setShareMode] = useState<'duel' | 'mystery'>(defaultMode);
   const copyTimerRef = React.useRef<number | null>(null);
 
@@ -267,6 +273,24 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
             <Share2 className="w-4 h-4 shrink-0" />
             <span>{isMystery ? '直接转发残局给微信好友' : '直接转发棋局给微信好友'}</span>
           </TaroButton>
+        )}
+
+        {isWeappSubscribeSceneConfigured('challenge') && (
+          <button
+            type="button"
+            disabled={subscribingChallenge}
+            onClick={() => {
+              setSubscribingChallenge(true);
+              void requestWeappSubscribe(['challenge'])
+                .then((res) => setChallengeSubNote(res.message))
+                .finally(() => setSubscribingChallenge(false));
+            }}
+            className="w-full min-h-[38px] px-4 rounded-xl xq-btn-secondary text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            {subscribingChallenge
+              ? '正在调起微信订阅…'
+              : challengeSubNote || '好友应战时通过微信「服务通知」提醒我'}
+          </button>
         )}
 
         <button
