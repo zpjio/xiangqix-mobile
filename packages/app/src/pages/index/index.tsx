@@ -1,6 +1,6 @@
 import React from 'react';
 import { useDidShow, useLoad, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
-import { getActiveWeappSharePayload } from '@/adapters/weappShareContext';
+import { getActiveWeappSharePayload, getActiveWeappTimelineShare } from '@/adapters/weappShareContext';
 import { ChallengeWorkspace } from '@/components/ChallengeWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
@@ -52,9 +52,7 @@ const WeappChallengePage: React.FC = () => {
     };
   });
 
-  useShareTimeline(() => ({
-    title: '象棋X — 3 分钟测棋力，口袋拆棋复盘',
-  }));
+  useShareTimeline(() => getActiveWeappTimelineShare('象棋X — 3 分钟测棋力，口袋拆棋复盘'));
 
   return (
     <TabPageShell pageTab="challenge">

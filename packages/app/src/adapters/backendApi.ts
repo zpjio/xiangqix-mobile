@@ -876,6 +876,26 @@ export async function markInboxMessagesRead(params: {
   });
 }
 
+export interface DesktopHandoffApiRequest {
+  title: string;
+  pgn: string;
+  currentPly?: number;
+  totalMoves?: number;
+  branchCount?: number;
+  annotationCount?: number;
+}
+
+export async function sendDesktopHandoff(
+  payload: DesktopHandoffApiRequest
+): Promise<{ ok: boolean; messageId: string }> {
+  return await authorizedJson<{ ok: boolean; messageId: string }>({
+    path: '/v1/messages/handoff',
+    method: 'POST',
+    data: payload,
+    fallbackError: '发送到桌面端失败，请稍后重试',
+  });
+}
+
 export async function reportWeappSubscriptions(
   subscriptions: Array<{ templateId: string; scene: string }>
 ): Promise<boolean> {

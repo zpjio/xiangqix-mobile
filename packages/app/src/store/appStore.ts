@@ -70,6 +70,7 @@ import {
   subscribeAuthInvalidated,
   updateRemoteProfile,
 } from '@/adapters/backendApi';
+import { flushPendingWeappSubscriptions } from '@/adapters/weappSubscribe';
 import type { ExternalLoadPayload } from '@/components/PlayWorkspace';
 import type { StudyLoadPayload } from '@/components/OpeningWorkspace';
 import type { PersonalCenterSection } from '@/components/PersonalCenterDrawer';
@@ -239,6 +240,7 @@ export function setStoreOnlineState(online: boolean): void {
   setState({ isOnline: online });
   if (online && wasOffline && state.accountSession.isLoggedIn && getStoredAccessToken()) {
     scheduleAutoCloudSync(800);
+    void flushPendingWeappSubscriptions();
   }
 }
 
@@ -1318,6 +1320,7 @@ export function handleLoginSuccess(payload: {
   scheduleSaveSession(nextSession);
 
   void handleRefreshCloudState();
+  void flushPendingWeappSubscriptions();
   handleTriggerSync();
 }
 

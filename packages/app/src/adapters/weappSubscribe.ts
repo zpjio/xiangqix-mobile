@@ -1,5 +1,54 @@
 import Taro from '@tarojs/taro';
-import { reportWeappSubscriptions } from './backendApi';
+import { getStoredAccessToken, reportWeappSubscriptions } from './backendApi';
+import { taroStorage } from './taroAdapter';
+
+const PENDING_SUBS_KEY = 'xqx_pending_weapp_subs_v1';
+
+interface PendingWeappSubscription {
+  templateId: string;
+  scene: WeappSubscribeScene;
+}
+
+function readPendingSubs(): PendingWeappSubscription[] {
+  try {
+    const raw = taroStorage.getItem(PENDING_SUBS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is PendingWeappSubscription =>
+        Boolean(item && typeof item.templateId === 'string' && typeof item.scene === 'string')
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writePendingSubs(items: PendingWeappSubscription[]): void {
+  try {
+    if (items.length === 0) {
+      taroStorage.removeItem(PENDING_SUBS_KEY);
+    } else {
+      taroStorage.setItem(PENDING_SUBS_KEY, JSON.stringify(items.slice(-20)));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * 将未登录或弱网期间暂存的微信订阅授权补报到服务端（登录成功或网络恢复时自动调用）。
+ */
+export async function flushPendingWeappSubscriptions(): Promise<boolean> {
+  if (process.env.TARO_ENV !== 'weapp' || !getStoredAccessToken()) return false;
+  const pending = readPendingSubs();
+  if (pending.length === 0) return false;
+  const ok = await reportWeappSubscriptions(pending);
+  if (ok) {
+    writePendingSubs([]);
+  }
+  return ok;
+}
 
 export type WeappSubscribeScene = 'daily_train' | 'challenge' | 'account';
 
@@ -58,11 +107,17 @@ export async function requestWeappSubscribe(
         message: '未开启微信服务提醒，可随时在此重新订阅',
       };
     }
-    void reportWeappSubscriptions(accepted);
+    const loggedIn = Boolean(getStoredAccessToken());
+    const reported = loggedIn ? await reportWeappSubscriptions(accepted) : false;
+    if (!reported) {
+      writePendingSubs([...readPendingSubs(), ...accepted]);
+    }
     return {
       ok: true,
       acceptedScenes: accepted.map((a) => a.scene),
-      message: '已开启微信提醒（将通过微信「服务通知」发送）',
+      message: loggedIn
+        ? '已开启微信提醒（将通过微信「服务通知」发送）'
+        : '已记录微信授权，登录账号后将自动生效',
     };
   } catch {
     return {

@@ -1,5 +1,5 @@
 import { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
-import { getActiveWeappSharePayload } from '@/adapters/weappShareContext';
+import { getActiveWeappSharePayload, getActiveWeappTimelineShare } from '@/adapters/weappShareContext';
 import { OpeningWorkspace } from '@/components/OpeningWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
@@ -45,9 +45,7 @@ export default function PackageOpeningPage() {
     };
   });
 
-  useShareTimeline(() => ({
-    title: '象棋X · 拆棋复盘与全盘诊断',
-  }));
+  useShareTimeline(() => getActiveWeappTimelineShare('象棋X · 拆棋复盘与全盘诊断'));
 
   return (
     <TabPageShell pageTab="opening">

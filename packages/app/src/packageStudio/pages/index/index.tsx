@@ -1,5 +1,5 @@
 import { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
-import { getActiveWeappSharePayload } from '@/adapters/weappShareContext';
+import { getActiveWeappSharePayload, getActiveWeappTimelineShare } from '@/adapters/weappShareContext';
 import { StudioWorkspace } from '@/components/StudioWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
@@ -45,9 +45,7 @@ export default function PackageStudioPage() {
     };
   });
 
-  useShareTimeline(() => ({
-    title: '象棋X · 摆局工坊与棋谱档案',
-  }));
+  useShareTimeline(() => getActiveWeappTimelineShare('象棋X · 摆局工坊与棋谱档案'));
 
   return (
     <TabPageShell pageTab="studio">

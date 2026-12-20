@@ -13,3 +13,14 @@ export function setActiveWeappSharePayload(payload: ActiveWeappSharePayload | nu
 export function getActiveWeappSharePayload(): ActiveWeappSharePayload | null {
   return activeSharePayload;
 }
+
+export function getActiveWeappTimelineShare(defaultTitle: string): { title: string; query?: string } {
+  if (!activeSharePayload) {
+    return { title: defaultTitle };
+  }
+  const qIdx = activeSharePayload.path.indexOf('?');
+  const query = qIdx >= 0 ? activeSharePayload.path.slice(qIdx + 1) : undefined;
+  return query
+    ? { title: activeSharePayload.title, query }
+    : { title: activeSharePayload.title };
+}

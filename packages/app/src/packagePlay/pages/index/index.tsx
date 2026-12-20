@@ -1,5 +1,5 @@
 import { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
-import { getActiveWeappSharePayload } from '@/adapters/weappShareContext';
+import { getActiveWeappSharePayload, getActiveWeappTimelineShare } from '@/adapters/weappShareContext';
 import { PlayWorkspace } from '@/components/PlayWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
@@ -42,9 +42,7 @@ export default function PackagePlayPage() {
     };
   });
 
-  useShareTimeline(() => ({
-    title: '象棋X · 实战对弈与段位定级',
-  }));
+  useShareTimeline(() => getActiveWeappTimelineShare('象棋X · 实战对弈与段位定级'));
 
   return (
     <TabPageShell pageTab="play">

@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileText, Link2, Monitor, Share2 } from 'lucide-react';
 import { buildDesktopShareUrl, DuelSharePayload } from '@xiangqix/core';
+import { sendDesktopHandoff } from '@/adapters/backendApi';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
+import { setLoginModalOpen, useAppStoreSelector } from '@/store/appStore';
 import { BottomSheetModal } from './ui';
 import { OFFICIAL_WEBSITE_URL } from './WeappContactButton';
 
@@ -30,7 +32,27 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
   payload,
   onClose,
 }) => {
+  const isLoggedIn = useAppStoreSelector((s) => s.accountSession.isLoggedIn);
   const [copiedKey, setCopiedKey] = useState<'link' | 'pgn' | 'website' | null>(null);
+  const [sendingDesktop, setSendingDesktop] = useState(false);
+  const [sendFeedback, setSendFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(
+    null
+  );
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setSendFeedback(null);
+      setSendingDesktop(false);
+    }
+  }, [open]);
+
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    },
+    []
+  );
 
   const desktopUrl = useMemo(() => {
     if (!payload) return '';
@@ -52,7 +74,42 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
     const ok = await copyTextCrossPlatform(text);
     if (!ok) return;
     setCopiedKey(kind);
-    setTimeout(() => setCopiedKey((prev) => (prev === kind ? null : prev)), 2200);
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = setTimeout(() => {
+      setCopiedKey((prev) => (prev === kind ? null : prev));
+      copiedTimerRef.current = null;
+    }, 2200);
+  };
+
+  const handleSendToDesktop = async () => {
+    if (!payload || sendingDesktop) return;
+    if (!isLoggedIn) {
+      setLoginModalOpen(true);
+      return;
+    }
+    setSendingDesktop(true);
+    setSendFeedback(null);
+    try {
+      await sendDesktopHandoff({
+        title: payload.title,
+        pgn: payload.pgnText,
+        currentPly: payload.currentPly,
+        totalMoves: payload.movesIccs.length,
+        branchCount: payload.branchCount,
+        annotationCount: payload.annotationCount,
+      });
+      setSendFeedback({
+        kind: 'ok',
+        text: '已推送到桌面版消息中心，切回电脑点顶栏铃铛即可直接打开',
+      });
+    } catch (err) {
+      setSendFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : '推送失败，请改用下方复制链接',
+      });
+    } finally {
+      setSendingDesktop(false);
+    }
   };
 
   if (!payload) return null;
@@ -93,16 +150,80 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
           </div>
         </div>
 
-        {/* 核心双操作：复制续拆链接（主） + 复制棋谱（副） */}
+        {/* 核心操作：已登录一键直推桌面端消息中心；保留复制续拆链接/棋谱作为免登录兜底 */}
         <div className="flex flex-col gap-2.5">
-          <button
-            type="button"
-            onClick={() => handleCopy('link', desktopUrl)}
-            className="w-full min-h-[46px] px-4 rounded-xl text-sm font-semibold xq-btn-primary transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
-          >
-            {copiedKey === 'link' ? <Check className="w-4 h-4 shrink-0" /> : <Link2 className="w-4 h-4 shrink-0" />}
-            <span>{copiedKey === 'link' ? '已复制，在电脑浏览器打开即可' : '复制续拆链接'}</span>
-          </button>
+          {isLoggedIn ? (
+            <>
+              <button
+                type="button"
+                disabled={sendingDesktop}
+                onClick={() => void handleSendToDesktop()}
+                className="w-full min-h-[46px] px-4 rounded-xl text-sm font-semibold xq-btn-primary transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                {sendFeedback?.kind === 'ok' ? (
+                  <Check className="w-4 h-4 shrink-0" />
+                ) : (
+                  <Monitor className="w-4 h-4 shrink-0" />
+                )}
+                <span>
+                  {sendingDesktop
+                    ? '正在推送至桌面端…'
+                    : sendFeedback?.kind === 'ok'
+                    ? '已发送到桌面版消息中心'
+                    : '一键发送到桌面版'}
+                </span>
+              </button>
+              {sendFeedback && (
+                <div
+                  className="rounded-xl border px-3 py-2 text-xs leading-relaxed"
+                  style={{
+                    background: 'var(--xq-bg-surface)',
+                    borderColor:
+                      sendFeedback.kind === 'ok'
+                        ? 'var(--xq-accent-jade)'
+                        : 'var(--xq-accent-crimson)',
+                    color:
+                      sendFeedback.kind === 'ok'
+                        ? 'var(--xq-accent-jade)'
+                        : 'var(--xq-accent-crimson)',
+                  }}
+                >
+                  {sendFeedback.text}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => handleCopy('link', desktopUrl)}
+                className="w-full min-h-[44px] px-4 rounded-xl xq-btn-secondary transition-colors inline-flex items-center justify-center gap-2 text-[13px] font-medium whitespace-nowrap cursor-pointer"
+              >
+                {copiedKey === 'link' ? (
+                  <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                ) : (
+                  <Link2 className="w-4 h-4 shrink-0 xq-text-secondary" />
+                )}
+                <span>{copiedKey === 'link' ? '已复制，在电脑浏览器打开即可' : '复制续拆链接'}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => handleCopy('link', desktopUrl)}
+                className="w-full min-h-[46px] px-4 rounded-xl text-sm font-semibold xq-btn-primary transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+              >
+                {copiedKey === 'link' ? <Check className="w-4 h-4 shrink-0" /> : <Link2 className="w-4 h-4 shrink-0" />}
+                <span>{copiedKey === 'link' ? '已复制，在电脑浏览器打开即可' : '复制续拆链接'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLoginModalOpen(true)}
+                className="w-full min-h-[44px] px-4 rounded-xl xq-btn-secondary transition-colors inline-flex items-center justify-center gap-2 text-[13px] font-medium whitespace-nowrap cursor-pointer"
+              >
+                <Monitor className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span>登录账号，一键推送到桌面版直接打开</span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
