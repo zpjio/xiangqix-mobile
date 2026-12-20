@@ -547,6 +547,7 @@ export function handleCompletePlayMatch(plyCount: number): void {
     title: '每日对弈完赛任务',
     amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_play,
     idempotencyKey: `daily_play:${state.dayKey || getLocalDateKey()}`,
+    dailyTaskId: 'daily_play',
   });
 }
 
@@ -816,6 +817,7 @@ export function handleMasterTactic(tacticId: string, attempts: number): void {
     amount: POINTS_CONFIG.MILESTONE_REWARDS.tactic_first,
     idempotencyKey: `tactic_first:${tacticId}`,
   });
+  awardDailyPuzzleTask();
 }
 
 export function handleClearEndgame(endgameId: string, steps: number): void {
@@ -839,6 +841,7 @@ export function handleClearEndgame(endgameId: string, steps: number): void {
     amount: POINTS_CONFIG.MILESTONE_REWARDS.endgame_first,
     idempotencyKey: `endgame_first:${endgameId}`,
   });
+  awardDailyPuzzleTask();
 }
 
 export function handleClearBlindfold(drillId: string, attempts: number): void {
@@ -918,6 +921,7 @@ export function handleReviewMistakeOutcome(id: string, success: boolean): void {
       title: '每日错题复盘',
       amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_mistake,
       idempotencyKey: `daily_mistake:${state.dayKey || getLocalDateKey()}`,
+      dailyTaskId: 'daily_mistake',
     });
   }
 }
@@ -1005,12 +1009,25 @@ function awardProgressPoints(params: {
   title: string;
   amount: number;
   idempotencyKey: string;
+  dailyTaskId?: 'daily_play' | 'daily_puzzle' | 'daily_mistake';
 }): void {
-  const granted = grantIdempotentReward(normalizePointsWallet(state.progress.pointsWallet), params);
+  const today = state.dayKey || getLocalDateKey();
+  const granted = grantIdempotentReward(normalizePointsWallet(state.progress.pointsWallet, false, today), params);
   if (!granted.granted) return;
   const nextProgress: UserProgress = { ...state.progress, pointsWallet: granted.nextWallet };
   setState({ progress: nextProgress });
   scheduleSaveProgress(nextProgress);
+}
+
+function awardDailyPuzzleTask(): void {
+  const today = state.dayKey || getLocalDateKey();
+  awardProgressPoints({
+    action: 'daily_puzzle',
+    title: '每日专题闯关任务',
+    amount: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_puzzle,
+    idempotencyKey: `daily_puzzle:${today}`,
+    dailyTaskId: 'daily_puzzle',
+  });
 }
 
 export function handleRecordRankedResult(
@@ -1070,6 +1087,7 @@ export function handleClearAntiTrap(scenarioId: string, rounds: number): void {
     amount: POINTS_CONFIG.MILESTONE_REWARDS.opening_first,
     idempotencyKey: `anti_trap_first:${scenarioId}`,
   });
+  awardDailyPuzzleTask();
 }
 
 export function handleApplyQuickAssessment(

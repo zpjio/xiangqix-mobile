@@ -546,6 +546,17 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               nextCheckIn={nextCheckIn}
               checkInNotice={checkInNotice}
               onDailyCheckIn={handleDailyCheckInClick}
+              onGoDailyTask={(target) => {
+                onClose();
+                if (target === 'play') {
+                  onNavigateTab('play');
+                } else if (target === 'mistake') {
+                  if (onOpenChallengeShortcut) onOpenChallengeShortcut('mistakes');
+                  else onNavigateTab('challenge');
+                } else {
+                  onNavigateTab('challenge');
+                }
+              }}
             />
           </div>
 

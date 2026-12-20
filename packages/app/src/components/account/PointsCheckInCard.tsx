@@ -5,12 +5,17 @@ import {
   ChevronDown,
   ChevronUp,
   Coins,
+  Sparkles,
 } from 'lucide-react';
 import {
   getFeatureQuotaInfo,
+  getLocalDateKey,
+  POINTS_CONFIG,
   PointsWalletState,
 } from '@xiangqix/core';
 import { Button } from '../ui/Button';
+
+export type DailyTaskTarget = 'play' | 'puzzle' | 'mistake';
 
 export interface PointsCheckInCardProps {
   wallet: PointsWalletState;
@@ -21,6 +26,7 @@ export interface PointsCheckInCardProps {
   };
   checkInNotice: string | null;
   onDailyCheckIn: () => void;
+  onGoDailyTask?: (target: DailyTaskTarget) => void;
 }
 
 function formatLedgerDate(ts: number): string {
@@ -38,9 +44,12 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
   nextCheckIn,
   checkInNotice,
   onDailyCheckIn,
+  onGoDailyTask,
 }) => {
+  const [tasksExpanded, setTasksExpanded] = useState(false);
   const [ledgerExpanded, setLedgerExpanded] = useState(false);
 
+  const today = getLocalDateKey();
   const recentLedger = useMemo(() => wallet.ledger.slice(0, 5), [wallet.ledger]);
   const aiHintQuota = useMemo(() => getFeatureQuotaInfo(wallet, 'ai_hint'), [wallet]);
   const reviewQuota = useMemo(() => getFeatureQuotaInfo(wallet, 'game_review'), [wallet]);
@@ -51,6 +60,41 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
     { key: 'game_review', label: '复盘', info: reviewQuota },
     { key: 'puzzle_hint', label: '残局', info: puzzleQuota },
   ];
+
+  const dailyTasks = useMemo(() => {
+    const isClaimed = (id: 'daily_play' | 'daily_puzzle' | 'daily_mistake') =>
+      Boolean(wallet.dailyTasksClaimed[`${today}:${id}`]) ||
+      wallet.ledger.some((tx) => tx.idempotencyKey === `${id}:${today}`);
+
+    return [
+      {
+        id: 'daily_play' as const,
+        target: 'play' as DailyTaskTarget,
+        title: '实战对弈（≥10 手）',
+        reward: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_play,
+        actionLabel: '去对弈',
+        done: isClaimed('daily_play'),
+      },
+      {
+        id: 'daily_puzzle' as const,
+        target: 'puzzle' as DailyTaskTarget,
+        title: '完成 1 道专题闯关',
+        reward: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_puzzle,
+        actionLabel: '去闯关',
+        done: isClaimed('daily_puzzle'),
+      },
+      {
+        id: 'daily_mistake' as const,
+        target: 'mistake' as DailyTaskTarget,
+        title: '巩固复盘 1 道错题',
+        reward: POINTS_CONFIG.DAILY_TASK_REWARDS.daily_mistake,
+        actionLabel: '去复盘',
+        done: isClaimed('daily_mistake'),
+      },
+    ];
+  }, [wallet.dailyTasksClaimed, wallet.ledger, today]);
+
+  const completedTaskCount = dailyTasks.filter((t) => t.done).length;
 
   return (
     <div
@@ -124,6 +168,70 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
           <span>{checkInNotice}</span>
         </div>
       )}
+
+      {/* 今日赚分任务（可折叠，与积分消费形成正循环） */}
+      <div>
+        <button
+          type="button"
+          onClick={() => setTasksExpanded((v) => !v)}
+          className="w-full py-1 flex items-center justify-between text-xs xq-text-muted hover:text-[var(--xq-text-primary)] transition-colors cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+            <span className="font-mono-tabular">
+              今日赚分任务（{completedTaskCount}/{dailyTasks.length}）
+            </span>
+          </span>
+          {tasksExpanded ? (
+            <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+          )}
+        </button>
+        {tasksExpanded && (
+          <div
+            className="mt-1.5 pt-1.5 border-t flex flex-col"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            {dailyTasks.map((task, idx) => (
+              <div
+                key={task.id}
+                className={`py-2 flex items-center justify-between gap-2 text-xs ${idx > 0 ? 'border-t' : ''}`}
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <div className="min-w-0 flex items-center gap-1.5">
+                  <span className="xq-text-primary truncate">{task.title}</span>
+                  <span
+                    className="font-mono-tabular font-semibold shrink-0"
+                    style={{ color: 'var(--xq-accent-gold)' }}
+                  >
+                    +{task.reward}
+                  </span>
+                </div>
+                {task.done ? (
+                  <span
+                    className="font-medium shrink-0 inline-flex items-center gap-1"
+                    style={{ color: 'var(--xq-accent-jade)' }}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>已完成</span>
+                  </span>
+                ) : onGoDailyTask ? (
+                  <button
+                    type="button"
+                    onClick={() => onGoDailyTask(task.target)}
+                    className="px-2.5 py-1 rounded-lg xq-btn-secondary text-xs font-medium shrink-0 cursor-pointer whitespace-nowrap"
+                  >
+                    {task.actionLabel}
+                  </button>
+                ) : (
+                  <span className="xq-text-muted shrink-0">未完成</span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* 轻量可折叠积分明细 */}
       {recentLedger.length > 0 && (
