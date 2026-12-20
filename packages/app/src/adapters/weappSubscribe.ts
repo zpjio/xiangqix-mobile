@@ -98,7 +98,7 @@ export async function requestWeappSubscribe(
 
   const tmplIds = Array.from(new Set(pairs.map((p) => p.templateId))).slice(0, 3);
   try {
-    const res = (await Taro.requestSubscribeMessage({ tmplIds })) as Record<string, string>;
+    const res = (await Taro.requestSubscribeMessage({ tmplIds, entityIds: [] })) as Record<string, string>;
     const accepted = pairs.filter((p) => res?.[p.templateId] === 'accept');
     if (accepted.length === 0) {
       return {
