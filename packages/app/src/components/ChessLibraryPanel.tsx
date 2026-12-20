@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CalendarDays,
@@ -287,18 +287,32 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
     };
   }, []);
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
   const flashToast = (msg: string) => {
     setToastMsg(msg);
-    window.setTimeout(() => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
       setToastMsg((cur) => (cur === msg ? null : cur));
+      toastTimerRef.current = null;
     }, 2400);
   };
 
   const copyText = (key: string, text: string) => {
     void copyTextCrossPlatform(text).catch(() => {});
     setCopiedId(key);
-    setTimeout(() => {
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = setTimeout(() => {
       setCopiedId((cur) => (cur === key ? null : cur));
+      copiedTimerRef.current = null;
     }, 1800);
   };
 

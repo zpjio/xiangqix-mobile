@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Award, Check, CheckCircle2, RefreshCw } from 'lucide-react';
 import { BottomSheetModal } from './ui/BottomSheetModal';
 import type { BillingChannel, BillingOrderDto, BillingSkuDto } from '@xiangqix/core';
@@ -164,22 +164,43 @@ const MembershipSheetBody: React.FC<{
     return () => clearTimeout(t);
   }, [cooldown]);
 
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (!order) return;
-    if (order.status !== 'pending' && order.status !== 'awaiting_approval') return;
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  const orderId = order?.orderId;
+  const orderStatus = order?.status;
+  useEffect(() => {
+    if (!orderId) return;
+    if (orderStatus !== 'pending' && orderStatus !== 'awaiting_approval') return;
+    let alive = true;
+    let inFlight = false;
+    let paidNotified = false;
     const timer = setInterval(async () => {
+      if (!alive || inFlight || paidNotified) return;
+      inFlight = true;
       try {
-        const next = await fetchBillingOrderStatus(order.orderId);
+        const next = await fetchBillingOrderStatus(orderId);
+        if (!alive) return;
         setOrder(next);
-        if (next.status === 'paid') {
+        if (next.status === 'paid' && !paidNotified) {
+          paidNotified = true;
           onPaidSuccess();
         }
       } catch {
         // Keep polling across transient hiccups.
+      } finally {
+        inFlight = false;
       }
     }, 3000);
-    return () => clearInterval(timer);
-  }, [order, onPaidSuccess]);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [orderId, orderStatus, onPaidSuccess]);
 
   const handleCreate = async () => {
     if (!selectedSku || creating) return;
@@ -202,7 +223,11 @@ const MembershipSheetBody: React.FC<{
     const ok = await copyTextCrossPlatform(order.remarkCode);
     if (ok) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => {
+        setCopied(false);
+        copiedTimerRef.current = null;
+      }, 2000);
     } else {
       setNotice(`请手动复制付款口令：${order.remarkCode}`);
     }

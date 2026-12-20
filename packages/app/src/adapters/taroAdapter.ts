@@ -378,17 +378,30 @@ export async function httpRequestCrossPlatform<T = unknown>(
     };
   }
 
-  const res = await fetch(options.url, {
-    method: options.method || 'GET',
-    headers: options.headers,
-    body: options.data !== undefined ? JSON.stringify(options.data) : undefined,
-  });
-  const data = (await res.json().catch(() => ({}))) as T;
-  return {
-    status: res.status,
-    ok: res.ok,
-    data,
-  };
+  const timeoutMs = options.timeoutMs || 15000;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer =
+    controller && timeoutMs > 0
+      ? setTimeout(() => {
+          controller.abort();
+        }, timeoutMs)
+      : null;
+  try {
+    const res = await fetch(options.url, {
+      method: options.method || 'GET',
+      headers: options.headers,
+      body: options.data !== undefined ? JSON.stringify(options.data) : undefined,
+      signal: controller?.signal,
+    });
+    const data = (await res.json().catch(() => ({}))) as T;
+    return {
+      status: res.status,
+      ok: res.ok,
+      data,
+    };
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
 }
 
 export const taroPlatformAdapter: PlatformAdapter = {

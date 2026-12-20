@@ -236,6 +236,24 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   const [importTitle, setImportTitle] = useState('');
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savedNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flashSavedNotice = useCallback((msg: string, durationMs = 2200) => {
+    setSavedNotice(msg);
+    if (savedNoticeTimerRef.current) clearTimeout(savedNoticeTimerRef.current);
+    savedNoticeTimerRef.current = setTimeout(() => {
+      setSavedNotice(null);
+      savedNoticeTimerRef.current = null;
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      if (savedNoticeTimerRef.current) clearTimeout(savedNoticeTimerRef.current);
+    };
+  }, []);
 
   const handlePasteFromClipboard = useCallback(async () => {
     setPasteNotice(null);
@@ -434,7 +452,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       const ok = await copyTextCrossPlatform(text);
       if (!ok) throw new Error('copy failed');
       setCopiedKey(key);
-      setTimeout(() => setCopiedKey(null), 1600);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => {
+        setCopiedKey(null);
+        copiedTimerRef.current = null;
+      }, 1600);
     } catch {
       // ignore clipboard error
     }
@@ -1763,8 +1785,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       pgnText: hasRichPgn ? importInput.trim() : importPreview.pgnOut,
                       category: 'saved',
                     });
-                    setSavedNotice('已存入「棋谱档案库」');
-                    window.setTimeout(() => setSavedNotice(null), 2200);
+                    flashSavedNotice('已存入「棋谱档案库」', 2200);
                   }}
                   className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
@@ -1789,8 +1810,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                         isCustom: true,
                         createdAt: Date.now(),
                       });
-                      setSavedNotice('已存入「开局 · 专业背谱树」，可随时多分支盲练');
-                      window.setTimeout(() => setSavedNotice(null), 2600);
+                      flashSavedNotice('已存入「开局 · 专业背谱树」，可随时多分支盲练', 2600);
                     }}
                     className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >

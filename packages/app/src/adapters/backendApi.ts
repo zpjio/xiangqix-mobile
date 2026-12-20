@@ -68,6 +68,9 @@ function isWeappEnv(): boolean {
 }
 
 export function getCloudApiBase(): string {
+  if (isWeappEnv() && process.env.NODE_ENV === 'production') {
+    return rawApiBase || DEFAULT_CLOUD_API_BASE;
+  }
   try {
     const saved = getCoreStorage().getItem(API_BASE_OVERRIDE_KEY)?.trim().replace(/\/+$/, '');
     if (saved && (saved.startsWith('https://') || saved.startsWith('http://'))) {
@@ -145,11 +148,15 @@ export function getStoredRefreshToken(): string | null {
 }
 
 function saveTokenPair(tokens: TokenPair, sessionId?: string): void {
-  const s = getCoreStorage();
-  s.setItem(ACCESS_TOKEN_STORAGE_KEY, tokens.accessToken);
-  s.setItem(REFRESH_TOKEN_STORAGE_KEY, tokens.refreshToken);
-  if (sessionId) {
-    s.setItem(CLOUD_SESSION_ID_KEY, sessionId);
+  try {
+    const s = getCoreStorage();
+    s.setItem(ACCESS_TOKEN_STORAGE_KEY, tokens.accessToken);
+    s.setItem(REFRESH_TOKEN_STORAGE_KEY, tokens.refreshToken);
+    if (sessionId) {
+      s.setItem(CLOUD_SESSION_ID_KEY, sessionId);
+    }
+  } catch {
+    // ignore storage quota errors so auth flow does not crash after token issuance
   }
 }
 

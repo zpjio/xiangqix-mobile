@@ -542,8 +542,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           暂不登录，继续离线使用
         </button>
 
-        {/* 同步网关配置（微信小程序正式环境隐藏技术入口，H5/开发调试按需折叠展示） */}
-        {(process.env.TARO_ENV !== 'weapp' || process.env.NODE_ENV !== 'production') && (
+        {/* 同步网关配置（正式生产构建全端隐藏，仅开发调试按需折叠展示） */}
+        {process.env.NODE_ENV !== 'production' && (
           <div
             className="pt-3 border-t text-xs xq-text-muted flex flex-col gap-2"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
