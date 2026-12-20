@@ -43,10 +43,9 @@ import {
   XiangqiThemeId,
   UserProgress,
 } from '@xiangqix/core';
-import { getLocalDateKey } from '@xiangqix/core/data/dailyPuzzles';
 import { AI_PROFILE_MAP, applyRankedMatchOutcome, getRankForElo } from '@xiangqix/core/data/rankSystem';
 import type { QuickAssessmentOutcome } from '@xiangqix/core/data/assessmentPack';
-import { grantIdempotentReward, normalizePointsWallet, performDailyCheckIn, POINTS_CONFIG } from '@xiangqix/core';
+import { getLocalDateKey, grantIdempotentReward, normalizePointsWallet, performDailyCheckIn, POINTS_CONFIG } from '@xiangqix/core';
 import { initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import { getPaletteKey, getPaletteSwatch, resolveMode } from '@/styles/appearance';
 import {

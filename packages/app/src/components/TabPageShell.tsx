@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import { Monitor } from 'lucide-react';
-import { isCheckedInToday, MobileTab, normalizePointsWallet } from '@xiangqix/core';
-import { getLocalDateKey } from '@xiangqix/core/data/dailyPuzzles';
+import { getLocalDateKey, isCheckedInToday, MobileTab, normalizePointsWallet } from '@xiangqix/core';
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import {
   handleOpenAccount,
@@ -13,6 +12,7 @@ import {
 } from '@/store/appStore';
 import { GlobalOverlays } from './GlobalOverlays';
 import { NavigationShell } from './NavigationShell';
+import { WorkspaceErrorBoundary } from './ui';
 
 interface TabPageShellProps {
   pageTab?: MobileTab;
@@ -98,9 +98,17 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenAccount={() => handleOpenAccount('card')}
       >
-        {children}
+        <WorkspaceErrorBoundary
+          scopeLabel={TAB_LABEL[tab]}
+          resetKey={tab}
+          onReturnHome={tab !== 'challenge' ? () => setActiveTab('challenge') : undefined}
+        >
+          {children}
+        </WorkspaceErrorBoundary>
       </NavigationShell>
-      <GlobalOverlays />
+      <WorkspaceErrorBoundary mode="overlay" scopeLabel="全局弹层" resetKey={tab}>
+        <GlobalOverlays />
+      </WorkspaceErrorBoundary>
     </>
   );
 };

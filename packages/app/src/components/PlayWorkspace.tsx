@@ -25,7 +25,6 @@ import {
   Radar,
   RotateCcw,
   ShieldCheck,
-  Sliders,
   Undo2,
   X,
 } from 'lucide-react';
@@ -109,6 +108,7 @@ import {
 } from '@xiangqix/core';
 import { CapturedPiecesBar } from './CapturedPiecesBar';
 import { ChessStyleModal } from './ChessStyleModal';
+import { PlaySeatBar } from './play/PlaySeatBar';
 import { PlaySetupSheetModal } from './play/PlaySetupSheetModal';
 import { PLAY_BANNER_PRIORITY, PlayStatusBannerSlot } from './play/PlayStatusBannerSlot';
 import { BottomSheetModal } from './ui';
@@ -193,13 +193,6 @@ const CLOCK_PRESETS: Record<ClockPresetId, { label: string; initialMs: number; i
   'rapid-10-5': { label: '常规 10+5', initialMs: 10 * 60 * 1000, incrementMs: 5000 },
   'classical-20-10': { label: '慢棋 20+10', initialMs: 20 * 60 * 1000, incrementMs: 10000 },
 };
-
-function formatClock(ms: number): string {
-  const totalSec = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(totalSec / 60);
-  const s = totalSec % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
 
 export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   isActive = true,
@@ -2787,198 +2780,33 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const topCamp: Camp = flipped ? 'red' : 'black';
   const bottomCamp: Camp = flipped ? 'black' : 'red';
 
-  const renderSeatBar = (camp: Camp, isTopSeat = false) => {
-    const isRed = camp === 'red';
-    const isActiveTurn = !endState && currentPosition.turn === camp;
-    const isChecked = !endState && currentPosition.inCheckCamp === camp;
-    const name = isRed ? redName : blackName;
-    const clockMs = isRed ? redClockMs : blackClockMs;
-    const showClock = prefs.clockPreset !== 'none';
-    const lowTime = showClock && clockMs <= 30000;
-    const isHumanSeat = opponentMode === 'ai' && camp === humanCamp;
-    const isOpponentThinking = opponentMode === 'ai' && camp !== humanCamp && isActiveTurn && isBotThinking;
-    const showEmbeddedEval = isTopSeat && analysisEnabled;
-
-    // 精简赛场风：人机无限时对弈且未将军时移除己方底栏，直连底部4键
-    if (!isTopSeat && !showClock && opponentMode !== 'local-pvp' && !isChecked && !(isHumanSeat && isPromotionTrial)) {
-      return null;
-    }
-
-    const winRed = Math.max(4, Math.min(96, evaluation?.winRateRed ?? 50));
-    const evalScoreText = evaluation
-      ? evaluation.mateIn != null
-        ? evaluation.mateIn > 0
-          ? `红杀${evaluation.mateIn}`
-          : `黑杀${Math.abs(evaluation.mateIn)}`
-        : evaluation.scoreCp === 0
-        ? '均势'
-        : `${evaluation.scoreCp > 0 ? '红' : '黑'}${(Math.abs(evaluation.scoreCp) / 100).toFixed(1)}`
-      : isEvaluating
-      ? '算路'
-      : '均势';
-
-    const isClickableTopSeat = isTopSeat && !isRatedExam;
-    const handicapShortLabel =
-      handicap === 'yield-first'
-        ? '让先'
-        : handicap === 'left-horse'
-        ? '让左马'
-        : handicap === 'double-horse'
-        ? '让双马'
-        : null;
-
-    const seatIdentityContent = (
-      <>
-        <span
-          className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center font-serif-sc text-xs sm:text-sm font-bold shrink-0 transition-shadow"
-          style={{
-            backgroundColor: isRed ? 'rgba(181, 46, 37, 0.14)' : 'rgba(42, 46, 54, 0.16)',
-            color: isRed ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
-            border: `1.5px solid ${
-              isChecked
-                ? 'var(--xq-eval-red)'
-                : isActiveTurn
-                ? 'var(--xq-accent-gold)'
-                : 'var(--xq-border-subtle)'
-            }`,
-            boxShadow: isChecked
-              ? '0 0 0 2px rgba(181, 46, 37, 0.25)'
-              : isActiveTurn
-              ? '0 0 0 2px rgba(196, 150, 74, 0.25)'
-              : 'none',
-          }}
-          aria-hidden="true"
-        >
-          {isRed ? '帅' : '将'}
-        </span>
-        <span className="text-[13px] sm:text-sm font-medium truncate xq-text-primary">
-          {opponentMode === 'local-pvp' && isTopSeat ? `${name} · 双人` : name}
-        </span>
-        {isClickableTopSeat && handicapShortLabel && (
-          <span className="text-xs font-medium xq-text-muted whitespace-nowrap shrink-0">
-            · {handicapShortLabel}
-          </span>
-        )}
-        {isClickableTopSeat && (
-          <Sliders className="w-3.5 h-3.5 xq-text-muted shrink-0 ml-0.5" aria-hidden="true" />
-        )}
-      </>
-    );
-
-    return (
-      <div className="xq-board-stage flex flex-col gap-1 px-2.5 sm:px-0">
-        <div className="px-1 py-0.5 flex items-center justify-between gap-2 min-h-[44px]">
-          <div className="flex items-center gap-2 min-w-0">
-            {isClickableTopSeat ? (
-              <button
-                type="button"
-                onClick={openSetupSheet}
-                title="点击调整电脑棋力、模式、让子与棋钟"
-                aria-label={`${name}，点击打开对局设定`}
-                className="min-h-[40px] -my-1 -ml-1.5 pl-1.5 pr-1.5 rounded-xl flex items-center gap-2 min-w-0 cursor-pointer hover:bg-[var(--xq-bg-hover)] active:scale-[0.98] transition-[background-color,transform]"
-              >
-                {seatIdentityContent}
-              </button>
-            ) : (
-              <div className="flex items-center gap-2 min-w-0">{seatIdentityContent}</div>
-            )}
-            {isChecked ? (
-              <span className="text-xs font-bold whitespace-nowrap shrink-0" style={{ color: 'var(--xq-eval-red)' }}>
-                被将军
-              </span>
-            ) : isOpponentThinking ? (
-              <span className="text-xs font-medium whitespace-nowrap shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
-                思考中…
-              </span>
-            ) : opponentMode === 'local-pvp' && isActiveTurn ? (
-              <span className="text-xs font-medium whitespace-nowrap shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
-                行棋
-              </span>
-            ) : null}
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {showEmbeddedEval && (
-              <button
-                type="button"
-                onClick={() => setMobileSheetOpen(true)}
-                title="点击查看本地引擎详细局势与着法推荐"
-                className="lg:pointer-events-none text-xs font-mono-tabular font-semibold whitespace-nowrap cursor-pointer"
-                style={{
-                  color:
-                    (evaluation?.scoreCp ?? 0) > 60
-                      ? 'var(--xq-eval-red)'
-                      : (evaluation?.scoreCp ?? 0) < -60
-                      ? 'var(--xq-text-primary)'
-                      : 'var(--xq-accent-gold)',
-                }}
-              >
-                {evalScoreText}
-              </button>
-            )}
-            {isHumanSeat && isPromotionTrial && !isRatedExam && (
-              <span className="text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--xq-accent-crimson)' }}>
-                晋级赛
-              </span>
-            )}
-            {showClock && (
-              <span
-                className="font-mono-tabular text-xs sm:text-sm font-bold px-2 py-0.5 rounded-md border xq-elevated whitespace-nowrap"
-                style={{
-                  color: lowTime ? 'var(--xq-eval-red)' : isActiveTurn ? 'var(--xq-text-primary)' : 'var(--xq-text-muted)',
-                  borderColor: lowTime
-                    ? 'var(--xq-eval-red)'
-                    : isActiveTurn
-                    ? 'var(--xq-accent-gold)'
-                    : 'var(--xq-border-subtle)',
-                }}
-              >
-                {formatClock(clockMs)}
-              </span>
-            )}
-            {/* 顶栏对手席位已整行可点触发对局设定，移除右侧重复按钮释放棋钟与胜率呼吸空间 */}
-            {isTopSeat && isRatedExam && (
-              endState ? (
-                <button
-                  type="button"
-                  onClick={handleExitRatedExam}
-                  className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  退出评测
-                </button>
-              ) : (
-                <span
-                  className="inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap shrink-0"
-                  style={{ color: 'var(--xq-accent-gold)' }}
-                >
-                  <Award className="w-3.5 h-3.5 shrink-0" />
-                  <span>{isPromotionTrial ? '晋级守关' : '正式评测'}</span>
-                </span>
-              )
-            )}
-          </div>
-        </div>
-
-        {/* 嵌入式 2px 胜率细线（仅分析开启时显现） */}
-        {showEmbeddedEval && (
-          <div
-            onClick={() => setMobileSheetOpen(true)}
-            role="presentation"
-            className="h-[2px] w-full flex rounded-full overflow-hidden cursor-pointer lg:cursor-default"
-            style={{ backgroundColor: 'var(--xq-eval-black)' }}
-          >
-            <div
-              className="h-full transition-[width] duration-300"
-              style={{
-                width: `${winRed}%`,
-                backgroundColor: 'var(--xq-eval-red)',
-              }}
-            />
-          </div>
-        )}
-      </div>
-    );
-  };
+  const renderSeatBar = (camp: Camp, isTopSeat = false) => (
+    <PlaySeatBar
+      camp={camp}
+      isTopSeat={isTopSeat}
+      name={camp === 'red' ? redName : blackName}
+      clockMs={camp === 'red' ? redClockMs : blackClockMs}
+      clockPreset={prefs.clockPreset}
+      opponentMode={opponentMode}
+      humanCamp={humanCamp}
+      handicap={handicap}
+      isActiveTurn={!endState && currentPosition.turn === camp}
+      isChecked={!endState && currentPosition.inCheckCamp === camp}
+      isBotThinking={isBotThinking}
+      isEndState={Boolean(endState)}
+      isRatedExam={isRatedExam}
+      isPromotionTrial={isPromotionTrial}
+      analysisEnabled={analysisEnabled}
+      isEvaluating={isEvaluating}
+      evalScoreCp={evaluation?.scoreCp}
+      evalMateIn={evaluation?.mateIn}
+      evalWinRateRed={evaluation?.winRateRed}
+      hasEvaluation={Boolean(evaluation)}
+      onOpenSetup={openSetupSheet}
+      onOpenMobileAnalysis={() => setMobileSheetOpen(true)}
+      onExitRatedExam={handleExitRatedExam}
+    />
+  );
 
   return (
     <div className="xq-chrome-play w-full flex-1 min-w-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 lg:items-start">

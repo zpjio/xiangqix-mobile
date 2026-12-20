@@ -1,15 +1,34 @@
 #!/usr/bin/env node
 /**
- * 象棋X 移动端静态防回归守卫：
+ * 象棋X 移动端静态防回归守卫（5 项硬规则）：
  * 1. 禁止微信小程序 WXSS 不兼容的 Tailwind divide-x / divide-y 类名；
  * 2. 禁止低于 12px 的微小字号（text-[8px] ~ text-[11.9px]）；
- * 3. 禁止在弹层/抽屉中硬编码 z-50 / z-[60] / z-[70]（须使用 --xq-z-* 语义令牌）。
+ * 3. 禁止在弹层/抽屉中硬编码 z-50 / z-[60] / z-[70]（须使用 --xq-z-* 语义令牌）；
+ * 4. 禁止使用 transition-all（须使用定向过渡 transition-[width]/transition-colors/transition-transform）；
+ * 5. 禁止引用未在 app.css 中定义的 --xq-* CSS 变量。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
 const APP_SRC = path.resolve(process.cwd(), 'packages/app/src');
+const APP_CSS = path.join(APP_SRC, 'app.css');
 const violations = [];
+
+const RUNTIME_VARS = new Set([
+  '--xq-status-bar-top',
+  '--xq-safe-bottom',
+  '--xq-safe-v',
+  '--xq-chrome-v',
+  '--xq-capsule-right-inset',
+]);
+
+const definedCssVars = new Set(RUNTIME_VARS);
+if (fs.existsSync(APP_CSS)) {
+  const cssContent = fs.readFileSync(APP_CSS, 'utf8');
+  for (const m of cssContent.matchAll(/(--xq-[a-zA-Z0-9-]+)\s*:/g)) {
+    definedCssVars.add(m[1]);
+  }
+}
 
 const RULES = [
   {
@@ -27,6 +46,11 @@ const RULES = [
     regex: /\b(?:z-50|z-\[60\]|z-\[70\])\b/,
     message: '请使用 --xq-z-drawer / --xq-z-sheet / --xq-z-dialog 语义层级令牌替代硬编码 z-index',
   },
+  {
+    name: 'no-transition-all',
+    regex: /\btransition-all\b/,
+    message: '禁止使用 transition-all，请改用定向过渡属性（如 transition-[width] / transition-colors / transition-transform）',
+  },
 ];
 
 function walk(dir) {
@@ -42,6 +66,13 @@ function walk(dir) {
         for (const rule of RULES) {
           if (rule.regex.test(line)) {
             violations.push(`${rel}:${idx + 1} [${rule.name}] ${rule.message}`);
+          }
+        }
+        for (const m of line.matchAll(/var\((--xq-[a-zA-Z0-9-]+)/g)) {
+          if (!definedCssVars.has(m[1])) {
+            violations.push(
+              `${rel}:${idx + 1} [defined-xq-css-vars] 引用了未在 app.css 定义的变量 ${m[1]}`
+            );
           }
         }
       });

@@ -38,7 +38,7 @@ import {
   UnreadCountResponse,
   UserProfile,
 } from '@xiangqix/core';
-import { ALL_BUILTIN_REPERTOIRE_TREES, type ProRepertoireTree } from '@xiangqix/core/data/proRepertoires';
+import type { ProRepertoireTree } from '@xiangqix/core/data/proRepertoires';
 import { detectPlatformEnvironment } from './platformBridge';
 import { httpRequestCrossPlatform } from './taroAdapter';
 
@@ -1013,17 +1013,19 @@ export async function fetchCloudContentPacks(): Promise<CloudContentPackListDto>
   );
 }
 
-export async function fetchCloudLibraryCatalog(): Promise<{
+export async function fetchCloudLibraryCatalog(
+  fallbackTrees: ProRepertoireTree[] = []
+): Promise<{
   items: ProRepertoireTree[];
   fromCloud: boolean;
 }> {
   try {
     const packs = await fetchCloudContentPacks();
     if (packs.packs?.length) {
-      return { items: ALL_BUILTIN_REPERTOIRE_TREES, fromCloud: true };
+      return { items: fallbackTrees, fromCloud: true };
     }
   } catch {
-    // Offline or unsigned catalog falls back to the built-in trees.
+    // Offline or unsigned catalog falls back to the caller-supplied built-in trees.
   }
-  return { items: ALL_BUILTIN_REPERTOIRE_TREES, fromCloud: false };
+  return { items: fallbackTrees, fromCloud: false };
 }

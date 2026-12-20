@@ -277,7 +277,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
   useEffect(() => {
     let active = true;
     setCloudLoading(true);
-    void fetchCloudLibraryCatalog().then((res) => {
+    void fetchCloudLibraryCatalog(ALL_BUILTIN_REPERTOIRE_TREES).then((res) => {
       if (!active) return;
       if (res.items.length > 0) setCloudTrees(res.items);
       setCloudLoading(false);
@@ -860,7 +860,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
               setImportPanelOpen((v) => !v);
               setImportStatus(null);
             }}
-            className={`min-h-[36px] px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+            className={`min-h-[44px] sm:min-h-[36px] px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
               importPanelOpen ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
             }`}
           >

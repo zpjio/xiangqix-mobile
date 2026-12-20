@@ -109,7 +109,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
             <div>
               <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-bg-hover)' }}>
                 <div
-                  className="h-full rounded-full transition-all"
+                  className="h-full rounded-full transition-[width]"
                   style={{ width: `${currentRankInfo.progressPct}%`, backgroundColor: 'var(--xq-accent-gold)' }}
                 />
               </div>
