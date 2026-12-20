@@ -2209,11 +2209,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   </div>
 
                   {bookLookup.continuations.length > 0 ? (
-                    <div
-                      className="divide-y rounded-xl overflow-hidden xq-elevated"
-                      style={{ borderColor: 'var(--xq-border-subtle)' }}
-                    >
-                      {bookLookup.continuations.slice(0, 6).map((cont) => {
+                    <div className="rounded-xl overflow-hidden xq-elevated">
+                      {bookLookup.continuations.slice(0, 6).map((cont, idx) => {
                         const c = iccsToCoords(cont.nextIccs);
                         const chineseMove = c
                           ? formatChineseMove(currentPosition.board, c.fromRow, c.fromCol, c.toRow, c.toCol)
@@ -2223,7 +2220,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                             key={cont.nextIccs}
                             type="button"
                             onClick={() => executeMoveIccs(cont.nextIccs)}
-                            className="w-full px-3 py-2.5 text-left hover:bg-[var(--xq-bg-hover)] transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                            className={`w-full px-3 py-2.5 text-left hover:bg-[var(--xq-bg-hover)] transition-colors flex items-center justify-between gap-2 cursor-pointer ${idx > 0 ? 'border-t' : ''}`}
+                            style={{ borderColor: 'var(--xq-border-subtle)' }}
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 text-xs">
@@ -2382,11 +2380,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         ) : (
           <div className="flex flex-col gap-2.5">
             {bookLookup.continuations.length > 0 ? (
-              <div
-                className="divide-y rounded-xl overflow-hidden xq-elevated"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                {bookLookup.continuations.map((cont) => {
+              <div className="rounded-xl overflow-hidden xq-elevated">
+                {bookLookup.continuations.map((cont, idx) => {
                   const c = iccsToCoords(cont.nextIccs);
                   const chineseMove = c
                     ? formatChineseMove(currentPosition.board, c.fromRow, c.fromCol, c.toRow, c.toCol)
@@ -2399,7 +2394,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                         executeMoveIccs(cont.nextIccs);
                         setMobileSheetMode('none');
                       }}
-                      className="w-full px-3.5 py-3 text-left hover:bg-[var(--xq-bg-hover)] flex items-center justify-between gap-2 cursor-pointer"
+                      className={`w-full px-3.5 py-3 text-left hover:bg-[var(--xq-bg-hover)] flex items-center justify-between gap-2 cursor-pointer ${idx > 0 ? 'border-t' : ''}`}
+                      style={{ borderColor: 'var(--xq-border-subtle)' }}
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 text-xs">

@@ -320,7 +320,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* 一、外观（精简两行分组，首屏立省 280px） */}
           <section className="flex flex-col gap-2">
             <h3 className="text-xs font-semibold xq-text-secondary px-1">外观</h3>
-            <div className="rounded-2xl xq-card divide-y overflow-hidden" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+            <div className="rounded-2xl xq-card overflow-hidden">
               <div className="px-3.5 py-2.5 min-h-[52px] flex items-center justify-between gap-3">
                 <span className="text-sm font-medium xq-text-primary">主题明暗</span>
                 <div
@@ -356,7 +356,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setSubview('appearance')}
-                className="w-full px-3.5 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                className="w-full px-3.5 py-3 min-h-[52px] border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
               >
                 <div className="min-w-0">
                   <div className="text-sm font-medium xq-text-primary">棋具套系与盘面</div>
@@ -451,13 +452,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-col divide-y rounded-2xl xq-card">
+            <div className="flex flex-col rounded-2xl xq-card">
               <SwitchRow
                 label="落子音效"
                 description="木纹落子与战局提示音"
                 checked={prefs.soundEnabled}
                 onChange={(next) => onUpdatePrefs({ soundEnabled: next })}
               />
+              <div className="border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <SwitchRow
                 label="语音唱谱"
                 description="播报中文着法"
@@ -498,37 +500,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ) : null
                 }
               />
+              </div>
+              <div className="border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <SwitchRow
                 label="震动反馈"
                 description="走子、吃子与将军轻震"
                 checked={prefs.hapticsEnabled}
                 onChange={(next) => onUpdatePrefs({ hapticsEnabled: next })}
               />
+              </div>
             </div>
           </section>
 
           {/* 三、盘面与高级 */}
           <section className="flex flex-col gap-2.5">
             <h3 className="text-xs font-semibold xq-text-secondary px-1">盘面与高级</h3>
-            <div className="flex flex-col divide-y rounded-2xl xq-card">
+            <div className="flex flex-col rounded-2xl xq-card">
               <SwitchRow
                 label="棋盘坐标"
                 description="红方九~一、黑方 1~9"
                 checked={prefs.showCoordinates}
                 onChange={(next) => onUpdatePrefs({ showCoordinates: next })}
               />
+              <div className="border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <SwitchRow
                 label="威胁箭头"
                 description="拆棋时标出对手直接威胁"
                 checked={prefs.showThreatArrow}
                 onChange={(next) => onUpdatePrefs({ showThreatArrow: next })}
               />
+              </div>
+              <div className="border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <SwitchRow
                 label="战局特效"
                 description="吃子朱印、将军微震与尘粒"
                 checked={prefs.inkEffectsEnabled !== false}
                 onChange={(next) => onUpdatePrefs({ inkEffectsEnabled: next })}
               />
+              </div>
             </div>
 
             {!isInstalled && (isInstallable || isIOS) && (

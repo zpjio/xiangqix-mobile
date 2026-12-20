@@ -795,13 +795,14 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   </button>
                   {ledgerExpanded && (
                     <div
-                      className="mt-1.5 pt-1.5 border-t divide-y"
+                      className="mt-1.5 pt-1.5 border-t"
                       style={{ borderColor: 'var(--xq-border-subtle)' }}
                     >
-                      {recentLedger.map((tx) => (
+                      {recentLedger.map((tx, idx) => (
                         <div
                           key={tx.id}
-                          className="py-1.5 flex items-center justify-between gap-2 text-xs"
+                          className={`py-1.5 flex items-center justify-between gap-2 text-xs ${idx > 0 ? 'border-t' : ''}`}
+                          style={{ borderColor: 'var(--xq-border-subtle)' }}
                         >
                           <div className="min-w-0">
                             <div className="xq-text-primary truncate">{tx.title}</div>
@@ -833,7 +834,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               <div className="flex flex-col gap-1.5">
                 <div className="px-1 text-xs font-semibold xq-text-secondary">我的棋艺</div>
                 <div
-                  className="rounded-2xl xq-surface border overflow-hidden divide-y"
+                  className="rounded-2xl xq-surface border overflow-hidden"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <button
@@ -856,7 +857,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setActivePane('messages')}
-                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                    className="w-full px-4 py-3 min-h-[52px] border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                    style={{ borderColor: 'var(--xq-border-subtle)' }}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Mail className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-azure)' }} />
@@ -880,7 +882,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               <div className="flex flex-col gap-1.5">
                 <div className="px-1 text-xs font-semibold xq-text-secondary">云端与账号</div>
                 <div
-                  className="rounded-2xl xq-surface border overflow-hidden divide-y"
+                  className="rounded-2xl xq-surface border overflow-hidden"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <button
@@ -903,7 +905,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setActivePane('security')}
-                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                    className="w-full px-4 py-3 min-h-[52px] border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                    style={{ borderColor: 'var(--xq-border-subtle)' }}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -1170,20 +1173,20 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
                 {/* 单行四列紧凑战绩条（替代厚重 2x2 格） */}
                 <div
-                  className="grid grid-cols-4 divide-x border-t font-mono-tabular text-center"
+                  className="grid grid-cols-4 border-t font-mono-tabular text-center"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
-                  <div className="py-2.5 px-1">
+                  <div className="py-2.5 px-1 border-r" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                     <div className="text-xs xq-text-muted">评测局</div>
                     <div className="text-[13.5px] font-bold xq-text-primary mt-0.5">{digest.rankedGames}</div>
                   </div>
-                  <div className="py-2.5 px-1">
+                  <div className="py-2.5 px-1 border-r" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                     <div className="text-xs xq-text-muted">胜率</div>
                     <div className="text-[13.5px] font-bold xq-text-primary mt-0.5">
                       {digest.rankedGames > 0 ? `${digest.winRatePct}%` : '--'}
                     </div>
                   </div>
-                  <div className="py-2.5 px-1">
+                  <div className="py-2.5 px-1 border-r" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                     <div className="text-xs xq-text-muted">连胜</div>
                     <div className="text-[13.5px] font-bold xq-text-primary mt-0.5">
                       {progress.rankProfile.winStreak}
@@ -1278,7 +1281,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
               {/* 我的资产直达列表 */}
               <div
-                className="rounded-2xl xq-surface border divide-y overflow-hidden"
+                className="rounded-2xl xq-surface border overflow-hidden"
                 style={{ borderColor: 'var(--xq-border-subtle)' }}
               >
                 <button
@@ -1309,7 +1312,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     if (onOpenStudioShortcut) onOpenStudioShortcut('archive');
                     else onNavigateTab('studio');
                   }}
-                  className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--xq-bg-hover)] transition-colors cursor-pointer"
+                  className="w-full min-h-[54px] px-4 py-3 border-t flex items-center justify-between gap-3 text-left hover:bg-[var(--xq-bg-hover)] transition-colors cursor-pointer"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <BookMarked className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -1533,9 +1537,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   <span className="text-xs font-semibold xq-text-primary">同步内容</span>
                   <span className="text-xs xq-text-muted">自动合并</span>
                 </div>
-                <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  {syncScopeItems.map((item) => (
-                    <div key={item.label} className="px-4 py-2.5 flex items-center justify-between gap-3">
+                <div>
+                  {syncScopeItems.map((item, idx) => (
+                    <div
+                      key={item.label}
+                      className={`px-4 py-2.5 flex items-center justify-between gap-3 ${idx > 0 ? 'border-t' : ''}`}
+                      style={{ borderColor: 'var(--xq-border-subtle)' }}
+                    >
                       <div className="min-w-0">
                         <div className="text-xs font-medium xq-text-primary">{item.label}</div>
                         <div className="text-xs xq-text-muted truncate">{item.detail}</div>
@@ -1598,12 +1606,16 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   )}
                 </div>
 
-                <div className="divide-y" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                  {session.sync.devices.map((dev) => {
+                <div>
+                  {session.sync.devices.map((dev, idx) => {
                     const DevIcon = renderDeviceIcon(dev.platform);
                     const confirmingThis = confirmRemoveDeviceId === dev.id;
                     return (
-                      <div key={dev.id} className="px-4 py-3 flex items-center justify-between gap-3 min-h-[56px]">
+                      <div
+                        key={dev.id}
+                        className={`px-4 py-3 flex items-center justify-between gap-3 min-h-[56px] ${idx > 0 ? 'border-t' : ''}`}
+                        style={{ borderColor: 'var(--xq-border-subtle)' }}
+                      >
                         <div className="flex items-center gap-3 min-w-0">
                           <div
                             className="w-9 h-9 rounded-xl xq-elevated border flex items-center justify-center shrink-0"
@@ -1674,7 +1686,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               {/* 找回邮箱绑定 & 激活码兑换 */}
               {session.isLoggedIn && ((onBindEmail && showEmailBind) || onRedeemCode) && (
                 <div
-                  className="rounded-2xl xq-surface border overflow-hidden divide-y"
+                  className="rounded-2xl xq-surface border overflow-hidden"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
                 >
                   {onBindEmail && showEmailBind && (
@@ -1760,7 +1772,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   )}
 
                   {onRedeemCode && redeemUiEnabled && (
-                    <div className="px-4 py-3 flex flex-col gap-2">
+                    <div
+                      className={`px-4 py-3 flex flex-col gap-2 ${onBindEmail && showEmailBind ? 'border-t' : ''}`}
+                      style={{ borderColor: 'var(--xq-border-subtle)' }}
+                    >
                       <button
                         type="button"
                         onClick={() => {
