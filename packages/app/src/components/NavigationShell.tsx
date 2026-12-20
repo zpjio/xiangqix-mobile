@@ -142,6 +142,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
         <div
           className="relative max-w-6xl mx-auto h-12 sm:h-[50px] pl-3 sm:pl-6 pr-3 sm:pr-6 flex items-center justify-between gap-2 sm:gap-8"
           style={{
+            ...(IS_WEAPP ? { height: '48px' } : {}),
             paddingRight: 'max(0.75rem, calc(0.5rem + var(--xq-capsule-right-inset, 0px)))',
           }}
         >
@@ -429,7 +430,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
                 paddingTop: hideMobileHeader
                   ? 'calc(6px + var(--xq-status-bar-top, 0px))'
                   : immersive
-                  ? 'calc(58px + var(--xq-status-bar-top, 0px))'
+                  ? 'calc(60px + var(--xq-status-bar-top, 0px))'
                   : 'calc(62px + var(--xq-status-bar-top, 0px))',
                 paddingBottom: immersive
                   ? 'calc(8px + var(--xq-safe-bottom, 0px))'
