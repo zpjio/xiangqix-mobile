@@ -173,7 +173,7 @@ export function decodeDesktopShareToken(rawB64Url: string): DuelSharePayload | n
   }
 }
 
-export const DEFAULT_PUBLIC_SHARE_BASE_URL = 'https://xiangqix.com';
+export const DEFAULT_PUBLIC_SHARE_BASE_URL = 'https://app.xiangqix.com';
 
 type UrlConstructorLike = new (u: string) => { search: string; hash: string; toString(): string };
 
