@@ -18,8 +18,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { CLASSIC_ARCHIVE_GAMES } from '@xiangqix/core/data/classicArchiveGames';
-import { ENDGAME_THEORY_LIST } from '@xiangqix/core/data/endgameTheory';
+import {
+  getMergedClassicArchiveGames,
+  getMergedEndgameTheoryList,
+  refreshCloudArchiveGames,
+  refreshCloudTrainingCatalog,
+  subscribeCloudArchiveGames,
+  subscribeCloudTrainingCatalog,
+} from '@/adapters/cloudTrainingCatalog';
 import { ALL_BUILTIN_REPERTOIRE_TREES } from '@xiangqix/core/data/proRepertoires';
 import { fetchCloudLibraryCatalog } from '@/adapters/backendApi';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
@@ -261,9 +267,24 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // 云端精选谱包（接口拉取 + 本地静默兜底）
+  // 云端精选谱包、云端名局库与云端残局（接口拉取 + 本地种子兜底）
   const [cloudTrees, setCloudTrees] = useState<ProRepertoireTree[]>(ALL_BUILTIN_REPERTOIRE_TREES);
   const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudCatalogRev, setCloudCatalogRev] = useState(0);
+
+  useEffect(() => {
+    const unsubArchive = subscribeCloudArchiveGames(() => setCloudCatalogRev((n) => n + 1));
+    const unsubTraining = subscribeCloudTrainingCatalog(() => setCloudCatalogRev((n) => n + 1));
+    void refreshCloudArchiveGames();
+    void refreshCloudTrainingCatalog();
+    return () => {
+      unsubArchive();
+      unsubTraining();
+    };
+  }, []);
+
+  const CLASSIC_ARCHIVE_GAMES = useMemo(() => getMergedClassicArchiveGames(), [cloudCatalogRev]);
+  const ENDGAME_THEORY_LIST = useMemo(() => getMergedEndgameTheoryList(), [cloudCatalogRev]);
 
   useEffect(() => {
     setActiveCategory(initialTab);
@@ -385,7 +406,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
         result: g.result,
         resultLabel: g.resultLabel,
         movesCount: movesIccs.length,
-        subtitle: `${g.openingName} · ${g.event}`,
+        subtitle: `${g.openingName} · ${g.event}${g.accessTier === 'pro' ? ' · Pro 专题' : g.fromCloud ? ' · 云端名局' : ''}`,
         baseFen,
         movesIccs,
         pgnText: g.pgnText,

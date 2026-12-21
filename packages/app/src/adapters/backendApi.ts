@@ -1180,6 +1180,8 @@ export interface CloudTrainingPuzzleDto {
   fen: string;
   solutionIccs: string[];
   meta: Record<string, unknown>;
+  accessTier?: 'free' | 'pro';
+  packTag?: string;
   minClientVersion?: string;
   sortOrder: number;
   isActive: boolean;

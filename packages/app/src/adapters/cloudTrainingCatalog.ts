@@ -7,11 +7,14 @@ import {
   validateSetupPosition,
 } from '@xiangqix/core';
 import { ANTI_TRAP_SCENARIOS, AntiTrapScenario } from '@xiangqix/core/data/assessmentPack';
+import { BuiltinArchiveGame, CLASSIC_ARCHIVE_GAMES } from '@xiangqix/core/data/classicArchiveGames';
 import { BLINDFOLD_DRILLS } from '@xiangqix/core/data/blindfoldDrills';
 import { ENDGAME_THEORY_LIST } from '@xiangqix/core/data/endgameTheory';
 import { TACTIC_ENCYCLOPEDIA } from '@xiangqix/core/data/tacticEncyclopedia';
 import {
   CloudTrainingPuzzleDto,
+  fetchCloudContentPackGames,
+  fetchCloudContentPacks,
   fetchCloudTrainingPuzzles,
 } from './backendApi';
 
@@ -262,4 +265,166 @@ export async function refreshCloudTrainingCatalog(force = false): Promise<boolea
   });
 
   return inFlightRefresh;
+}
+
+// ── Tier metadata lookup for Free/Pro badges & gating ──
+export function getCloudTrainingItemTier(itemKey: string): 'free' | 'pro' {
+  return memoryCatalog.itemsByKey[itemKey]?.accessTier === 'pro' ? 'pro' : 'free';
+}
+
+export function getCloudTrainingItemPackTag(itemKey: string): string {
+  return memoryCatalog.itemsByKey[itemKey]?.packTag || '';
+}
+
+// ── L3 Cloud Classic Archive Games (Server-First + Local Seed Fallback) ──
+const CLOUD_ARCHIVE_STORAGE_KEY = 'xiangqix_cloud_archive_games_v1';
+
+export interface CloudArchiveGameItem extends BuiltinArchiveGame {
+  fromCloud?: boolean;
+  accessTier?: 'free' | 'pro';
+  packKey?: string;
+  packTitle?: string;
+}
+
+interface StoredCloudArchive {
+  games: CloudArchiveGameItem[];
+  updatedAt: number;
+}
+
+const archiveListeners = new Set<() => void>();
+let archiveRefreshPromise: Promise<boolean> | null = null;
+let lastArchiveRefreshAt = 0;
+
+function loadStoredArchive(): StoredCloudArchive {
+  try {
+    const raw = getCoreStorage().getItem(CLOUD_ARCHIVE_STORAGE_KEY);
+    if (!raw) return { games: [], updatedAt: 0 };
+    const parsed = JSON.parse(raw) as Partial<StoredCloudArchive>;
+    if (Array.isArray(parsed?.games)) {
+      return { games: parsed.games, updatedAt: parsed.updatedAt || 0 };
+    }
+  } catch {
+    // ignore corrupt archive cache
+  }
+  return { games: [], updatedAt: 0 };
+}
+
+let memoryArchive: StoredCloudArchive = loadStoredArchive();
+
+function saveStoredArchive(next: StoredCloudArchive): void {
+  memoryArchive = next;
+  try {
+    getCoreStorage().setItem(CLOUD_ARCHIVE_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function subscribeCloudArchiveGames(listener: () => void): () => void {
+  archiveListeners.add(listener);
+  return () => {
+    archiveListeners.delete(listener);
+  };
+}
+
+export function getMergedClassicArchiveGames(): CloudArchiveGameItem[] {
+  if (memoryArchive.games.length === 0) {
+    return CLASSIC_ARCHIVE_GAMES.map((g) => ({ ...g, fromCloud: false, accessTier: 'free' }));
+  }
+  const byId = new Map<string, CloudArchiveGameItem>();
+  for (const g of memoryArchive.games) {
+    byId.set(g.id, g);
+  }
+  const merged: CloudArchiveGameItem[] = [];
+  for (const seed of CLASSIC_ARCHIVE_GAMES) {
+    const cloudOverride = byId.get(seed.id);
+    if (cloudOverride) {
+      merged.push(cloudOverride);
+      byId.delete(seed.id);
+    } else {
+      merged.push({ ...seed, fromCloud: false, accessTier: 'free' });
+    }
+  }
+  for (const extra of byId.values()) {
+    merged.push(extra);
+  }
+  return merged;
+}
+
+export async function refreshCloudArchiveGames(force = false): Promise<boolean> {
+  const now = Date.now();
+  if (!force && now - lastArchiveRefreshAt < REFRESH_MIN_INTERVAL_MS) {
+    return false;
+  }
+  if (archiveRefreshPromise) return archiveRefreshPromise;
+  lastArchiveRefreshAt = now;
+
+  archiveRefreshPromise = (async () => {
+    try {
+      const catalog = await fetchCloudContentPacks();
+      const packs = (catalog?.packs || []).slice(0, 8);
+      if (packs.length === 0) return false;
+      const collected: CloudArchiveGameItem[] = [];
+      for (const pack of packs) {
+        const packKey = String((pack as { packKey?: string; key?: string }).packKey || (pack as { key?: string }).key || '').trim();
+        if (!packKey) continue;
+        const packTitle = String((pack as { title?: string }).title || packKey);
+        const packTier: 'free' | 'pro' =
+          (pack as { accessTier?: string; isPro?: boolean }).accessTier === 'pro' ||
+          Boolean((pack as { isPro?: boolean }).isPro)
+            ? 'pro'
+            : 'free';
+        const resp = await fetchCloudContentPackGames(packKey);
+        const rawGames = Array.isArray((resp as { games?: unknown[] } | null)?.games)
+          ? ((resp as { games: Record<string, unknown>[] }).games)
+          : [];
+        for (const item of rawGames) {
+          const id = String(item.id || item.gameKey || '').trim();
+          const pgnText = String(item.pgnText || item.pgn || '').trim();
+          if (!id || !pgnText) continue;
+          const catRaw = String(item.category || '').toLowerCase();
+          const category: 'modern' | 'ancient' = catRaw === 'ancient' ? 'ancient' : 'modern';
+          const resRaw = String(item.result || '').toLowerCase();
+          const result: 'red' | 'black' | 'draw' =
+            resRaw === 'black' || resRaw === '0-1'
+              ? 'black'
+              : resRaw === 'draw' || resRaw === '1/2-1/2'
+              ? 'draw'
+              : 'red';
+          collected.push({
+            id: `cloud:${packKey}:${id}`,
+            category,
+            title: String(item.title || `${item.redName || '红方'} vs ${item.blackName || '黑方'}`),
+            event: String(item.event || packTitle),
+            redName: String(item.redName || '红方'),
+            blackName: String(item.blackName || '黑方'),
+            result,
+            resultLabel: result === 'red' ? '红胜' : result === 'black' ? '黑胜' : '和棋',
+            openingName: String(item.openingName || packTitle),
+            pgnText,
+            fromCloud: true,
+            accessTier: packTier,
+            packKey,
+            packTitle,
+          });
+        }
+      }
+      if (collected.length === 0) return false;
+      saveStoredArchive({ games: collected, updatedAt: Date.now() });
+      archiveListeners.forEach((fn) => {
+        try {
+          fn();
+        } catch {
+          // ignore
+        }
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  })().finally(() => {
+    archiveRefreshPromise = null;
+  });
+
+  return archiveRefreshPromise;
 }
