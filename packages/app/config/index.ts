@@ -49,6 +49,11 @@ export default defineConfig<'webpack5'>(async (merge) => {
       'process.env.TARO_APP_WX_TMPL_ACCOUNT': JSON.stringify(
         process.env.TARO_APP_WX_TMPL_ACCOUNT || ''
       ),
+      // 海报静态小程序码 URL：a25 在 shareCardCanvas 模块顶层读取，必须编译期替换，
+      // 否则 weapp 运行时无 process 会在模块加载阶段抛 ReferenceError 导致启动黑屏。
+      'process.env.TARO_APP_WEAPP_QR_URL': JSON.stringify(
+        process.env.TARO_APP_WEAPP_QR_URL || ''
+      ),
     },
     copy: {
       patterns: [
