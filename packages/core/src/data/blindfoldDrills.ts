@@ -78,10 +78,10 @@ export const BLINDFOLD_DRILLS: BlindfoldDrillItem[] = [
     mode: 'full-blind',
     difficulty: '进阶',
     description: '在无子盲盘中连续完成两手双车交替沉底将杀，考验短程动态记忆更新。',
-    baseFen: '4ka3/9/4cP3/9/9/9/9/1R7/R8/3K5 w - - 0 1',
+    baseFen: '4ka3/9/4cP3/9/9/9/9/R8/R8/3K5 w - - 0 1',
     sequenceIccs: [],
-    promptText: '先记住双车与红帅位置，盲盘下依次走出九路车沉底、八路车平占二线绝杀。',
-    solutionIccs: ['a1a9', 'e9e8', 'b2b8'],
+    promptText: '先记住九路双车与红帅位置，盲盘下依次走出九路前车沉底、后车进占二线绝杀。',
+    solutionIccs: ['a2a9', 'e9e8', 'a1a8'],
   },
   {
     id: 'blind-full-4',
