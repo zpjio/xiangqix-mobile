@@ -1,5 +1,6 @@
 import React from 'react';
 import { useDidShow, useLoad, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
+import { fetchShareSnapshot } from '@/adapters/backendApi';
 import { getActiveWeappSharePayload, getActiveWeappTimelineShare } from '@/adapters/weappShareContext';
 import { ChallengeWorkspace } from '@/components/ChallengeWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
@@ -36,6 +37,15 @@ const WeappChallengePage: React.FC = () => {
     const token = query?.xqx || query?.share || query?.q;
     if (token) {
       handleIncomingDuelUrl(decodeURIComponent(token));
+      return;
+    }
+    const rawScene = query?.scene ? decodeURIComponent(query.scene).trim() : '';
+    if (rawScene.startsWith('s_') && rawScene.length > 2) {
+      void fetchShareSnapshot(rawScene.slice(2)).then((resolvedToken) => {
+        if (resolvedToken) {
+          handleIncomingDuelUrl(resolvedToken);
+        }
+      });
     }
   });
 

@@ -14,6 +14,7 @@ import {
   openPosterPreviewModal,
 } from './platformBridge';
 import { drawAtlasBoardInRect, loadShareAtlasBundle } from './atlasBoardRender';
+import { createShareSnapshot } from './backendApi';
 
 function createCanvasCompat(width: number, height: number): HTMLCanvasElement {
   if (process.env.TARO_ENV === 'weapp' || typeof document === 'undefined') {
@@ -49,6 +50,94 @@ async function drawQrToContext(
       }
     }
   }
+}
+
+const STATIC_WEAPP_QR_URL = (process.env.TARO_APP_WEAPP_QR_URL || '').trim();
+
+/**
+ * 分端解析海报二维码/太阳码资源：
+ * - 微信小程序端：优先向服务端申请带参官方小程序太阳码（scene = s_<code>，长按直达本局），
+ *   失败时降级至静态小程序码（若已配置），再降级至公网低密度 HTTPS 二维码；
+ * - App / H5 端：始终使用公网 HTTPS 二维码（绝不输出 127.0.0.1 等本地地址）。
+ */
+export async function resolveWeappPosterSunCode(shareToken?: string): Promise<string | null> {
+  if (process.env.TARO_ENV !== 'weapp') return null;
+  if (shareToken) {
+    const snap = await createShareSnapshot(shareToken, true);
+    if (snap?.wxacodeDataUrl && snap.wxacodeDataUrl.startsWith('data:image/png;base64,')) {
+      return snap.wxacodeDataUrl;
+    }
+  }
+  return STATIC_WEAPP_QR_URL || null;
+}
+
+async function loadImageForPosterCanvas(
+  canvas: HTMLCanvasElement,
+  src: string
+): Promise<CanvasImageSource | null> {
+  if (!src) return null;
+  if (process.env.TARO_ENV === 'weapp') {
+    const createImage = (canvas as unknown as {
+      createImage?: () => { src: string; onload: (() => void) | null; onerror: (() => void) | null };
+    }).createImage;
+    if (typeof createImage !== 'function') return null;
+    return await new Promise<CanvasImageSource | null>((resolve) => {
+      const img = createImage.call(canvas);
+      const timer = setTimeout(() => resolve(null), 4000);
+      img.onload = () => {
+        clearTimeout(timer);
+        resolve(img as unknown as CanvasImageSource);
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        resolve(null);
+      };
+      img.src = src;
+    });
+  }
+  if (typeof Image === 'undefined') return null;
+  return await new Promise<CanvasImageSource | null>((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => resolve(null), 4000);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = src;
+  });
+}
+
+async function drawPosterCodeBox(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  opts: {
+    qrUrl: string;
+    qrImageDataUrl?: string | null;
+    x: number;
+    y: number;
+    size: number;
+    dark: string;
+    light: string;
+  }
+): Promise<boolean> {
+  if (opts.qrImageDataUrl) {
+    const img = await loadImageForPosterCanvas(canvas, opts.qrImageDataUrl);
+    if (img) {
+      ctx.fillStyle = opts.light;
+      roundRectPath(ctx, opts.x, opts.y, opts.size, opts.size, 14);
+      ctx.fill();
+      const pad = 8;
+      ctx.drawImage(img, opts.x + pad, opts.y + pad, opts.size - pad * 2, opts.size - pad * 2);
+      return true;
+    }
+  }
+  await drawQrToContext(ctx, opts.qrUrl, opts.x, opts.y, opts.size, opts.dark, opts.light);
+  return false;
 }
 
 /** 跨端生成二维码 DataURL：H5 走 QRCode.toDataURL，小程序走 OffscreenCanvas 避免 document.createElement 报错 */
@@ -528,6 +617,8 @@ export async function shareOrDownloadDuelPoster(params: {
   flipped: boolean;
   themeId: XiangqiThemeId;
   qrUrl: string;
+  shareToken?: string;
+  qrImageDataUrl?: string | null;
   rankLabel?: string;
   mystery?: boolean;
   hintIdea?: string;
@@ -586,11 +677,30 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.strokeStyle = params.mystery ? 'rgba(158, 38, 35, 0.24)' : 'rgba(45, 40, 33, 0.12)';
   ctx.stroke();
 
-  await drawQrToContext(ctx, params.qrUrl, 78, footY + 25, 210, '#2D2821', '#FAF6EE');
+  const isWeapp = process.env.TARO_ENV === 'weapp';
+  const sunCodeUrl = params.qrImageDataUrl ?? (isWeapp ? await resolveWeappPosterSunCode(params.shareToken) : null);
+  const usedSunCode = await drawPosterCodeBox(canvas, ctx, {
+    qrUrl: params.qrUrl,
+    qrImageDataUrl: sunCodeUrl,
+    x: 78,
+    y: footY + 25,
+    size: 210,
+    dark: '#2D2821',
+    light: '#FAF6EE',
+  });
 
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 26px "Noto Serif SC", serif';
-  ctx.fillText(params.mystery ? '扫码进入悬念残局自测' : '微信 / 相机扫码直达摆盘拆招', 320, footY + 78, W - 360);
+  const duelCta = params.mystery
+    ? usedSunCode
+      ? '微信长按小程序码 · 挑战悬念残局'
+      : '扫码进入悬念残局自测'
+    : usedSunCode
+    ? '微信长按小程序码 · 直达本局拆招'
+    : isWeapp
+    ? '微信扫码直达象棋X摆盘拆招'
+    : '扫码在浏览器或象棋X中复刻拆招';
+  ctx.fillText(duelCta, 320, footY + 78, W - 360);
 
   ctx.fillStyle = '#584F42';
   ctx.font = '500 18px "PingFang SC", sans-serif';
@@ -856,6 +966,8 @@ export interface ThreeStepKillPosterPayload {
   rankName?: string;
   sealChar?: string;
   qrUrl: string;
+  shareToken?: string;
+  qrImageDataUrl?: string | null;
   useTraditionalChar?: boolean;
 }
 
@@ -1050,18 +1162,36 @@ export async function shareOrDownloadThreeStepKillPoster(
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  await drawQrToContext(ctx, payload.qrUrl, 78, footY + 28, 184, '#2D2821', '#FAF6EE');
+  const isWeapp = process.env.TARO_ENV === 'weapp';
+  const sunCodeUrl =
+    payload.qrImageDataUrl ?? (isWeapp ? await resolveWeappPosterSunCode(payload.shareToken) : null);
+  const usedSunCode = await drawPosterCodeBox(canvas, ctx, {
+    qrUrl: payload.qrUrl,
+    qrImageDataUrl: sunCodeUrl,
+    x: 78,
+    y: footY + 28,
+    size: 184,
+    dark: '#2D2821',
+    light: '#FAF6EE',
+  });
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 26px "Noto Serif SC", serif';
-  ctx.fillText('扫码复刻此杀局 · 亲自拆招挑战', 292, footY + 82);
+  ctx.fillText(
+    usedSunCode ? '微信长按小程序码 · 复刻此杀局' : '扫码复刻此杀局 · 亲自拆招挑战',
+    292,
+    footY + 82,
+    W - 330
+  );
 
   ctx.fillStyle = '#584F42';
   ctx.font = '500 19px "PingFang SC", sans-serif';
   ctx.fillText(
-    `棋手雅印：${payload.rankName || '象棋X 棋友'}  ·  长按识别二维码即刻入局`,
+    `棋手雅印：${payload.rankName || '象棋X 棋友'}  ·  ${
+      usedSunCode ? '长按识别小程序码即刻入局' : '扫码在浏览器或象棋X中入局'
+    }`,
     292,
     footY + 126,
     W - 350

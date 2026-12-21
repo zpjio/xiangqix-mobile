@@ -177,11 +177,47 @@ export const DEFAULT_PUBLIC_SHARE_BASE_URL = 'https://xiangqix.com';
 
 type UrlConstructorLike = new (u: string) => { search: string; hash: string; toString(): string };
 
+function isLocalOrPrivateHostname(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host === '0.0.0.0' ||
+    host === '::1' ||
+    host.endsWith('.local') ||
+    host.endsWith('.localhost') ||
+    host.startsWith('127.') ||
+    host.startsWith('10.') ||
+    host.startsWith('192.168.')
+  ) {
+    return true;
+  }
+  const m172 = host.match(/^172\.(\d+)\./);
+  if (m172) {
+    const second = Number(m172[1]);
+    if (second >= 16 && second <= 31) return true;
+  }
+  return false;
+}
+
+function extractHostname(url: string): string {
+  const m = url.match(/^https?:\/\/(\[[^\]]+\]|[^/:?#]+)/i);
+  return m?.[1] || '';
+}
+
 function resolveShareBaseHref(baseHref?: string): string {
+  const envPublic = (
+    (globalThis as unknown as {
+      process?: { env?: Record<string, string | undefined> };
+    }).process?.env?.TARO_APP_PUBLIC_SHARE_URL ?? ''
+  ).trim();
   const raw =
     baseHref ||
+    envPublic ||
     ((globalThis as unknown as { location?: { href?: string } }).location?.href ?? '');
-  if (raw && /^https?:\/\//i.test(raw)) return raw;
+  if (raw && /^https?:\/\//i.test(raw) && !isLocalOrPrivateHostname(extractHostname(raw))) {
+    return raw;
+  }
   return DEFAULT_PUBLIC_SHARE_BASE_URL;
 }
 

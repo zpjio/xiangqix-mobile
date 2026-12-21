@@ -1,16 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Button as TaroButton } from '@tarojs/components';
 import { Check, Copy, ImageDown, Link2, QrCode, Share2 } from 'lucide-react';
 import { BoardMaterial } from '@xiangqix/core';
 import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
-import { renderQrDataUrlCrossPlatform, shareOrDownloadDuelPoster } from '@/adapters/shareCardCanvas';
+import {
+  renderQrDataUrlCrossPlatform,
+  resolveWeappPosterSunCode,
+  shareOrDownloadDuelPoster,
+} from '@/adapters/shareCardCanvas';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import {
   isWeappSubscribeSceneConfigured,
   requestWeappSubscribe,
 } from '@/adapters/weappSubscribe';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
-import { buildDuelCommandText } from '@xiangqix/core';
+import { buildDuelCommandText, buildDuelShareUrl, encodeDuelToken } from '@xiangqix/core';
 import { BoardMatrix } from '@xiangqix/core';
 import { useAppStoreSelector } from '@/store/appStore';
 import { BottomSheetModal } from './ui';
@@ -111,20 +115,45 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     };
   }, [open, isMystery, title, shareInfo.token]);
 
+  // 二维码使用紧凑令牌（长局仅编入当前局面 FEN，避免 180px 码点过密无法识别）
+  const compactQrToken = useMemo(() => {
+    if (movesIccs.length <= 12) return shareInfo.token;
+    return encodeDuelToken({
+      fen,
+      movesIccs: [],
+      flipped,
+      title,
+      redName,
+      blackName,
+      mode: isMystery ? 'mystery' : 'duel',
+      hintIdea,
+    });
+  }, [fen, flipped, hintIdea, isMystery, movesIccs.length, redName, blackName, shareInfo.token, title]);
+
+  const compactQrUrl = useMemo(() => buildDuelShareUrl(compactQrToken), [compactQrToken]);
+  const [weappSunCodeUrl, setWeappSunCodeUrl] = useState<string | null>(null);
+
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    const targetUrl = isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url;
-    if (!targetUrl) return;
-    renderQrDataUrlCrossPlatform(targetUrl, 240, '#2D2821', '#FAF6EE')
-      .then((url) => {
-        if (!cancelled) setQrDataUrl(url);
-      })
-      .catch(() => {});
+    setWeappSunCodeUrl(null);
+    const loadCode = async () => {
+      if (process.env.TARO_ENV === 'weapp') {
+        const sunCode = await resolveWeappPosterSunCode(compactQrToken);
+        if (!cancelled && sunCode) {
+          setWeappSunCodeUrl(sunCode);
+          setQrDataUrl(sunCode);
+          return;
+        }
+      }
+      const url = await renderQrDataUrlCrossPlatform(compactQrUrl, 240, '#2D2821', '#FAF6EE');
+      if (!cancelled) setQrDataUrl(url);
+    };
+    void loadCode().catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [open, isMystery, shareInfo.url, shareInfo.desktopShareUrl]);
+  }, [open, compactQrToken, compactQrUrl]);
 
   const handleCopy = async (text: string, mode: 'cmd' | 'url' | 'desktop') => {
     if (copyTimerRef.current !== null) {
@@ -157,7 +186,9 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
         board,
         flipped,
         themeId: resolveXiangqiThemeId(undefined, boardMaterial),
-        qrUrl: isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url,
+        qrUrl: compactQrUrl,
+        shareToken: compactQrToken,
+        qrImageDataUrl: weappSunCodeUrl,
         rankLabel,
         mystery: isMystery,
         hintIdea,

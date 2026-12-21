@@ -48,7 +48,7 @@ import {
 import { engineClient, extractMistakeCandidates } from '@/adapters/engineClient';
 import { detectGameHighlights, pickReviewLandingPly, type ReviewLandingStrategy } from '@xiangqix/core';
 import type { ThreeStepKillFrame } from '@/adapters/shareCardCanvas';
-import { buildDesktopShareUrl } from '@xiangqix/core';
+import { buildDuelShareUrl, encodeDuelToken } from '@xiangqix/core';
 import {
   playGuidedSuccessSound,
   playInvalidTapSound,
@@ -1274,14 +1274,15 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           camp: mv.camp,
         };
       });
-      const qrUrl = buildDesktopShareUrl({
-        fen: baseFen,
-        movesIccs: moves.map((m) => m.iccs),
-        currentPly: moves.length,
-        title: studyTitle,
+      const killStartFen = startIdx > 0 ? moves[startIdx - 1]?.fenAfter || baseFen : baseFen;
+      const shareToken = encodeDuelToken({
+        fen: killStartFen,
+        movesIccs: [],
+        title: `${studyTitle} · 三步杀招`,
         redName,
         blackName,
       });
+      const qrUrl = buildDuelShareUrl(shareToken);
       const rankName = getRankForElo(progress.rankProfile.elo).current.name;
       const { shareOrDownloadThreeStepKillPoster } = await import('@/adapters/shareCardCanvas');
       await shareOrDownloadThreeStepKillPoster({
@@ -1292,6 +1293,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         themeId: prefs.boardThemeId || prefs.themeId || 'xuan-rosewood',
         useTraditionalChar: prefs.useTraditionalChar,
         qrUrl,
+        shareToken,
         rankName,
       });
     } finally {

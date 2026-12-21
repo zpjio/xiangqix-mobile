@@ -1122,3 +1122,49 @@ export async function fetchCloudLibraryCatalog(
   }
   return { items: fallbackTrees, fromCloud: false };
 }
+
+export interface ShareSnapshotCreateResult {
+  code: string;
+  scene: string;
+  wxacodeDataUrl?: string | null;
+}
+
+export async function createShareSnapshot(
+  token: string,
+  withWxacode = false
+): Promise<ShareSnapshotCreateResult | null> {
+  const trimmed = token.trim();
+  if (!trimmed) return null;
+  try {
+    const res = await httpRequestCrossPlatform<ShareSnapshotCreateResult>({
+      url: `${getCloudApiBase()}/v1/share/snapshots`,
+      method: 'POST',
+      data: { token: trimmed, withWxacode },
+      timeoutMs: 4500,
+    });
+    if (res.status >= 200 && res.status < 300 && res.data?.code) {
+      return res.data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchShareSnapshot(code: string): Promise<string | null> {
+  const clean = code.trim();
+  if (!clean) return null;
+  try {
+    const res = await httpRequestCrossPlatform<{ code: string; token: string }>({
+      url: `${getCloudApiBase()}/v1/share/snapshots/${encodeURIComponent(clean)}`,
+      method: 'GET',
+      timeoutMs: 5000,
+    });
+    if (res.status >= 200 && res.status < 300 && typeof res.data?.token === 'string') {
+      return res.data.token;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}

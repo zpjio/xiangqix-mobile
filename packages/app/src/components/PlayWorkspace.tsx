@@ -2509,9 +2509,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         };
       });
 
+      const killStartFen = sliceStart > 0 ? moves[sliceStart - 1]?.fenAfter || baseFen : baseFen;
       const token = encodeDuelToken({
-        fen: baseFen,
-        movesIccs: moves.slice(0, sliceStart).map((m) => m.iccs),
+        fen: killStartFen,
+        movesIccs: [],
         title: `${redName} vs ${blackName} · 终局三步杀`,
         redName,
         blackName,
@@ -2527,6 +2528,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         rankName: `${currentRankInfo.current.name}（${rankProfile.elo}）`,
         sealChar: endState?.winner === 'black' ? '勝' : '殺',
         qrUrl: buildDuelShareUrl(token),
+        shareToken: token,
       });
       showToast(outcome === 'shared' ? '已调起分享三步杀招长图' : '三步杀招分解长图已保存至本地');
     } catch {
