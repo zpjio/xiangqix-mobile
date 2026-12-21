@@ -82,17 +82,28 @@ export const PosterPreviewModal: React.FC = () => {
     );
   };
 
+  const isWeapp = process.env.TARO_ENV === 'weapp';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={poster.title || '分享海报预览'}
-      className="fixed inset-0 z-[var(--xq-z-dialog,70)] flex items-center justify-center p-3 sm:p-5 animate-backdrop-fade"
-      style={{ backgroundColor: 'rgba(16, 14, 12, 0.82)' }}
+      className="fixed inset-0 z-[var(--xq-z-dialog,70)] flex items-center justify-center px-3 sm:px-5 animate-backdrop-fade"
+      style={{
+        backgroundColor: 'rgba(16, 14, 12, 0.82)',
+        boxSizing: 'border-box',
+        paddingTop: isWeapp
+          ? 'calc(var(--xq-status-bar-top, 0px) + 52px)'
+          : 'max(0.75rem, env(safe-area-inset-top, 0px))',
+        paddingBottom: isWeapp
+          ? 'max(0.75rem, var(--xq-safe-bottom, 0px))'
+          : 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
+      }}
       onClick={() => setPoster(null)}
     >
       <div
-        className="w-full max-w-[400px] max-h-[90dvh] rounded-2xl border xq-elevated shadow-2xl flex flex-col overflow-hidden animate-sheet-up"
+        className="w-full max-w-[400px] max-h-full rounded-2xl border xq-elevated shadow-2xl flex flex-col overflow-hidden animate-sheet-up"
         style={{ borderColor: 'var(--xq-border-strong)' }}
         onClick={(e) => e.stopPropagation()}
       >
