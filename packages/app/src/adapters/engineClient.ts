@@ -8,15 +8,11 @@ import {
 } from '../nnue/weappWeightsProvider';
 import {
   applyMoveOnBoard,
-  Camp,
-  detectTacticalMotifs,
   DifficultyLevel,
   EngineEvaluation,
   formatChineseMove,
-  GamePhase,
   getLegalMovesForSquare,
   iccsToCoords,
-  MistakePuzzleItem,
   MoveQuality,
   MoveRecord,
   parseFen,
@@ -30,167 +26,23 @@ import {
   type EngineWorkerInboundMessage,
   type EngineWorkerOutboundMessage,
 } from '@xiangqix/core/engine';
-
-interface WorkerAnalysisRaw {
-  fen: string;
-  depth: number;
-  nodes: number;
-  timeMs: number;
-  scoreCp: number;
-  winRateRed: number;
-  bestMoveIccs: string | null;
-  threatMoveIccs: string | null;
-  pvs: { rank: number; scoreCp: number; winRateRed: number; movesIccs: string[] }[];
-  mateIn?: number | null;
-  engineBackend?: EngineBackendKind;
-}
-
-function classifyGamePhase(fen: string, ply: number): GamePhase {
-  if (ply <= 16) return 'opening';
-  const { pieces } = parseFen(fen);
-  const majorAttackers = pieces.filter(
-    (p) => p.type === 'rook' || p.type === 'horse' || p.type === 'cannon'
-  ).length;
-  if (majorAttackers <= 5 || ply >= 56) return 'endgame';
-  return 'middlegame';
-}
-
-function buildCoachComment(params: {
-  prevFen: string;
-  playedIccs: string;
-  bestMoveIccs?: string | null;
-  quality: MoveQuality;
-  loss: number;
-  beforeSide: number;
-  afterSide: number;
-  isCheck: boolean;
-  hasCaptured: boolean;
-  phase: GamePhase;
-  bestNot?: string;
-  notation: string;
-}): string {
-  const {
-    prevFen,
-    playedIccs,
-    bestMoveIccs,
-    quality,
-    loss,
-    beforeSide,
-    afterSide,
-    isCheck,
-    hasCaptured,
-    phase,
-    bestNot,
-    notation,
-  } = params;
-  const phaseZh = phase === 'opening' ? '开局' : phase === 'middlegame' ? '中局' : '残局';
-  const bestLabel = bestNot ? `「${bestNot}」` : '引擎首选';
-
-  const playedMotifs = detectTacticalMotifs(prevFen, playedIccs);
-  const missedMotifs =
-    bestMoveIccs && bestMoveIccs !== playedIccs ? detectTacticalMotifs(prevFen, bestMoveIccs) : [];
-
-  if (quality === 'brilliant') {
-    if (playedMotifs.length > 0) {
-      return `${phaseZh}妙手「${playedMotifs[0].name}」！走出「${notation}」${playedMotifs[0].summary}。`;
-    }
-    if (afterSide >= 15000) return `${phaseZh}杀招果断，走出「${notation}」直取胜势！`;
-    if (isCheck) return `精妙将击！借照将先手压制对方阵型，步调紧凑。`;
-    if (hasCaptured) return `犀利弃换夺势，把握住${phaseZh}核心咽喉要点。`;
-    return `${phaseZh}思路精准，走法与深度算路首选完全契合。`;
-  }
-  if (quality === 'good') {
-    if (playedMotifs.length > 0) {
-      return `${phaseZh}走出「${playedMotifs[0].name}」好棋，${playedMotifs[0].summary}。`;
-    }
-    return `${phaseZh}着法稳健有力，有效巩固子力协调与空间先手。`;
-  }
-  if (quality === 'neutral') {
-    return `${phaseZh}平稳过渡，基本维持盘面均衡态势。`;
-  }
-  if (quality === 'inaccuracy') {
-    if (missedMotifs.length > 0) {
-      return `略显缓手（约损 ${(Math.max(30, loss) / 100).toFixed(1)} 兵），错过了${bestLabel}的「${missedMotifs[0].name}」先手。`;
-    }
-    return `略显缓手（约损 ${(Math.max(30, loss) / 100).toFixed(1)} 兵），若改走${bestLabel}可更积极争先。`;
-  }
-  if (quality === 'mistake') {
-    if (missedMotifs.length > 0) {
-      return `${phaseZh}失着（损 ${(loss / 100).toFixed(1)} 兵）！此处正着${bestLabel}可施展「${missedMotifs[0].name}」：${missedMotifs[0].summary}。`;
-    }
-    return `${phaseZh}失着，出让约 ${(loss / 100).toFixed(1)} 兵先手；改走${bestLabel}可保持主动或化解威胁。`;
-  }
-
-  if (beforeSide >= 18000 && afterSide < 18000) {
-    if (missedMotifs.length > 0) {
-      return `错失「${missedMotifs[0].name}」速胜良机！此处走${bestLabel}即可一锤定音。`;
-    }
-    return `错失速胜/绝杀良机！此处走${bestLabel}即可一锤定音。`;
-  }
-  if (beforeSide > -300 && afterSide <= -2200) {
-    return `严重失算送出绝杀危局，必须改走${bestLabel}力挽狂澜。`;
-  }
-  if (missedMotifs.length > 0) {
-    return `大漏着（损 ${(loss / 100).toFixed(1)} 兵）！漏看${bestLabel}「${missedMotifs[0].name}」手段，导致盘面急转直下。`;
-  }
-  if (loss >= 700) {
-    return `大漏着！此步导致重子受攻或白丢主力（损 ${(loss / 100).toFixed(1)} 兵），正着应走${bestLabel}。`;
-  }
-  return `关键转折漏着（亏损 ${(loss / 100).toFixed(1)} 兵），推荐${bestLabel}稳住局势。`;
-}
-
-interface QueuedAnalyzeJob {
-  fen: string;
-  maxDepth: number;
-  timeLimitMs: number;
-  multiPv: number;
-  cacheKey: string;
-  resolve: (res: EngineEvaluation) => void;
-  reject: (err: unknown) => void;
-}
-
-interface EngineTransport {
-  postMessage: (msg: EngineWorkerInboundMessage) => void;
-}
-
-interface PendingRequest {
-  resolve: (data: unknown) => void;
-  reject: (err: unknown) => void;
-  onProgress?: (completed: number, total: number) => void;
-  timer: ReturnType<typeof setTimeout> | null;
-}
-
-// 微信小程序 Worker 偶发首包消息丢失 / Worker 被系统回收，任何请求都不能无限等待
-const WORKER_READY_TIMEOUT_MS = 1600;
-const PLAY_MOVE_TIMEOUT_MS = 5200;
-const ANALYZE_TIMEOUT_MS = 5500;
-const REVIEW_TIMEOUT_MS = 32000;
-const INLINE_MOVE_TIME_BUDGET_MS = 220;
-
-/** 兼容不同宿主对 Worker 消息的包装方式，统一取出带 requestId 的载荷 */
-function normalizeInboundMessage(raw: unknown): EngineWorkerOutboundMessage | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const outer = raw as Record<string, unknown>;
-  if ('requestId' in outer && 'type' in outer) {
-    return outer as unknown as EngineWorkerOutboundMessage;
-  }
-  for (const key of ['message', 'data', 'msg']) {
-    const inner = outer[key];
-    if (inner && typeof inner === 'object') {
-      const obj = inner as Record<string, unknown>;
-      if ('requestId' in obj && 'type' in obj) {
-        return obj as unknown as EngineWorkerOutboundMessage;
-      }
-    }
-  }
-  return null;
-}
-
-function makeTimeoutError(label: string): Error {
-  const err = new Error(`${label} timed out`);
-  err.name = 'TimeoutError';
-  return err;
-}
+import {
+  buildCoachComment,
+  classifyGamePhase,
+  type WorkerAnalysisRaw,
+} from './engine/coach';
+import {
+  ANALYZE_TIMEOUT_MS,
+  INLINE_MOVE_TIME_BUDGET_MS,
+  makeTimeoutError,
+  normalizeInboundMessage,
+  PLAY_MOVE_TIMEOUT_MS,
+  REVIEW_TIMEOUT_MS,
+  WORKER_READY_TIMEOUT_MS,
+  type EngineTransport,
+  type PendingRequest,
+  type QueuedAnalyzeJob,
+} from './engine/transport';
 
 class XiangqiEngineClient {
   private transport: EngineTransport | null = null;
@@ -904,55 +756,5 @@ class XiangqiEngineClient {
   }
 }
 
-export function computePhaseAccuracy(moves: MoveRecord[], camp?: Camp): {
-  opening: number | null;
-  middlegame: number | null;
-  endgame: number | null;
-} {
-  const reviewed = moves.filter((m) => m.quality !== undefined && (!camp || m.camp === camp));
-  const calc = (list: MoveRecord[]) => {
-    if (list.length === 0) return null;
-    const avgLoss =
-      list.reduce((acc, m) => acc + Math.min(350, Math.max(0, -(m.deltaCp ?? 0))), 0) / list.length;
-    return Math.max(25, Math.min(99, Math.round(100 - avgLoss * 0.22)));
-  };
-  return {
-    opening: calc(reviewed.filter((m) => (m.phase || (m.ply <= 16 ? 'opening' : 'middlegame')) === 'opening')),
-    middlegame: calc(reviewed.filter((m) => (m.phase || 'middlegame') === 'middlegame')),
-    endgame: calc(reviewed.filter((m) => m.phase === 'endgame')),
-  };
-}
-
-export function extractMistakeCandidates(
-  baseFen: string,
-  moves: MoveRecord[],
-  gameTitle: string,
-  focusCamp?: Camp
-): MistakePuzzleItem[] {
-  const items: MistakePuzzleItem[] = [];
-  for (let i = 0; i < moves.length; i++) {
-    const m = moves[i];
-    if (focusCamp && m.camp !== focusCamp) continue;
-    if (m.quality !== 'mistake' && m.quality !== 'blunder') continue;
-    if (!m.bestMoveIccs || m.bestMoveIccs === m.iccs) continue;
-    const prevFen = i === 0 ? baseFen : moves[i - 1].fenAfter;
-    items.push({
-      id: `err-${prevFen.split(' ')[0].slice(0, 18)}-${m.ply}-${m.iccs}`,
-      title: `${gameTitle} · 第${m.ply}手`,
-      createdAt: Date.now(),
-      fen: prevFen,
-      camp: m.camp,
-      ply: m.ply,
-      badMoveIccs: m.iccs,
-      badMoveNotation: m.notation,
-      bestMoveIccs: m.bestMoveIccs,
-      bestMoveNotation: m.bestMoveNotation || m.bestMoveIccs,
-      lossCp: Math.max(150, -(m.deltaCp ?? 0)),
-      coachComment: m.coachComment,
-      solved: false,
-    });
-  }
-  return items;
-}
-
+export { computePhaseAccuracy, extractMistakeCandidates } from './engine/reviewMetrics';
 export const engineClient = new XiangqiEngineClient();

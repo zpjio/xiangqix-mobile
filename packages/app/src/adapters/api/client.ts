@@ -1,0 +1,415 @@
+import Taro from '@tarojs/taro';
+import {
+  detectCurrentDevice,
+  DeviceInfo,
+  EntitlementsResponse,
+  generateUuidV4,
+  getCoreStorage,
+  Platform,
+  ProblemDetails,
+  TokenPair,
+} from '@xiangqix/core';
+import { detectPlatformEnvironment } from '../platformBridge';
+import { httpRequestCrossPlatform } from '../taroAdapter';
+
+export const DEFAULT_CLOUD_API_BASE = 'https://api.xiangqix.com';
+
+// 未显式配置环境变量时一律走正式域名，避免任何构建退化到临时后端
+const rawApiBase = (
+  process.env.TARO_APP_API_BASE_URL ||
+  process.env.TARO_APP_API_BASE ||
+  DEFAULT_CLOUD_API_BASE
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+const LEGACY_API_BASE = rawApiBase;
+const API_BASE_OVERRIDE_KEY = 'xiangqix_cloud_api_base_v1';
+const ACCESS_TOKEN_STORAGE_KEY = 'xiangqix_jwt_access_token_v1';
+const REFRESH_TOKEN_STORAGE_KEY = 'xiangqix_jwt_refresh_token_v1';
+const CLOUD_DEVICE_ID_KEY = 'xiangqix_cloud_device_id_v1';
+const CLOUD_SESSION_ID_KEY = 'xiangqix_cloud_session_id_v1';
+const CLOUD_ENTITLEMENTS_KEY = 'xiangqix_cloud_entitlements_v1';
+
+export const APP_VERSION = '1.0.0';
+
+export function isWeappEnv(): boolean {
+  return process.env.TARO_ENV === 'weapp' || Taro.getEnv() === Taro.ENV_TYPE.WEAPP;
+}
+
+export function getCloudApiBase(): string {
+  if (isWeappEnv() && process.env.NODE_ENV === 'production') {
+    return rawApiBase || DEFAULT_CLOUD_API_BASE;
+  }
+  try {
+    const saved = getCoreStorage().getItem(API_BASE_OVERRIDE_KEY)?.trim().replace(/\/+$/, '');
+    if (saved && (saved.startsWith('https://') || saved.startsWith('http://'))) {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return rawApiBase || DEFAULT_CLOUD_API_BASE;
+}
+
+export function setCloudApiBaseOverride(url: string): string {
+  const clean = url.trim().replace(/\/+$/, '');
+  const s = getCoreStorage();
+  if (!clean) {
+    s.removeItem(API_BASE_OVERRIDE_KEY);
+    return getCloudApiBase();
+  }
+  if (!clean.startsWith('https://') && !clean.startsWith('http://')) {
+    throw new Error('服务器地址必须以 https:// 或 http:// 开头');
+  }
+  s.setItem(API_BASE_OVERRIDE_KEY, clean);
+  return clean;
+}
+
+export function buildCloudUrl(routePath: string): string {
+  return `${getCloudApiBase()}${routePath}`;
+}
+
+function buildLegacyUrl(routePath: string): string {
+  return LEGACY_API_BASE ? `${LEGACY_API_BASE}${routePath}` : routePath;
+}
+
+export interface BackendConnectionInfo {
+  mode: 'cloud-production' | 'public-beta-sandbox';
+  endpointLabel: string;
+  protocolVersion: string;
+  hasJwtToken: boolean;
+}
+
+export function getStoredAccessToken(): string | null {
+  try {
+    return getCoreStorage().getItem(ACCESS_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getStoredRefreshToken(): string | null {
+  try {
+    return getCoreStorage().getItem(REFRESH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveTokenPair(tokens: TokenPair, sessionId?: string): void {
+  try {
+    const s = getCoreStorage();
+    s.setItem(ACCESS_TOKEN_STORAGE_KEY, tokens.accessToken);
+    s.setItem(REFRESH_TOKEN_STORAGE_KEY, tokens.refreshToken);
+    if (sessionId) {
+      s.setItem(CLOUD_SESSION_ID_KEY, sessionId);
+    }
+  } catch {
+    // ignore storage quota errors so auth flow does not crash after token issuance
+  }
+}
+
+export function clearAuthToken(): void {
+  try {
+    const s = getCoreStorage();
+    s.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+    s.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+    s.removeItem(CLOUD_SESSION_ID_KEY);
+    s.removeItem(CLOUD_ENTITLEMENTS_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function getCachedEntitlements(): EntitlementsResponse | null {
+  try {
+    const raw = getCoreStorage().getItem(CLOUD_ENTITLEMENTS_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as EntitlementsResponse;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedEntitlements(ent: EntitlementsResponse | null): void {
+  try {
+    const s = getCoreStorage();
+    if (!ent) s.removeItem(CLOUD_ENTITLEMENTS_KEY);
+    else s.setItem(CLOUD_ENTITLEMENTS_KEY, JSON.stringify(ent));
+  } catch {
+    // ignore
+  }
+}
+
+export function getClientPlatform(): Platform {
+  if (isWeappEnv()) return 'weapp';
+  const env = detectPlatformEnvironment();
+  if (env.isIosNative) return 'ios';
+  if (env.isAndroidNative) return 'android';
+  // 后端 Platform 枚举暂不含 harmonyos，鸿蒙壳上报 h5 并在 deviceName 标注
+  return 'h5';
+}
+
+export function getOrCreateCloudDeviceId(): string {
+  try {
+    const s = getCoreStorage();
+    const existing = s.getItem(CLOUD_DEVICE_ID_KEY);
+    if (existing && existing.trim().length > 0) return existing.trim();
+    const platform = getClientPlatform();
+    const prefix =
+      platform === 'weapp'
+        ? 'wx'
+        : platform === 'ios'
+        ? 'ios'
+        : platform === 'android'
+        ? 'and'
+        : 'h5';
+    const created = `${prefix}_${generateUuidV4().replace(/-/g, '').slice(0, 20)}`;
+    s.setItem(CLOUD_DEVICE_ID_KEY, created);
+    return created;
+  } catch {
+    return `mob_${Date.now().toString(36)}`;
+  }
+}
+
+export function getBackendConnectionInfo(): BackendConnectionInfo {
+  const base = getCloudApiBase();
+  return {
+    mode: 'cloud-production',
+    endpointLabel: base.replace(/^https?:\/\//, ''),
+    protocolVersion: 'v1',
+    hasJwtToken: Boolean(getStoredAccessToken()),
+  };
+}
+
+export interface DeviceLimitPayload {
+  limit: number;
+  currentActive: number;
+  devices: DeviceInfo[];
+  evictionToken?: string;
+}
+
+export class ApiProblemError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  readonly detail?: string;
+  readonly deviceLimit?: DeviceLimitPayload;
+
+  constructor(
+    message: string,
+    opts: { status: number; code?: string; detail?: string; deviceLimit?: DeviceLimitPayload }
+  ) {
+    super(message);
+    this.name = 'ApiProblemError';
+    this.status = opts.status;
+    this.code = opts.code;
+    this.detail = opts.detail;
+    this.deviceLimit = opts.deviceLimit;
+  }
+}
+
+type AuthInvalidatedListener = (reason: string) => void;
+const authInvalidatedListeners = new Set<AuthInvalidatedListener>();
+
+export function subscribeAuthInvalidated(listener: AuthInvalidatedListener): () => void {
+  authInvalidatedListeners.add(listener);
+  return () => {
+    authInvalidatedListeners.delete(listener);
+  };
+}
+
+function emitAuthInvalidated(reason: string): void {
+  for (const listener of authInvalidatedListeners) {
+    try {
+      listener(reason);
+    } catch {
+      // ignore subscriber errors
+    }
+  }
+}
+
+/** 采集更具辨识度的设备名称（小程序优先取具体机型，原生壳区分 iOS/Android/鸿蒙） */
+export function getEffectiveDeviceName(): string {
+  const fallback = detectCurrentDevice().name;
+  if (!isWeappEnv()) {
+    const env = detectPlatformEnvironment();
+    if (env.isIosNative) {
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+      return /iPad/i.test(ua) ? 'iPad · 象棋X App' : 'iPhone · 象棋X App';
+    }
+    if (env.isAndroidNative) {
+      return 'Android · 象棋X App';
+    }
+    if (env.nativeOs === 'harmonyos') {
+      return 'HarmonyOS · 象棋X App';
+    }
+    return fallback;
+  }
+  try {
+    const info =
+      typeof Taro.getDeviceInfo === 'function'
+        ? Taro.getDeviceInfo()
+        : typeof Taro.getSystemInfoSync === 'function'
+          ? Taro.getSystemInfoSync()
+          : null;
+    const rawModel = (info as { model?: string } | null)?.model?.trim();
+    if (rawModel) {
+      const cleaned = rawModel.replace(/<.*?>/g, '').trim().slice(0, 28);
+      if (cleaned) return `${cleaned} · 微信`;
+    }
+  } catch {
+    // ignore
+  }
+  return fallback;
+}
+
+export function parseProblemError(status: number, data: unknown, fallback: string): ApiProblemError {
+  if (data && typeof data === 'object') {
+    const pd = data as Partial<ProblemDetails> & {
+      message?: string;
+      limit?: number;
+      currentActive?: number;
+      devices?: DeviceInfo[];
+      evictionToken?: string;
+    };
+    const detail = pd.detail?.trim() || pd.message?.trim() || pd.title?.trim();
+    const message = detail ? (pd.code ? `[${pd.code}] ${detail}` : detail) : `${fallback}（HTTP ${status || '网络异常'}）`;
+    const deviceLimit: DeviceLimitPayload | undefined =
+      pd.code === 'device_limit'
+        ? {
+            limit: typeof pd.limit === 'number' ? pd.limit : 3,
+            currentActive: typeof pd.currentActive === 'number' ? pd.currentActive : 3,
+            devices: Array.isArray(pd.devices) ? pd.devices : [],
+            evictionToken: typeof pd.evictionToken === 'string' ? pd.evictionToken : undefined,
+          }
+        : undefined;
+    return new ApiProblemError(message, {
+      status,
+      code: pd.code,
+      detail,
+      deviceLimit,
+    });
+  }
+  const msg =
+    typeof data === 'string' && data.trim()
+      ? `${fallback}（HTTP ${status}）：${data.trim().slice(0, 120)}`
+      : `${fallback}（HTTP ${status || '网络异常'}）`;
+  return new ApiProblemError(msg, { status });
+}
+
+export function parseProblemMessage(status: number, data: unknown, fallback: string): string {
+  return parseProblemError(status, data, fallback).message;
+}
+
+// 并发 refresh 单飞锁：避免多个 401 同时刷新同一 refreshToken 触发服务端 reuse_detected 误杀整条会话链
+let refreshInFlight: Promise<string | null> | null = null;
+
+export async function tryRefreshTokens(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) return null;
+
+  refreshInFlight = (async () => {
+    try {
+      const res = await httpRequestCrossPlatform<TokenPair>({
+        url: buildCloudUrl('/v1/auth/refresh'),
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        data: {
+          refreshToken,
+          deviceId: getOrCreateCloudDeviceId(),
+        },
+      });
+      if (res.ok && res.data?.accessToken && res.data?.refreshToken) {
+        saveTokenPair(res.data);
+        return res.data.accessToken;
+      }
+      if (res.status === 401 || res.status === 403) {
+        const err = parseProblemError(res.status, res.data, '登录状态已失效');
+        clearAuthToken();
+        emitAuthInvalidated(err.code || 'session_revoked');
+      }
+    } catch {
+      // network error — keep tokens intact
+    }
+    return null;
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+
+  return refreshInFlight;
+}
+
+export async function authorizedJson<R>(options: {
+  path: string;
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  data?: Record<string, unknown> | unknown;
+  fallbackError: string;
+}): Promise<R> {
+  let token = getStoredAccessToken();
+  if (!token) {
+    token = await tryRefreshTokens();
+  }
+  if (!token) {
+    throw new ApiProblemError('尚未登录云端账号或登录状态已失效，请重新登录', {
+      status: 401,
+      code: 'missing_token',
+    });
+  }
+
+  const exec = (bearer: string) =>
+    httpRequestCrossPlatform<R>({
+      url: buildCloudUrl(options.path),
+      method: options.method,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bearer}`,
+      },
+      data: options.data,
+    });
+
+  let res = await exec(token);
+  if (res.status === 401) {
+    const nextToken = await tryRefreshTokens();
+    if (!nextToken) {
+      throw new ApiProblemError('登录状态已失效或已在其他设备下线，请重新登录', {
+        status: 401,
+        code: 'session_revoked',
+      });
+    }
+    token = nextToken;
+    res = await exec(token);
+  }
+
+  if (!res.ok) {
+    const problem = parseProblemError(res.status, res.data, options.fallbackError);
+    if (res.status === 401 || problem.code === 'session_revoked' || problem.code === 'account_disabled') {
+      clearAuthToken();
+      emitAuthInvalidated(problem.code || 'session_revoked');
+    }
+    throw problem;
+  }
+  return res.data;
+}
+
+export async function optionalAuthGetJson<R>(path: string, fallbackError: string): Promise<R> {
+  let token = getStoredAccessToken();
+  const exec = (bearer: string | null) =>
+    httpRequestCrossPlatform<R>({
+      url: buildCloudUrl(path),
+      method: 'GET',
+      headers: bearer ? { Authorization: `Bearer ${bearer}` } : undefined,
+    });
+
+  let res = await exec(token);
+  if (res.status === 401 && token) {
+    const refreshed = await tryRefreshTokens();
+    token = refreshed;
+    res = await exec(refreshed);
+  }
+  if (!res.ok) {
+    throw new Error(parseProblemMessage(res.status, res.data, fallbackError));
+  }
+  return res.data;
+}
