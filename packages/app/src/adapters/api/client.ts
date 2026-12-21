@@ -151,11 +151,16 @@ export function getClientPlatform(): Platform {
   return 'h5';
 }
 
+let cachedCloudDeviceId: string | null = null;
+
 export function getOrCreateCloudDeviceId(): string {
   try {
     const s = getCoreStorage();
     const existing = s.getItem(CLOUD_DEVICE_ID_KEY);
-    if (existing && existing.trim().length > 0) return existing.trim();
+    if (existing && existing.trim().length > 0) {
+      cachedCloudDeviceId = existing.trim();
+      return cachedCloudDeviceId;
+    }
     const platform = getClientPlatform();
     const prefix =
       platform === 'weapp'
@@ -165,11 +170,20 @@ export function getOrCreateCloudDeviceId(): string {
         : platform === 'android'
         ? 'and'
         : 'h5';
-    const created = `${prefix}_${generateUuidV4().replace(/-/g, '').slice(0, 20)}`;
-    s.setItem(CLOUD_DEVICE_ID_KEY, created);
+    const created =
+      cachedCloudDeviceId ?? `${prefix}_${generateUuidV4().replace(/-/g, '').slice(0, 20)}`;
+    cachedCloudDeviceId = created;
+    try {
+      s.setItem(CLOUD_DEVICE_ID_KEY, created);
+    } catch {
+      // 存储写入偶发失败时保持当前会话内 deviceId 稳定，后续调用再尝试回写
+    }
     return created;
   } catch {
-    return `mob_${Date.now().toString(36)}`;
+    if (!cachedCloudDeviceId) {
+      cachedCloudDeviceId = `mob_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    }
+    return cachedCloudDeviceId;
   }
 }
 
