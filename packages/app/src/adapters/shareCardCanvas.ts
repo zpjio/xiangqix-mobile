@@ -96,12 +96,6 @@ export async function resolvePosterShareCode(
   };
 }
 
-export async function resolveWeappPosterSunCode(shareToken?: string): Promise<string | null> {
-  if (process.env.TARO_ENV !== 'weapp') return null;
-  const resolved = await resolvePosterShareCode(shareToken);
-  return resolved.sunCodeUrl;
-}
-
 async function loadImageForPosterCanvas(
   canvas: HTMLCanvasElement,
   src: string
@@ -586,19 +580,6 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
   ctx.fillText('象棋X · 中国象棋', 274, footY + 162);
 
   return canvas;
-}
-
-export async function generateBattleReportPng(payload: ShareCardPayload): Promise<{ blob: Blob; filename: string }> {
-  const canvas = await renderBattleReportCanvas(payload);
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((b) => {
-      if (b) resolve(b);
-      else reject(new Error('战报图片生成失败'));
-    }, 'image/png');
-  });
-
-  const stamp = new Date().toISOString().slice(0, 10);
-  return { blob, filename: `xiangqix-report-${stamp}.png` };
 }
 
 async function triggerShareOrDownloadBlob(blob: Blob, filename: string, title: string): Promise<'shared' | 'downloaded'> {

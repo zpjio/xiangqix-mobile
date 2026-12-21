@@ -6,7 +6,6 @@ import {
   AccountSessionState,
   DevicePlatform,
   LinkedDevice,
-  SyncConflictPreview,
   UserProgress,
 } from '../types/xiangqi';
 
@@ -222,79 +221,6 @@ export function mapDeleteAccountErrorCode(code?: string, status?: number): strin
   }
 }
 
-export function deriveSealChar(nickname: string): string {
-  const chars = Array.from(nickname.trim());
-  if (chars.length === 0) return '棋';
-  return chars[0].toUpperCase();
-}
-
-export function buildLoginSession(
-  prev: AccountSessionState,
-  params: {
-    authMethod: AccountAuthMethod;
-    rawIdentifier: string;
-    nickname?: string;
-    isOnline: boolean;
-  }
-): AccountSessionState {
-  const now = Date.now();
-  const currentDevice = detectCurrentDevice();
-  const fallbackName =
-    params.authMethod === 'phone'
-      ? `棋友${params.rawIdentifier.slice(-4) || '8888'}`
-      : params.authMethod === 'email'
-      ? params.rawIdentifier.split('@')[0]?.slice(0, 8) || '松风棋士'
-      : '书房棋友';
-  const nickname = (params.nickname || fallbackName).trim().slice(0, 14) || '书房棋友';
-
-  const desktopCompanion: LinkedDevice = {
-    id: params.authMethod === 'desktop-qr' ? 'device-desktop-paired' : 'device-desktop-mac',
-    name: params.authMethod === 'desktop-qr' ? '象棋X 桌面客户端' : 'MacBook Studio 桌面端',
-    platform: 'desktop-mac',
-    appLabel: '桌面书房端 · 云端互通',
-    lastActiveAt: params.authMethod === 'desktop-qr' ? now : now - 14 * 60 * 1000,
-    isCurrent: false,
-    locationHint: params.authMethod === 'desktop-qr' ? '刚刚扫码配对' : '最近同步节点',
-  };
-
-  const existingOthers = prev.sync.devices.filter((d) => !d.isCurrent && d.id !== desktopCompanion.id);
-
-  return {
-    ...prev,
-    isLoggedIn: true,
-    profile: {
-      uid: `xqx_${Math.abs(hashText(params.rawIdentifier || nickname)).toString(36).slice(0, 8)}`,
-      nickname,
-      sealChar: deriveSealChar(nickname),
-      authMethod: params.authMethod,
-      identifierMask: maskIdentifier(params.authMethod, params.rawIdentifier),
-      createdAt: prev.profile?.createdAt || now,
-    },
-    sync: {
-      ...prev.sync,
-      status: params.isOnline ? 'synced' : 'offline',
-      lastSyncedAt: params.isOnline ? now : prev.sync.lastSyncedAt,
-      pendingChangesCount: params.isOnline ? 0 : Math.max(1, prev.sync.pendingChangesCount),
-      devices: [currentDevice, desktopCompanion, ...existingOthers].slice(0, 5),
-      conflict: null,
-    },
-  };
-}
-
-export function createSimulatedDesktopDevice(): LinkedDevice {
-  const now = Date.now();
-  const isWin = Math.random() > 0.5;
-  return {
-    id: `device-desktop-${now.toString(36)}`,
-    name: isWin ? 'Windows 桌面客户端' : 'macOS 桌面客户端',
-    platform: isWin ? 'desktop-win' : 'desktop-mac',
-    appLabel: '桌面版 · 数据互通',
-    lastActiveAt: now,
-    isCurrent: false,
-    locationHint: '刚刚配对绑定',
-  };
-}
-
 export function buildLocalArchiveDigest(progress: UserProgress): LocalArchiveDigest {
   const { elo, rankedGames, wins } = progress.rankProfile;
   const rankName = getRankForElo(elo).current.name;
@@ -315,17 +241,6 @@ export function buildLocalArchiveDigest(progress: UserProgress): LocalArchiveDig
   };
 }
 
-export function generateMockSyncConflict(progress: UserProgress, devices: LinkedDevice[]): SyncConflictPreview {
-  const desktop = devices.find((d) => !d.isCurrent);
-  return {
-    sourceDeviceName: desktop?.name || 'Windows 桌面客户端',
-    remoteElo: progress.rankProfile.elo + 24,
-    remoteSavedGamesCount: progress.savedGames.length + 2,
-    remoteSolvedPuzzlesCount: progress.mistakeBook.length + 3,
-    detectedAt: Date.now(),
-  };
-}
-
 export function formatSyncRelativeTime(ts: number | null): string {
   if (!ts) return '尚未同步';
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
@@ -336,13 +251,4 @@ export function formatSyncRelativeTime(ts: number | null): string {
   const diffHour = Math.floor(diffMin / 60);
   if (diffHour < 24) return `${diffHour} 小时前`;
   return new Date(ts).toLocaleDateString();
-}
-
-function hashText(input: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
 }

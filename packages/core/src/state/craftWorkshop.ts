@@ -126,35 +126,9 @@ export function migrateFontScheme(value: unknown): FontScheme {
   return DEFAULT_FONT_SCHEME;
 }
 
-/** @deprecated Prefer migrateThemeId */
-export function migrateBoardSkin(value: unknown): XiangqiThemeId {
-  return migrateThemeId(value);
-}
-
-/** @deprecated Prefer migrateThemeId */
-export function migratePieceSkin(value: unknown): XiangqiThemeId {
-  return migrateThemeId(value);
-}
-
 export function isThemeUnlocked(_themeId: XiangqiThemeId): boolean {
   return true;
 }
-
-/** @deprecated Prefer isThemeUnlocked */
-export function isBoardSkinUnlocked(skin: string): boolean {
-  return isThemeUnlocked(migrateThemeId(skin));
-}
-
-/** @deprecated Prefer isThemeUnlocked */
-export const isBoardMaterialUnlocked = isBoardSkinUnlocked;
-
-/** @deprecated Prefer isThemeUnlocked */
-export function isPieceSkinUnlocked(skin: string): boolean {
-  return isThemeUnlocked(migrateThemeId(skin));
-}
-
-/** @deprecated Prefer isThemeUnlocked */
-export const isPieceCraftUnlocked = isPieceSkinUnlocked;
 
 export function sanitizeUnlockedPreferences(prefs: UserPreferences): UserPreferences {
   const themeId = migrateThemeId(prefs.themeId ?? prefs.boardThemeId, {

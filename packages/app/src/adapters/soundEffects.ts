@@ -975,43 +975,6 @@ export function triggerHapticFeedback(
   triggerCrossPlatformHaptic(kind);
 }
 
-const DIGIT_TO_ZH: Record<string, string> = {
-  '1': '一',
-  '2': '二',
-  '3': '三',
-  '4': '四',
-  '5': '五',
-  '6': '六',
-  '7': '七',
-  '8': '八',
-  '9': '九',
-  '１': '一',
-  '２': '二',
-  '３': '三',
-  '４': '四',
-  '５': '五',
-  '６': '六',
-  '７': '七',
-  '８': '八',
-  '９': '九',
-};
-
-export function normalizeSpokenNotation(notation: string): string {
-  // 让中文语音合成把黑方阿拉伯数字、繁简棋子与象棋“车(jū)”读音念得地道清晰
-  return notation
-    .trim()
-    .replace(/[1-9１-９]/g, (d) => DIGIT_TO_ZH[d] || d)
-    .replace(/[馬傌]/g, '马')
-    .replace(/[車俥车]/g, '居')
-    .replace(/[砲]/g, '炮')
-    .replace(/帥/g, '帅')
-    .replace(/將/g, '将')
-    .replace(/仕/g, '士')
-    .replace(/進/g, '进')
-    .replace(/後/g, '后')
-    .replace(/\s+/g, '');
-}
-
 export function speakXiangqiMove(
   notation: string,
   options: {

@@ -198,57 +198,10 @@ export function detectPlatformEnvironment(): PlatformEnvironmentInfo {
   return cachedEnvInfo;
 }
 
-export function applyPlatformShellAttributes(): PlatformEnvironmentInfo {
-  const env = detectPlatformEnvironment();
-  if (process.env.TARO_ENV !== 'weapp' && typeof document !== 'undefined') {
-    const root = document.documentElement;
-    root?.setAttribute?.('data-container', env.container);
-    root?.setAttribute?.('data-perf-tier', env.isLowEndDevice ? 'low' : 'high');
-    if (env.capsuleRightInsetPx > 0) {
-      root?.style?.setProperty?.('--xq-capsule-right-inset', `${env.capsuleRightInsetPx}px`);
-    }
-    if (env.statusBarTopPx > 0) {
-      root?.style?.setProperty?.('--xq-status-bar-top', `${env.statusBarTopPx}px`);
-    }
-  }
-  return env;
-}
-
 export function triggerCrossPlatformHaptic(
   kind: 'select' | 'move' | 'capture' | 'check' | 'mate' | 'invalid'
 ): void {
   triggerTaroHaptic(kind, true);
-}
-
-let latestSharePayload: { title: string; queryOrUrl: string; mode?: 'duel' | 'pack' | 'play' } | null = null;
-
-export function getLatestShareSnapshot() {
-  return latestSharePayload;
-}
-
-export function syncShareStateToContainer(payload: {
-  title: string;
-  queryOrUrl: string;
-  mode?: 'duel' | 'pack' | 'play';
-}): void {
-  latestSharePayload = payload;
-  if (process.env.TARO_ENV === 'weapp' || typeof window === 'undefined') return;
-  try {
-    const w = window as unknown as {
-      wx?: { miniProgram?: { postMessage?: (d: unknown) => void } };
-    };
-    w.wx?.miniProgram?.postMessage?.({
-      data: {
-        type: 'XIANGQIX_SHARE_SNAPSHOT',
-        title: payload.title,
-        url: payload.queryOrUrl,
-        mode: payload.mode || 'duel',
-        timestamp: Date.now(),
-      },
-    });
-  } catch {
-    // ignore
-  }
 }
 
 export function blobToDataUrl(blob: Blob): Promise<string> {

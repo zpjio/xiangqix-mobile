@@ -130,16 +130,6 @@ export function getStoredAccessToken(): string | null {
   }
 }
 
-export function setStoredAccessToken(token: string | null): void {
-  try {
-    const s = getCoreStorage();
-    if (!token) s.removeItem(ACCESS_TOKEN_STORAGE_KEY);
-    else s.setItem(ACCESS_TOKEN_STORAGE_KEY, token);
-  } catch {
-    // ignore
-  }
-}
-
 export function getStoredRefreshToken(): string | null {
   try {
     return getCoreStorage().getItem(REFRESH_TOKEN_STORAGE_KEY);
@@ -1219,23 +1209,6 @@ export async function fetchCloudTrainingPuzzles(params?: {
       timeoutMs: 5000,
     });
     if (res.status >= 200 && res.status < 300 && res.data && Array.isArray(res.data.items)) {
-      return res.data;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchCloudDailyPuzzle(dateKey?: string): Promise<Record<string, unknown> | null> {
-  const suffix = dateKey ? `?date=${encodeURIComponent(dateKey)}` : '';
-  try {
-    const res = await httpRequestCrossPlatform<Record<string, unknown>>({
-      url: `${getCloudApiBase()}/v1/content/daily-puzzle${suffix}`,
-      method: 'GET',
-      timeoutMs: 4500,
-    });
-    if (res.status >= 200 && res.status < 300 && res.data) {
       return res.data;
     }
     return null;

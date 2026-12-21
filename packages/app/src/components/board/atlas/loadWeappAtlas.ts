@@ -138,20 +138,6 @@ export function loadWeappPrebakedAtlas(
   return task;
 }
 
-/** 首页空闲期无 Canvas 预解码当前主题图集，进入棋盘页零等待 */
-export function preloadWeappPrebakedAtlas(key: AtlasBundleKey): void {
-  if (process.env.TARO_ENV !== 'weapp') return;
-  if (typeof Taro.createOffscreenCanvas !== 'function') return;
-  void loadWeappPrebakedAtlas(key, null).catch(() => {
-    // 预热失败静默忽略，真正进棋盘时仍会正常加载
-  });
-}
-
-export function clearWeappAtlasCache() {
-  cache.clear();
-  syncCache.clear();
-}
-
 export function getWeappBoardPreviewUrl(key: AtlasBundleKey): string | null {
   const packageRoot = currentWeappPackageRoot();
   const resolvedKey = resolvePackagedAtlasKey({ ...key, scale: key.scale ?? 1 });

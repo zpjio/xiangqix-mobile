@@ -21,34 +21,6 @@ const ICON_NODES: Record<string, IconNodeEntry[]> = {
       }
     ]
   ],
-  "AlertCircle": [
-    [
-      "circle",
-      {
-        "cx": "12",
-        "cy": "12",
-        "r": "10"
-      }
-    ],
-    [
-      "line",
-      {
-        "x1": "12",
-        "x2": "12",
-        "y1": "8",
-        "y2": "12"
-      }
-    ],
-    [
-      "line",
-      {
-        "x1": "12",
-        "x2": "12.01",
-        "y1": "16",
-        "y2": "16"
-      }
-    ]
-  ],
   "AlertTriangle": [
     [
       "path",
@@ -746,60 +718,6 @@ const ICON_NODES: Record<string, IconNodeEntry[]> = {
       }
     ]
   ],
-  "Film": [
-    [
-      "rect",
-      {
-        "width": "18",
-        "height": "18",
-        "x": "3",
-        "y": "3",
-        "rx": "2"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M7 3v18"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M3 7.5h4"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M3 12h18"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M3 16.5h4"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M17 3v18"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M17 7.5h4"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M17 16.5h4"
-      }
-    ]
-  ],
   "Flag": [
     [
       "path",
@@ -851,14 +769,6 @@ const ICON_NODES: Record<string, IconNodeEntry[]> = {
       "path",
       {
         "d": "M12 2v2"
-      }
-    ]
-  ],
-  "FolderOpen": [
-    [
-      "path",
-      {
-        "d": "m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"
       }
     ]
   ],
@@ -964,50 +874,6 @@ const ICON_NODES: Record<string, IconNodeEntry[]> = {
       "path",
       {
         "d": "M3 4h8"
-      }
-    ]
-  ],
-  "HardDriveDownload": [
-    [
-      "path",
-      {
-        "d": "M12 2v8"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "m16 6-4 4-4-4"
-      }
-    ],
-    [
-      "rect",
-      {
-        "width": "20",
-        "height": "8",
-        "x": "2",
-        "y": "14",
-        "rx": "2"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M6 18h.01"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M10 18h.01"
-      }
-    ]
-  ],
-  "Heart": [
-    [
-      "path",
-      {
-        "d": "M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
       }
     ]
   ],
@@ -1181,25 +1047,6 @@ const ICON_NODES: Record<string, IconNodeEntry[]> = {
       }
     ]
   ],
-  "Lock": [
-    [
-      "rect",
-      {
-        "width": "18",
-        "height": "11",
-        "x": "3",
-        "y": "11",
-        "rx": "2",
-        "ry": "2"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M7 11V7a5 5 0 0 1 10 0v4"
-      }
-    ]
-  ],
   "LogOut": [
     [
       "path",
@@ -1304,32 +1151,6 @@ const ICON_NODES: Record<string, IconNodeEntry[]> = {
       }
     ]
   ],
-  "Minimize2": [
-    [
-      "path",
-      {
-        "d": "m14 10 7-7"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M20 10h-6V4"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "m3 21 7-7"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M4 14h6v6"
-      }
-    ]
-  ],
   "Monitor": [
     [
       "rect",
@@ -1357,14 +1178,6 @@ const ICON_NODES: Record<string, IconNodeEntry[]> = {
         "x2": "12",
         "y1": "17",
         "y2": "21"
-      }
-    ]
-  ],
-  "Moon": [
-    [
-      "path",
-      {
-        "d": "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
       }
     ]
   ],
@@ -1720,14 +1533,6 @@ const ICON_NODES: Record<string, IconNodeEntry[]> = {
       }
     ]
   ],
-  "Shield": [
-    [
-      "path",
-      {
-        "d": "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
-      }
-    ]
-  ],
   "ShieldCheck": [
     [
       "path",
@@ -1739,38 +1544,6 @@ const ICON_NODES: Record<string, IconNodeEntry[]> = {
       "path",
       {
         "d": "m9 12 2 2 4-4"
-      }
-    ]
-  ],
-  "Shuffle": [
-    [
-      "path",
-      {
-        "d": "m18 14 4 4-4 4"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "m18 2 4 4-4 4"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M2 6h1.972a4 4 0 0 1 3.6 2.2"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"
       }
     ]
   ],
@@ -1938,64 +1711,6 @@ const ICON_NODES: Record<string, IconNodeEntry[]> = {
       "path",
       {
         "d": "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"
-      }
-    ]
-  ],
-  "Sun": [
-    [
-      "circle",
-      {
-        "cx": "12",
-        "cy": "12",
-        "r": "4"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M12 2v2"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M12 20v2"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "m4.93 4.93 1.41 1.41"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "m17.66 17.66 1.41 1.41"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M2 12h2"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "M20 12h2"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "m6.34 17.66-1.41 1.41"
-      }
-    ],
-    [
-      "path",
-      {
-        "d": "m19.07 4.93-1.41 1.41"
       }
     ]
   ],
@@ -2249,14 +1964,6 @@ const ICON_NODES: Record<string, IconNodeEntry[]> = {
       }
     ]
   ],
-  "Zap": [
-    [
-      "path",
-      {
-        "d": "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"
-      }
-    ]
-  ],
   "ChevronUp": [
     ["path", { "d": "m18 15-6-6-6 6" }]
   ],
@@ -2366,7 +2073,6 @@ function makeWeappIcon(name: string): React.FC<LucideWeappProps> {
 }
 
 export const Activity = makeWeappIcon("Activity");
-export const AlertCircle = makeWeappIcon("AlertCircle");
 export const AlertTriangle = makeWeappIcon("AlertTriangle");
 export const ArrowLeft = makeWeappIcon("ArrowLeft");
 export const ArrowRight = makeWeappIcon("ArrowRight");
@@ -2401,18 +2107,14 @@ export const Eye = makeWeappIcon("Eye");
 export const EyeOff = makeWeappIcon("EyeOff");
 export const FileText = makeWeappIcon("FileText");
 export const FileUp = makeWeappIcon("FileUp");
-export const Film = makeWeappIcon("Film");
 export const Flag = makeWeappIcon("Flag");
 export const Flame = makeWeappIcon("Flame");
 export const FlipHorizontal = makeWeappIcon("FlipHorizontal");
 export const Folder = makeWeappIcon("Folder");
-export const FolderOpen = makeWeappIcon("FolderOpen");
 export const FolderPlus = makeWeappIcon("FolderPlus");
 export const GitBranch = makeWeappIcon("GitBranch");
 export const GraduationCap = makeWeappIcon("GraduationCap");
 export const Handshake = makeWeappIcon("Handshake");
-export const HardDriveDownload = makeWeappIcon("HardDriveDownload");
-export const Heart = makeWeappIcon("Heart");
 export const HelpCircle = makeWeappIcon("HelpCircle");
 export const ImageDown = makeWeappIcon("ImageDown");
 export const KeyRound = makeWeappIcon("KeyRound");
@@ -2421,15 +2123,12 @@ export const Lightbulb = makeWeappIcon("Lightbulb");
 export const Link2 = makeWeappIcon("Link2");
 export const ListOrdered = makeWeappIcon("ListOrdered");
 export const Loader2 = makeWeappIcon("Loader2");
-export const Lock = makeWeappIcon("Lock");
 export const LogOut = makeWeappIcon("LogOut");
 export const Mail = makeWeappIcon("Mail");
 export const Maximize2 = makeWeappIcon("Maximize2");
 export const MessageSquarePlus = makeWeappIcon("MessageSquarePlus");
 export const MessageSquareQuote = makeWeappIcon("MessageSquareQuote");
-export const Minimize2 = makeWeappIcon("Minimize2");
 export const Monitor = makeWeappIcon("Monitor");
-export const Moon = makeWeappIcon("Moon");
 export const MoreHorizontal = makeWeappIcon("MoreHorizontal");
 export const Pause = makeWeappIcon("Pause");
 export const PenTool = makeWeappIcon("PenTool");
@@ -2443,16 +2142,13 @@ export const RotateCcw = makeWeappIcon("RotateCcw");
 export const Search = makeWeappIcon("Search");
 export const Settings = makeWeappIcon("Settings");
 export const Share2 = makeWeappIcon("Share2");
-export const Shield = makeWeappIcon("Shield");
 export const ShieldAlert = makeWeappIcon("ShieldAlert");
 export const ShieldCheck = makeWeappIcon("ShieldCheck");
-export const Shuffle = makeWeappIcon("Shuffle");
 export const Sliders = makeWeappIcon("Sliders");
 export const SlidersHorizontal = makeWeappIcon("SlidersHorizontal");
 export const Smartphone = makeWeappIcon("Smartphone");
 export const Sparkles = makeWeappIcon("Sparkles");
 export const Star = makeWeappIcon("Star");
-export const Sun = makeWeappIcon("Sun");
 export const Swords = makeWeappIcon("Swords");
 export const Target = makeWeappIcon("Target");
 export const Trash2 = makeWeappIcon("Trash2");
@@ -2463,4 +2159,3 @@ export const UserCheck = makeWeappIcon("UserCheck");
 export const Volume2 = makeWeappIcon("Volume2");
 export const X = makeWeappIcon("X");
 export const XCircle = makeWeappIcon("XCircle");
-export const Zap = makeWeappIcon("Zap");

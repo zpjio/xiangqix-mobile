@@ -474,35 +474,6 @@ export function mergePointsWallets(
   };
 }
 
-/**
- * 模拟后端数据库同步事务：
- * 后期可直接在函数内部替换为 fetch('/api/points/sync', ...) 与真实数据库对接。
- */
-export async function syncPointsWalletWithMockDb(
-  wallet: PointsWalletState,
-  isOnline: boolean
-): Promise<PointsWalletState> {
-  if (!isOnline) {
-    return {
-      ...wallet,
-      syncMeta: {
-        ...wallet.syncMeta,
-        pendingSync: true,
-        adapterMode: 'simulated-db',
-      },
-    };
-  }
-  return {
-    ...wallet,
-    syncMeta: {
-      version: wallet.syncMeta.version + 1,
-      lastSyncedAt: Date.now(),
-      pendingSync: false,
-      adapterMode: 'simulated-db',
-    },
-  };
-}
-
 const FEATURE_QUOTA_FIELD: Record<QuotaFeatureId, keyof Pick<PointsWalletState['dailyQuota'], 'hintUsed' | 'reviewUsed' | 'puzzleHintUsed'>> = {
   ai_hint: 'hintUsed',
   game_review: 'reviewUsed',

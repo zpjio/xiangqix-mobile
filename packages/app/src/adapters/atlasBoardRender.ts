@@ -1,8 +1,6 @@
 import type { BoardMatrix, FontScheme, XiangqiThemeId } from '@xiangqix/core';
 import {
-  BOARD_VIEW_W,
   compositeXiangqiFrame,
-  getBoardLogicalHeight,
   loadPrebakedAtlas,
   type RuntimeAtlasSource,
 } from '@/xiangqi-kit/raster';
@@ -102,10 +100,6 @@ export function drawAtlasBoardInRect(
   const dy = Math.round(dest.y + (dest.h - drawH) / 2);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(boardCanvas, dx, dy, drawW, drawH);
-}
-
-export function atlasBoardAspect(): number {
-  return BOARD_VIEW_W / getBoardLogicalHeight(true);
 }
 
 export { flipCoord };

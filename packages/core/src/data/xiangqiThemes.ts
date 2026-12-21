@@ -1,8 +1,6 @@
 import {
   BoardMaterial,
-  Camp,
   PieceCraftStyle,
-  PieceType,
   XiangqiFontScheme,
   XiangqiThemeId,
 } from '../types/xiangqi';
@@ -184,30 +182,6 @@ export const FONT_SCHEMES: { id: XiangqiFontScheme; name: string; desc: string }
   { id: 'calligraphy-brush', name: '行楷飞白', desc: '毛笔顿挫 · 气韵生动' },
   { id: 'seal-script', name: '古印草意', desc: '金石写意 · 狂草风骨' },
 ];
-
-export const CRAFT_PIECE_LABELS: Record<
-  Camp,
-  Record<PieceType, { traditional: string; simplified: string }>
-> = {
-  red: {
-    general: { traditional: '帥', simplified: '帅' },
-    advisor: { traditional: '仕', simplified: '仕' },
-    elephant: { traditional: '相', simplified: '相' },
-    horse: { traditional: '傌', simplified: '马' },
-    rook: { traditional: '俥', simplified: '车' },
-    cannon: { traditional: '炮', simplified: '炮' },
-    pawn: { traditional: '兵', simplified: '兵' },
-  },
-  black: {
-    general: { traditional: '將', simplified: '将' },
-    advisor: { traditional: '士', simplified: '士' },
-    elephant: { traditional: '象', simplified: '象' },
-    horse: { traditional: '馬', simplified: '马' },
-    rook: { traditional: '車', simplified: '车' },
-    cannon: { traditional: '砲', simplified: '炮' },
-    pawn: { traditional: '卒', simplified: '卒' },
-  },
-};
 
 export function getXiangqiTheme(themeId?: XiangqiThemeId | null): XiangqiThemeConfig {
   if (themeId && XIANGQI_THEMES[themeId]) {

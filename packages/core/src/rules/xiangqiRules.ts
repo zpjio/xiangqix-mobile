@@ -114,27 +114,6 @@ export function createEmptyBoard(): BoardMatrix {
   return Array.from({ length: 10 }, () => Array<Piece | null>(9).fill(null));
 }
 
-export function piecesToBoard(pieces: Piece[]): BoardMatrix {
-  const board = createEmptyBoard();
-  for (const p of pieces) {
-    if (p.row >= 0 && p.row < 10 && p.col >= 0 && p.col < 9) {
-      board[p.row][p.col] = { ...p };
-    }
-  }
-  return board;
-}
-
-export function boardToPieces(board: BoardMatrix): Piece[] {
-  const res: Piece[] = [];
-  for (let r = 0; r < 10; r++) {
-    for (let c = 0; c < 9; c++) {
-      const p = board[r][c];
-      if (p) res.push({ ...p, row: r, col: c });
-    }
-  }
-  return res;
-}
-
 export function cloneBoard(board: BoardMatrix): BoardMatrix {
   return board.map((row) => row.map((cell) => (cell ? { ...cell } : null)));
 }

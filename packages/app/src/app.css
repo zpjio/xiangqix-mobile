@@ -504,10 +504,6 @@ html[data-palette="dark-song-celadon"],
   font-variant-numeric: tabular-nums;
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -779,36 +775,6 @@ html[data-perf-tier="low"] .xq-piece-selected-halo {
 .overflow-y-auto,
 .overflow-x-auto {
   -webkit-overflow-scrolling: touch;
-}
-
-@keyframes capturedGhostFade {
-  0% {
-    opacity: 0.78;
-    transform: translate(-50%, -50%) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -62%) scale(0.66);
-  }
-}
-
-.animate-captured-ghost {
-  animation: capturedGhostFade 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes sealStampPop {
-  0% {
-    opacity: 0;
-    transform: scale(1.24);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.animate-seal-stamp {
-  animation: sealStampPop 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes drawerSlideRight {

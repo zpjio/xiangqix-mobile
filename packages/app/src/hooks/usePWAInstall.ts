@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import Taro from '@tarojs/taro';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -56,41 +55,4 @@ export function usePWAInstall() {
     isIOS,
     install,
   };
-}
-
-export function useOnlineStatus() {
-  const [isOnline, setIsOnline] = useState(
-    process.env.TARO_ENV === 'weapp'
-      ? true
-      : typeof navigator !== 'undefined'
-      ? navigator.onLine
-      : true
-  );
-
-  useEffect(() => {
-    if (process.env.TARO_ENV === 'weapp' || Taro.getEnv() === Taro.ENV_TYPE.WEAPP) {
-      Taro.getNetworkType()
-        .then((res) => setIsOnline(res.networkType !== 'none'))
-        .catch(() => {});
-      const handler = (res: { isConnected: boolean }) => setIsOnline(res.isConnected);
-      Taro.onNetworkStatusChange(handler);
-      return () => {
-        if (typeof Taro.offNetworkStatusChange === 'function') {
-          Taro.offNetworkStatusChange(handler);
-        }
-      };
-    }
-
-    if (typeof window === 'undefined') return;
-    const on = () => setIsOnline(true);
-    const off = () => setIsOnline(false);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', off);
-    return () => {
-      window.removeEventListener('online', on);
-      window.removeEventListener('offline', off);
-    };
-  }, []);
-
-  return isOnline;
 }
