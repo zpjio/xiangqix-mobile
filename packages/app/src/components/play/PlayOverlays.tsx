@@ -156,7 +156,14 @@ export const PlayOverlays: React.FC<PlayOverlaysProps> = ({
           aria-modal="true"
           aria-label="检测到未完结对局"
           className="fixed inset-0 flex items-center justify-center p-4"
-          style={{ zIndex: 'var(--xq-z-sheet)', backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
+          style={{
+            zIndex: 'var(--xq-z-sheet)',
+            backgroundColor: 'rgba(0, 0, 0, 0.55)',
+            boxSizing: 'border-box',
+            ...(process.env.TARO_ENV === 'weapp'
+              ? { paddingTop: 'calc(var(--xq-status-bar-top, 0px) + 52px)' }
+              : {}),
+          }}
         >
           <div
             className="w-full max-w-sm rounded-2xl xq-card border p-5 flex flex-col gap-4 shadow-2xl"

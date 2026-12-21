@@ -314,7 +314,14 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
     const preservedRankName = getRankForElo(snap.currentElo).current.name;
 
     return (
-      <div className="w-full max-w-xl mx-auto py-4">
+      <div
+        className="w-full max-w-xl mx-auto py-4"
+        style={
+          process.env.TARO_ENV === 'weapp'
+            ? { paddingTop: '48px' }
+            : undefined
+        }
+      >
         <div
           className="rounded-2xl border xq-elevated p-5 flex flex-col gap-4"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
