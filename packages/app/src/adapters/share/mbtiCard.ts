@@ -198,7 +198,11 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  const resolvedCode = await resolvePosterShareCode(undefined, 'https://xiangqix.com');
+  const mbtiShareToken =
+    process.env.TARO_ENV === 'weapp'
+      ? `XQX1_MBTI_${params.code.replace(/[^A-Za-z0-9_-]/g, '') || 'STYLE'}`
+      : undefined;
+  const resolvedCode = await resolvePosterShareCode(mbtiShareToken, 'https://xiangqix.com');
   const usedSunCode = await drawPosterCodeBox(canvas, ctx, {
     qrUrl: resolvedCode.qrUrl,
     qrImageDataUrl: resolvedCode.sunCodeUrl,

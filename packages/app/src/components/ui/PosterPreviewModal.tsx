@@ -7,7 +7,7 @@ import {
   PosterPreviewEventDetail,
   subscribePosterPreviewModal,
 } from '@/adapters/platformBridge';
-import { saveImageToAlbumCrossPlatform } from '@/adapters/taroAdapter';
+import { saveImageToAlbumCrossPlatform, shareImageViaWeappMenu } from '@/adapters/taroAdapter';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
 
 export const PosterPreviewModal: React.FC = () => {
@@ -79,6 +79,18 @@ export const PosterPreviewModal: React.FC = () => {
       env.isWeChat || env.isMobileTouch
         ? '若未自动下载，请直接长按上方海报图片保存或转发好友'
         : '已触发原图下载'
+    );
+  };
+
+  const handleShareViaWeapp = async () => {
+    const ok = await shareImageViaWeappMenu(
+      poster.tempFilePath || poster.dataUrl,
+      poster.filename
+    );
+    setSaveNotice(
+      ok
+        ? '已打开微信转发/保存菜单'
+        : '已取消转发，也可长按上方海报图直接发送好友'
     );
   };
 
@@ -183,22 +195,45 @@ export const PosterPreviewModal: React.FC = () => {
           )}
 
           <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => void handleSaveViaNativeOrDownload()}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5 shrink-0" />
-              <span>{process.env.TARO_ENV === 'weapp' || env.isNativeApp ? '保存至相册' : '下载高清原图'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPoster(null)}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Share2 className="w-3.5 h-3.5 shrink-0" />
-              <span>完成并返回</span>
-            </button>
+            {isWeapp ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleShareViaWeapp()}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Share2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>转发给微信好友</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveViaNativeOrDownload()}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>保存至相册</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveViaNativeOrDownload()}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>{env.isNativeApp ? '保存至相册' : '下载高清原图'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPoster(null)}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Share2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>完成并返回</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
