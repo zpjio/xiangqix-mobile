@@ -1168,3 +1168,84 @@ export async function fetchShareSnapshot(code: string): Promise<string | null> {
     return null;
   }
 }
+
+export type CloudTrainingPuzzleKind = 'tactic' | 'endgame' | 'blindfold' | 'anti_trap' | 'daily';
+
+export interface CloudTrainingPuzzleDto {
+  itemKey: string;
+  kind: CloudTrainingPuzzleKind;
+  title: string;
+  category: string;
+  categoryLabel: string;
+  fen: string;
+  solutionIccs: string[];
+  meta: Record<string, unknown>;
+  minClientVersion?: string;
+  sortOrder: number;
+  isActive: boolean;
+  version: number;
+}
+
+export interface CloudTrainingCatalogResponse {
+  version: number;
+  items: CloudTrainingPuzzleDto[];
+}
+
+export async function fetchCloudTrainingPuzzles(params?: {
+  kind?: CloudTrainingPuzzleKind;
+  sinceVersion?: number;
+  clientVersion?: string;
+}): Promise<CloudTrainingCatalogResponse | null> {
+  const qs: string[] = [];
+  if (params?.kind) qs.push(`kind=${encodeURIComponent(params.kind)}`);
+  if (typeof params?.sinceVersion === 'number' && params.sinceVersion > 0) {
+    qs.push(`sinceVersion=${encodeURIComponent(String(params.sinceVersion))}`);
+  }
+  if (params?.clientVersion) {
+    qs.push(`clientVersion=${encodeURIComponent(params.clientVersion)}`);
+  }
+  const suffix = qs.length > 0 ? `?${qs.join('&')}` : '';
+  try {
+    const res = await httpRequestCrossPlatform<CloudTrainingCatalogResponse>({
+      url: `${getCloudApiBase()}/v1/content/training-puzzles${suffix}`,
+      method: 'GET',
+      timeoutMs: 5000,
+    });
+    if (res.status >= 200 && res.status < 300 && res.data && Array.isArray(res.data.items)) {
+      return res.data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCloudDailyPuzzle(dateKey?: string): Promise<Record<string, unknown> | null> {
+  const suffix = dateKey ? `?date=${encodeURIComponent(dateKey)}` : '';
+  try {
+    const res = await httpRequestCrossPlatform<Record<string, unknown>>({
+      url: `${getCloudApiBase()}/v1/content/daily-puzzle${suffix}`,
+      method: 'GET',
+      timeoutMs: 4500,
+    });
+    if (res.status >= 200 && res.status < 300 && res.data) {
+      return res.data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCloudContentPackGames(packKey: string): Promise<Record<string, unknown> | null> {
+  const clean = packKey.trim();
+  if (!clean) return null;
+  try {
+    return await optionalAuthGetJson<Record<string, unknown>>(
+      `/v1/content/packs/${encodeURIComponent(clean)}/games`,
+      '获取云端精选谱包对局失败'
+    );
+  } catch {
+    return null;
+  }
+}

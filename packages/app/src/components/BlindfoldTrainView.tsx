@@ -7,7 +7,11 @@ import {
   EyeOff,
   RotateCcw,
 } from 'lucide-react';
-import { BLINDFOLD_DRILLS } from '@xiangqix/core/data/blindfoldDrills';
+import {
+  getMergedBlindfoldDrills,
+  refreshCloudTrainingCatalog,
+  subscribeCloudTrainingCatalog,
+} from '@/adapters/cloudTrainingCatalog';
 import { BlindfoldDrillItem, BlindfoldModeType, Camp, UserPreferences, UserProgress } from '@xiangqix/core';
 import { engineClient } from '@/adapters/engineClient';
 import {
@@ -51,6 +55,14 @@ export const BlindfoldTrainView: React.FC<BlindfoldTrainViewProps> = ({
   progress,
   onClearBlindfold,
 }) => {
+  const [catalogRevision, setCatalogRevision] = useState(0);
+  useEffect(() => {
+    const unsub = subscribeCloudTrainingCatalog(() => setCatalogRevision((n) => n + 1));
+    void refreshCloudTrainingCatalog();
+    return unsub;
+  }, []);
+  const BLINDFOLD_DRILLS = useMemo(() => getMergedBlindfoldDrills(), [catalogRevision]);
+
   const [filter, setFilter] = useState<DrillFilter>('all');
   const [selectedDrill, setSelectedDrill] = useState<BlindfoldDrillItem | null>(null);
 

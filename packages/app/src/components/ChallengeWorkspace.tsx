@@ -19,14 +19,16 @@ import {
   Trash2,
   Trophy,
 } from 'lucide-react';
-import {
-  ANTI_TRAP_SCENARIOS,
-  QuickAssessmentOutcome,
-} from '@xiangqix/core/data/assessmentPack';
-import { ENDGAME_THEORY_LIST } from '@xiangqix/core/data/endgameTheory';
+import { QuickAssessmentOutcome } from '@xiangqix/core/data/assessmentPack';
 import { AI_PROFILE_MAP, getRankForElo, XIANGQI_RANK_TIERS } from '@xiangqix/core/data/rankSystem';
 import { setChallengeImmersive } from '@/store/appStore';
-import { TACTIC_ENCYCLOPEDIA } from '@xiangqix/core/data/tacticEncyclopedia';
+import {
+  getMergedAntiTrapScenarios,
+  getMergedEndgameTheoryList,
+  getMergedTacticEncyclopedia,
+  refreshCloudTrainingCatalog,
+  subscribeCloudTrainingCatalog,
+} from '@/adapters/cloudTrainingCatalog';
 import {
   getMistakeReviewRank,
   isDueMistake,
@@ -168,6 +170,17 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   const [sessionSubscribing, setSessionSubscribing] = useState(false);
   const [sessionSubscribeNotice, setSessionSubscribeNotice] = useState('');
   const [localClearedAntiTrapIds, setLocalClearedAntiTrapIds] = useState<Record<string, boolean>>({});
+  const [catalogRevision, setCatalogRevision] = useState(0);
+
+  useEffect(() => {
+    const unsub = subscribeCloudTrainingCatalog(() => setCatalogRevision((n) => n + 1));
+    void refreshCloudTrainingCatalog();
+    return unsub;
+  }, []);
+
+  const ANTI_TRAP_SCENARIOS = useMemo(() => getMergedAntiTrapScenarios(), [catalogRevision]);
+  const TACTIC_ENCYCLOPEDIA = useMemo(() => getMergedTacticEncyclopedia(), [catalogRevision]);
+  const ENDGAME_THEORY_LIST = useMemo(() => getMergedEndgameTheoryList(), [catalogRevision]);
 
   const handleSelectTopicTab = (nextTab: TopicTab) => {
     setTopicTab(nextTab);

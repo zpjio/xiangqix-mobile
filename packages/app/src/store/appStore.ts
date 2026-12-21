@@ -24,6 +24,7 @@ import {
   loadSyncLedger,
   isMasteredMistake,
   maskIdentifier,
+  mergeMobileTrainingProgress,
   mergePulledRecords,
   mergeRankProfiles,
   MistakePuzzleItem,
@@ -354,8 +355,16 @@ function scheduleSaveProgressLocalOnly(nextProgress: UserProgress): void {
   progressSaveTimer = setTimeout(() => saveProgress(nextProgress), 120);
 }
 
-function scheduleSaveProgress(nextProgress: UserProgress): void {
-  scheduleSaveProgressLocalOnly(nextProgress);
+function scheduleSaveProgress(nextProgress: UserProgress, options?: { immediate?: boolean; syncDelayMs?: number }): void {
+  if (options?.immediate) {
+    if (progressSaveTimer) {
+      clearTimeout(progressSaveTimer);
+      progressSaveTimer = null;
+    }
+    saveProgress(nextProgress);
+  } else {
+    scheduleSaveProgressLocalOnly(nextProgress);
+  }
 
   const prevSession = state.accountSession;
   if (prevSession.isLoggedIn && prevSession.sync.status !== 'conflict') {
@@ -370,7 +379,7 @@ function scheduleSaveProgress(nextProgress: UserProgress): void {
     setState({ accountSession: nextSession });
     scheduleSaveSession(nextSession);
     if (onlineState && getStoredAccessToken()) {
-      scheduleAutoCloudSync(2500);
+      scheduleAutoCloudSync(options?.syncDelayMs ?? 2500);
     }
   }
 }
@@ -834,7 +843,7 @@ export function handleMasterTactic(tacticId: string, attempts: number): void {
     },
   };
   setState({ progress: nextProgress });
-  scheduleSaveProgress(nextProgress);
+  scheduleSaveProgress(nextProgress, { immediate: true, syncDelayMs: 500 });
   awardProgressPoints({
     action: 'tactic_first',
     title: '首通基本杀法',
@@ -858,7 +867,7 @@ export function handleClearEndgame(endgameId: string, steps: number): void {
     },
   };
   setState({ progress: nextProgress });
-  scheduleSaveProgress(nextProgress);
+  scheduleSaveProgress(nextProgress, { immediate: true, syncDelayMs: 500 });
   awardProgressPoints({
     action: 'endgame_first',
     title: '首破实用残局定式',
@@ -882,7 +891,7 @@ export function handleClearBlindfold(drillId: string, attempts: number): void {
     },
   };
   setState({ progress: nextProgress });
-  scheduleSaveProgress(nextProgress);
+  scheduleSaveProgress(nextProgress, { immediate: true, syncDelayMs: 500 });
   awardProgressPoints({
     action: 'blindfold_first',
     title: '完成盲棋读谱心算',
@@ -1085,13 +1094,13 @@ export function handleCompleteOnboarding(lessonId: string, attempts: number): vo
     },
   };
   setState({ progress: nextProgress });
-  scheduleSaveProgress(nextProgress);
+  scheduleSaveProgress(nextProgress, { immediate: true, syncDelayMs: 500 });
 }
 
 export function handleUpdateStyleProfile(nextStyle: ChessStyleProfile): void {
   const nextProgress: UserProgress = { ...state.progress, styleProfile: nextStyle };
   setState({ progress: nextProgress });
-  scheduleSaveProgress(nextProgress);
+  scheduleSaveProgress(nextProgress, { immediate: true, syncDelayMs: 500 });
 }
 
 export function handleClearAntiTrap(scenarioId: string, rounds: number): void {
@@ -1104,7 +1113,7 @@ export function handleClearAntiTrap(scenarioId: string, rounds: number): void {
     },
   };
   setState({ progress: nextProgress });
-  scheduleSaveProgress(nextProgress);
+  scheduleSaveProgress(nextProgress, { immediate: true, syncDelayMs: 500 });
   awardProgressPoints({
     action: 'opening_first',
     title: '首破防飞刀陷阱专题',
@@ -1608,17 +1617,17 @@ async function runRealCloudSync(): Promise<void> {
       syncRescheduleNeeded = true;
     }
 
-    // 若同步在途期间本地完成了 3 分钟快测/排位定级，写回前与最新 state.progress 二次无损合并，避免旧快照冲掉定级
+    // 若同步在途期间本地完成了快测/杀法/残局/防飞刀/盲棋/新手课/棋风测评，写回前与最新 state.progress 二次无损合并
     if (pulledProgressChanged) {
       const liveProgress = state.progress;
-      const mergedRank = mergeRankProfiles(liveProgress.rankProfile, curProgress.rankProfile);
-      const liveMistakeIds = new Set(curProgress.mistakeBook.map((m) => m.id));
+      const reconciled = mergeMobileTrainingProgress(curProgress, liveProgress);
+      const liveMistakeIds = new Set(reconciled.mistakeBook.map((m) => m.id));
       const newLocalMistakes = liveProgress.mistakeBook.filter((m) => !liveMistakeIds.has(m.id));
       curProgress = {
-        ...curProgress,
-        rankProfile: mergedRank,
+        ...reconciled,
+        rankProfile: mergeRankProfiles(liveProgress.rankProfile, curProgress.rankProfile),
         ...(newLocalMistakes.length > 0
-          ? { mistakeBook: [...newLocalMistakes, ...curProgress.mistakeBook].slice(0, 80) }
+          ? { mistakeBook: [...newLocalMistakes, ...reconciled.mistakeBook].slice(0, 80) }
           : {}),
       };
     }

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, DEFAULT_PROGRESS } from '../src/state/storage';
+import { createFreshDefaultProgress, DEFAULT_PREFS, DEFAULT_PROGRESS } from '../src/state/storage';
 import { normalizePointsWallet, performDailyCheckIn } from '../src/state/pointsLedger';
 import {
   applyPushResults,
   buildMobileProgressKvPayload,
+  mergeMobileTrainingProgress,
   buildPendingMutations,
   cloudDailyPuzzleToChallenge,
   createEmptySyncLedger,
@@ -584,5 +585,65 @@ describe('@xiangqix/core sync protocol & entity mapping', () => {
       createdAt: 1000,
     });
     expect(gNested.movesIccs).toEqual(['h2e2', 'h9g7']);
+  });
+
+  it('syncs and losslessly merges all special training progress across re-login', () => {
+    const deviceA = createFreshDefaultProgress();
+    deviceA.masteredTactics = { 'tactic-iron-bolt': { solvedAt: 1000, attempts: 2 } };
+    deviceA.endgameClears = { 'end-high-pawn-vs-advisor': { clearedAt: 1100, bestSteps: 7 } };
+    deviceA.antiTrapClears = { 'trap-center-cannon-snatch': { clearedAt: 1200, rounds: 1 } };
+    deviceA.blindfoldCleared = { 'blind-full-1': { clearedAt: 1300, attempts: 1 } };
+    deviceA.onboardingCompleted = { 'lesson-1-rook': { completedAt: 1400, attempts: 1 } };
+    deviceA.dailyChallenge = {
+      solvedDates: { '2026-12-20': { steps: 12, parSteps: 10, solvedAt: 1500, percentile: 80 } },
+      currentStreak: 3,
+      bestStreak: 5,
+    };
+    deviceA.styleProfile = {
+      axes: { aggression: 78, tactical: 82, risk: 65, pace: 70 },
+      gamesSampled: 12,
+      quizCompleted: true,
+      updatedAt: 1600,
+    };
+
+    const kvPayload = buildMobileProgressKvPayload(deviceA);
+    const freshDeviceB = createFreshDefaultProgress();
+    const pulled = mergePulledRecords({
+      ledger: createEmptySyncLedger('user-training'),
+      progress: freshDeviceB,
+      prefs: DEFAULT_PREFS,
+      records: [
+        {
+          entityType: 'kv',
+          entityId: MOBILE_PROGRESS_KV_ENTITY_ID,
+          schemaVersion: 1,
+          deviceId: 'device_a',
+          serverVersion: 9,
+          deleted: false,
+          clientUpdatedAt: 1700,
+          payload: kvPayload,
+        },
+      ],
+      nextCursor: 9,
+      nowMs: 2000,
+    });
+
+    expect(pulled.nextProgress.masteredTactics!['tactic-iron-bolt']?.attempts).toBe(2);
+    expect(pulled.nextProgress.endgameClears!['end-high-pawn-vs-advisor']?.bestSteps).toBe(7);
+    expect(pulled.nextProgress.antiTrapClears!['trap-center-cannon-snatch']?.rounds).toBe(1);
+    expect(pulled.nextProgress.blindfoldCleared!['blind-full-1']?.attempts).toBe(1);
+    expect(pulled.nextProgress.onboardingCompleted['lesson-1-rook']?.attempts).toBe(1);
+    expect(pulled.nextProgress.dailyChallenge.bestStreak).toBe(5);
+    expect(pulled.nextProgress.styleProfile.quizCompleted).toBe(true);
+
+    const inFlightLocal = createFreshDefaultProgress();
+    inFlightLocal.masteredTactics = {
+      'tactic-iron-bolt': { solvedAt: 2100, attempts: 1 },
+      'tactic-white-face': { solvedAt: 2200, attempts: 1 },
+    };
+    const merged = mergeMobileTrainingProgress(pulled.nextProgress, inFlightLocal);
+    expect(merged.masteredTactics!['tactic-iron-bolt']?.attempts).toBe(1);
+    expect(merged.masteredTactics!['tactic-white-face']?.solvedAt).toBe(2200);
+    expect(merged.endgameClears!['end-high-pawn-vs-advisor']?.bestSteps).toBe(7);
   });
 });
