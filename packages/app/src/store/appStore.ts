@@ -444,6 +444,8 @@ export function syncActiveTabFromRoute(tab: MobileTab): void {
   setState((prev) => ({
     ...prev,
     activeTab: tab,
+    // 分包 redirectTo 切页后归零弹层计数，避免前页弹层卸载竞态导致 openModalCount 泄漏锁死原生 Canvas
+    openModalCount: 0,
     // 外部重入或分享卡片冷启至不同分包时清空陈旧 returnTab，避免顶栏返回指向错误来源页
     returnTab: prev.activeTab !== tab && prev.returnTab === tab ? null : prev.returnTab,
     visitedTabs: prev.visitedTabs[tab] ? prev.visitedTabs : { ...prev.visitedTabs, [tab]: true },
@@ -634,6 +636,33 @@ export function handleIncomingDuelUrl(urlOrToken: string): void {
   });
 }
 
+function findDuplicateSavedGameIndex(
+  games: SavedGameItem[],
+  candidate: {
+    cloudCatalogId?: string;
+    baseFen: string;
+    movesIccs: string[];
+    pgnText?: string;
+  }
+): number {
+  if (candidate.cloudCatalogId) {
+    const byCatalog = games.findIndex(
+      (g) => g.cloudCatalogId && g.cloudCatalogId === candidate.cloudCatalogId
+    );
+    if (byCatalog >= 0) return byCatalog;
+  }
+  const baseFenNorm = candidate.baseFen.trim();
+  const movesKey = candidate.movesIccs.join(',');
+  const pgnNorm = (candidate.pgnText || '').trim();
+  return games.findIndex((g) => {
+    if (g.baseFen.trim() !== baseFenNorm) return false;
+    if (g.movesIccs.join(',') !== movesKey) return false;
+    const existingPgn = (g.pgnText || '').trim();
+    if (pgnNorm && existingPgn && pgnNorm !== existingPgn) return false;
+    return true;
+  });
+}
+
 export function handleSaveGame(payload: {
   title: string;
   source?: SavedGameItem['source'];
@@ -642,19 +671,59 @@ export function handleSaveGame(payload: {
   redName: string;
   blackName: string;
   pgnText?: string;
+  starred?: boolean;
+  cloudCatalogId?: string;
+  category?: SavedGameItem['category'];
+  event?: string;
+  result?: SavedGameItem['result'];
+  folderId?: string;
 }): void {
-  const newItem: SavedGameItem = {
-    id: `game-${Date.now()}`,
-    title: payload.title,
-    source: payload.source || 'play',
-    createdAt: Date.now(),
-    baseFen: payload.baseFen,
-    movesIccs: payload.movesIccs,
-    redName: payload.redName,
-    blackName: payload.blackName,
-    pgnText: payload.pgnText,
-  };
-  const candidateGames = [newItem, ...state.progress.savedGames];
+  const existingIdx = findDuplicateSavedGameIndex(state.progress.savedGames, payload);
+  const now = Date.now();
+  let newItem: SavedGameItem;
+  let candidateGames: SavedGameItem[];
+  if (existingIdx >= 0) {
+    const existing = state.progress.savedGames[existingIdx];
+    newItem = {
+      ...existing,
+      title: payload.title || existing.title,
+      source: payload.source || existing.source,
+      baseFen: payload.baseFen,
+      movesIccs: payload.movesIccs,
+      redName: payload.redName || existing.redName,
+      blackName: payload.blackName || existing.blackName,
+      pgnText: payload.pgnText ?? existing.pgnText,
+      starred: payload.starred !== undefined ? Boolean(payload.starred || existing.starred) : existing.starred,
+      cloudCatalogId: payload.cloudCatalogId ?? existing.cloudCatalogId,
+      category: payload.category ?? existing.category,
+      event: payload.event ?? existing.event,
+      result: payload.result ?? existing.result,
+      folderId: payload.folderId ?? existing.folderId,
+    };
+    candidateGames = [
+      newItem,
+      ...state.progress.savedGames.filter((_, idx) => idx !== existingIdx),
+    ];
+  } else {
+    newItem = {
+      id: `game-${now}`,
+      title: payload.title,
+      source: payload.source || 'play',
+      createdAt: now,
+      baseFen: payload.baseFen,
+      movesIccs: payload.movesIccs,
+      redName: payload.redName,
+      blackName: payload.blackName,
+      pgnText: payload.pgnText,
+      ...(payload.starred !== undefined ? { starred: payload.starred } : {}),
+      ...(payload.cloudCatalogId ? { cloudCatalogId: payload.cloudCatalogId } : {}),
+      ...(payload.category ? { category: payload.category } : {}),
+      ...(payload.event ? { event: payload.event } : {}),
+      ...(payload.result ? { result: payload.result } : {}),
+      ...(payload.folderId ? { folderId: payload.folderId } : {}),
+    };
+    candidateGames = [newItem, ...state.progress.savedGames];
+  }
   let nextProgress: UserProgress = {
     ...state.progress,
     savedGames: candidateGames,
@@ -724,15 +793,34 @@ export function handlePromoteRecentGame(
 ): SavedGameItem | null {
   const target = state.recentGames.find((g) => g.id === recentId);
   if (!target) return null;
-  const promoted: SavedGameItem = {
-    ...target,
-    id: `game-${Date.now()}`,
-    title: opts?.title?.trim() || target.title,
-    starred: opts?.starred ? true : target.starred,
-    folderId: opts?.folderId || target.folderId,
-    category: 'saved',
-  };
-  const candidateGames = [promoted, ...state.progress.savedGames];
+  const existingIdx = findDuplicateSavedGameIndex(state.progress.savedGames, target);
+  const now = Date.now();
+  let promoted: SavedGameItem;
+  let candidateGames: SavedGameItem[];
+  if (existingIdx >= 0) {
+    const existing = state.progress.savedGames[existingIdx];
+    promoted = {
+      ...existing,
+      title: opts?.title?.trim() || existing.title || target.title,
+      starred: opts?.starred ? true : Boolean(existing.starred || target.starred),
+      folderId: opts?.folderId || existing.folderId || target.folderId,
+      category: existing.category || 'saved',
+    };
+    candidateGames = [
+      promoted,
+      ...state.progress.savedGames.filter((_, idx) => idx !== existingIdx),
+    ];
+  } else {
+    promoted = {
+      ...target,
+      id: `game-${now}`,
+      title: opts?.title?.trim() || target.title,
+      starred: opts?.starred ? true : target.starred,
+      folderId: opts?.folderId || target.folderId,
+      category: 'saved',
+    };
+    candidateGames = [promoted, ...state.progress.savedGames];
+  }
   let nextProgress: UserProgress = {
     ...state.progress,
     savedGames: candidateGames,

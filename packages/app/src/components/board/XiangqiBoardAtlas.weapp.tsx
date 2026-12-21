@@ -24,7 +24,7 @@ import type {
   Piece as CraftPiece,
   Position,
 } from '@/xiangqi-kit/core';
-import type { BoardArrow, XiangqiBoardProps } from './XiangqiBoard.types';
+import type { BoardArrow, SealStampInfo, XiangqiBoardProps } from './XiangqiBoard.types';
 import {
   boardToCraftPieces,
   flipCoord,
@@ -125,6 +125,10 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
   );
 
   const handleSelect = (row: number, col: number) => {
+    if (sealStamp && onDismissSeal) {
+      onDismissSeal();
+      return;
+    }
     const logical = flipCoord(row, col, flipped);
     onSquareClick(logical.row, logical.col);
   };
@@ -254,6 +258,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
         lastMove={craftLastMove}
         impactEffect={impactEffect}
         combatEffect={combatEffect}
+        sealStamp={sealStamp}
         checkedCamp={inCheckCamp}
         arrows={arrows}
         flipped={flipped}
@@ -272,37 +277,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
         </View>
       )}
 
-      {sealStamp && sealStamp.variant !== 'mate' && (
-        <View
-          onClick={onDismissSeal}
-          className="absolute inset-0 z-40 flex items-center justify-center"
-          style={{ backgroundColor: 'rgba(0,0,0,0.12)' }}
-        >
-          <View
-            className="px-6 py-4 rounded-xl border-2 flex flex-col items-center gap-1"
-            style={{
-              backgroundColor: 'rgba(248, 244, 234, 0.96)',
-              borderColor:
-                sealStamp.tone === 'red' ? '#9E2623' : sealStamp.tone === 'black' ? '#26211C' : '#8E5D16',
-            }}
-          >
-            <Text
-              className="text-4xl tracking-widest leading-none"
-              style={{
-                color:
-                  sealStamp.tone === 'red' ? '#9E2623' : sealStamp.tone === 'black' ? '#26211C' : '#8E5D16',
-              }}
-            >
-              {sealStamp.text}
-            </Text>
-            {sealStamp.subtitle && (
-              <Text className="text-xs opacity-80" style={{ color: '#5C4028' }}>
-                {sealStamp.subtitle}
-              </Text>
-            )}
-          </View>
-        </View>
-      )}
+
 
       {sealStamp?.variant === 'mate' && (
         <View onClick={onDismissSeal} className="absolute inset-0 z-40" />
@@ -325,6 +300,7 @@ interface WeappAtlasCanvasProps {
   lastMove: MoveRecord | null;
   impactEffect: ImpactEffect | null;
   combatEffect: CombatEffect | null;
+  sealStamp?: SealStampInfo | null;
   checkedCamp: Camp | null | undefined;
   arrows: BoardArrow[];
   flipped?: boolean;
@@ -342,6 +318,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   lastMove,
   impactEffect,
   combatEffect,
+  sealStamp,
   checkedCamp,
   arrows,
   flipped,
@@ -401,6 +378,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     lastMove,
     impactEffect,
     combatEffect,
+    sealStamp,
     checkedCamp,
     arrows,
     flipped,
@@ -412,6 +390,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     lastMove,
     impactEffect,
     combatEffect,
+    sealStamp,
     checkedCamp,
     arrows,
     flipped,
@@ -548,6 +527,65 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
         }
         ctx.restore();
       }
+    }
+
+    // 非将杀终局印章（和棋/认输/超时）直接绘制在 Canvas 2D 层，避免小程序原生 Canvas 遮挡 DOM 浮层
+    if (snap.sealStamp && snap.sealStamp.variant !== 'mate') {
+      const scale = atlasKey.scale;
+      const seal = snap.sealStamp;
+      const accent =
+        seal.tone === 'red' ? '#9E2623' : seal.tone === 'black' ? '#26211C' : '#8E5D16';
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+      ctx.fillRect(0, 0, physW, physH);
+
+      const titleSize = Math.round(52 * scale);
+      const subSize = Math.round(20 * scale);
+      ctx.font = `bold ${titleSize}px serif`;
+      const titleW = ctx.measureText(seal.text).width;
+      let subW = 0;
+      if (seal.subtitle) {
+        ctx.font = `500 ${subSize}px sans-serif`;
+        subW = ctx.measureText(seal.subtitle).width;
+      }
+      const padX = 42 * scale;
+      const padY = 26 * scale;
+      const boxW = Math.max(titleW, subW) + padX * 2;
+      const boxH = titleSize + (seal.subtitle ? subSize + 14 * scale : 0) + padY * 2;
+      const bx = (physW - boxW) / 2;
+      const by = (physH - boxH) / 2;
+      const r = 16 * scale;
+
+      ctx.beginPath();
+      ctx.moveTo(bx + r, by);
+      ctx.lineTo(bx + boxW - r, by);
+      ctx.arcTo(bx + boxW, by, bx + boxW, by + r, r);
+      ctx.lineTo(bx + boxW, by + boxH - r);
+      ctx.arcTo(bx + boxW, by + boxH, bx + boxW - r, by + boxH, r);
+      ctx.lineTo(bx + r, by + boxH);
+      ctx.arcTo(bx, by + boxH, bx, by + boxH - r, r);
+      ctx.lineTo(bx, by + r);
+      ctx.arcTo(bx, by, bx + r, by, r);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(248, 244, 234, 0.96)';
+      ctx.fill();
+      ctx.lineWidth = 3 * scale;
+      ctx.strokeStyle = accent;
+      ctx.stroke();
+
+      ctx.fillStyle = accent;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `bold ${titleSize}px serif`;
+      const titleY = seal.subtitle ? by + padY + titleSize * 0.5 : physH / 2;
+      ctx.fillText(seal.text, physW / 2, titleY);
+
+      if (seal.subtitle) {
+        ctx.fillStyle = 'rgba(92, 64, 40, 0.85)';
+        ctx.font = `500 ${subSize}px sans-serif`;
+        ctx.fillText(seal.subtitle, physW / 2, by + boxH - padY - subSize * 0.45);
+      }
+      ctx.restore();
     }
   };
 
@@ -695,6 +733,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     lastMove,
     impactEffect,
     combatEffect,
+    sealStamp,
     checkedCamp,
     arrows,
     flipped,
@@ -734,6 +773,9 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   useEffect(() => {
     if (!ready || suppressNativeCanvas) return;
     measureBoardBox();
+    const settleTimer = setTimeout(() => {
+      measureBoardBox();
+    }, 260);
     const handleResize = () => {
       boardBoxRef.current = null;
       measureBoardBox();
@@ -742,6 +784,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       Taro.onWindowResize(handleResize);
     }
     return () => {
+      clearTimeout(settleTimer);
       if (typeof Taro.offWindowResize === 'function') {
         Taro.offWindowResize(handleResize);
       }
@@ -804,11 +847,22 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     // 优先使用缓存的页面绝对坐标 0ms 同步命中，避免每次点击都等待跨线程 SelectorQuery IPC
     const cached = boardBoxRef.current;
     if (cached && hasPage) {
-      applyHit(pageX - cached.absLeft, pageY - cached.absTop, cached.width, cached.height);
-      if (Date.now() - cached.measuredAt > 3000) {
-        measureBoardBox();
+      const hit = hitTestBoardIntersection(
+        pageX - cached.absLeft,
+        pageY - cached.absTop,
+        cached.width,
+        cached.height,
+        showCoordinates
+      );
+      if (hit) {
+        onSelect(hit.row, hit.col);
+        if (Date.now() - cached.measuredAt > 3000) {
+          measureBoardBox();
+        }
+        return;
       }
-      return;
+      // 缓存坐标未命中（可能受切页动画/布局偏移影响），失效缓存并回退到实时测量
+      boardBoxRef.current = null;
     }
 
     if (!hasClient && cached) {

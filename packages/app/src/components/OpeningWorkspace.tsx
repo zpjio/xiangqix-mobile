@@ -1,3 +1,4 @@
+import { showWeappToast } from '@/adapters/taroAdapter';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
@@ -366,6 +367,9 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   const showNotice = useCallback((msg: string) => {
     if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
     setNoticeText(msg);
+    if (process.env.TARO_ENV === 'weapp') {
+      showWeappToast(msg, 2400);
+    }
     noticeTimerRef.current = window.setTimeout(() => {
       setNoticeText(null);
       noticeTimerRef.current = null;
@@ -1340,7 +1344,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
 
   return (
     <div className="w-full min-w-0 flex flex-col gap-2.5 sm:gap-3.5 max-w-6xl mx-auto">
-      {noticeText && (
+      {process.env.TARO_ENV !== 'weapp' && noticeText && (
         <div
           className="px-3 py-1.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 xq-elevated"
           style={{ borderColor: 'var(--xq-accent-gold)', color: 'var(--xq-text-primary)' }}
@@ -2037,7 +2041,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 showNotice(
                   branches.length > 1
                     ? `已连同 ${branches.length} 条分支与批注存入「我的收藏」`
-                    : '已连同拆棋批注保存至「局面编辑 · 我的收藏」'
+                    : '已连同拆棋批注保存至「棋谱档案库」'
                 );
               }
             : undefined

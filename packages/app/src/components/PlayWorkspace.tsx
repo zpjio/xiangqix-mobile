@@ -124,7 +124,7 @@ import {
   SandboxOrHistoryBanner,
   TapConfirmBanner,
 } from './play/PlayStatusBanners';
-import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
+import { copyTextCrossPlatform, showWeappToast } from '@/adapters/taroAdapter';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from '@/components/board/XiangqiBoard';
 
 export interface ExternalLoadPayload {
@@ -358,6 +358,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
+    if (process.env.TARO_ENV === 'weapp') {
+      showWeappToast(msg, 2400);
+    }
   }, []);
 
   useEffect(() => {
@@ -2274,6 +2277,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       setEndState({ winner: 'draw', reason: 'draw-agreement', label: '和棋', detail: '双方协议和棋' });
       setSealDismissed(false);
       setClockRunning(false);
+      showToast('双方协议和棋');
       return;
     }
     if (moves.length < 6) {
@@ -2311,6 +2315,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       setEndState({ winner: 'draw', reason: 'draw-agreement', label: '和棋', detail: '局势平稳，电脑接受提和' });
       setSealDismissed(false);
       setClockRunning(false);
+      showToast('局势平稳，电脑接受提和');
     }
   };
 
@@ -2359,15 +2364,21 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     );
   };
 
+  const lastSavedArchiveSigRef = useRef<string | null>(null);
+
   const handleSaveToArchive = () => {
+    const movesIccs = moves.map((m) => m.iccs);
+    const sig = `${baseFen.trim()}|${movesIccs.join(',')}`;
+    const alreadySaved = lastSavedArchiveSigRef.current === sig;
     onSaveGame({
       title: `${redName} 对 ${blackName}（${moves.length}手）`,
       baseFen,
-      movesIccs: moves.map((m) => m.iccs),
+      movesIccs,
       redName,
       blackName,
     });
-    showToast('已保存至「局面 · 我的收藏」');
+    lastSavedArchiveSigRef.current = sig;
+    showToast(alreadySaved ? '本局已在棋谱档案库中' : '已收藏至棋谱档案库');
   };
 
   // 错题本收集
@@ -2958,13 +2969,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         <div className="px-2.5 sm:px-0 pt-1">
         {endState && !sandboxBranch && !guidedActive ? (
           <>
-          <div
-            className={`xq-board-stage grid gap-2 ${
-              onTransferToStudy && moves.length >= 2
-                ? 'grid-cols-[1.25fr_1fr_46px_1fr] lg:grid-cols-3'
-                : 'grid-cols-3'
-            }`}
-          >
+          <div className="xq-board-stage grid grid-cols-3 gap-2">
             {onTransferToStudy && moves.length >= 2 ? (
               <button
                 type="button"
@@ -3014,17 +3019,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               <ListOrdered className="w-4 h-4 shrink-0" />
               <span className="truncate">{moves.length > 0 ? `棋谱 ${moves.length}` : '棋谱'}</span>
             </button>
-            {onTransferToStudy && moves.length >= 2 && (
-              <button
-                type="button"
-                onClick={handleSaveToArchive}
-                title="收藏本局"
-                aria-label="收藏本局"
-                className="flex lg:hidden min-w-[46px] min-h-[46px] rounded-xl xq-btn-secondary items-center justify-center shrink-0 cursor-pointer"
-              >
-                <BookmarkPlus className="w-4 h-4 shrink-0" />
-              </button>
-            )}
             <button
               type="button"
               onClick={handleSaveToArchive}
