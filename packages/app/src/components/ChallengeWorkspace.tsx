@@ -46,6 +46,7 @@ import { SegmentedTabs } from './ui';
 import {
   useWeappSubscribeSceneConfigured,
   requestWeappSubscribe,
+  tryPiggybackWeappSubscribe,
 } from '@/adapters/weappSubscribe';
 
 interface ChallengeWorkspaceProps {
@@ -628,7 +629,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               <div className="min-w-0 flex flex-col gap-0.5">
                 <div className="text-xs font-semibold xq-text-primary">每日 3 题巩固提醒</div>
                 <div className="text-xs xq-text-muted">
-                  {sessionSubscribeNotice || '开启微信服务通知，按复习节奏提醒练棋'}
+                  {sessionSubscribeNotice || '开启微信服务通知，勾选「总是保持」可持续提醒练棋'}
                 </div>
               </div>
               <button
@@ -651,7 +652,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             {remainingInFull > 0 && (
               <button
                 type="button"
-                onClick={() => startSessionBatch(fullQueue, nextBatchStartIdx)}
+                onClick={() => {
+                  tryPiggybackWeappSubscribe('daily_train');
+                  startSessionBatch(fullQueue, nextBatchStartIdx);
+                }}
                 className="min-h-[46px] rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <Play className="w-4 h-4" />
@@ -661,6 +665,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => {
+                tryPiggybackWeappSubscribe('daily_train');
                 setSessionSummary(null);
                 setSubView(practiceOrigin);
               }}

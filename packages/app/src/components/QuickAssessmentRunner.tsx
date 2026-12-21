@@ -399,7 +399,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
                   每日 3 题巩固错题
                 </div>
                 <div className="text-xs xq-text-muted">
-                  {subscribeNotice || '开启微信服务通知，按复习节奏提醒练棋'}
+                  {subscribeNotice || '开启微信服务通知，勾选「总是保持」可持续提醒练棋'}
                 </div>
               </div>
               <button

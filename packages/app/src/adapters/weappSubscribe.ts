@@ -64,6 +64,42 @@ export async function flushPendingWeappSubscriptions(): Promise<boolean> {
 export type WeappSubscribeScene = 'daily_train' | 'challenge' | 'account';
 
 const REMOTE_TMPLS_KEY = 'xqx_weapp_sub_tmpls_v1';
+const SUB_STATE_KEY = 'xqx_weapp_sub_state_v1';
+const PIGGYBACK_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+
+interface SceneSubState {
+  lastAcceptedAt?: number;
+  lastPiggybackAt?: number;
+}
+
+function readSceneSubState(): Partial<Record<WeappSubscribeScene, SceneSubState>> {
+  try {
+    const raw = taroStorage.getItem(SUB_STATE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeSceneSubState(state: Partial<Record<WeappSubscribeScene, SceneSubState>>): void {
+  try {
+    taroStorage.setItem(SUB_STATE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function markScenesAccepted(scenes: WeappSubscribeScene[]): void {
+  if (scenes.length === 0) return;
+  const now = Date.now();
+  const state = readSceneSubState();
+  for (const scene of scenes) {
+    state[scene] = { ...state[scene], lastAcceptedAt: now };
+  }
+  writeSceneSubState(state);
+}
 
 const ENV_TEMPLATE_IDS: Record<WeappSubscribeScene, string> = {
   daily_train: (process.env.TARO_APP_WX_TMPL_DAILY_TRAIN || '').trim(),
@@ -218,6 +254,7 @@ export async function requestWeappSubscribe(
         message: '未开启微信服务提醒，可随时在此重新订阅',
       };
     }
+    markScenesAccepted(accepted.map((a) => a.scene));
     const loggedIn = Boolean(getStoredAccessToken());
     const reported = loggedIn ? await reportWeappSubscriptions(accepted) : false;
     if (!reported) {
@@ -237,4 +274,45 @@ export async function requestWeappSubscribe(
       message: '订阅授权未完成，请稍后重试',
     };
   }
+}
+
+/**
+ * 无感蓄水订阅：仅对曾主动开启过该场景提醒的用户生效（12 小时冷却），
+ * 须在常规按钮的同步点击事件内调用（不阻塞主流程）。若用户此前勾选了
+ * 微信「总是保持以上选择」，本次调用将零弹窗静默累加服务端可下发配额。
+ */
+export function tryPiggybackWeappSubscribe(scene: WeappSubscribeScene): void {
+  if (process.env.TARO_ENV !== 'weapp' || typeof Taro.requestSubscribeMessage !== 'function') {
+    return;
+  }
+  const templateId = resolveTemplateId(scene);
+  if (!templateId) return;
+
+  const state = readSceneSubState();
+  const entry = state[scene];
+  if (!entry?.lastAcceptedAt) return;
+  const now = Date.now();
+  if (entry.lastPiggybackAt && now - entry.lastPiggybackAt < PIGGYBACK_COOLDOWN_MS) {
+    return;
+  }
+  state[scene] = { ...entry, lastPiggybackAt: now };
+  writeSceneSubState(state);
+
+  const requestSub = Taro.requestSubscribeMessage as unknown as (opt: {
+    tmplIds: string[];
+  }) => Promise<Record<string, string>>;
+  void requestSub({ tmplIds: [templateId] })
+    .then(async (res) => {
+      if (res?.[templateId] !== 'accept') return;
+      const accepted = [{ scene, templateId }];
+      markScenesAccepted([scene]);
+      const loggedIn = Boolean(getStoredAccessToken());
+      const reported = loggedIn ? await reportWeappSubscriptions(accepted) : false;
+      if (!reported) {
+        writePendingSubs([...readPendingSubs(), ...accepted]);
+      }
+    })
+    .catch(() => {
+      // ignore silent piggyback errors
+    });
 }
