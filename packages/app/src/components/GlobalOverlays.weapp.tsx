@@ -17,6 +17,7 @@ import {
   handleTriggerSync,
   handleUpdateAccountProfile,
   handleUpdatePrefs,
+  handleUpdateStyleProfile,
   setAccountDrawerOpen,
   setActiveTab,
   setHandoffPayload,
@@ -82,6 +83,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           onBindEmail={handleBindEmail}
           onSendBindCode={handleSendBindCode}
           onUpdatePrefs={handleUpdatePrefs}
+          onUpdateStyleProfile={handleUpdateStyleProfile}
           onTriggerSync={handleTriggerSync}
           onRefreshCloud={handleRefreshCloudState}
           onRedeemCode={handleRedeemCode}

@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Cloud,
   CloudOff,
+  Compass,
   Mail,
   Pencil,
   RefreshCw,
@@ -15,9 +16,11 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import { getChessMbtiArchetype } from '@xiangqix/core/data/chessMbti';
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import {
   AccountSessionState,
+  ChessStyleProfile,
   EntitlementsResponse,
   MobileTab,
   UserPreferences,
@@ -45,6 +48,7 @@ import { PointsCheckInCard } from './account/PointsCheckInCard';
 import { ProfileArchivePane } from './account/ProfileArchivePane';
 import { CloudSyncPane } from './account/CloudSyncPane';
 import { SecurityHelpPane } from './account/SecurityHelpPane';
+import { ChessStyleModal } from './ChessStyleModal';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { MembershipSheet } from './MembershipSheet';
 import { Button, GroupedCard } from './ui';
@@ -81,6 +85,7 @@ interface PersonalCenterDrawerProps {
   onNavigateTab: (tab: MobileTab) => void;
   onOpenChallengeShortcut?: (target: 'daily' | 'mistakes' | 'repertoire') => void;
   onOpenStudioShortcut?: (target: 'archive') => void;
+  onUpdateStyleProfile?: (next: ChessStyleProfile) => void;
   onCheckIn?: () => { awarded: number; consecutiveDays: number; alreadyCheckedIn: boolean };
 }
 
@@ -118,6 +123,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onNavigateTab,
   onOpenChallengeShortcut,
   onOpenStudioShortcut,
+  onUpdateStyleProfile,
   onCheckIn,
 }) => {
   const [activePane, setActivePane] = useState<ActivePane>(
@@ -134,6 +140,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [billingEnabled, setBillingEnabled] = useState(false);
   const [showMembershipSheet, setShowMembershipSheet] = useState(false);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [showStyleModal, setShowStyleModal] = useState(false);
   const [deleteCompletedNotice, setDeleteCompletedNotice] = useState<string | null>(null);
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
 
@@ -144,6 +151,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     progress.rankProfile.rankedGames > 0 ||
     Boolean(progress.rankProfile.quickAssessmentCompletedAt);
   const rankInfo = useMemo(() => getRankForElo(progress.rankProfile.elo), [progress.rankProfile.elo]);
+  const styleArchetype = useMemo(() => getChessMbtiArchetype(progress.styleProfile), [progress.styleProfile]);
+  const hasStyleProfile = Boolean(progress.styleProfile.quizCompleted || progress.styleProfile.gamesSampled >= 3);
   const weakness = useMemo(
     () => analyzeMistakeWeaknessProfile(progress.mistakeBook),
     [progress.mistakeBook]
@@ -199,7 +208,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (suppressEscape || showDeleteAccount || showMembershipSheet) return;
+      if (suppressEscape || showDeleteAccount || showMembershipSheet || showStyleModal) return;
       if (e.key === 'Escape') {
         e.stopPropagation();
         onCloseRef.current();
@@ -216,7 +225,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         window.removeEventListener('keydown', handleKeyDown);
       }
     };
-  }, [open, suppressEscape, showDeleteAccount, showMembershipSheet]);
+  }, [open, suppressEscape, showDeleteAccount, showMembershipSheet, showStyleModal]);
 
   if (!open) return null;
 
@@ -582,6 +591,23 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
 
                   <button
                     type="button"
+                    onClick={() => setShowStyleModal(true)}
+                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Compass className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-crimson)' }} />
+                      <span className="text-sm font-medium xq-text-primary truncate">棋风画像</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-xs xq-text-muted whitespace-nowrap">
+                        {hasStyleProfile ? `${styleArchetype.title} · ${styleArchetype.code}` : '3 题速测'}
+                      </span>
+                      <ChevronRight className="w-4 h-4 xq-text-muted" />
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setActivePane('messages')}
                     className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
                   >
@@ -728,6 +754,16 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           onPaidSuccess={() => {
             onRefreshCloud?.();
           }}
+        />
+      )}
+
+      {showStyleModal && (
+        <ChessStyleModal
+          open={showStyleModal}
+          styleProfile={progress.styleProfile}
+          rankProfile={progress.rankProfile}
+          onUpdateStyleProfile={(next) => onUpdateStyleProfile?.(next)}
+          onClose={() => setShowStyleModal(false)}
         />
       )}
 

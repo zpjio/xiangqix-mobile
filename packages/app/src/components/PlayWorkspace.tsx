@@ -28,7 +28,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { getChessMbtiArchetype, updateStyleProfileFromGame } from '@xiangqix/core/data/chessMbti';
+import { updateStyleProfileFromGame } from '@xiangqix/core/data/chessMbti';
 import { identifyOpeningName } from '@xiangqix/core/data/openingBook';
 import { ALL_BUILTIN_REPERTOIRE_TREES } from '@xiangqix/core/data/proRepertoires';
 import { AI_PROFILE_MAP, getRankForElo } from '@xiangqix/core/data/rankSystem';
@@ -104,7 +104,6 @@ import {
   generateCoachComment,
 } from '@xiangqix/core';
 import { CapturedPiecesBar } from './CapturedPiecesBar';
-import { ChessStyleModal } from './ChessStyleModal';
 import { PlaySeatBar } from './play/PlaySeatBar';
 import { PlaySetupSheetModal } from './play/PlaySetupSheetModal';
 import { PlayMoveList } from './play/PlayMoveList';
@@ -233,7 +232,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const matchedDifficulty = currentRankInfo.current.recommendedDifficulty;
   const activeAiDifficulty: DifficultyLevel =
     autoMatchEnabled ? matchedDifficulty : prefs.difficulty;
-  const mbtiArchetype = useMemo(() => getChessMbtiArchetype(styleProfile), [styleProfile]);
   const [opponentMode, setOpponentMode] = useState<PlayOpponentMode>('ai');
   const [humanCamp, setHumanCamp] = useState<Camp>('red');
   const [handicap, setHandicap] = useState<HandicapMode>('none');
@@ -273,7 +271,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [guardSavesCount, setGuardSavesCount] = useState(0);
   const [guardMutedForGame, setGuardMutedForGame] = useState(false);
   const [pendingBlunderGuard, setPendingBlunderGuard] = useState<PendingBlunderGuard | null>(null);
-  const [styleModalOpen, setStyleModalOpen] = useState(false);
   const turnStartTimeRef = useRef<number>(Date.now());
   const humanThinkMsRef = useRef<number[]>([]);
   const styleRecordedRef = useRef<boolean>(false);
@@ -2418,6 +2415,15 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         postGameReviewedMoves && postGameReviewedMoves.length === moves.length
           ? postGameReviewedMoves
           : moves;
+      const reportFen = reportMoves[reportMoves.length - 1]?.fenAfter || baseFen;
+      const reportToken = encodeDuelToken({
+        fen: reportFen,
+        movesIccs: reportMoves.length <= 12 ? reportMoves.map((m) => m.iccs) : [],
+        flipped,
+        title: openingMatch?.name || `${redName} vs ${blackName}`,
+        redName,
+        blackName,
+      });
       const outcome = await shareOrDownloadReport({
         redName,
         blackName,
@@ -2428,6 +2434,8 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         useTraditionalChar: prefs.useTraditionalChar,
         moves: reportMoves,
         endState,
+        shareToken: reportToken,
+        qrUrl: buildDuelShareUrl(reportToken),
       });
       showToast(outcome === 'shared' ? '战报海报已就绪' : '战报图已保存至本地');
     } catch (err) {
@@ -2443,6 +2451,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     redName,
     blackName,
     openingMatch,
+    baseFen,
     currentPosition.board,
     flipped,
     prefs.boardThemeId,
@@ -2520,7 +2529,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
       const outcome = await shareOrDownloadThreeStepKillPoster({
         title: `${openingMatch?.name ? `${openingMatch.name} · ` : ''}三步连环绝杀图谱`,
-        subtitle: `${redName}（红） vs ${blackName}（黑） · 第 ${sliceStart + 1}–${moves.length} 手关键杀招分解`,
+        subtitle: `${redName.replace(/[（(][红黑][）)]$/u, '').trim()}（红） vs ${blackName.replace(/[（(][红黑][）)]$/u, '').trim()}（黑） · 第 ${sliceStart + 1}–${moves.length} 手关键杀招分解`,
         frames,
         themeId: prefs.boardThemeId || prefs.themeId || 'xuan-rosewood',
         useTraditionalChar: prefs.useTraditionalChar,
@@ -3414,15 +3423,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         onClosePendingConfirm={() => setPendingConfirm(null)}
       />
 
-      {styleModalOpen && (
-        <ChessStyleModal
-          open={styleModalOpen}
-          styleProfile={styleProfile}
-          rankProfile={rankProfile}
-          onUpdateStyleProfile={(next) => onUpdateStyleProfile?.(next)}
-          onClose={() => setStyleModalOpen(false)}
-        />
-      )}
+
     </div>
   );
 };

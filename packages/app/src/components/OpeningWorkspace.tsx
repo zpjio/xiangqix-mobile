@@ -1195,6 +1195,15 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     setIsExportingReport(true);
     try {
       const { shareOrDownloadReport } = await import('@/adapters/shareCardCanvas');
+      const reportFen = moves[moves.length - 1]?.fenAfter || baseFen;
+      const reportToken = encodeDuelToken({
+        fen: reportFen,
+        movesIccs: moves.length <= 12 ? moves.map((m) => m.iccs) : [],
+        flipped,
+        title: studyTitle || `${redName} vs ${blackName}`,
+        redName,
+        blackName,
+      });
       const outcome = await shareOrDownloadReport({
         redName,
         blackName,
@@ -1205,6 +1214,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         useTraditionalChar: prefs.useTraditionalChar,
         moves,
         endState: null,
+        shareToken: reportToken,
+        qrUrl: buildDuelShareUrl(reportToken),
       });
       showNotice(outcome === 'shared' ? '完整复盘战报海报已就绪' : '完整复盘战报已保存至本地');
     } catch (err) {
@@ -1218,6 +1229,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     isExportingReport,
     redName,
     blackName,
+    baseFen,
     studyTitle,
     currentPosition.board,
     flipped,
@@ -1308,7 +1320,9 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     blackName,
     progress.rankProfile.elo,
     flipped,
-    prefs.boardMaterial,
+    prefs.boardThemeId,
+    prefs.themeId,
+    prefs.useTraditionalChar,
   ]);
 
   const topCamp: Camp = flipped ? 'red' : 'black';
