@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Image as TaroImage } from '@tarojs/components';
 import {
   Activity,
   ArrowUpDown,
@@ -68,7 +69,7 @@ import {
 } from '@xiangqix/core';
 import { ChessLibraryPanel } from './ChessLibraryPanel';
 import { DesktopHandoffPayload } from './DesktopHandoffModal';
-import { BoardActionDock, BoardStageHeader, SegmentedTabs } from './ui';
+import { BoardActionDock, BoardStageHeader, BottomSheetModal, SegmentedTabs } from './ui';
 import { XiangqiBoard } from '@/components/board/XiangqiBoard';
 
 const loadShareChallengeModal = () =>
@@ -297,6 +298,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     detail: string;
     fen?: string;
   } | null>(null);
+  const [visionImageUrl, setVisionImageUrl] = useState<string | null>(null);
+  const [visionCompareOpen, setVisionCompareOpen] = useState(false);
   const currentRankName = useMemo(() => getRankForElo(progress.rankProfile.elo).current.name, [progress.rankProfile.elo]);
 
   const pieceCounts = useMemo(() => {
@@ -698,6 +701,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       if (isRecognizingImage) return;
       setIsRecognizingImage(true);
       setVisionStatus(null);
+      setVisionCompareOpen(false);
       try {
         const res = await recognizeBoardImageToFen(compressedDataUrl);
         if (!res.ok || !res.fen) {
@@ -733,6 +737,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           setImportTitle(res.title);
         }
         setSetupHint(`已自动摆入「${res.title || '识谱残局'}」· 可直接在棋盘微调棋子`);
+        setVisionImageUrl(compressedDataUrl);
         setVisionStatus({
           tone: 'ok',
           title: `识谱成功 · ${res.title || '棋盘自动摆局'}`,
@@ -1024,16 +1029,31 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   color: visionStatus.tone === 'ok' ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
                 }}
               >
-                <span className="truncate font-medium">
+                <span className="truncate font-medium min-w-0 flex-1">
                   {visionStatus.title} · {visionStatus.detail}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setVisionStatus(null)}
-                  className="text-xs xq-text-muted shrink-0 cursor-pointer"
-                >
-                  收起
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {visionStatus.tone === 'ok' && visionImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setVisionCompareOpen(true)}
+                      className="px-2 py-0.5 rounded-lg xq-btn-secondary text-xs font-semibold whitespace-nowrap cursor-pointer"
+                    >
+                      对照原图
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVisionStatus(null);
+                      setVisionImageUrl(null);
+                      setVisionCompareOpen(false);
+                    }}
+                    className="text-xs xq-text-muted shrink-0 cursor-pointer"
+                  >
+                    收起
+                  </button>
+                </div>
               </div>
               </div>
             )}
@@ -1916,6 +1936,49 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           onOpenLogin={onOpenLogin}
           onShareGame={(target) => setShareTarget(target)}
         />
+      )}
+
+      {visionImageUrl && (
+        <BottomSheetModal
+          open={visionCompareOpen}
+          onClose={() => setVisionCompareOpen(false)}
+          title="识谱原图对照"
+          subtitle="核对有无漏子、错子，关闭后可直接在棋盘微调"
+          titleIcon={<Camera className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />}
+          closeLabel="关闭原图对照"
+          alignMobileCenter
+        >
+          <div className="flex flex-col gap-3">
+            <div
+              className="rounded-xl border p-2 flex items-center justify-center overflow-hidden"
+              style={{
+                borderColor: 'var(--xq-border-subtle)',
+                backgroundColor: 'var(--xq-bg-canvas)',
+              }}
+            >
+              {process.env.TARO_ENV === 'weapp' ? (
+                <TaroImage
+                  src={visionImageUrl}
+                  mode="widthFix"
+                  className="w-full max-w-[340px] rounded-lg block"
+                />
+              ) : (
+                <img
+                  src={visionImageUrl}
+                  alt="拍照识谱原图"
+                  className="w-full max-h-[60vh] object-contain rounded-lg block"
+                />
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setVisionCompareOpen(false)}
+              className="w-full py-2.5 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer"
+            >
+              返回棋盘继续微调
+            </button>
+          </div>
+        </BottomSheetModal>
       )}
 
       {shareTarget && (
