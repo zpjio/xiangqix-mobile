@@ -2,8 +2,8 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, ShieldCheck, XCircle } from 'lucide-react';
 import {
   calibrateQuickAssessmentResult,
-  QUICK_ASSESSMENT_QUESTIONS,
   QuickAssessmentOutcome,
+  selectQuickAssessmentQuestions,
 } from '@xiangqix/core/data/assessmentPack';
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import { MistakePuzzleItem, UserPreferences } from '@xiangqix/core';
@@ -44,6 +44,8 @@ interface AnswerRecord {
   playedNotation: string;
 }
 
+let lastSampledQuickAssessmentIds: string[] = [];
+
 export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   prefs,
   currentElo = 1000,
@@ -65,6 +67,11 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
     initialSnapshotRef.current.hasCompletedQuickTest ||
     initialSnapshotRef.current.hasRankedGames;
 
+  const [questions] = useState(() => {
+    const picked = selectQuickAssessmentQuestions(lastSampledQuickAssessmentIds);
+    lastSampledQuickAssessmentIds = picked.map((q) => q.id);
+    return picked;
+  });
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedSquare, setSelectedSquare] = useState<{ row: number; col: number } | null>(null);
   const [showHint, setShowHint] = useState(false);
@@ -82,7 +89,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   const [subscribeNotice, setSubscribeNotice] = useState<string | null>(null);
   const [subscribing, setSubscribing] = useState(false);
 
-  const question = QUICK_ASSESSMENT_QUESTIONS[currentIdx];
+  const question = questions[currentIdx];
   const baseParsed = useMemo(() => parseFen(question.fen), [question.fen]);
 
   const displayBoard = useMemo(() => {
@@ -239,7 +246,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   );
 
   const handleAdvance = () => {
-    if (currentIdx + 1 < QUICK_ASSESSMENT_QUESTIONS.length) {
+    if (currentIdx + 1 < questions.length) {
       setCurrentIdx((i) => i + 1);
       setSelectedSquare(null);
       setShowHint(false);
@@ -249,10 +256,10 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
       return;
     }
 
-    const res = calibrateQuickAssessmentResult(answers);
+    const res = calibrateQuickAssessmentResult(answers, questions);
     const now = Date.now();
     const missedMistakes: MistakePuzzleItem[] = [];
-    for (const q of QUICK_ASSESSMENT_QUESTIONS) {
+    for (const q of questions) {
       const ans = answers.find((a) => a.questionId === q.id);
       if (ans && !ans.correct) {
         const parsed = parseFen(q.fen);
@@ -477,13 +484,13 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
             className="text-[12px] font-bold font-mono-tabular shrink-0"
             style={{ color: 'var(--xq-accent-gold)' }}
           >
-            {currentIdx + 1}/{QUICK_ASSESSMENT_QUESTIONS.length}
+            {currentIdx + 1}/{questions.length}
           </span>
         </div>
 
         {/* 5 格细进度条 */}
         <div className="grid grid-cols-5 gap-1.5">
-          {QUICK_ASSESSMENT_QUESTIONS.map((q, i) => {
+          {questions.map((q, i) => {
             const ans = answers.find((a) => a.questionId === q.id);
             const bg = ans
               ? ans.correct
@@ -637,7 +644,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
             onClick={handleAdvance}
             className="w-full min-h-[46px] rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
-            {currentIdx + 1 < QUICK_ASSESSMENT_QUESTIONS.length ? '进入下一题' : '生成棋力定级回执'}
+            {currentIdx + 1 < questions.length ? '进入下一题' : '生成棋力定级回执'}
             <ArrowRight className="w-4 h-4" />
           </button>
         )}

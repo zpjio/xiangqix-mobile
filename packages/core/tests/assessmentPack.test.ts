@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   calibrateQuickAssessmentResult,
+  QUICK_ASSESSMENT_QUESTION_POOL,
   QUICK_ASSESSMENT_QUESTIONS,
+  selectQuickAssessmentQuestions,
 } from '../src/data/assessmentPack';
 import { XIANGQI_RANK_TIERS } from '../src/data/rankSystem';
 import {
@@ -21,7 +23,8 @@ describe('assessmentPack quick assessment integrity & calibration', () => {
   it('all 5 questions have valid rank labels, legal bestMoveIccs, and no unintended faster checkmate', () => {
     const validRankNames = new Set(XIANGQI_RANK_TIERS.map((t) => t.name));
 
-    for (const q of QUICK_ASSESSMENT_QUESTIONS) {
+    expect(QUICK_ASSESSMENT_QUESTION_POOL.length).toBe(15);
+    for (const q of QUICK_ASSESSMENT_QUESTION_POOL) {
       expect(validRankNames.has(q.difficultyLabel)).toBe(true);
       const parsed = parseFen(q.fen);
       const legalMoves = getAllLegalMoves(parsed.board, q.camp);
@@ -45,9 +48,9 @@ describe('assessmentPack quick assessment integrity & calibration', () => {
         })
         .map((m) => coordsToIccs(m.fromRow, m.fromCol, m.toRow, m.toCol));
 
-      if (q.id === 'qa-1-iron-bolt' || q.id === 'qa-2-horse-cannon') {
+      if (q.index === 1 || q.index === 2) {
         expect(mateInOneMoves).toEqual([q.bestMoveIccs]);
-      } else if (q.id === 'qa-4-mid-counter' || q.id === 'qa-5-endgame-kill') {
+      } else if (q.index === 4 || q.index === 5) {
         expect(mateInOneMoves).toEqual([]);
         const nb = applyMoveOnBoard(
           parsed.board,
@@ -89,5 +92,21 @@ describe('assessmentPack quick assessment integrity & calibration', () => {
     expect(allHinted.correctCount).toBe(5);
     expect(allHinted.calibratedElo).toBe(1190);
     expect(allHinted.rankName).toBe('业余4级');
+  });
+
+  it('samples 5 tiered questions avoiding previous ids and calibrates consistently', () => {
+    const first = selectQuickAssessmentQuestions();
+    expect(first.map((q) => q.index)).toEqual([1, 2, 3, 4, 5]);
+    const second = selectQuickAssessmentQuestions(first.map((q) => q.id));
+    expect(second.map((q) => q.index)).toEqual([1, 2, 3, 4, 5]);
+    for (let i = 0; i < 5; i++) {
+      expect(second[i].id).not.toBe(first[i].id);
+    }
+    const perfect = calibrateQuickAssessmentResult(
+      second.map((q) => ({ questionId: q.id, correct: true, usedHint: false })),
+      second
+    );
+    expect(perfect.calibratedElo).toBe(1620);
+    expect(perfect.rankName).toBe('业余7级');
   });
 });
