@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
-import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
+import { getTaroSystemSafeInsets, showWeappToast } from '@/adapters/taroAdapter';
 import {
+  getAppStoreSnapshot,
   handleBindEmail,
   handleCheckIn,
   handleDeleteAccount,
@@ -47,6 +48,17 @@ const openLoginModal = () => setLoginModalOpen(true);
 const closeLoginModal = () => setLoginModalOpen(false);
 const openSettingsModal = () => setSettingsOpen(true);
 const closeHandoffModal = () => setHandoffPayload(null);
+
+const handleContextualLoginSuccess = (
+  payload: Parameters<typeof handleLoginSuccess>[0]
+) => {
+  const wasAccountDrawerOpen = getAppStoreSnapshot().accountDrawerOpen;
+  handleLoginSuccess(payload);
+  if (!wasAccountDrawerOpen) {
+    setAccountDrawerOpen(false);
+    showWeappToast('登录成功，可继续操作');
+  }
+};
 
 export const GlobalOverlays: React.FC = React.memo(() => {
   const overlay = useAppStoreSelector((s) => ({
@@ -135,7 +147,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
             open
             progress={overlay.progress}
             onClose={closeLoginModal}
-            onLoginSuccess={handleLoginSuccess}
+            onLoginSuccess={handleContextualLoginSuccess}
           />
         )}
 
