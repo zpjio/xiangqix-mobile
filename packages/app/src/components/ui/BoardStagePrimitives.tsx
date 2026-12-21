@@ -8,8 +8,12 @@ export interface BoardStageHeaderProps {
   subtitle?: React.ReactNode;
   leftExtra?: React.ReactNode;
   rightSlot?: React.ReactNode;
+  /** 沉浸式全屏页首行在微信小程序下须避让右上角胶囊 */
+  avoidWeappCapsule?: boolean;
   className?: string;
 }
+
+const IS_WEAPP_BOARD_HEADER = process.env.TARO_ENV === 'weapp';
 
 /**
  * 统一棋盘舞台 Layer 1 顶栏（44px 触控区 · 左返回/辅动作 · 右纯文本标题或模式切换）
@@ -21,10 +25,18 @@ export const BoardStageHeader: React.FC<BoardStageHeaderProps> = ({
   subtitle,
   leftExtra,
   rightSlot,
+  avoidWeappCapsule = false,
   className = '',
 }) => {
   return (
-    <div className={`xq-board-stage flex items-center justify-between gap-2 ${className}`}>
+    <div
+      className={`xq-board-stage flex items-center justify-between gap-2 ${className}`}
+      style={
+        IS_WEAPP_BOARD_HEADER && avoidWeappCapsule
+          ? { paddingRight: 'calc(0.5rem + var(--xq-capsule-right-inset, 0px))' }
+          : undefined
+      }
+    >
       <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
