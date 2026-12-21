@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Eye, Flame, RotateCcw, Sparkles, Swords, XCircle } from 'lucide-react';
+import { CheckCircle2, Eye, RotateCcw, Sparkles, Swords } from 'lucide-react';
 import { Camp, getFeatureQuotaInfo } from '@xiangqix/core';
 import { engineClient } from '@/adapters/engineClient';
 import {
@@ -26,14 +26,6 @@ export type {
   MicroPracticeTask,
 } from './microPractice/types';
 
-function formatPawnScore(cp: number, camp: Camp): string {
-  const rel = camp === 'red' ? cp : -cp;
-  const pawns = rel / 100;
-  if (Math.abs(pawns) >= 50) {
-    return pawns > 0 ? '胜势确立' : '陷入败势';
-  }
-  return `${pawns >= 0 ? '+' : ''}${pawns.toFixed(1)} 兵`;
-}
 
 export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
   task,
@@ -535,96 +527,6 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           onExit={onExit}
         />
 
-        {/* 棋盘舞台（交由 --xq-chrome-v 参数化缩放，严格计入 0.89 宽高比与安全区） */}
-        <div className="xq-chrome-drill w-full">
-        <div className="xq-board-stage mx-auto w-full">
-          <XiangqiBoard
-            board={board}
-            flipped={flipped}
-            themeId={prefs.boardThemeId}
-            fontScheme={prefs.fontScheme}
-            effectsLevel="full"
-            soundEnabled={prefs.soundEnabled}
-            craftStyle={prefs.pieceCraft}
-            boardMaterial={prefs.boardMaterial}
-            showCoordinates={prefs.showCoordinates}
-            selectedSquare={selectedSquare}
-            legalTargets={selectedTargets}
-            lastMove={lastMove}
-            arrows={boardArrows}
-            inkEffectsEnabled={prefs.inkEffectsEnabled}
-            inCheckCamp={inCheckCamp}
-            canDragPiece={(p) => stage !== 'receipt' && !aiThinking && p.camp === task.camp && turn === task.camp}
-            getLegalTargetsForDrag={(r, c) =>
-              legalMoves.filter((m) => m.fromRow === r && m.fromCol === c).map((m) => ({ toRow: m.toRow, toCol: m.toCol }))
-            }
-            onDropMove={executeHumanMove}
-            onSquareClick={handleSquareClick}
-          />
-        </div>
-        </div>
-
-        {/* 棋盘下极简讲解条（按答错/回执切换语义色框） */}
-        <div
-          className="rounded-xl border xq-elevated px-3.5 py-2.5 text-[12.5px] leading-relaxed transition-colors"
-          style={{
-            borderColor:
-              (stage === 'solve' && Boolean(wrongMoveIccs)) || (stage === 'receipt' && lostByCheckmate && !isMistakeTask)
-                ? 'var(--xq-accent-crimson)'
-                : stage === 'receipt'
-                ? 'var(--xq-accent-jade)'
-                : 'var(--xq-border-subtle)',
-          }}
-        >
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="font-semibold xq-text-primary inline-flex items-center gap-1.5">
-              {stage === 'sparring' ? (
-                <Swords className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-              ) : stage === 'receipt' ? (
-                <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-crimson)' }} />
-              )}
-              {stage === 'solve'
-                ? '破招指引'
-                : stage === 'sparring'
-                ? aiThinking
-                  ? '引擎思考应对中…'
-                  : bonusSparring
-                    ? `可选加练（第 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds} 回合）`
-                    : `微实战巩固（第 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds} 回合）`
-                : isMistakeTask && sparringOutcome === 'pending'
-                ? '本轮巩固已记录'
-                : '本次巩固完成'}
-            </span>
-            {typeof task.lossCp === 'number' && task.lossCp > 0 && stage === 'solve' && (
-              <span
-                className="text-xs font-semibold font-mono-tabular whitespace-nowrap"
-                style={{ color: 'var(--xq-accent-crimson)' }}
-              >
-                原着亏 {(task.lossCp / 100).toFixed(1)} 兵
-              </span>
-            )}
-          </div>
-          <p className="text-[12.5px] xq-text-secondary">{statusMessage}</p>
-          {stage === 'solve' && (task.badMoveLabel || (showHintArrow && task.bestMoveLabel)) && (
-            <div
-              className="lg:hidden mt-2 pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
-              style={{ borderColor: 'var(--xq-border-subtle)' }}
-            >
-              {task.badMoveLabel && (
-                <span style={{ color: 'var(--xq-accent-crimson)' }}>原着/陷阱：{task.badMoveLabel}</span>
-              )}
-              {showHintArrow && task.bestMoveLabel && (
-                <span className="font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
-                  正着参考：{task.bestMoveLabel}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* 底部拇指操作栏 */}
         {/* 棋盘舞台（交由 --xq-chrome-v 参数化缩放，严格计入 0.89 宽高比与安全区） */}
         <div className="xq-chrome-drill w-full">
         <div className="xq-board-stage mx-auto w-full">
