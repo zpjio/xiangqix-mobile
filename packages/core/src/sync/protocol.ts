@@ -355,6 +355,11 @@ export interface MetaResponse {
   };
   features: MetaFeatureFlags;
   serverTimeMs: number;
+  weappSubscribeTemplates?: {
+    dailyTrain?: string;
+    challenge?: string;
+    account?: string;
+  };
 }
 
 export interface ProblemDetails {

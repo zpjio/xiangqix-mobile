@@ -1,5 +1,5 @@
 import Taro from '@tarojs/taro';
-import { getStoredAccessToken, reportWeappSubscriptions } from './backendApi';
+import { fetchServerMeta, getStoredAccessToken, reportWeappSubscriptions } from './backendApi';
 import { taroStorage } from './taroAdapter';
 
 const PENDING_SUBS_KEY = 'xqx_pending_weapp_subs_v1';
@@ -62,16 +62,96 @@ export async function flushPendingWeappSubscriptions(): Promise<boolean> {
 
 export type WeappSubscribeScene = 'daily_train' | 'challenge' | 'account';
 
-const SCENE_TEMPLATE_IDS: Record<WeappSubscribeScene, string> = {
+const REMOTE_TMPLS_KEY = 'xqx_weapp_sub_tmpls_v1';
+
+const ENV_TEMPLATE_IDS: Record<WeappSubscribeScene, string> = {
   daily_train: (process.env.TARO_APP_WX_TMPL_DAILY_TRAIN || '').trim(),
   challenge: (process.env.TARO_APP_WX_TMPL_CHALLENGE || '').trim(),
   account: (process.env.TARO_APP_WX_TMPL_ACCOUNT || '').trim(),
 };
 
+interface RemoteTemplateCache {
+  synced: boolean;
+  ids: Record<WeappSubscribeScene, string>;
+}
+
+function readRemoteTemplates(): RemoteTemplateCache {
+  try {
+    const raw = taroStorage.getItem(REMOTE_TMPLS_KEY);
+    if (!raw) {
+      return { synced: false, ids: { daily_train: '', challenge: '', account: '' } };
+    }
+    const parsed = JSON.parse(raw) as Partial<Record<WeappSubscribeScene, unknown>>;
+    return {
+      synced: true,
+      ids: {
+        daily_train: typeof parsed.daily_train === 'string' ? parsed.daily_train.trim() : '',
+        challenge: typeof parsed.challenge === 'string' ? parsed.challenge.trim() : '',
+        account: typeof parsed.account === 'string' ? parsed.account.trim() : '',
+      },
+    };
+  } catch {
+    return { synced: false, ids: { daily_train: '', challenge: '', account: '' } };
+  }
+}
+
+let remoteCache: RemoteTemplateCache = readRemoteTemplates();
+const templateListeners = new Set<() => void>();
+
+export function subscribeWeappTemplateConfig(listener: () => void): () => void {
+  templateListeners.add(listener);
+  return () => {
+    templateListeners.delete(listener);
+  };
+}
+
+export function applyRemoteWeappSubscribeTemplates(
+  templates?: { dailyTrain?: string; challenge?: string; account?: string } | null
+): void {
+  const next: Record<WeappSubscribeScene, string> = {
+    daily_train: (templates?.dailyTrain || '').trim(),
+    challenge: (templates?.challenge || '').trim(),
+    account: (templates?.account || '').trim(),
+  };
+  const hasAny = Boolean(next.daily_train || next.challenge || next.account);
+  remoteCache = { synced: hasAny, ids: next };
+  try {
+    if (hasAny) {
+      taroStorage.setItem(REMOTE_TMPLS_KEY, JSON.stringify(next));
+    } else {
+      taroStorage.removeItem(REMOTE_TMPLS_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  templateListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+export async function syncWeappSubscribeTemplatesFromServer(): Promise<boolean> {
+  if (process.env.TARO_ENV !== 'weapp') return false;
+  const meta = await fetchServerMeta();
+  if (!meta) return false;
+  applyRemoteWeappSubscribeTemplates(meta.weappSubscribeTemplates);
+  return true;
+}
+
+function resolveTemplateId(scene: WeappSubscribeScene): string {
+  if (remoteCache.synced) {
+    return remoteCache.ids[scene];
+  }
+  return ENV_TEMPLATE_IDS[scene];
+}
+
+const ALL_SCENES: WeappSubscribeScene[] = ['daily_train', 'challenge', 'account'];
+
 export function getConfiguredWeappSubscribeScenes(): WeappSubscribeScene[] {
-  return (Object.keys(SCENE_TEMPLATE_IDS) as WeappSubscribeScene[]).filter(
-    (scene) => SCENE_TEMPLATE_IDS[scene].length > 0
-  );
+  return ALL_SCENES.filter((scene) => resolveTemplateId(scene).length > 0);
 }
 
 export function hasConfiguredWeappSubscribeTemplates(): boolean {
@@ -79,7 +159,7 @@ export function hasConfiguredWeappSubscribeTemplates(): boolean {
 }
 
 export function isWeappSubscribeSceneConfigured(scene: WeappSubscribeScene): boolean {
-  return process.env.TARO_ENV === 'weapp' && SCENE_TEMPLATE_IDS[scene].length > 0;
+  return process.env.TARO_ENV === 'weapp' && resolveTemplateId(scene).length > 0;
 }
 
 export interface WeappSubscribeResult {
@@ -100,7 +180,7 @@ export async function requestWeappSubscribe(
   }
 
   const pairs = scenes
-    .map((scene) => ({ scene, templateId: SCENE_TEMPLATE_IDS[scene] }))
+    .map((scene) => ({ scene, templateId: resolveTemplateId(scene) }))
     .filter((item) => item.templateId.length > 0);
   if (pairs.length === 0) {
     return { ok: false, acceptedScenes: [], message: '暂未配置微信订阅消息模板' };
