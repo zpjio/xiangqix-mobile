@@ -361,6 +361,21 @@ async function tryWeappSaveWithOpenSetting(filePath: string): Promise<boolean> {
   return await openWeappShareImageFallback(filePath);
 }
 
+export async function shareImageViaWeappMenu(
+  tempFilePathOrDataUrl: string,
+  filename = 'xiangqix-poster.png'
+): Promise<boolean> {
+  if (!isWeappEnv()) return false;
+  let filePath = '';
+  try {
+    filePath = ensureWeappLocalImagePath(tempFilePathOrDataUrl, filename);
+  } catch (err: unknown) {
+    console.warn('[taroAdapter] write temp poster failed:', err);
+    return false;
+  }
+  return await openWeappShareImageFallback(filePath);
+}
+
 export async function saveImageToAlbumCrossPlatform(
   tempFilePathOrDataUrl: string,
   filename = 'xiangqix-poster.png'

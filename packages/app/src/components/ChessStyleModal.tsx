@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Compass, ImageDown, RefreshCw, Sparkles, Swords } from 'lucide-react';
+import { Button as TaroButton } from '@tarojs/components';
+import { ArrowLeft, ArrowRight, Compass, ImageDown, RefreshCw, Share2, Sparkles, Swords } from 'lucide-react';
 import {
   applyQuizAnswersToProfile,
   getChessMbtiArchetype,
@@ -9,6 +10,7 @@ import {
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import { ChessStyleProfile, RankProfile } from '@xiangqix/core';
 import { shareOrDownloadMbtiCard } from '@/adapters/shareCardCanvas';
+import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { BottomSheetModal } from './ui';
 
 interface ChessStyleModalProps {
@@ -46,6 +48,21 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
 
   const archetype = useMemo(() => getChessMbtiArchetype(styleProfile), [styleProfile]);
   const rankName = useMemo(() => getRankForElo(rankProfile.elo).current.name, [rankProfile.elo]);
+
+  useEffect(() => {
+    if (process.env.TARO_ENV !== 'weapp') return;
+    if (!open || mode !== 'profile') {
+      setActiveWeappSharePayload(null);
+      return;
+    }
+    setActiveWeappSharePayload({
+      title: `我的象棋X棋风是「${archetype.title}」(${archetype.code})，来测测你的象棋人格！`,
+      path: '/pages/index/index',
+    });
+    return () => {
+      setActiveWeappSharePayload(null);
+    };
+  }, [open, mode, archetype.title, archetype.code]);
 
   const startQuiz = () => {
     setQuizIndex(0);
@@ -310,6 +327,17 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
             </div>
           )}
 
+          {process.env.TARO_ENV === 'weapp' && (
+            <TaroButton
+              openType="share"
+              className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2"
+              style={{ margin: 0, lineHeight: 'normal' }}
+            >
+              <Share2 className="w-4 h-4 shrink-0" />
+              <span>直接转发棋风给微信好友</span>
+            </TaroButton>
+          )}
+
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
@@ -323,7 +351,9 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
               type="button"
               disabled={exporting}
               onClick={handleExportCard}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-40"
+              className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-40 ${
+                process.env.TARO_ENV === 'weapp' ? 'xq-btn-secondary' : 'xq-btn-primary'
+              }`}
             >
               <ImageDown className="w-4 h-4" />
               <span>{exporting ? '生成中…' : '保存棋风名片'}</span>
