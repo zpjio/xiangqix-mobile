@@ -1,4 +1,4 @@
-import { handleRecordRecentGame, MIN_RECENT_ARCHIVE_PLIES } from '@/store/appStore';
+import { handleRecordRecentGame, MIN_RECENT_ARCHIVE_PLIES, setLoginModalOpen, useAppStoreSelector } from '@/store/appStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -227,6 +227,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   onTransferToStudy,
   onOpenMistakeBook,
 }) => {
+  const isLoggedIn = useAppStoreSelector((s) => s.accountSession.isLoggedIn);
   const currentRankInfo = useMemo(() => getRankForElo(rankProfile.elo), [rankProfile.elo]);
   const autoMatchEnabled = prefs.autoMatchAiDifficulty !== false;
   const matchedDifficulty = currentRankInfo.current.recommendedDifficulty;
@@ -2956,6 +2957,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             3) 自由切磋局中：极简 3 键（支招 / 悔一步 / 更多） */}
         <div className="px-2.5 sm:px-0 pt-1">
         {endState && !sandboxBranch && !guidedActive ? (
+          <>
           <div
             className={`xq-board-stage grid gap-2 ${
               onTransferToStudy && moves.length >= 2
@@ -3046,6 +3048,30 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               <span>再来一局</span>
             </button>
           </div>
+          {!isLoggedIn && (
+            <div
+              className="xq-board-stage mt-2 px-3 py-2 rounded-xl border flex items-center justify-between gap-2.5 text-[12px]"
+              style={{
+                borderColor: 'var(--xq-border-subtle)',
+                background: 'var(--xq-bg-surface)',
+              }}
+            >
+              <span className="xq-text-secondary truncate">
+                {isRatedExam
+                  ? '登录即可云端保存段位与本局复盘，换机清缓存不丢失'
+                  : '登录自动同步对弈棋谱与错题档案，换机不丢失'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setLoginModalOpen(true)}
+                className="font-semibold hover:underline shrink-0 whitespace-nowrap cursor-pointer"
+                style={{ color: 'var(--xq-accent-gold)' }}
+              >
+                登录保存
+              </button>
+            </div>
+          )}
+          </>
         ) : isRatedExam && !endState ? (
           <div
             className="xq-board-stage px-3 py-1.5 rounded-xl border xq-surface flex items-center justify-between gap-2"
