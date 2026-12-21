@@ -25,6 +25,7 @@ import {
   authorizedJson,
   buildCloudUrl,
   clearAuthToken,
+  consumeLogoutHandoffTokens,
   getClientPlatform,
   getEffectiveDeviceName,
   getOrCreateCloudDeviceId,
@@ -257,8 +258,13 @@ export async function logoutRemoteAccount(
   allDevices = false,
   explicitTokens?: { accessToken?: string | null; refreshToken?: string | null }
 ): Promise<void> {
-  let token = explicitTokens ? explicitTokens.accessToken || null : getStoredAccessToken();
-  let refreshToken = explicitTokens ? explicitTokens.refreshToken || null : getStoredRefreshToken();
+  const handoff = explicitTokens ? consumeLogoutHandoffTokens(explicitTokens.accessToken) : null;
+  let token = explicitTokens
+    ? handoff?.accessToken ?? explicitTokens.accessToken ?? null
+    : getStoredAccessToken();
+  let refreshToken = explicitTokens
+    ? handoff?.refreshToken ?? explicitTokens.refreshToken ?? null
+    : getStoredRefreshToken();
   const sendLogout = (bearer: string, rt: string | null) =>
     httpRequestCrossPlatform({
       url: buildCloudUrl('/v1/auth/logout'),
