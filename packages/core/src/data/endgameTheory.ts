@@ -10,8 +10,8 @@ export const ENDGAME_THEORY_LIST: EndgameTheoryItem[] = [
     goalLabel: '红先胜',
     maxSteps: 12,
     keyPrinciple: '高兵先占六路或四路宫顶线，借红帅抢占中路或肋道逼黑士让位，再侧翼平兵锁将破士。',
-    fen: '3k5/4a4/9/9/9/3P5/9/9/9/4K4 w - - 0 1',
-    openingHintIccs: 'd4d5',
+    fen: '3k5/4a4/9/9/3P5/9/9/9/9/4K4 w - - 0 1',
+    openingHintIccs: 'd5d6',
   },
   {
     id: 'end-two-pawns-vs-two-advisors',
@@ -22,8 +22,8 @@ export const ENDGAME_THEORY_LIST: EndgameTheoryItem[] = [
     goalLabel: '红先胜',
     maxSteps: 16,
     keyPrinciple: '一兵占宫顶线牵制双士阵形，另一兵侧翼推进并借帅力助攻，切忌贸然低兵沉底成老兵。',
-    fen: '4ka3/4a4/9/9/9/3PP4/9/9/9/4K4 w - - 0 1',
-    openingHintIccs: 'd4d5',
+    fen: '4ka3/4a4/9/9/3PP4/9/9/9/9/4K4 w - - 0 1',
+    openingHintIccs: 'd5d6',
   },
   {
     id: 'end-rook-vs-single-advisor',

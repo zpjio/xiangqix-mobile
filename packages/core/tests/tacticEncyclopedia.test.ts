@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ANTI_TRAP_SCENARIOS } from '../src/data/assessmentPack';
+import { ANTI_TRAP_SCENARIOS, QUICK_ASSESSMENT_QUESTIONS } from '../src/data/assessmentPack';
 import { BLINDFOLD_DRILLS } from '../src/data/blindfoldDrills';
 import { ENDGAME_THEORY_LIST } from '../src/data/endgameTheory';
+import { ONBOARDING_LESSONS } from '../src/data/onboardingLessons';
 import { TACTIC_ENCYCLOPEDIA } from '../src/data/tacticEncyclopedia';
 import {
   applyMoveOnBoard,
@@ -10,13 +11,33 @@ import {
   iccsToCoords,
   isCampInCheck,
   parseFen,
+  validateSetupPosition,
 } from '../src/rules/xiangqiRules';
 
 function isCheckmate(board: ReturnType<typeof parseFen>['board'], oppCamp: 'red' | 'black'): boolean {
   return isCampInCheck(board, oppCamp) && getAllLegalMoves(board, oppCamp).length === 0;
 }
 
-describe('training puzzle banks integrity (tactics, blindfold, endgame, anti-trap)', () => {
+describe('training puzzle banks integrity (tactics, blindfold, endgame, anti-trap, quick-assessment, onboarding)', () => {
+  it('all training and assessment banks contain strictly legal Xiangqi setup positions', () => {
+    const entries: Array<{ id: string; fen: string }> = [
+      ...TACTIC_ENCYCLOPEDIA.map((item) => ({ id: item.id, fen: item.fen })),
+      ...QUICK_ASSESSMENT_QUESTIONS.map((item) => ({ id: item.id, fen: item.fen })),
+      ...ANTI_TRAP_SCENARIOS.map((item) => ({ id: item.id, fen: item.fen })),
+      ...BLINDFOLD_DRILLS.map((item) => ({ id: item.id, fen: item.baseFen })),
+      ...ENDGAME_THEORY_LIST.map((item) => ({ id: item.id, fen: item.fen })),
+      ...ONBOARDING_LESSONS.map((item) => ({ id: item.id, fen: item.fen })),
+    ];
+
+    for (const entry of entries) {
+      const parsed = parseFen(entry.fen);
+      expect(parsed.error, `${entry.id} parseFen error`).toBeUndefined();
+      const check = validateSetupPosition(parsed.board, parsed.turn);
+      expect(check.errors, `${entry.id} illegal setup position: ${entry.fen}`).toEqual([]);
+      expect(check.valid, `${entry.id} must be a legal Xiangqi position`).toBe(true);
+    }
+  });
+
   it('all 12 tactics have legal forced mate lines and no unintended faster checkmate', () => {
     for (const item of TACTIC_ENCYCLOPEDIA) {
       const parsed = parseFen(item.fen);
