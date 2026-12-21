@@ -201,7 +201,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
                 ) : (
                   <Link2 className="w-4 h-4 shrink-0 xq-text-secondary" />
                 )}
-                <span>{copiedKey === 'link' ? '已复制，在电脑浏览器打开即可' : '复制续拆链接'}</span>
+                <span>{copiedKey === 'link' ? '已复制，粘贴到桌面端「导入」打开' : '复制续拆链接'}</span>
               </button>
             </>
           ) : (
@@ -212,7 +212,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
                 className="w-full min-h-[46px] px-4 rounded-xl text-sm font-semibold xq-btn-primary transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 {copiedKey === 'link' ? <Check className="w-4 h-4 shrink-0" /> : <Link2 className="w-4 h-4 shrink-0" />}
-                <span>{copiedKey === 'link' ? '已复制，在电脑浏览器打开即可' : '复制续拆链接'}</span>
+                <span>{copiedKey === 'link' ? '已复制，粘贴到桌面端「导入」打开' : '复制续拆链接'}</span>
               </button>
               <button
                 type="button"
