@@ -5,7 +5,7 @@ import { BoardMaterial } from '@xiangqix/core';
 import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import {
   renderQrDataUrlCrossPlatform,
-  resolveWeappPosterSunCode,
+  resolvePosterShareCode,
   shareOrDownloadDuelPoster,
 } from '@/adapters/shareCardCanvas';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
@@ -132,21 +132,25 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
 
   const compactQrUrl = useMemo(() => buildDuelShareUrl(compactQrToken), [compactQrToken]);
   const [weappSunCodeUrl, setWeappSunCodeUrl] = useState<string | null>(null);
+  const [shortShareUrl, setShortShareUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     setWeappSunCodeUrl(null);
+    setShortShareUrl(null);
     const loadCode = async () => {
-      if (process.env.TARO_ENV === 'weapp') {
-        const sunCode = await resolveWeappPosterSunCode(compactQrToken);
-        if (!cancelled && sunCode) {
-          setWeappSunCodeUrl(sunCode);
-          setQrDataUrl(sunCode);
-          return;
-        }
+      const resolved = await resolvePosterShareCode(compactQrToken, compactQrUrl);
+      if (cancelled) return;
+      if (resolved.shortUrl) {
+        setShortShareUrl(resolved.shortUrl);
       }
-      const url = await renderQrDataUrlCrossPlatform(compactQrUrl, 240, '#2D2821', '#FAF6EE');
+      if (resolved.sunCodeUrl) {
+        setWeappSunCodeUrl(resolved.sunCodeUrl);
+        setQrDataUrl(resolved.sunCodeUrl);
+        return;
+      }
+      const url = await renderQrDataUrlCrossPlatform(resolved.qrUrl, 240, '#2D2821', '#FAF6EE');
       if (!cancelled) setQrDataUrl(url);
     };
     void loadCode().catch(() => {});
@@ -186,7 +190,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
         board,
         flipped,
         themeId: resolveXiangqiThemeId(undefined, boardMaterial),
-        qrUrl: compactQrUrl,
+        qrUrl: shortShareUrl || compactQrUrl,
         shareToken: compactQrToken,
         qrImageDataUrl: weappSunCodeUrl,
         rankLabel,
@@ -250,8 +254,8 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           </div>
           <div className="text-xs xq-text-muted text-center">
             {isMystery
-              ? '扫码后直接进入独立残局自测，隐藏参考着法，破局后方可揭晓'
-              : '兼容桌面版 #share= 协议与移动端扫码，即点即入「拆棋复盘」'}
+              ? '扫码直接挑战残局，隐藏参考着法，破局后揭晓'
+              : '扫码或打开短链即可查看棋盘并复盘拆招'}
           </div>
         </div>
 
@@ -278,7 +282,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
             type="button"
             onClick={() =>
               handleCopy(
-                isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url,
+                shortShareUrl || (isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url),
                 'desktop'
               )
             }
@@ -287,10 +291,10 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
             {copiedMode === 'desktop' ? <Check className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} /> : <Link2 className="w-4 h-4" />}
             <span>
               {copiedMode === 'desktop'
-                ? '直链已复制'
+                ? '短链已复制'
                 : isMystery
-                ? '复制自测链接'
-                : '复制 #share= 直链'}
+                ? '复制挑战短链'
+                : '复制分享短链'}
             </span>
           </button>
         </div>

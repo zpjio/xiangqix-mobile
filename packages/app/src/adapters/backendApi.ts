@@ -1129,6 +1129,11 @@ export interface ShareSnapshotCreateResult {
   wxacodeDataUrl?: string | null;
 }
 
+export function buildShareLandingUrl(code: string): string {
+  const clean = code.trim();
+  return `${getCloudApiBase()}/s/${encodeURIComponent(clean)}`;
+}
+
 export async function createShareSnapshot(
   token: string,
   withWxacode = false

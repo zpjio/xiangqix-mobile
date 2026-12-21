@@ -14,7 +14,7 @@ import {
   openPosterPreviewModal,
 } from './platformBridge';
 import { drawAtlasBoardInRect, loadShareAtlasBundle } from './atlasBoardRender';
-import { createShareSnapshot } from './backendApi';
+import { buildShareLandingUrl, createShareSnapshot } from './backendApi';
 
 function createCanvasCompat(width: number, height: number): HTMLCanvasElement {
   if (process.env.TARO_ENV === 'weapp' || typeof document === 'undefined') {
@@ -60,15 +60,46 @@ const STATIC_WEAPP_QR_URL = (process.env.TARO_APP_WEAPP_QR_URL || '').trim();
  *   失败时降级至静态小程序码（若已配置），再降级至公网低密度 HTTPS 二维码；
  * - App / H5 端：始终使用公网 HTTPS 二维码（绝不输出 127.0.0.1 等本地地址）。
  */
-export async function resolveWeappPosterSunCode(shareToken?: string): Promise<string | null> {
-  if (process.env.TARO_ENV !== 'weapp') return null;
-  if (shareToken) {
-    const snap = await createShareSnapshot(shareToken, true);
-    if (snap?.wxacodeDataUrl && snap.wxacodeDataUrl.startsWith('data:image/png;base64,')) {
-      return snap.wxacodeDataUrl;
+export interface ResolvedPosterShareCode {
+  qrUrl: string;
+  sunCodeUrl: string | null;
+  shortUrl: string | null;
+}
+
+export async function resolvePosterShareCode(
+  shareToken?: string,
+  fallbackUrl?: string
+): Promise<ResolvedPosterShareCode> {
+  const isWeapp = process.env.TARO_ENV === 'weapp';
+  const safeFallback = (fallbackUrl || '').trim() || 'https://xiangqix.com';
+  let shortUrl: string | null = null;
+  let sunCodeUrl: string | null = null;
+
+  if (shareToken && shareToken.trim()) {
+    const snap = await createShareSnapshot(shareToken, isWeapp);
+    if (snap?.code) {
+      shortUrl = buildShareLandingUrl(snap.code);
+    }
+    if (isWeapp && snap?.wxacodeDataUrl && snap.wxacodeDataUrl.startsWith('data:image/png;base64,')) {
+      sunCodeUrl = snap.wxacodeDataUrl;
     }
   }
-  return STATIC_WEAPP_QR_URL || null;
+
+  if (isWeapp && !sunCodeUrl && STATIC_WEAPP_QR_URL) {
+    sunCodeUrl = STATIC_WEAPP_QR_URL;
+  }
+
+  return {
+    qrUrl: shortUrl || safeFallback,
+    sunCodeUrl,
+    shortUrl,
+  };
+}
+
+export async function resolveWeappPosterSunCode(shareToken?: string): Promise<string | null> {
+  if (process.env.TARO_ENV !== 'weapp') return null;
+  const resolved = await resolvePosterShareCode(shareToken);
+  return resolved.sunCodeUrl;
 }
 
 async function loadImageForPosterCanvas(
@@ -214,8 +245,16 @@ export interface ShareCardPayload {
   themeId: XiangqiThemeId;
   moves: MoveRecord[];
   endState: GameEndState | null;
+  /** 可选局面分享口令，用于生成战报海报小程序码或短链二维码 */
+  shareToken?: string;
+  /** 可选备用落地链接 */
+  qrUrl?: string;
   /** 棋子铭文使用繁体字，默认简体 */
   useTraditionalChar?: boolean;
+}
+
+function stripCampSuffix(name: string): string {
+  return name.replace(/[（(][红黑][）)]$/u, '').trim() || name.trim();
 }
 
 
@@ -321,7 +360,7 @@ function drawXiangqiXLogo(
 
 export async function renderBattleReportCanvas(payload: ShareCardPayload): Promise<HTMLCanvasElement> {
   const W = 900;
-  const H = 1320;
+  const H = 1510;
   const canvas = createCanvasCompat(W, H);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('浏览器不支持 Canvas 2D 导出');
@@ -348,7 +387,9 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
   const dateText = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
   ctx.fillStyle = '#6C6254';
   ctx.font = '500 20px "Plus Jakarta Sans", "PingFang SC", sans-serif';
-  const subLine = `${payload.redName}（红） vs ${payload.blackName}（黑）  ·  ${payload.moves.length}手  ·  ${dateText}`;
+  const redLabel = stripCampSuffix(payload.redName);
+  const blackLabel = stripCampSuffix(payload.blackName);
+  const subLine = `${redLabel}（红） vs ${blackLabel}（黑）  ·  ${payload.moves.length}手  ·  ${dateText}`;
   ctx.fillText(subLine, 124, 108, W - 176);
 
   if (payload.openingName) {
@@ -500,11 +541,49 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
     ctx.fillText(`${checksCount} 次照将`, rightX, accY + 86, boxW - 48);
   }
 
-  // 底部落款
-  ctx.fillStyle = '#756A5A';
-  ctx.font = '500 18px "Noto Serif SC", serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('象棋X · 亚象联专业棋规与本地引擎研盘战报', W / 2, H - 54);
+  // 底部扫码/小程序码复盘卡
+  const footY = 1234;
+  ctx.fillStyle = '#F6F1E4';
+  roundRectPath(ctx, 52, footY, W - 104, 214, 18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.12)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const resolvedCode = await resolvePosterShareCode(payload.shareToken, payload.qrUrl);
+  const usedSunCode = await drawPosterCodeBox(canvas, ctx, {
+    qrUrl: resolvedCode.qrUrl,
+    qrImageDataUrl: resolvedCode.sunCodeUrl,
+    x: 78,
+    y: footY + 24,
+    size: 166,
+    dark: '#2D2821',
+    light: '#FAF6EE',
+  });
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 25px "Noto Serif SC", serif';
+  ctx.fillText(
+    usedSunCode ? '微信长按小程序码 · 复盘本局' : '扫码查看本局 · 立即复盘拆招',
+    274,
+    footY + 76,
+    W - 320
+  );
+
+  ctx.fillStyle = '#584F42';
+  ctx.font = '500 18px "PingFang SC", sans-serif';
+  ctx.fillText(
+    payload.shareToken ? '免登录查看终局棋盘与复盘拆招' : '中国象棋对弈、复盘与专项训练',
+    274,
+    footY + 118,
+    W - 320
+  );
+
+  ctx.fillStyle = '#9A6316';
+  ctx.font = '600 17px "Noto Serif SC", serif';
+  ctx.fillText('象棋X · 中国象棋', 274, footY + 162);
 
   return canvas;
 }
@@ -677,11 +756,12 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.strokeStyle = params.mystery ? 'rgba(158, 38, 35, 0.24)' : 'rgba(45, 40, 33, 0.12)';
   ctx.stroke();
 
-  const isWeapp = process.env.TARO_ENV === 'weapp';
-  const sunCodeUrl = params.qrImageDataUrl ?? (isWeapp ? await resolveWeappPosterSunCode(params.shareToken) : null);
+  const resolvedCode = params.qrImageDataUrl
+    ? { qrUrl: params.qrUrl, sunCodeUrl: params.qrImageDataUrl }
+    : await resolvePosterShareCode(params.shareToken, params.qrUrl);
   const usedSunCode = await drawPosterCodeBox(canvas, ctx, {
-    qrUrl: params.qrUrl,
-    qrImageDataUrl: sunCodeUrl,
+    qrUrl: resolvedCode.qrUrl,
+    qrImageDataUrl: resolvedCode.sunCodeUrl,
     x: 78,
     y: footY + 25,
     size: 210,
@@ -693,33 +773,31 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.font = 'bold 26px "Noto Serif SC", serif';
   const duelCta = params.mystery
     ? usedSunCode
-      ? '微信长按小程序码 · 挑战悬念残局'
-      : '扫码进入悬念残局自测'
+      ? '微信长按小程序码 · 挑战残局'
+      : '扫码挑战这道残局'
     : usedSunCode
-    ? '微信长按小程序码 · 直达本局拆招'
-    : isWeapp
-    ? '微信扫码直达象棋X摆盘拆招'
-    : '扫码在浏览器或象棋X中复刻拆招';
+    ? '微信长按小程序码 · 复盘本局'
+    : '扫码查看本局 · 立即拆招';
   ctx.fillText(duelCta, 320, footY + 78, W - 360);
 
   ctx.fillStyle = '#584F42';
   ctx.font = '500 18px "PingFang SC", sans-serif';
   if (params.mystery) {
-    const teaser = params.hintIdea ? `锦囊：${params.hintIdea.slice(0, 34)}${params.hintIdea.length > 34 ? '…' : ''}` : '不露招法提示 · 全凭真实杀力独立破阵';
+    const teaser = params.hintIdea ? `提示：${params.hintIdea.slice(0, 34)}${params.hintIdea.length > 34 ? '…' : ''}` : '不露参考着法 · 独立破局自测';
     ctx.fillText(teaser, 320, footY + 122, W - 360);
   } else {
-    ctx.fillText('支持免登录直接入局演练、本地引擎算杀复盘', 320, footY + 122, W - 360);
+    ctx.fillText('免登录直接查看棋盘并复盘拆招', 320, footY + 122, W - 360);
   }
 
   if (params.rankLabel) {
     ctx.fillStyle = '#9E681B';
     ctx.font = '600 20px "Noto Serif SC", serif';
-    ctx.fillText(`${params.mystery ? '出题棋手自测' : '分享棋手自测'}：${params.rankLabel}`, 320, footY + 174);
+    ctx.fillText(`${params.mystery ? '出题棋友' : '分享棋友'}：${params.rankLabel}`, 320, footY + 174);
   }
 
   ctx.fillStyle = '#756A5A';
   ctx.font = '500 16px "PingFang SC", sans-serif';
-  ctx.fillText('象棋X · 新中式专业移动对弈研盘', 320, footY + 220);
+  ctx.fillText('象棋X · 中国象棋', 320, footY + 220);
 
   return exportCanvasCompat(
     canvas,
@@ -771,7 +849,7 @@ export async function shareOrDownloadMbtiCard(params: {
   gamesSampled: number;
 }): Promise<'shared' | 'downloaded'> {
   const W = 900;
-  const H = 1280;
+  const H = 1480;
   const canvas = createCanvasCompat(W, H);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('浏览器不支持名片导出');
@@ -932,11 +1010,44 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.font = 'bold 22px "Noto Serif SC", serif';
   ctx.fillText(params.nemesis, W / 2 + 20, detailY + 304);
 
-  // 6. 页脚落款
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#756A5A';
+  // 6. 底部扫码/小程序码卡片
+  const footY = 1210;
+  ctx.fillStyle = '#F6F1E4';
+  roundRectPath(ctx, 56, footY, W - 112, 208, 18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(45, 40, 33, 0.12)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const resolvedCode = await resolvePosterShareCode(undefined, 'https://xiangqix.com');
+  const usedSunCode = await drawPosterCodeBox(canvas, ctx, {
+    qrUrl: resolvedCode.qrUrl,
+    qrImageDataUrl: resolvedCode.sunCodeUrl,
+    x: 82,
+    y: footY + 23,
+    size: 162,
+    dark: '#2D2821',
+    light: '#FAF6EE',
+  });
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#2D2821';
+  ctx.font = 'bold 25px "Noto Serif SC", serif';
+  ctx.fillText(
+    usedSunCode ? '微信长按小程序码 · 测测你的棋风' : '扫码体验象棋X · 测测你的棋风',
+    274,
+    footY + 74,
+    W - 320
+  );
+
+  ctx.fillStyle = '#584F42';
   ctx.font = '500 18px "PingFang SC", sans-serif';
-  ctx.fillText('象棋X · 零基础破冰 × 丢子预警 × 棋风 MBTI', W / 2, H - 62);
+  ctx.fillText('对弈自动生成专属棋风画像与复盘报告', 274, footY + 116, W - 320);
+
+  ctx.fillStyle = '#9A6316';
+  ctx.font = '600 17px "Noto Serif SC", serif';
+  ctx.fillText('象棋X · 中国象棋', 274, footY + 160);
 
   return exportCanvasCompat(
     canvas,
@@ -1162,12 +1273,12 @@ export async function shareOrDownloadThreeStepKillPoster(
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  const isWeapp = process.env.TARO_ENV === 'weapp';
-  const sunCodeUrl =
-    payload.qrImageDataUrl ?? (isWeapp ? await resolveWeappPosterSunCode(payload.shareToken) : null);
+  const resolvedCode = payload.qrImageDataUrl
+    ? { qrUrl: payload.qrUrl, sunCodeUrl: payload.qrImageDataUrl }
+    : await resolvePosterShareCode(payload.shareToken, payload.qrUrl);
   const usedSunCode = await drawPosterCodeBox(canvas, ctx, {
-    qrUrl: payload.qrUrl,
-    qrImageDataUrl: sunCodeUrl,
+    qrUrl: resolvedCode.qrUrl,
+    qrImageDataUrl: resolvedCode.sunCodeUrl,
     x: 78,
     y: footY + 28,
     size: 184,
@@ -1180,7 +1291,7 @@ export async function shareOrDownloadThreeStepKillPoster(
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 26px "Noto Serif SC", serif';
   ctx.fillText(
-    usedSunCode ? '微信长按小程序码 · 复刻此杀局' : '扫码复刻此杀局 · 亲自拆招挑战',
+    usedSunCode ? '微信长按小程序码 · 复刻此杀局' : '扫码复刻此杀局 · 亲自拆招',
     292,
     footY + 82,
     W - 330
@@ -1189,8 +1300,8 @@ export async function shareOrDownloadThreeStepKillPoster(
   ctx.fillStyle = '#584F42';
   ctx.font = '500 19px "PingFang SC", sans-serif';
   ctx.fillText(
-    `棋手雅印：${payload.rankName || '象棋X 棋友'}  ·  ${
-      usedSunCode ? '长按识别小程序码即刻入局' : '扫码在浏览器或象棋X中入局'
+    `${payload.rankName || '象棋X 棋友'}  ·  ${
+      usedSunCode ? '长按识别小程序码即刻入局' : '扫码查看棋盘并复盘拆招'
     }`,
     292,
     footY + 126,
@@ -1199,7 +1310,7 @@ export async function shareOrDownloadThreeStepKillPoster(
 
   ctx.fillStyle = '#9A6316';
   ctx.font = '600 17px "Noto Serif SC", serif';
-  ctx.fillText('象棋X · 东方器物美学与个人智能提分工作台', 292, footY + 174);
+  ctx.fillText('象棋X · 中国象棋', 292, footY + 174);
 
   return exportCanvasCompat(canvas, `xiangqix-3step-kill-${new Date().toISOString().slice(0, 10)}.png`, payload.title);
 }
