@@ -10,7 +10,7 @@ import {
 } from '@/adapters/shareCardCanvas';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import {
-  isWeappSubscribeSceneConfigured,
+  useWeappSubscribeSceneConfigured,
   requestWeappSubscribe,
 } from '@/adapters/weappSubscribe';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
@@ -60,6 +60,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   const [exportingPoster, setExportingPoster] = useState(false);
   const [challengeSubNote, setChallengeSubNote] = useState<string | null>(null);
   const [subscribingChallenge, setSubscribingChallenge] = useState(false);
+  const showChallengeSubscribe = useWeappSubscribeSceneConfigured('challenge');
   const [shareMode, setShareMode] = useState<'duel' | 'mystery'>(defaultMode);
   const copyTimerRef = React.useRef<number | null>(null);
 
@@ -312,7 +313,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           </button>
         </div>
 
-        {isWeappSubscribeSceneConfigured('challenge') && (
+        {showChallengeSubscribe && (
           <button
             type="button"
             disabled={subscribingChallenge}

@@ -18,7 +18,7 @@ import {
 } from '@/adapters/backendApi';
 import {
   getConfiguredWeappSubscribeScenes,
-  hasConfiguredWeappSubscribeTemplates,
+  useHasConfiguredWeappSubscribeTemplates,
   requestWeappSubscribe,
 } from '@/adapters/weappSubscribe';
 import { Button } from '../ui';
@@ -106,7 +106,7 @@ export const InboxMessagesPane: React.FC<InboxMessagesPaneProps> = React.memo(
     const [markingAll, setMarkingAll] = useState(false);
     const [subscribingWeapp, setSubscribingWeapp] = useState(false);
     const [subscribeFeedback, setSubscribeFeedback] = useState<string | null>(null);
-    const showWeappSubscribeBar = hasConfiguredWeappSubscribeTemplates();
+    const showWeappSubscribeBar = useHasConfiguredWeappSubscribeTemplates();
 
     const handleSubscribeWeappNotice = useCallback(async () => {
       if (subscribingWeapp) return;

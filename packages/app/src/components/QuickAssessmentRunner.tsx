@@ -18,7 +18,7 @@ import {
 } from '@xiangqix/core';
 import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '@/adapters/soundEffects';
 import {
-  isWeappSubscribeSceneConfigured,
+  useWeappSubscribeSceneConfigured,
   requestWeappSubscribe,
 } from '@/adapters/weappSubscribe';
 import { BoardArrow, XiangqiBoard } from '@/components/board/XiangqiBoard';
@@ -88,6 +88,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   const [outcome, setOutcome] = useState<QuickAssessmentOutcome | null>(null);
   const [subscribeNotice, setSubscribeNotice] = useState<string | null>(null);
   const [subscribing, setSubscribing] = useState(false);
+  const showDailyTrainSubscribe = useWeappSubscribeSceneConfigured('daily_train');
 
   const question = questions[currentIdx];
   const baseParsed = useMemo(() => parseFen(question.fen), [question.fen]);
@@ -385,7 +386,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
 
           <p className="text-[13px] leading-relaxed xq-text-secondary">{outcome.weakSummary}</p>
 
-          {isWeappSubscribeSceneConfigured('daily_train') && (
+          {showDailyTrainSubscribe && (
             <div
               className="rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5"
               style={{

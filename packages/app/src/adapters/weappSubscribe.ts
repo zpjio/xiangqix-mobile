@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import Taro from '@tarojs/taro';
 import { fetchServerMeta, getStoredAccessToken, reportWeappSubscriptions } from './backendApi';
 import { taroStorage } from './taroAdapter';
@@ -96,6 +97,7 @@ function readRemoteTemplates(): RemoteTemplateCache {
 }
 
 let remoteCache: RemoteTemplateCache = readRemoteTemplates();
+let remoteCacheVersion = 0;
 const templateListeners = new Set<() => void>();
 
 export function subscribeWeappTemplateConfig(listener: () => void): () => void {
@@ -115,6 +117,7 @@ export function applyRemoteWeappSubscribeTemplates(
   };
   const hasAny = Boolean(next.daily_train || next.challenge || next.account);
   remoteCache = { synced: hasAny, ids: next };
+  remoteCacheVersion += 1;
   try {
     if (hasAny) {
       taroStorage.setItem(REMOTE_TMPLS_KEY, JSON.stringify(next));
@@ -160,6 +163,20 @@ export function hasConfiguredWeappSubscribeTemplates(): boolean {
 
 export function isWeappSubscribeSceneConfigured(scene: WeappSubscribeScene): boolean {
   return process.env.TARO_ENV === 'weapp' && resolveTemplateId(scene).length > 0;
+}
+
+function getRemoteCacheVersion(): number {
+  return remoteCacheVersion;
+}
+
+export function useHasConfiguredWeappSubscribeTemplates(): boolean {
+  useSyncExternalStore(subscribeWeappTemplateConfig, getRemoteCacheVersion, getRemoteCacheVersion);
+  return hasConfiguredWeappSubscribeTemplates();
+}
+
+export function useWeappSubscribeSceneConfigured(scene: WeappSubscribeScene): boolean {
+  useSyncExternalStore(subscribeWeappTemplateConfig, getRemoteCacheVersion, getRemoteCacheVersion);
+  return isWeappSubscribeSceneConfigured(scene);
 }
 
 export interface WeappSubscribeResult {

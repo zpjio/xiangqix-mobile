@@ -44,7 +44,7 @@ import { OnboardingStage } from './OnboardingStage';
 import { QuickAssessmentRunner } from './QuickAssessmentRunner';
 import { SegmentedTabs } from './ui';
 import {
-  isWeappSubscribeSceneConfigured,
+  useWeappSubscribeSceneConfigured,
   requestWeappSubscribe,
 } from '@/adapters/weappSubscribe';
 
@@ -168,6 +168,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   const [sessionStartedAt, setSessionStartedAt] = useState<number>(() => Date.now());
   const [sessionSummary, setSessionSummary] = useState<SessionSummaryState | null>(null);
   const [sessionSubscribing, setSessionSubscribing] = useState(false);
+  const showDailyTrainSubscribe = useWeappSubscribeSceneConfigured('daily_train');
   const [sessionSubscribeNotice, setSessionSubscribeNotice] = useState('');
   const [localClearedAntiTrapIds, setLocalClearedAntiTrapIds] = useState<Record<string, boolean>>({});
   const [catalogRevision, setCatalogRevision] = useState(0);
@@ -616,7 +617,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             </div>
           </div>
 
-          {isWeappSubscribeSceneConfigured('daily_train') && (
+          {showDailyTrainSubscribe && (
             <div
               className="rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5"
               style={{
