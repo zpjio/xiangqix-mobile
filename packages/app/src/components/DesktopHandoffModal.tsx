@@ -94,6 +94,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
         title: payload.title,
         pgn: payload.pgnText,
         currentPly: payload.currentPly,
+        flipped: Boolean(payload.flipped),
         totalMoves: payload.movesIccs.length,
         branchCount: payload.branchCount,
         annotationCount: payload.annotationCount,

@@ -47,6 +47,7 @@ export interface DesktopHandoffApiRequest {
   title: string;
   pgn: string;
   currentPly?: number;
+  flipped?: boolean;
   totalMoves?: number;
   branchCount?: number;
   annotationCount?: number;
