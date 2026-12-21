@@ -1,0 +1,105 @@
+name: weapp-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "上传版本号（留空默认 1.0.<run_number>，如 1.2.0）"
+        type: string
+        required: false
+        default: ""
+      desc:
+        description: "版本备注（留空默认取当前 commit 摘要）"
+        type: string
+        required: false
+        default: ""
+      robot:
+        description: "CI 机器人编号（对应微信公众平台不同开发版槽位）"
+        type: choice
+        required: false
+        default: "1"
+        options:
+          - "1"
+          - "2"
+          - "3"
+      skip_checks:
+        description: "跳过单元测试与类型检查（紧急发版时可勾选）"
+        type: boolean
+        required: false
+        default: false
+      generate_preview_qr:
+        description: "额外生成预览版二维码并作为 Artifact 下载"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: weapp-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  weapp-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: quality gates
+        if: ${{ !inputs.skip_checks }}
+        run: |
+          pnpm guard:mobile
+          pnpm --filter @xiangqix/core build
+          pnpm test:core
+          pnpm typecheck
+          pnpm --filter @xiangqix/app engine:verify
+
+      - name: build core (when checks skipped)
+        if: ${{ inputs.skip_checks }}
+        run: pnpm --filter @xiangqix/core build
+
+      - name: build weapp production bundle
+        run: pnpm build:weapp
+
+      - name: install miniprogram-ci in isolated temp dir
+        run: |
+          mkdir -p "$RUNNER_TEMP/mp-ci"
+          npm --prefix "$RUNNER_TEMP/mp-ci" install --no-save --no-audit --no-fund miniprogram-ci
+
+      - name: resolve commit description
+        id: meta
+        run: |
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          {
+            echo "default_desc=${SHORT_SHA} ${COMMIT_MSG}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: upload to WeChat Mini Program via miniprogram-ci
+        env:
+          MINIPROGRAM_CI_DIR: ${{ runner.temp }}/mp-ci
+          WEAPP_APPID: ${{ secrets.WEAPP_APPID }}
+          WEAPP_PRIVATE_KEY: ${{ secrets.WEAPP_PRIVATE_KEY }}
+          WEAPP_VERSION: ${{ inputs.version }}
+          WEAPP_DESC: ${{ inputs.desc || steps.meta.outputs.default_desc }}
+          WEAPP_ROBOT: ${{ inputs.robot }}
+          WEAPP_PREVIEW_QR_PATH: ${{ inputs.generate_preview_qr && format('{0}/weapp-preview-qr.jpg', runner.temp) || '' }}
+        run: node scripts/upload-weapp.mjs
+
+      - name: upload preview QR artifact
+        if: ${{ inputs.generate_preview_qr }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiangqix-weapp-preview-qr
+          path: ${{ runner.temp }}/weapp-preview-qr.jpg
+          retention-days: 3
+          if-no-files-found: error
