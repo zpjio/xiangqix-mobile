@@ -2712,7 +2712,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   );
 
   return (
-    <div className="xq-chrome-play w-full flex-1 min-w-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-4 lg:gap-5 lg:items-start">
+    <div className="xq-chrome-play w-full flex-1 min-w-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,600px)_minmax(0,1fr)] gap-4 lg:gap-5 lg:items-start">
       {/* 左侧主舞台：移动端全宽棋盘 + 贴底拇指操作坞，消除大屏底部悬空 */}
       <div className="min-w-0 flex-1 flex flex-col justify-between lg:justify-start gap-1.5 sm:gap-2">
         <div className="flex flex-col gap-1 sm:gap-2">
@@ -2721,7 +2721,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         {/* Row 2 · 融合对手席位栏（内联吃子/定式 + 嵌入式 3px 胜率线） */}
         {renderSeatBar(topCamp, true)}
 
-        <div className="relative">
+        <div className="xq-board-stage relative">
           {(() => {
             const resolvedM = guidedReplay?.status === 'resolved' ? guidedReplay.resolvedMove : undefined;
             const displayBoard = resolvedM

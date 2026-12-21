@@ -3,7 +3,7 @@ import Taro from '@tarojs/taro';
 import { Canvas, Image, Text, View } from '@tarojs/components';
 import { FontScheme, iccsToCoords, XiangqiThemeId } from '@xiangqix/core';
 import { preloadWeappBoardSfx } from '@/adapters/soundEffects';
-import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
+import { getTaroSystemSafeInsets, invalidateSystemSafeInsets } from '@/adapters/taroAdapter';
 import { useAppStoreSelector } from '@/store/appStore';
 import { compositeXiangqiFrame } from '@/xiangqi-kit/raster/atlasCompositor';
 import { hitTestBoardIntersection } from '@/xiangqi-kit/raster/atlasLoader';
@@ -776,15 +776,23 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     const settleTimer = setTimeout(() => {
       measureBoardBox();
     }, 260);
+    let resizeRepaintTimer: ReturnType<typeof setTimeout> | null = null;
     const handleResize = () => {
+      invalidateSystemSafeInsets();
       boardBoxRef.current = null;
       measureBoardBox();
+      if (resizeRepaintTimer) clearTimeout(resizeRepaintTimer);
+      resizeRepaintTimer = setTimeout(() => {
+        measureBoardBox();
+        draw();
+      }, 80);
     };
     if (typeof Taro.onWindowResize === 'function') {
       Taro.onWindowResize(handleResize);
     }
     return () => {
       clearTimeout(settleTimer);
+      if (resizeRepaintTimer) clearTimeout(resizeRepaintTimer);
       if (typeof Taro.offWindowResize === 'function') {
         Taro.offWindowResize(handleResize);
       }

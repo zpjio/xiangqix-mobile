@@ -137,17 +137,17 @@
   color: var(--xq-text-muted);
 }
 
-/* 响应式棋盘动态视口尺度（参数化 --xq-chrome-v，确保 375x667 等小屏按真实控件高度等比收敛，零纵向溢出） */
+/* 响应式棋盘动态视口尺度（全站统一 892/1022≈0.87 真实比例与 --xq-chrome-v，覆盖手机/iPad/PC） */
 .xq-board-stage {
   width: 100%;
   --xq-safe-v: calc(var(--xq-status-bar-top, 0px) + max(env(safe-area-inset-bottom, 0px), var(--xq-safe-bottom, 0px)));
-  max-width: clamp(248px, min(100%, calc((100vh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.9)), 540px);
-  max-width: clamp(248px, min(100%, calc((100dvh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.9)), 540px);
+  max-width: clamp(248px, min(100%, calc((100vh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.87)), 480px);
+  max-width: clamp(248px, min(100%, calc((100dvh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.87)), 480px);
   margin-inline: auto;
 }
 
 .xq-stage-compact {
-  --xq-chrome-v: 248px;
+  --xq-chrome-v: 244px;
 }
 
 .xq-chrome-play {
@@ -170,31 +170,27 @@
   --xq-chrome-v: 268px;
 }
 
-.xq-stage-compact .xq-board-stage {
-  max-width: clamp(244px, min(100%, calc((100vh - var(--xq-chrome-v, 248px) - var(--xq-safe-v)) * 0.9)), 520px);
-  max-width: clamp(244px, min(100%, calc((100dvh - var(--xq-chrome-v, 248px) - var(--xq-safe-v)) * 0.9)), 520px);
-}
-
 @media (max-height: 700px) and (max-width: 639px) {
   /* 针对微信小程序紧凑视口与 iPhone SE（375x667）等小屏手机，按各工作区 --xq-chrome-v 精确收敛棋盘尺寸 */
   .xq-board-stage {
-    max-width: clamp(240px, min(100%, calc((100vh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.89)), 420px);
-    max-width: clamp(240px, min(100%, calc((100dvh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.89)), 420px);
+    max-width: clamp(240px, min(100%, calc((100vh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.87)), 420px);
+    max-width: clamp(240px, min(100%, calc((100dvh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.87)), 420px);
   }
-  .xq-stage-compact .xq-board-stage {
-    max-width: clamp(236px, min(100%, calc((100vh - var(--xq-chrome-v, 256px) - var(--xq-safe-v)) * 0.89)), 408px);
-    max-width: clamp(236px, min(100%, calc((100dvh - var(--xq-chrome-v, 256px) - var(--xq-safe-v)) * 0.89)), 408px);
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  /* 平板竖屏（iPad Mini / Air / Pro 768~834px）：统一 580px 甜点上限，一屏无滚动且兼顾 x1 图集清晰度 */
+  .xq-board-stage {
+    max-width: clamp(320px, min(100%, calc((100vh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.87)), 580px);
+    max-width: clamp(320px, min(100%, calc((100dvh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.87)), 580px);
   }
 }
 
 @media (min-width: 1024px) {
+  /* 平板横屏与微信 PC / 桌面双栏：全站统一按视口高度 0.87 缩放且上限 600px，消除跨 Tab 跳动 */
   .xq-board-stage {
-    max-width: clamp(380px, min(540px, calc((100vh - 210px) * 0.9)), 540px);
-    max-width: clamp(380px, min(540px, calc((100dvh - 210px) * 0.9)), 540px);
-  }
-  .xq-stage-compact .xq-board-stage {
-    max-width: clamp(360px, min(520px, calc((100vh - 246px) * 0.9)), 520px);
-    max-width: clamp(360px, min(520px, calc((100dvh - 246px) * 0.9)), 520px);
+    max-width: clamp(380px, min(600px, calc((100vh - var(--xq-chrome-v, 210px)) * 0.87)), 600px);
+    max-width: clamp(380px, min(600px, calc((100dvh - var(--xq-chrome-v, 210px)) * 0.87)), 600px);
   }
 }
 

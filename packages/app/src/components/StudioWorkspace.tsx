@@ -1017,8 +1017,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
       {/* 子标签 1：自由摆盘（移动端零滚动上下贴盘棋子托盘，桌面端双栏专业工作台） */}
       {subTab === 'setup' && (
-        <div className="w-full min-w-0 flex flex-col lg:grid lg:grid-cols-12 gap-2 lg:gap-4 items-start">
-          <div className="w-full min-w-0 lg:col-span-7 flex flex-col gap-1.5">
+        <div className="w-full min-w-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,600px)_minmax(0,1fr)] gap-2 lg:gap-5 items-start">
+          <div className="w-full min-w-0 flex flex-col gap-1.5">
             {/* 拍照识谱结果提示条 */}
             {visionStatus && (
               <div className="px-2.5 sm:px-0">
@@ -1061,6 +1061,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             {/* 移动端上盘托盘（黑方 7 子 + 橡皮擦） */}
             {renderCompactMobileTray(flipped ? 'red' : 'black', 'eraser')}
 
+            <div className="xq-board-stage">
             <XiangqiBoard
               board={setupBoard}
               flipped={flipped}
@@ -1078,6 +1079,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               setupAllowedTargets={setupAllowedTargets}
               onSquareClick={handleSetupSquareClick}
             />
+            </div>
 
             {/* 移动端下盘托盘（红方 7 子 + 红/黑先走切换） */}
             {renderCompactMobileTray(flipped ? 'black' : 'red', 'turn')}
@@ -1231,7 +1233,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           </div>
 
           {/* 桌面端右侧完整子力盘与导出面板 */}
-          <aside className="hidden lg:flex w-full min-w-0 lg:col-span-5 flex-col gap-3">
+          <aside className="hidden lg:flex w-full min-w-0 flex-col gap-3">
             <div className="rounded-2xl p-4 xq-card flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold xq-text-secondary">子力拾取盘</span>
@@ -1476,7 +1478,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         <div className="flex flex-col gap-4">
           {/* 含分支棋谱轻量移动端阅览区（单行变着切换 + 棋盘局部试走，无画笔） */}
           {importPreview?.ok && currentStudyView && branchViewerOpen && (
-            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,540px)_1fr] gap-4 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,600px)_minmax(0,1fr)] gap-4 items-start">
               <div className="flex flex-col gap-2.5">
                 <BoardStageHeader
                   backLabel="收起棋盘"
@@ -1496,6 +1498,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   subtitle={trialState ? '临时试走中' : `第 ${studyCursor} / ${activeLineIds.length} 手`}
                 />
 
+                <div className="xq-board-stage">
                 <XiangqiBoard
                   board={studyDisplayBoard}
                   flipped={studyFlipped}
@@ -1512,6 +1515,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   inCheckCamp={isCampInCheck(studyDisplayBoard, studyDisplayTurn) ? studyDisplayTurn : null}
                   onSquareClick={handleStudySquareClick}
                 />
+                </div>
 
                 {/* 统一位序拇指步进坞 */}
                 <BoardActionDock

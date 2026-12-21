@@ -1361,9 +1361,9 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       )}
 
       {/* 拆棋与复盘报告（移动端启用紧凑视口尺度 + 全宽棋盘，桌面端双栏常驻） */}
-      <div className="xq-stage-compact w-full flex-1 min-w-0 flex flex-col lg:grid lg:grid-cols-12 gap-3.5 lg:gap-4 lg:items-start">
-        {/* 左侧棋盘舞台（7 列） */}
-        <div className="lg:col-span-7 min-w-0 flex-1 flex flex-col justify-between lg:justify-start gap-1.5 sm:gap-2.5">
+      <div className="xq-stage-compact w-full flex-1 min-w-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,600px)_minmax(0,1fr)] gap-3.5 lg:gap-5 lg:items-start">
+        {/* 左侧棋盘舞台（与对弈页对齐 600px 上限） */}
+        <div className="min-w-0 flex-1 flex flex-col justify-between lg:justify-start gap-1.5 sm:gap-2.5">
           <div className="flex flex-col gap-1.5 sm:gap-2">
             {/* 桌面端紧凑顶栏（电脑续拆已由全局顶栏统一承接，消除重复按钮） */}
             <div className="hidden lg:flex xq-board-stage px-3.5 py-2 rounded-2xl xq-card items-center justify-between gap-2">
@@ -1506,7 +1506,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             {/* 棋盘主体（移动端左侧嵌 6px Lichess 风格纵向胜率条，零垂直高度占用） */}
             <div className="xq-board-stage xq-chrome-opening flex items-stretch gap-1 lg:block">
               {analysisEnabled && (
-                <div className="flex lg:hidden py-1 pl-1">
+                <div className="flex lg:hidden py-1 pl-0.5">
                   <OpeningVerticalEvalBar
                     winRateRed={evaluation?.winRateRed ?? 50}
                     flipped={flipped}
@@ -1921,7 +1921,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           </div>
 
           {/* 桌面端右侧单一聚合分析舱（统一 算路 / 复盘 / 定式 三段切换，消除多卡纵向堆叠） */}
-          <aside className="hidden lg:flex lg:col-span-5 min-w-0 flex-col">
+          <aside className="hidden lg:flex min-w-0 flex-col">
             <div className="rounded-2xl p-4 xq-card flex flex-col gap-3.5">
               <SegmentedTabs
                 fullWidth

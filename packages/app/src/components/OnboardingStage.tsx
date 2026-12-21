@@ -341,6 +341,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           })}
         </div>
 
+        <div className="xq-board-stage">
         <XiangqiBoard
           board={board}
           flipped={false}
@@ -379,6 +380,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           onIllegalDrop={attemptMove}
           onSquareClick={handleSquareClick}
         />
+        </div>
       </div>
 
       <aside className="w-full lg:col-span-5 flex flex-col gap-3">

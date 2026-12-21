@@ -110,6 +110,11 @@ export const taroStorage: PlatformStorage = {
 
 let cachedInsets: SystemSafeInsets | null = null;
 
+/** iPad 旋屏/分屏或微信 PC 窗口缩放时失效安全区与视口尺寸缓存 */
+export function invalidateSystemSafeInsets(): void {
+  cachedInsets = null;
+}
+
 export function getTaroSystemSafeInsets(): SystemSafeInsets {
   if (cachedInsets) {
     // H5 窗口宽高会随横竖屏/缩放变化；其余 inset 仍用首次缓存。

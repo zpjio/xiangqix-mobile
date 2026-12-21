@@ -24,6 +24,7 @@ export default defineAppConfig({
       packages: ['play'],
     },
   },
+  resizable: true,
   lazyCodeLoading: 'requiredComponents',
   workers: 'workers',
   window: {
