@@ -11,3 +11,4 @@ export { SwitchRow, ToggleSwitch } from './ToggleSwitch';
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button';
 export { GroupedCard, type GroupedCardProps } from './GroupedCard';
 export { WorkspaceErrorBoundary, type WorkspaceErrorBoundaryProps } from './WorkspaceErrorBoundary';
+export { WeappSubscribeBanner, type WeappSubscribeBannerProps } from './WeappSubscribeBanner';

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Award,
+  BellRing,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -35,6 +36,12 @@ import {
   formatSyncRelativeTime,
 } from '@xiangqix/core';
 import { detectPlatformEnvironment } from '@/adapters/platformBridge';
+import {
+  getConfiguredWeappSubscribeScenes,
+  requestWeappSubscribe,
+  useHasAcceptedWeappSubscribe,
+  useHasConfiguredWeappSubscribeTemplates,
+} from '@/adapters/weappSubscribe';
 import {
   getEffectiveConsecutiveDays,
   getNextCheckInReward,
@@ -143,6 +150,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [showStyleModal, setShowStyleModal] = useState(false);
   const [deleteCompletedNotice, setDeleteCompletedNotice] = useState<string | null>(null);
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
+  const [subscribingWeapp, setSubscribingWeapp] = useState(false);
+  const [weappSubscribeNote, setWeappSubscribeNote] = useState<string | null>(null);
+  const showWeappSubscribeEntry = useHasConfiguredWeappSubscribeTemplates();
+  const hasWeappSubscribed = useHasAcceptedWeappSubscribe();
 
   const showEmailBind = emailBindEnabled !== false;
 
@@ -178,6 +189,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         setCheckInNotice(null);
           setShowDeleteAccount(false);
       setDeleteCompletedNotice(null);
+      setWeappSubscribeNote(null);
       return;
     }
     setActivePane(initialSection === 'sync' ? 'sync' : 'home');
@@ -626,6 +638,68 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                       <ChevronRight className="w-4 h-4 xq-text-muted" />
                     </div>
                   </button>
+
+                  {showWeappSubscribeEntry && (
+                    <button
+                      type="button"
+                      disabled={subscribingWeapp}
+                      onClick={() => {
+                        if (subscribingWeapp) return;
+                        setSubscribingWeapp(true);
+                        void requestWeappSubscribe(getConfiguredWeappSubscribeScenes())
+                          .then((res) => setWeappSubscribeNote(res.message))
+                          .finally(() => setSubscribingWeapp(false));
+                      }}
+                      className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors disabled:opacity-60"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <BellRing
+                          className="w-4 h-4 shrink-0"
+                          style={{
+                            color: hasWeappSubscribed
+                              ? 'var(--xq-accent-jade)'
+                              : 'var(--xq-accent-gold)',
+                          }}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium xq-text-primary truncate">微信服务提醒</div>
+                          {weappSubscribeNote && (
+                            <div className="text-xs xq-text-muted truncate mt-0.5">
+                              {weappSubscribeNote}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {subscribingWeapp ? (
+                          <span className="text-xs xq-text-muted whitespace-nowrap">授权中…</span>
+                        ) : hasWeappSubscribed ? (
+                          <span
+                            className="px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap leading-tight"
+                            style={{
+                              background: 'var(--xq-jade-soft-bg)',
+                              color: 'var(--xq-accent-jade)',
+                              border: '1px solid var(--xq-jade-border)',
+                            }}
+                          >
+                            已开启
+                          </span>
+                        ) : (
+                          <span
+                            className="px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap leading-tight"
+                            style={{
+                              background: 'var(--xq-gold-soft-bg)',
+                              color: 'var(--xq-accent-gold)',
+                              border: '1px solid var(--xq-gold-border)',
+                            }}
+                          >
+                            去开启
+                          </span>
+                        )}
+                        <ChevronRight className="w-4 h-4 xq-text-muted" />
+                      </div>
+                    </button>
+                  )}
               </GroupedCard>
 
               {/* 3. iOS 分组导航清单：云端与账号 */}

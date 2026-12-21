@@ -99,6 +99,7 @@ function markScenesAccepted(scenes: WeappSubscribeScene[]): void {
     state[scene] = { ...state[scene], lastAcceptedAt: now };
   }
   writeSceneSubState(state);
+  notifySubscribeListeners();
 }
 
 const ENV_TEMPLATE_IDS: Record<WeappSubscribeScene, string> = {
@@ -136,6 +137,17 @@ let remoteCache: RemoteTemplateCache = readRemoteTemplates();
 let remoteCacheVersion = 0;
 const templateListeners = new Set<() => void>();
 
+function notifySubscribeListeners(): void {
+  remoteCacheVersion += 1;
+  templateListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
 export function subscribeWeappTemplateConfig(listener: () => void): () => void {
   templateListeners.add(listener);
   return () => {
@@ -153,7 +165,6 @@ export function applyRemoteWeappSubscribeTemplates(
   };
   const hasAny = Boolean(next.daily_train || next.challenge || next.account);
   remoteCache = { synced: hasAny, ids: next };
-  remoteCacheVersion += 1;
   try {
     if (hasAny) {
       taroStorage.setItem(REMOTE_TMPLS_KEY, JSON.stringify(next));
@@ -163,13 +174,7 @@ export function applyRemoteWeappSubscribeTemplates(
   } catch {
     // ignore storage errors
   }
-  templateListeners.forEach((fn) => {
-    try {
-      fn();
-    } catch {
-      // ignore listener errors
-    }
-  });
+  notifySubscribeListeners();
 }
 
 export async function syncWeappSubscribeTemplatesFromServer(): Promise<boolean> {
@@ -215,6 +220,20 @@ export function useWeappSubscribeSceneConfigured(scene: WeappSubscribeScene): bo
   return isWeappSubscribeSceneConfigured(scene);
 }
 
+export function hasAcceptedWeappSubscribe(scenes?: WeappSubscribeScene[]): boolean {
+  if (process.env.TARO_ENV !== 'weapp') return false;
+  const targetScenes =
+    scenes && scenes.length > 0 ? scenes : getConfiguredWeappSubscribeScenes();
+  if (targetScenes.length === 0) return false;
+  const state = readSceneSubState();
+  return targetScenes.some((scene) => Boolean(state[scene]?.lastAcceptedAt));
+}
+
+export function useHasAcceptedWeappSubscribe(scenes?: WeappSubscribeScene[]): boolean {
+  useSyncExternalStore(subscribeWeappTemplateConfig, getRemoteCacheVersion, getRemoteCacheVersion);
+  return hasAcceptedWeappSubscribe(scenes);
+}
+
 export interface WeappSubscribeResult {
   ok: boolean;
   acceptedScenes: WeappSubscribeScene[];
@@ -251,7 +270,7 @@ export async function requestWeappSubscribe(
       return {
         ok: false,
         acceptedScenes: [],
-        message: '未开启微信服务提醒，可随时在此重新订阅',
+        message: '未开启，可随时点击重新订阅',
       };
     }
     markScenesAccepted(accepted.map((a) => a.scene));
@@ -264,8 +283,8 @@ export async function requestWeappSubscribe(
       ok: true,
       acceptedScenes: accepted.map((a) => a.scene),
       message: loggedIn
-        ? '已开启微信提醒（将通过微信「服务通知」发送）'
-        : '已记录微信授权，登录账号后将自动生效',
+        ? '已开启 · 勾选「总是保持」可持续接收'
+        : '已记录授权，登录后自动生效',
     };
   } catch {
     return {

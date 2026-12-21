@@ -42,10 +42,9 @@ import { BlindfoldTrainView } from './BlindfoldTrainView';
 import { MicroPracticeReceipt, MicroPracticeRunner, MicroPracticeTask } from './MicroPracticeRunner';
 import { OnboardingStage } from './OnboardingStage';
 import { QuickAssessmentRunner } from './QuickAssessmentRunner';
-import { SegmentedTabs } from './ui';
+import { SegmentedTabs, WeappSubscribeBanner } from './ui';
 import {
   useWeappSubscribeSceneConfigured,
-  requestWeappSubscribe,
   tryPiggybackWeappSubscribe,
 } from '@/adapters/weappSubscribe';
 
@@ -168,9 +167,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   const [sessionCompletedSlots, setSessionCompletedSlots] = useState<Record<number, boolean>>({});
   const [sessionStartedAt, setSessionStartedAt] = useState<number>(() => Date.now());
   const [sessionSummary, setSessionSummary] = useState<SessionSummaryState | null>(null);
-  const [sessionSubscribing, setSessionSubscribing] = useState(false);
   const showDailyTrainSubscribe = useWeappSubscribeSceneConfigured('daily_train');
-  const [sessionSubscribeNotice, setSessionSubscribeNotice] = useState('');
   const [localClearedAntiTrapIds, setLocalClearedAntiTrapIds] = useState<Record<string, boolean>>({});
   const [catalogRevision, setCatalogRevision] = useState(0);
 
@@ -405,7 +402,6 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     setSessionCompletedSlots({});
     setSessionStartedAt(Date.now());
     setSessionSummary(null);
-    setSessionSubscribeNotice('');
     setSubView('micro-practice');
   };
 
@@ -619,33 +615,11 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           </div>
 
           {showDailyTrainSubscribe && (
-            <div
-              className="rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5"
-              style={{
-                borderColor: 'var(--xq-border-subtle)',
-                background: 'var(--xq-bg-surface)',
-              }}
-            >
-              <div className="min-w-0 flex flex-col gap-0.5">
-                <div className="text-xs font-semibold xq-text-primary">每日 3 题巩固提醒</div>
-                <div className="text-xs xq-text-muted">
-                  {sessionSubscribeNotice || '开启微信服务通知，勾选「总是保持」可持续提醒练棋'}
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={sessionSubscribing}
-                onClick={() => {
-                  setSessionSubscribing(true);
-                  void requestWeappSubscribe(['daily_train'])
-                    .then((res) => setSessionSubscribeNotice(res.message))
-                    .finally(() => setSessionSubscribing(false));
-                }}
-                className="min-h-[34px] px-3 rounded-lg xq-btn-secondary text-xs font-semibold shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
-              >
-                {sessionSubscribing ? '授权中…' : '开启提醒'}
-              </button>
-            </div>
+            <WeappSubscribeBanner
+              scenes={['daily_train']}
+              title="每日 3 题巩固提醒"
+              description="开启微信服务通知，勾选「总是保持」可持续提醒练棋"
+            />
           )}
 
           <div className={`grid gap-2.5 pt-1 ${remainingInFull > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
