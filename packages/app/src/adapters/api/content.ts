@@ -38,14 +38,14 @@ export async function recognizeBoardImageToFen(imageDataUrl: string): Promise<Vi
 
   const exec = (bearer: string) =>
     httpRequestCrossPlatform<VisionBoardToFenResult & { detail?: string }>({
-      url: buildCloudUrl('/api/v1/vision/board-to-fen'),
+      url: buildCloudUrl('/v1/vision/board-to-fen'),
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${bearer}`,
       },
       data: { imageDataUrl },
-      timeoutMs: 25000,
+      timeoutMs: 35000,
     });
 
   try {
@@ -82,10 +82,19 @@ export async function recognizeBoardImageToFen(imageDataUrl: string): Promise<Vi
     }
 
     if (!res.ok || !res.data?.ok) {
+      const serverMsg = res.data?.detail || res.data?.message;
+      const fallbackMsg =
+        res.status === 503
+          ? '拍照识谱服务暂未启用，请稍后再试或使用手动摆局'
+          : res.status === 504
+            ? '识谱模型响应超时，请稍后重试或裁剪棋盘区域后上传'
+            : res.status === 502
+              ? '识谱服务暂时繁忙，请稍后重试'
+              : `识谱请求未通过（状态码 ${res.status}）`;
       return {
         ok: false,
         code: res.data?.code,
-        message: res.data?.detail || res.data?.message || `识谱请求未通过（状态码 ${res.status}）`,
+        message: serverMsg || fallbackMsg,
       };
     }
     return res.data;
