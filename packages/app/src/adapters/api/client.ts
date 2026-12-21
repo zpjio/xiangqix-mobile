@@ -33,6 +33,59 @@ const CLOUD_ENTITLEMENTS_KEY = 'xiangqix_cloud_entitlements_v1';
 
 export const APP_VERSION = '1.0.0';
 
+interface LogoutTokenHandoff {
+  originalAccessToken: string | null;
+  accessToken: string | null;
+  refreshToken: string | null;
+  updatedAt: number;
+}
+
+const LOGOUT_HANDOFF_TTL_MS = 15_000;
+let logoutTokenHandoff: LogoutTokenHandoff | null = null;
+
+export function getLogoutHandoffTokens(
+  originalAccessToken?: string | null
+): { accessToken: string | null; refreshToken: string | null } | null {
+  if (!logoutTokenHandoff) return null;
+  if (Date.now() - logoutTokenHandoff.updatedAt > LOGOUT_HANDOFF_TTL_MS) {
+    logoutTokenHandoff = null;
+    return null;
+  }
+  if (
+    originalAccessToken &&
+    logoutTokenHandoff.originalAccessToken &&
+    logoutTokenHandoff.originalAccessToken !== originalAccessToken
+  ) {
+    return null;
+  }
+  return {
+    accessToken: logoutTokenHandoff.accessToken,
+    refreshToken: logoutTokenHandoff.refreshToken,
+  };
+}
+
+export function updateLogoutHandoffTokens(
+  originalAccessToken: string | null,
+  tokens: { accessToken: string | null; refreshToken: string | null }
+): void {
+  logoutTokenHandoff = {
+    originalAccessToken,
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+    updatedAt: Date.now(),
+  };
+}
+
+export function consumeLogoutHandoffTokens(
+  originalAccessToken?: string | null
+): { accessToken: string | null; refreshToken: string | null } | null {
+  const matched = getLogoutHandoffTokens(originalAccessToken);
+  if (matched) {
+    logoutTokenHandoff = null;
+  }
+  return matched;
+}
+
 export function isWeappEnv(): boolean {
   return process.env.TARO_ENV === 'weapp' || Taro.getEnv() === Taro.ENV_TYPE.WEAPP;
 }
@@ -98,6 +151,7 @@ export function getStoredRefreshToken(): string | null {
 }
 
 export function saveTokenPair(tokens: TokenPair, sessionId?: string): void {
+  logoutTokenHandoff = null;
   try {
     const s = getCoreStorage();
     s.setItem(ACCESS_TOKEN_STORAGE_KEY, tokens.accessToken);
@@ -113,6 +167,16 @@ export function saveTokenPair(tokens: TokenPair, sessionId?: string): void {
 export function clearAuthToken(): void {
   try {
     const s = getCoreStorage();
+    const prevAccess = s.getItem(ACCESS_TOKEN_STORAGE_KEY);
+    const prevRefresh = s.getItem(REFRESH_TOKEN_STORAGE_KEY);
+    if (prevAccess || prevRefresh) {
+      logoutTokenHandoff = {
+        originalAccessToken: prevAccess || null,
+        accessToken: prevAccess || null,
+        refreshToken: prevRefresh || null,
+        updatedAt: Date.now(),
+      };
+    }
     s.removeItem(ACCESS_TOKEN_STORAGE_KEY);
     s.removeItem(REFRESH_TOKEN_STORAGE_KEY);
     s.removeItem(CLOUD_SESSION_ID_KEY);
