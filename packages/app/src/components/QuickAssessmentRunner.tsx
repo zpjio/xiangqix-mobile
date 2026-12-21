@@ -28,6 +28,8 @@ interface QuickAssessmentRunnerProps {
   currentElo?: number;
   hasRankedGames?: boolean;
   hasCompletedQuickTest?: boolean;
+  isLoggedIn?: boolean;
+  onRequestLogin?: () => void;
   onExit: () => void;
   onApplyResult: (outcome: QuickAssessmentOutcome, missedMistakes: MistakePuzzleItem[]) => void;
   onStartRatedExam: () => void;
@@ -47,6 +49,8 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   currentElo = 1000,
   hasRankedGames = false,
   hasCompletedQuickTest = false,
+  isLoggedIn = true,
+  onRequestLogin,
   onExit,
   onApplyResult,
   onStartRatedExam,
@@ -395,6 +399,32 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
                 className="min-h-[34px] px-3 rounded-lg xq-btn-secondary text-xs font-semibold shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
                 {subscribing ? '授权中…' : '开启提醒'}
+              </button>
+            </div>
+          )}
+
+          {!isLoggedIn && onRequestLogin && (
+            <div
+              className="rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5"
+              style={{
+                borderColor: 'var(--xq-border-subtle)',
+                background: 'var(--xq-bg-surface)',
+              }}
+            >
+              <div className="min-w-0 flex flex-col gap-0.5">
+                <div className="text-xs font-semibold xq-text-primary">
+                  云端保存当前定级
+                </div>
+                <div className="text-xs xq-text-muted">
+                  登录后自动同步段位与错题档案，换机清缓存不丢失
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onRequestLogin}
+                className="min-h-[34px] px-3 rounded-lg xq-btn-secondary text-xs font-semibold shrink-0 whitespace-nowrap cursor-pointer"
+              >
+                登录保存
               </button>
             </div>
           )}

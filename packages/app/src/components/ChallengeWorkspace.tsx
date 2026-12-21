@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { QuickAssessmentOutcome } from '@xiangqix/core/data/assessmentPack';
 import { AI_PROFILE_MAP, getRankForElo, XIANGQI_RANK_TIERS } from '@xiangqix/core/data/rankSystem';
-import { setChallengeImmersive } from '@/store/appStore';
+import { setChallengeImmersive, setLoginModalOpen, useAppStoreSelector } from '@/store/appStore';
 import {
   getMergedAntiTrapScenarios,
   getMergedEndgameTheoryList,
@@ -262,6 +262,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     onConsumeQuickShortcut?.();
   }, [quickShortcut, onConsumeQuickShortcut]);
 
+  const isLoggedIn = useAppStoreSelector((s) => s.accountSession.isLoggedIn);
   const rankProfile = progress.rankProfile;
   const isCalibrated =
     rankProfile.rankedGames > 0 || Boolean(rankProfile.quickAssessmentCompletedAt);
@@ -485,6 +486,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         currentElo={rankProfile.elo}
         hasRankedGames={rankProfile.rankedGames > 0}
         hasCompletedQuickTest={Boolean(rankProfile.quickAssessmentCompletedAt)}
+        isLoggedIn={isLoggedIn}
+        onRequestLogin={() => setLoginModalOpen(true)}
         onExit={() => setSubView('hub')}
         onApplyResult={(outcome, missed) => {
           onApplyQuickAssessment?.(outcome, missed);
@@ -1503,6 +1506,22 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               <span>实战定级</span>
             </button>
           </div>
+          {!isLoggedIn && (
+            <div
+              className="lg:col-span-2 flex items-center justify-between gap-2 pt-2.5 border-t text-[12px]"
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              <span className="xq-text-muted">已有账号？登录后自动恢复历史段位</span>
+              <button
+                type="button"
+                onClick={() => setLoginModalOpen(true)}
+                className="font-semibold hover:underline shrink-0 whitespace-nowrap cursor-pointer"
+                style={{ color: 'var(--xq-accent-gold)' }}
+              >
+                立即登录
+              </button>
+            </div>
+          )}
         </section>
       ) : (
         <section

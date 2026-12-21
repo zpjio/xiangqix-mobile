@@ -352,7 +352,8 @@ export function mergePulledRecords(args: {
 
     if (rec.entityType === 'pref' && rec.entityId === APPEARANCE_PREF_ENTITY_ID && !rec.deleted) {
       const currentPayload = buildAppearancePrefPayload(nextPrefs);
-      if (isLocalEntityDirty(ledger, 'pref', rec.entityId, currentPayload)) {
+      const isBootstrapPref = !ledger.bootstrapCompleted && !ledger.entries[key];
+      if (!isBootstrapPref && isLocalEntityDirty(ledger, 'pref', rec.entityId, currentPayload)) {
         skippedDirtyCount += 1;
         continue;
       }

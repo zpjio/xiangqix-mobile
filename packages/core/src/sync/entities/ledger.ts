@@ -20,6 +20,8 @@ export interface SyncLedgerV1 {
   version: 1;
   userId?: string;
   cursor: number;
+  /** 首登/清缓存后的首次全量拉取是否已抵达尾部（pullHasMore === false） */
+  bootstrapCompleted?: boolean;
   lastSyncedAt?: number;
   entries: Record<string, SyncLedgerEntry>;
 }
@@ -29,6 +31,7 @@ export function createEmptySyncLedger(userId?: string): SyncLedgerV1 {
     version: 1,
     userId,
     cursor: 0,
+    bootstrapCompleted: false,
     entries: {},
   };
 }

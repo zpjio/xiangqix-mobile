@@ -194,4 +194,109 @@ describe('mobile sync safety, summary hydration & storage quota resilience', () 
     expect(reloadedLedger.cursor).toBe(420);
     expect(reloadedLedger.entries['game:old-archived']?.contentHash).toBe('a');
   });
+
+  it('pulls pref:appearance and calibrated kv:mobile_progress_v1 across multi-page bootstrap without pushing empty defaults', () => {
+    // Round 1: fresh cache-cleared ledger pulls early page (cursor advances > 0, bootstrapCompleted stays false)
+    const round1 = mergePulledRecords({
+      ledger: createEmptySyncLedger('u_test'),
+      records: [
+        {
+          entityType: 'game',
+          entityId: 'g-old-1',
+          serverVersion: 100,
+          schemaVersion: 1,
+          deviceId: 'wx_old',
+          clientUpdatedAt: 1_797_832_100_000,
+          deleted: false,
+          payload: {
+            title: '历史对局',
+            source: 'play',
+            createdAt: 1_797_832_100_000,
+            pgn: '*',
+          },
+        },
+      ],
+      nextCursor: 100,
+      progress: DEFAULT_PROGRESS,
+      prefs: DEFAULT_PREFS,
+      isSummary: true,
+      maxGames: 60,
+    });
+    expect(round1.nextLedger.cursor).toBe(100);
+    expect(round1.nextLedger.bootstrapCompleted).toBe(false);
+
+    // Round 2: tail page arrives with pref:appearance (3184) and calibrated kv:mobile_progress_v1 (3185)
+    const round2 = mergePulledRecords({
+      ledger: round1.nextLedger,
+      records: [
+        {
+          entityType: 'pref',
+          entityId: 'pref:appearance',
+          serverVersion: 3184,
+          schemaVersion: 1,
+          deviceId: 'wx_old',
+          clientUpdatedAt: 1_797_832_206_148,
+          deleted: false,
+          payload: {
+            key: 'appearance',
+            value: {
+              ...DEFAULT_PREFS,
+              theme: 'dark',
+              themeId: 'xuan-rosewood',
+            },
+          },
+        },
+        {
+          entityType: 'kv',
+          entityId: 'kv:mobile_progress_v1',
+          serverVersion: 3185,
+          schemaVersion: 1,
+          deviceId: 'wx_old',
+          clientUpdatedAt: 1_797_832_210_000,
+          deleted: false,
+          payload: {
+            namespace: 'mobile',
+            key: 'progress_v1',
+            value: {
+              onboardingTriageCompleted: true,
+              rankProfile: {
+                ...DEFAULT_PROGRESS.rankProfile,
+                elo: 1450,
+                peakElo: 1450,
+                quickAssessmentCompletedAt: 1_797_832_209_000,
+                quickAssessmentBestScore: 7,
+                quickAssessmentLastElo: 1450,
+              },
+            },
+          },
+        },
+      ],
+      nextCursor: 3185,
+      progress: round1.nextProgress,
+      prefs: round1.nextPrefs,
+      isSummary: true,
+      maxGames: 60,
+    });
+
+    expect(round2.changedPrefs).toBe(true);
+    expect(round2.nextPrefs.themeId).toBe('xuan-rosewood');
+    expect(round2.changedProgress).toBe(true);
+    expect(round2.nextProgress.rankProfile.elo).toBe(1450);
+    expect(round2.nextProgress.rankProfile.quickAssessmentCompletedAt).toBe(1_797_832_209_000);
+
+    const pending = buildPendingMutations({
+      ledger: { ...round2.nextLedger, bootstrapCompleted: true },
+      progress: round2.nextProgress,
+      prefs: round2.nextPrefs,
+    });
+    // pref:appearance should not be re-pushed as duplicate
+    expect(pending.mutations.find((m) => m.entityType === 'pref')).toBeUndefined();
+    // If kv:mobile_progress_v1 is pushed (e.g. merged welcome bonus), it MUST retain the calibrated rank!
+    const kvMut = pending.mutations.find((m) => m.entityType === 'kv');
+    if (kvMut) {
+      const val = (kvMut.payload as { value?: { rankProfile?: { elo?: number; quickAssessmentCompletedAt?: number | null } } })?.value;
+      expect(val?.rankProfile?.elo).toBe(1450);
+      expect(val?.rankProfile?.quickAssessmentCompletedAt).toBe(1_797_832_209_000);
+    }
+  });
 });

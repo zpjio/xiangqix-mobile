@@ -1487,7 +1487,7 @@ async function runRealCloudSync(): Promise<void> {
 
     const isWeapp = process.env.TARO_ENV === 'weapp';
     const pullMode = isWeapp ? 'summary' : 'full';
-    const pullPageSize = isWeapp ? 20 : 25;
+    const pullPageSize = isWeapp ? 50 : 50;
     const pageYieldMs = isWeapp ? 50 : 30;
     let pullHasMore = false;
 
@@ -1583,20 +1583,15 @@ async function runRealCloudSync(): Promise<void> {
       return true;
     };
 
-    // 首次登录或清空账本重登（cursor === 0）必须先 Pull 再 Push，
-    // 防止新设备/重登后的默认空档案（quickAssessmentCompletedAt: null）反向覆盖云端定级与积分。
-    const isInitialBootstrap = ledger.cursor === 0;
-    if (isInitialBootstrap) {
-      if (!(await runPullPhase())) return;
-      if (!pullHasMore) {
-        if (!(await runPushPhase())) return;
-      }
-    } else {
-      if (!(await runPushPhase())) return;
-      if (!(await runPullPhase())) return;
-    }
+    // 始终先 Pull 抵达云端尾部（!pullHasMore）再 Push：
+    // 1) 修复清缓存/新设备首登且云端记录 >120 条时，第 1 轮拉取推进 cursor>0 后，第 2 轮误判为非首登而抢先 Push 默认空档案覆盖云端定级（kv:mobile_progress_v1）；
+    // 2) 多端并发训练/快测时，先拉取并无损合并云端进度，再推送合并后的超集，避免 LWW 反向覆盖。
+    if (!(await runPullPhase())) return;
     if (pullHasMore) {
       syncRescheduleNeeded = true;
+    } else {
+      ledger = { ...ledger, bootstrapCompleted: true };
+      if (!(await runPushPhase())) return;
     }
 
     // 若同步在途期间本地完成了快测/杀法/残局/防飞刀/盲棋/新手课/棋风测评，写回前与最新 state.progress 二次无损合并
@@ -1871,12 +1866,21 @@ export function handleLogout(): void {
     state.accountSession.isLoggedIn &&
     state.accountSession.sync.pendingChangesCount > 0 &&
     Boolean(snapshotAccessToken);
+  const logoutLedger = loadSyncLedger();
+  const allowLogoutKvPush =
+    logoutLedger.bootstrapCompleted !== false ||
+    Boolean(state.progress.rankProfile.quickAssessmentCompletedAt) ||
+    state.progress.rankProfile.rankedGames > 0;
   const pendingMutations = hadPendingSync
     ? buildPendingMutations({
-        ledger: loadSyncLedger(),
+        ledger: logoutLedger,
         progress: state.progress,
         prefs: state.prefs,
-      }).mutations.filter((m) => state.accountSession.sync.syncPrefsToCloud || m.entityType !== 'pref')
+      }).mutations.filter((m) => {
+        if (!state.accountSession.sync.syncPrefsToCloud && m.entityType === 'pref') return false;
+        if (!allowLogoutKvPush && (m.entityType === 'kv' || m.entityType === 'pref')) return false;
+        return true;
+      })
     : [];
 
   // 先清理本地凭据与账本保证 UI 立即退出，同时后台按顺序先尽力补推未同步进度，再吊销服务端旧会话
