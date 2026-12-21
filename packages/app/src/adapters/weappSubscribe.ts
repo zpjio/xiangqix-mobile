@@ -39,15 +39,25 @@ function writePendingSubs(items: PendingWeappSubscription[]): void {
 /**
  * 将未登录或弱网期间暂存的微信订阅授权补报到服务端（登录成功或网络恢复时自动调用）。
  */
+const MAX_SUBSCRIBE_BATCH = 10;
+
 export async function flushPendingWeappSubscriptions(): Promise<boolean> {
   if (process.env.TARO_ENV !== 'weapp' || !getStoredAccessToken()) return false;
-  const pending = readPendingSubs();
+  let pending = readPendingSubs();
   if (pending.length === 0) return false;
-  const ok = await reportWeappSubscriptions(pending);
-  if (ok) {
-    writePendingSubs([]);
+  let anyReported = false;
+  while (pending.length > 0) {
+    const batch = pending.slice(0, MAX_SUBSCRIBE_BATCH);
+    const ok = await reportWeappSubscriptions(batch);
+    if (!ok) {
+      writePendingSubs(pending);
+      return anyReported;
+    }
+    anyReported = true;
+    pending = pending.slice(MAX_SUBSCRIBE_BATCH);
   }
-  return ok;
+  writePendingSubs([]);
+  return true;
 }
 
 export type WeappSubscribeScene = 'daily_train' | 'challenge' | 'account';
@@ -98,7 +108,11 @@ export async function requestWeappSubscribe(
 
   const tmplIds = Array.from(new Set(pairs.map((p) => p.templateId))).slice(0, 3);
   try {
-    const res = (await Taro.requestSubscribeMessage({ tmplIds, entityIds: [] })) as Record<string, string>;
+    // Taro 类型定义误将 entityIds 标为必填；微信普通一次性订阅模板运行时仅传 tmplIds，避免真机报参数错
+    const requestSub = Taro.requestSubscribeMessage as unknown as (opt: {
+      tmplIds: string[];
+    }) => Promise<Record<string, string>>;
+    const res = await requestSub({ tmplIds });
     const accepted = pairs.filter((p) => res?.[p.templateId] === 'accept');
     if (accepted.length === 0) {
       return {

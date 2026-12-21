@@ -214,6 +214,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     poppingFromBrowserRef.current = false;
     const onPopState = () => {
       poppingFromBrowserRef.current = true;
+      setSessionSummary(null);
       setSubView((curr) => (curr === 'micro-practice' ? practiceOrigin : 'hub'));
     };
     window.addEventListener('popstate', onPopState);
@@ -423,7 +424,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     const currentEntry = sessionQueue[queueIndex];
     const isRetryPass = Boolean(currentEntry?.isRetry);
 
-    if (!isRetryPass) {
+    const didPass = receipt.passed !== false;
+    if (!isRetryPass && didPass) {
       if (receipt.sourceKind === 'mistake') {
         onReviewMistakeOutcome(receipt.taskId, true);
       } else if (receipt.sourceKind === 'tactic') {
@@ -438,7 +440,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
     setSessionClearedCount((prev) => prev + 1);
 
-    if (receipt.solvedCleanly) {
+    if (didPass && receipt.solvedCleanly) {
       const nextCombo = sessionCombo + 1;
       setSessionCombo(nextCombo);
       setSessionMaxCombo((prev) => Math.max(prev, nextCombo));

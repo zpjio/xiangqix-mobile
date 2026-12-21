@@ -46,6 +46,8 @@ export interface MicroPracticeTask {
 export interface MicroPracticeReceipt {
   taskId: string;
   sourceKind: MicroPracticeTask['sourceKind'];
+  /** 本题是否真正通关（非错题专项在对练阶段被引擎反杀时为 false，仍上报用于清零连对与错题回炉） */
+  passed?: boolean;
   solvedCleanly: boolean;
   attemptsOnKeyMove: number;
   sparringCompletedRounds: number;
@@ -221,13 +223,14 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
       setWonByCheckmate(mated);
       setLostByCheckmate(lostByMate);
       setStage('receipt');
-      const shouldCommitClear = fireCallback && !receiptSent && (!lostByMate || isMistakeTask);
-      if (shouldCommitClear) {
+      if (fireCallback && !receiptSent) {
+        const passed = !lostByMate || isMistakeTask;
         setReceiptSent(true);
         onComplete({
           taskId: task.id,
           sourceKind: task.sourceKind,
-          solvedCleanly: attempts === 0 && !showHintArrow && !usedHintInRun,
+          passed,
+          solvedCleanly: passed && attempts === 0 && !showHintArrow && !usedHintInRun,
           attemptsOnKeyMove: attempts,
           sparringCompletedRounds: completedRounds,
           sparringTargetRounds: targetRounds,
