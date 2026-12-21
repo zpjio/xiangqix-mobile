@@ -69,6 +69,7 @@ import {
   pushSyncMutationsWithToken,
   redeemMembershipCode,
   revokeRemoteDevice,
+  silentLoginWithWeappCode,
   sendEmailOtp,
   subscribeAuthInvalidated,
   updateRemoteProfile,
@@ -1299,6 +1300,77 @@ export function setLoginModalOpen(open: boolean): void {
   setState({ loginModalOpen: open });
 }
 
+const WEAPP_SILENT_LOGIN_OPTOUT_KEY = 'xiangqix_weapp_silent_optout_v1';
+let silentWeappRestoreAttempted = false;
+
+function setWeappSilentLoginOptOut(optOut: boolean): void {
+  try {
+    const s = getCoreStorage();
+    if (optOut) {
+      s.setItem(WEAPP_SILENT_LOGIN_OPTOUT_KEY, '1');
+    } else {
+      s.removeItem(WEAPP_SILENT_LOGIN_OPTOUT_KEY);
+    }
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function isWeappSilentLoginOptedOut(): boolean {
+  try {
+    return getCoreStorage().getItem(WEAPP_SILENT_LOGIN_OPTOUT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 微信小程序冷启动静默恢复已注册老用户登录态（清缓存/删小程序重进/换机后自动找回段位与棋谱）。
+ * 显式点击「退出登录」后会写入 opt-out 标记避免立刻重新登回；手动登录成功后自动清除。
+ */
+export async function attemptSilentWeappLogin(): Promise<boolean> {
+  if (process.env.TARO_ENV !== 'weapp') return false;
+  if (silentWeappRestoreAttempted) return false;
+  if (state.accountSession.isLoggedIn || getStoredAccessToken()) return false;
+  if (!onlineState || isWeappSilentLoginOptedOut()) return false;
+  silentWeappRestoreAttempted = true;
+
+  const epochAtStart = authEpoch;
+  const auth = await silentLoginWithWeappCode();
+  if (!auth || epochAtStart !== authEpoch || state.accountSession.isLoggedIn) {
+    return false;
+  }
+
+  authEpoch += 1;
+  const prevLedger = loadSyncLedger();
+  if (prevLedger.userId && prevLedger.userId !== auth.user.userId) {
+    clearSyncLedger();
+  }
+  const ledger =
+    prevLedger.userId === auth.user.userId
+      ? prevLedger
+      : { ...loadSyncLedger(), userId: auth.user.userId };
+  ledger.userId = auth.user.userId;
+  saveSyncLedger(ledger);
+
+  const nextSession = buildAccountSessionFromAuth(
+    state.accountSession,
+    auth,
+    'weapp',
+    auth.user.nickname || '微信棋友'
+  );
+  setState({
+    accountSession: nextSession,
+    cloudSyncError: null,
+  });
+  scheduleSaveSession(nextSession);
+
+  void handleRefreshCloudState();
+  void flushPendingWeappSubscriptions();
+  handleTriggerSync();
+  return true;
+}
+
 export function handleLoginSuccess(payload: {
   authMethod: AccountAuthMethod;
   rawIdentifier: string;
@@ -1306,6 +1378,7 @@ export function handleLoginSuccess(payload: {
   nickname?: string;
 }): void {
   authEpoch += 1;
+  setWeappSilentLoginOptOut(false);
   const prevLedger = loadSyncLedger();
   if (prevLedger.userId && prevLedger.userId !== payload.auth.user.userId) {
     clearSyncLedger();
@@ -1883,7 +1956,8 @@ export function handleLogout(): void {
       })
     : [];
 
-  // 先清理本地凭据与账本保证 UI 立即退出，同时后台按顺序先尽力补推未同步进度，再吊销服务端旧会话
+  // 先清理本地凭据与账本保证 UI 立即退出，并标记主动登出避免下次启动立刻静默登回
+  setWeappSilentLoginOptOut(true);
   clearAuthToken();
   clearSyncLedger();
   void (async () => {

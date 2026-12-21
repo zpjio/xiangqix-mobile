@@ -228,6 +228,37 @@ export async function loginWithWeappCode(params: {
   return res.data;
 }
 
+/**
+ * 微信小程序「仅老用户」静默恢复登录：
+ * - 服务端仅匹配已注册账号，新用户返回 404 weapp_account_not_found，绝不自动建号；
+ * - 失败/未注册/设备超限均静默返回 null，不弹窗打扰。
+ */
+export async function silentLoginWithWeappCode(): Promise<AuthResponse | null> {
+  if (!isWeappEnv()) return null;
+  try {
+    const loginRes = await Taro.login();
+    if (!loginRes?.code) return null;
+    const res = await httpRequestCrossPlatform<AuthResponse>({
+      url: buildCloudUrl('/v1/auth/weapp/silent-login'),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: {
+        code: loginRes.code,
+        deviceId: getOrCreateCloudDeviceId(),
+        deviceName: getEffectiveDeviceName(),
+        appVersion: APP_VERSION,
+      },
+    });
+    if (!res.ok || !res.data?.tokens?.accessToken) {
+      return null;
+    }
+    saveTokenPair(res.data.tokens, res.data.sessionId);
+    return res.data;
+  } catch {
+    return null;
+  }
+}
+
 /** 设备超限时使用一次性 evictionToken 下线指定旧设备并完成新设备登录 */
 export async function evictDevicesAndLogin(params: {
   evictionToken: string;
