@@ -45,6 +45,15 @@ export const taroStorage: PlatformStorage = {
     memCache.set(key, value);
     try {
       if (isWeappEnv()) {
+        // 常规体积键（设备ID、Token、会话、定级进度等 <= 64KB）优先同步落盘，避免切后台/退出登录瞬间丢盘
+        if (value.length <= 65536 && typeof Taro.setStorageSync === 'function') {
+          try {
+            Taro.setStorageSync(key, value);
+            return;
+          } catch {
+            // 同步写入异常时降级异步写入
+          }
+        }
         if (typeof Taro.setStorage === 'function') {
           void Taro.setStorage({ key, data: value }).catch(() => {
             try {
@@ -69,6 +78,14 @@ export const taroStorage: PlatformStorage = {
     memCache.set(key, null);
     try {
       if (isWeappEnv()) {
+        if (typeof Taro.removeStorageSync === 'function') {
+          try {
+            Taro.removeStorageSync(key);
+            return;
+          } catch {
+            // fallback to async
+          }
+        }
         if (typeof Taro.removeStorage === 'function') {
           void Taro.removeStorage({ key }).catch(() => {
             try {

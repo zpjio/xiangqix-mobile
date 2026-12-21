@@ -181,6 +181,7 @@ export function normalizeProgressObject(parsed: Record<string, any>): UserProgre
     : DEFAULT_RANK_PROFILE;
   const hasLegacyActivity =
     rankProfile.rankedGames > 0 ||
+    Boolean(rankProfile.quickAssessmentCompletedAt) ||
     Object.keys(onboardingCompleted).length > 0 ||
     Object.keys(openingDrills).length > 0 ||
     Object.keys(solvedPuzzles).length > 0 ||

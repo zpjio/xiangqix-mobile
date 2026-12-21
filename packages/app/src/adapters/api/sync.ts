@@ -7,7 +7,8 @@ import {
   PushResponse,
   SyncRecord,
 } from '@xiangqix/core';
-import { authorizedJson, getOrCreateCloudDeviceId, isWeappEnv } from './client';
+import { httpRequestCrossPlatform } from '../taroAdapter';
+import { authorizedJson, buildCloudUrl, getOrCreateCloudDeviceId, isWeappEnv } from './client';
 
 export async function pushSyncMutations(mutations: Mutation[]): Promise<PushResponse> {
   return await authorizedJson<PushResponse>({
@@ -44,5 +45,25 @@ export async function fetchSyncRecord(
     path: `/v1/sync/records/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`,
     method: 'GET',
     fallbackError: '按需拉取完整棋谱失败',
+  });
+}
+
+/** 退出登录前使用已快照的 Bearer Token 做一次尽力补推（不依赖本地尚未清理的存储态） */
+export async function pushSyncMutationsWithToken(
+  mutations: Mutation[],
+  accessToken: string
+): Promise<void> {
+  if (!mutations.length || !accessToken) return;
+  await httpRequestCrossPlatform({
+    url: buildCloudUrl('/v1/sync/push'),
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    data: {
+      deviceId: getOrCreateCloudDeviceId(),
+      mutations,
+    },
   });
 }

@@ -253,28 +253,53 @@ export async function evictDevicesAndLogin(params: {
   return res.data;
 }
 
-export async function logoutRemoteAccount(allDevices = false): Promise<void> {
-  const token = getStoredAccessToken();
-  const refreshToken = getStoredRefreshToken();
-  if (token) {
+export async function logoutRemoteAccount(
+  allDevices = false,
+  explicitTokens?: { accessToken?: string | null; refreshToken?: string | null }
+): Promise<void> {
+  let token = explicitTokens ? explicitTokens.accessToken || null : getStoredAccessToken();
+  let refreshToken = explicitTokens ? explicitTokens.refreshToken || null : getStoredRefreshToken();
+  const sendLogout = (bearer: string, rt: string | null) =>
+    httpRequestCrossPlatform({
+      url: buildCloudUrl('/v1/auth/logout'),
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bearer}`,
+      },
+      data: {
+        refreshToken: rt || undefined,
+        allDevices,
+      },
+    });
+
+  if (token || refreshToken) {
     try {
-      await httpRequestCrossPlatform({
-        url: buildCloudUrl('/v1/auth/logout'),
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        data: {
-          refreshToken: refreshToken || undefined,
-          allDevices,
-        },
-      });
+      let res = token ? await sendLogout(token, refreshToken) : { ok: false, status: 401 };
+      // 若 accessToken 已过期导致 401，利用 refreshToken 换一次新凭证再吊销服务端会话，避免残留僵尸设备
+      if (res.status === 401 && refreshToken) {
+        const refRes = await httpRequestCrossPlatform<TokenPair>({
+          url: buildCloudUrl('/v1/auth/refresh'),
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          data: {
+            refreshToken,
+            deviceId: getOrCreateCloudDeviceId(),
+          },
+        });
+        if (refRes.ok && refRes.data?.accessToken) {
+          token = refRes.data.accessToken;
+          refreshToken = refRes.data.refreshToken || refreshToken;
+          await sendLogout(token, refreshToken);
+        }
+      }
     } catch {
       // Clear local session regardless of network reachability
     }
   }
-  clearAuthToken();
+  if (!explicitTokens) {
+    clearAuthToken();
+  }
 }
 
 export async function fetchRemoteMe(): Promise<UserProfile> {

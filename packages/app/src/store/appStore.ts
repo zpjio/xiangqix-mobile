@@ -66,6 +66,7 @@ import {
   fetchSyncRecord,
   pullSyncRecords,
   pushSyncMutations,
+  pushSyncMutationsWithToken,
   redeemMembershipCode,
   revokeRemoteDevice,
   sendEmailOtp,
@@ -796,28 +797,7 @@ export function handleDeleteSavedGame(id: string): void {
     savedGames: state.progress.savedGames.filter((g) => g.id !== id),
   };
   setState({ progress: nextProgress });
-  // 3 分钟快测定级结果立即同步落盘，避免刚测完即关闭小程序/刷新页面导致定级丢失
-  if (progressSaveTimer) {
-    clearTimeout(progressSaveTimer);
-    progressSaveTimer = null;
-  }
-  saveProgress(nextProgress);
-  const prevSession = state.accountSession;
-  if (prevSession.isLoggedIn && prevSession.sync.status !== 'conflict') {
-    const nextSession: AccountSessionState = {
-      ...prevSession,
-      sync: {
-        ...prevSession.sync,
-        status: !onlineState ? 'offline' : prevSession.sync.status,
-        pendingChangesCount: prevSession.sync.pendingChangesCount + 1,
-      },
-    };
-    setState({ accountSession: nextSession });
-    scheduleSaveSession(nextSession);
-    if (onlineState && getStoredAccessToken()) {
-      scheduleAutoCloudSync(300);
-    }
-  }
+  scheduleSaveProgress(nextProgress, { immediate: true, syncDelayMs: 300 });
 }
 
 export function handleRenameSavedGame(id: string, title: string): void {
@@ -1153,9 +1133,11 @@ export function handleApplyQuickAssessment(
       quickAssessmentLastElo: outcome.calibratedElo,
     },
     mistakeBook: [...freshMistakes, ...state.progress.mistakeBook].slice(0, 80),
+    onboardingTriageCompleted: true,
   };
   setState({ progress: nextProgress });
-  scheduleSaveProgress(nextProgress);
+  // 3 分钟快测定级结果立即同步落盘并尽快触发云同步，避免测完即退出/切后台丢失定级
+  scheduleSaveProgress(nextProgress, { immediate: true, syncDelayMs: 300 });
 }
 
 let lastRatedExamCamp: Camp | null = null;
@@ -1865,10 +1847,55 @@ export function handleLogout(): void {
     clearTimeout(autoSyncTimer);
     autoSyncTimer = null;
   }
+  if (progressSaveTimer) {
+    clearTimeout(progressSaveTimer);
+    progressSaveTimer = null;
+  }
+  if (prefsSaveTimer) {
+    clearTimeout(prefsSaveTimer);
+    prefsSaveTimer = null;
+  }
+  if (sessionSaveTimer) {
+    clearTimeout(sessionSaveTimer);
+    sessionSaveTimer = null;
+  }
+  // 退出前先把本地最新进度与偏好同步落盘，防止刚完成的快测定级在异步队列中丢失
+  saveProgress(state.progress);
+  savePreferences(state.prefs);
+
   syncRescheduleNeeded = false;
-  void logoutRemoteAccount(false);
+  const snapshotAccessToken = getStoredAccessToken();
+  const snapshotRefreshToken = getStoredRefreshToken();
+  const hadPendingSync =
+    onlineState &&
+    state.accountSession.isLoggedIn &&
+    state.accountSession.sync.pendingChangesCount > 0 &&
+    Boolean(snapshotAccessToken);
+  const pendingMutations = hadPendingSync
+    ? buildPendingMutations({
+        ledger: loadSyncLedger(),
+        progress: state.progress,
+        prefs: state.prefs,
+      }).mutations.filter((m) => state.accountSession.sync.syncPrefsToCloud || m.entityType !== 'pref')
+    : [];
+
+  // 先清理本地凭据与账本保证 UI 立即退出，同时后台按顺序先尽力补推未同步进度，再吊销服务端旧会话
   clearAuthToken();
   clearSyncLedger();
+  void (async () => {
+    if (pendingMutations.length > 0 && snapshotAccessToken) {
+      try {
+        await pushSyncMutationsWithToken(pendingMutations, snapshotAccessToken);
+      } catch {
+        // 补推失败不阻塞登出吊销
+      }
+    }
+    await logoutRemoteAccount(false, {
+      accessToken: snapshotAccessToken,
+      refreshToken: snapshotRefreshToken,
+    });
+  })();
+
   const nextSession: AccountSessionState = {
     ...state.accountSession,
     isLoggedIn: false,
@@ -1887,7 +1914,7 @@ export function handleLogout(): void {
     cloudEntitlements: null,
     cloudSyncError: null,
   });
-  scheduleSaveSession(nextSession);
+  saveAccountSession(nextSession);
 }
 
 export async function handleDeleteAccount(options?: {
