@@ -17,6 +17,51 @@ export function createCanvasCompat(width: number, height: number): HTMLCanvasEle
   return c;
 }
 
+function encodeUtf8Bytes(input: string): Uint8Array {
+  const bytes: number[] = [];
+  for (let i = 0; i < input.length; i++) {
+    let code = input.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < input.length) {
+      const next = input.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        code = ((code - 0xd800) << 10) + (next - 0xdc00) + 0x10000;
+        i++;
+      }
+    }
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code < 0x10000) {
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    } else {
+      bytes.push(
+        0xf0 | (code >> 18),
+        0x80 | ((code >> 12) & 0x3f),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f)
+      );
+    }
+  }
+  return new Uint8Array(bytes);
+}
+
+function ensureTextEncoderPolyfill(): void {
+  const g = globalThis as unknown as {
+    TextEncoder?: new () => { encode: (input?: string) => Uint8Array };
+  };
+  if (typeof g.TextEncoder === 'function') return;
+  try {
+    g.TextEncoder = class SimpleUtf8TextEncoder {
+      encode(input = ''): Uint8Array {
+        return encodeUtf8Bytes(String(input));
+      }
+    };
+  } catch {
+    // 部分只读全局环境不可挂载时，后续通过 byte segment 兜底
+  }
+}
+
 async function drawQrToContext(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -26,7 +71,15 @@ async function drawQrToContext(
   dark: string,
   light: string
 ): Promise<void> {
-  const qr = QRCode.create(text, { errorCorrectionLevel: 'M' });
+  ensureTextEncoderPolyfill();
+  let qr: ReturnType<typeof QRCode.create>;
+  try {
+    qr = QRCode.create(text, { errorCorrectionLevel: 'M' });
+  } catch {
+    qr = QRCode.create([{ data: encodeUtf8Bytes(text), mode: 'byte' }], {
+      errorCorrectionLevel: 'M',
+    });
+  }
   const count = qr.modules.size;
   const quiet = 2;
   const total = count + quiet * 2;
