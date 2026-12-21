@@ -1,5 +1,15 @@
 export * from './entities/ledger';
-export * from './entities/payloads';
+export {
+  APPEARANCE_PREF_ENTITY_ID,
+  MOBILE_PROGRESS_KV_ENTITY_ID,
+  buildAppearancePrefPayload,
+  buildMobileProgressKvPayload,
+  mistakePuzzleToPayload,
+  payloadToMistakePuzzle,
+  payloadToSavedGame,
+  savedGameToPayload,
+} from './entities/payloads';
 export * from './entities/merge';
-export * from './entities/apply';
+export { applyPushResults, buildPendingMutations } from './entities/apply';
+export type { BuiltPendingBatch, PushApplyOutcome } from './entities/apply';
 export * from './entities/pull';
