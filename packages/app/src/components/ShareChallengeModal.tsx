@@ -207,7 +207,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title={isMystery ? '悬念残局自测卡' : '跨端直链与扫码分享'}
+      title={isMystery ? '悬念残局自测卡' : '分享棋局'}
       closeLabel="关闭分享窗口"
       titleIcon={<QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />}
     >
@@ -255,9 +255,22 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           <div className="text-xs xq-text-muted text-center">
             {isMystery
               ? '扫码直接挑战残局，隐藏参考着法，破局后揭晓'
-              : '扫码或打开短链即可查看棋盘并复盘拆招'}
+              : process.env.TARO_ENV === 'weapp'
+              ? '直接转发给微信好友或长按小程序码即可复盘拆招'
+              : '扫码或打开链接即可查看棋盘并复盘拆招'}
           </div>
         </div>
+
+        {process.env.TARO_ENV === 'weapp' && (
+          <TaroButton
+            openType="share"
+            className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2"
+            style={{ margin: 0, lineHeight: 'normal' }}
+          >
+            <Share2 className="w-4 h-4 shrink-0" />
+            <span>{isMystery ? '直接转发残局给微信好友' : '直接转发棋局给微信好友'}</span>
+          </TaroButton>
+        )}
 
         <div className="p-3 rounded-xl xq-surface text-xs xq-text-secondary break-all leading-relaxed select-all">
           {shareInfo.commandText}
@@ -298,17 +311,6 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
             </span>
           </button>
         </div>
-
-        {process.env.TARO_ENV === 'weapp' && (
-          <TaroButton
-            openType="share"
-            className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2"
-            style={{ margin: 0, lineHeight: 'normal' }}
-          >
-            <Share2 className="w-4 h-4 shrink-0" />
-            <span>{isMystery ? '直接转发残局给微信好友' : '直接转发棋局给微信好友'}</span>
-          </TaroButton>
-        )}
 
         {isWeappSubscribeSceneConfigured('challenge') && (
           <button
