@@ -297,6 +297,7 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
           onBack={onExitToLibrary}
           title={`第 ${lesson.stepNumber}/${ONBOARDING_LESSONS.length} 关 · ${lesson.title}`}
           subtitle={`破冰进度 ${completedTotal}/${ONBOARDING_LESSONS.length}`}
+          avoidWeappCapsule
         />
 
         {/* 12 关：移动端单行横向滚动胶囊轨（省 54px 纵向空间），桌面端保留 6×2 网格 */}
