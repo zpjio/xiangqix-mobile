@@ -54,12 +54,14 @@ export default function App({ children }: PropsWithChildren) {
       document.documentElement?.setAttribute?.('data-perf-tier', 'low');
     }
 
+    // 首帧并行发起老用户微信静默登录恢复，尽量缩短清缓存重进时的 3 分钟快测闪现
+    if (process.env.TARO_ENV === 'weapp') {
+      void attemptSilentWeappLogin();
+    }
+
     // 首屏渲染完毕后在后台预热 Worker 与引擎（棋盘图集由实际可见的页面 Canvas 节点按需解码，避免 iOS 离屏跨 Canvas 纹理为空）
     setTimeout(() => {
       engineClient.warmup();
-      if (process.env.TARO_ENV === 'weapp') {
-        void attemptSilentWeappLogin();
-      }
     }, 600);
   });
 
