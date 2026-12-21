@@ -25,6 +25,7 @@ import {
   isMasteredMistake,
   maskIdentifier,
   mergePulledRecords,
+  mergeRankProfiles,
   MistakePuzzleItem,
   MobileTab,
   ProRepertoireTree,
@@ -786,7 +787,28 @@ export function handleDeleteSavedGame(id: string): void {
     savedGames: state.progress.savedGames.filter((g) => g.id !== id),
   };
   setState({ progress: nextProgress });
-  scheduleSaveProgress(nextProgress);
+  // 3 分钟快测定级结果立即同步落盘，避免刚测完即关闭小程序/刷新页面导致定级丢失
+  if (progressSaveTimer) {
+    clearTimeout(progressSaveTimer);
+    progressSaveTimer = null;
+  }
+  saveProgress(nextProgress);
+  const prevSession = state.accountSession;
+  if (prevSession.isLoggedIn && prevSession.sync.status !== 'conflict') {
+    const nextSession: AccountSessionState = {
+      ...prevSession,
+      sync: {
+        ...prevSession.sync,
+        status: !onlineState ? 'offline' : prevSession.sync.status,
+        pendingChangesCount: prevSession.sync.pendingChangesCount + 1,
+      },
+    };
+    setState({ accountSession: nextSession });
+    scheduleSaveSession(nextSession);
+    if (onlineState && getStoredAccessToken()) {
+      scheduleAutoCloudSync(300);
+    }
+  }
 }
 
 export function handleRenameSavedGame(id: string, title: string): void {
@@ -1472,100 +1494,133 @@ async function runRealCloudSync(): Promise<void> {
     let totalQuotaRejected = 0;
     const syncPrefs = state.accountSession.sync.syncPrefsToCloud;
 
-    // 1. Push dirty mutations in batches (capped and cycle-guarded)
-    let lastBatchSig = '';
-    for (let round = 0; round < 4; round++) {
-      const batch = buildPendingMutations({
-        ledger,
-        progress: curProgress,
-        prefs: curPrefs,
-      });
-      const filteredMutations = syncPrefs
-        ? batch.mutations
-        : batch.mutations.filter((m) => m.entityType !== 'pref');
-      if (filteredMutations.length === 0) break;
-
-      const batchSig = filteredMutations
-        .map((m) => `${m.entityType}:${m.entityId}:${batch.candidateHashes[`${m.entityType}:${m.entityId}`] ?? ''}`)
-        .join('|');
-      if (batchSig === lastBatchSig) break;
-      lastBatchSig = batchSig;
-
-      const pushResp = await pushSyncMutations(filteredMutations);
-      if (syncEpoch !== authEpoch) return;
-      const pushOut = applyPushResults({
-        ledger,
-        results: pushResp.results,
-        mutations: filteredMutations,
-        candidateHashes: batch.candidateHashes,
-      });
-      ledger = pushOut.nextLedger;
-      totalConflicts += pushOut.conflictCount;
-      totalQuotaRejected += pushOut.quotaRejectedCount;
-
-      if (pushOut.extraRecordsToMerge.length > 0) {
-        const mergedExtra = mergePulledRecords({
-          ledger,
-          records: pushOut.extraRecordsToMerge as SyncRecord[],
-          nextCursor: ledger.cursor,
-          progress: curProgress,
-          prefs: curPrefs,
-          isSummary: false,
-          maxGames: MOBILE_MAX_SYNCED_GAMES,
-          maxMistakes: MOBILE_MAX_SYNCED_MISTAKES,
-        });
-        ledger = mergedExtra.nextLedger;
-        if (mergedExtra.changedProgress) {
-          curProgress = mergedExtra.nextProgress;
-          pulledProgressChanged = true;
-        }
-        if (syncPrefs && mergedExtra.changedPrefs) {
-          curPrefs = mergedExtra.nextPrefs;
-          pulledPrefsChanged = true;
-        }
-      }
-
-      if (pushOut.pushedCount === 0 && pushOut.conflictCount === 0) {
-        break;
-      }
-    }
-
-    // 2. Pull incremental deltas capped for mobile storage and yielding between pages
-    // 小程序启用服务端 summary 摘要拉取，大幅降低首登流量与 PGN 解析开销；点开单局时由 hydrateSavedGame 按需水合
     const isWeapp = process.env.TARO_ENV === 'weapp';
     const pullMode = isWeapp ? 'summary' : 'full';
     const pullPageSize = isWeapp ? 20 : 25;
     const pageYieldMs = isWeapp ? 50 : 30;
     let pullHasMore = false;
-    for (let page = 0; page < 6; page++) {
-      const prevCursor = ledger.cursor;
-      const pullResp = await pullSyncRecords(prevCursor, pullPageSize, pullMode);
-      if (syncEpoch !== authEpoch) return;
-      const pulled = mergePulledRecords({
-        ledger,
-        records: pullResp.records,
-        nextCursor: pullResp.nextCursor,
-        progress: curProgress,
-        prefs: curPrefs,
-        isSummary: isWeapp,
-        maxGames: MOBILE_MAX_SYNCED_GAMES,
-        maxMistakes: MOBILE_MAX_SYNCED_MISTAKES,
-      });
-      ledger = pulled.nextLedger;
-      if (pulled.changedProgress) {
-        curProgress = pulled.nextProgress;
-        pulledProgressChanged = true;
+
+    const runPushPhase = async (): Promise<boolean> => {
+      let lastBatchSig = '';
+      for (let round = 0; round < 4; round++) {
+        const batch = buildPendingMutations({
+          ledger,
+          progress: curProgress,
+          prefs: curPrefs,
+        });
+        const filteredMutations = syncPrefs
+          ? batch.mutations
+          : batch.mutations.filter((m) => m.entityType !== 'pref');
+        if (filteredMutations.length === 0) break;
+
+        const batchSig = filteredMutations
+          .map((m) => `${m.entityType}:${m.entityId}:${batch.candidateHashes[`${m.entityType}:${m.entityId}`] ?? ''}`)
+          .join('|');
+        if (batchSig === lastBatchSig) break;
+        lastBatchSig = batchSig;
+
+        const pushResp = await pushSyncMutations(filteredMutations);
+        if (syncEpoch !== authEpoch) return false;
+        const pushOut = applyPushResults({
+          ledger,
+          results: pushResp.results,
+          mutations: filteredMutations,
+          candidateHashes: batch.candidateHashes,
+        });
+        ledger = pushOut.nextLedger;
+        totalConflicts += pushOut.conflictCount;
+        totalQuotaRejected += pushOut.quotaRejectedCount;
+
+        if (pushOut.extraRecordsToMerge.length > 0) {
+          const mergedExtra = mergePulledRecords({
+            ledger,
+            records: pushOut.extraRecordsToMerge as SyncRecord[],
+            nextCursor: ledger.cursor,
+            progress: curProgress,
+            prefs: curPrefs,
+            isSummary: false,
+            maxGames: MOBILE_MAX_SYNCED_GAMES,
+            maxMistakes: MOBILE_MAX_SYNCED_MISTAKES,
+          });
+          ledger = mergedExtra.nextLedger;
+          if (mergedExtra.changedProgress) {
+            curProgress = mergedExtra.nextProgress;
+            pulledProgressChanged = true;
+          }
+          if (syncPrefs && mergedExtra.changedPrefs) {
+            curPrefs = mergedExtra.nextPrefs;
+            pulledPrefsChanged = true;
+          }
+        }
+
+        if (pushOut.pushedCount === 0 && pushOut.conflictCount === 0) {
+          break;
+        }
       }
-      if (syncPrefs && pulled.changedPrefs) {
-        curPrefs = pulled.nextPrefs;
-        pulledPrefsChanged = true;
+      return true;
+    };
+
+    const runPullPhase = async (): Promise<boolean> => {
+      // 小程序启用服务端 summary 摘要拉取，大幅降低首登流量与 PGN 解析开销；点开单局时由 hydrateSavedGame 按需水合
+      for (let page = 0; page < 6; page++) {
+        const prevCursor = ledger.cursor;
+        const pullResp = await pullSyncRecords(prevCursor, pullPageSize, pullMode);
+        if (syncEpoch !== authEpoch) return false;
+        const pulled = mergePulledRecords({
+          ledger,
+          records: pullResp.records,
+          nextCursor: pullResp.nextCursor,
+          progress: curProgress,
+          prefs: curPrefs,
+          isSummary: isWeapp,
+          maxGames: MOBILE_MAX_SYNCED_GAMES,
+          maxMistakes: MOBILE_MAX_SYNCED_MISTAKES,
+        });
+        ledger = pulled.nextLedger;
+        if (pulled.changedProgress) {
+          curProgress = pulled.nextProgress;
+          pulledProgressChanged = true;
+        }
+        if (syncPrefs && pulled.changedPrefs) {
+          curPrefs = pulled.nextPrefs;
+          pulledPrefsChanged = true;
+        }
+        pullHasMore = Boolean(pullResp.hasMore && pullResp.nextCursor > prevCursor);
+        if (!pullHasMore) break;
+        await new Promise<void>((resolve) => setTimeout(resolve, pageYieldMs));
       }
-      pullHasMore = Boolean(pullResp.hasMore && pullResp.nextCursor > prevCursor);
-      if (!pullHasMore) break;
-      await new Promise<void>((resolve) => setTimeout(resolve, pageYieldMs));
+      return true;
+    };
+
+    // 首次登录或清空账本重登（cursor === 0）必须先 Pull 再 Push，
+    // 防止新设备/重登后的默认空档案（quickAssessmentCompletedAt: null）反向覆盖云端定级与积分。
+    const isInitialBootstrap = ledger.cursor === 0;
+    if (isInitialBootstrap) {
+      if (!(await runPullPhase())) return;
+      if (!pullHasMore) {
+        if (!(await runPushPhase())) return;
+      }
+    } else {
+      if (!(await runPushPhase())) return;
+      if (!(await runPullPhase())) return;
     }
     if (pullHasMore) {
       syncRescheduleNeeded = true;
+    }
+
+    // 若同步在途期间本地完成了 3 分钟快测/排位定级，写回前与最新 state.progress 二次无损合并，避免旧快照冲掉定级
+    if (pulledProgressChanged) {
+      const liveProgress = state.progress;
+      const mergedRank = mergeRankProfiles(liveProgress.rankProfile, curProgress.rankProfile);
+      const liveMistakeIds = new Set(curProgress.mistakeBook.map((m) => m.id));
+      const newLocalMistakes = liveProgress.mistakeBook.filter((m) => !liveMistakeIds.has(m.id));
+      curProgress = {
+        ...curProgress,
+        rankProfile: mergedRank,
+        ...(newLocalMistakes.length > 0
+          ? { mistakeBook: [...newLocalMistakes, ...curProgress.mistakeBook].slice(0, 80) }
+          : {}),
+      };
     }
 
     saveSyncLedger(ledger);

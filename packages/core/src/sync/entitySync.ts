@@ -10,6 +10,7 @@ import {
   PointsWalletState,
   SavedGameItem,
   UserPreferences,
+  RankProfile,
   UserProgress,
 } from '../types/xiangqi';
 import { gameFingerprint, MAX_ENTITY_ID_LEN, sha256Hex, validateEntityId } from './fingerprint';
@@ -314,6 +315,39 @@ export function buildAppearancePrefPayload(prefs: UserPreferences): PrefPayloadV
       inkEffectsEnabled: prefs.inkEffectsEnabled,
       hapticsEnabled: prefs.hapticsEnabled,
     },
+  };
+}
+
+/**
+ * 无损合并两份棋力档案：保留更高排位进度，同时永不让 null 覆盖已完成的 3 分钟快测记录。
+ */
+export function mergeRankProfiles(local: RankProfile, remote: RankProfile): RankProfile {
+  const localQaAt = typeof local.quickAssessmentCompletedAt === 'number' ? local.quickAssessmentCompletedAt : null;
+  const remoteQaAt = typeof remote.quickAssessmentCompletedAt === 'number' ? remote.quickAssessmentCompletedAt : null;
+  const remoteNewerCalibration =
+    remote.rankedGames === local.rankedGames && (remoteQaAt || 0) > (localQaAt || 0);
+  const useRemoteBase = remote.rankedGames > local.rankedGames || remoteNewerCalibration;
+  const base = useRemoteBase ? { ...local, ...remote } : { ...remote, ...local };
+
+  let mergedQaAt: number | null = localQaAt;
+  let mergedQaLastElo = local.quickAssessmentLastElo;
+  if (remoteQaAt !== null && (localQaAt === null || remoteQaAt >= localQaAt)) {
+    mergedQaAt = remoteQaAt;
+    mergedQaLastElo = remote.quickAssessmentLastElo ?? local.quickAssessmentLastElo;
+  } else if (localQaAt !== null) {
+    mergedQaAt = localQaAt;
+    mergedQaLastElo = local.quickAssessmentLastElo ?? remote.quickAssessmentLastElo;
+  }
+
+  return {
+    ...base,
+    peakElo: Math.max(base.peakElo || 0, local.peakElo || 0, remote.peakElo || 0),
+    quickAssessmentCompletedAt: mergedQaAt,
+    quickAssessmentBestScore: Math.max(
+      local.quickAssessmentBestScore || 0,
+      remote.quickAssessmentBestScore || 0
+    ),
+    quickAssessmentLastElo: mergedQaLastElo,
   };
 }
 
@@ -929,14 +963,10 @@ export function mergePulledRecords(args: {
         const candidateProgress: UserProgress = { ...nextProgress };
 
         if (val.rankProfile && typeof val.rankProfile === 'object') {
-          const remote = val.rankProfile;
-          const local = candidateProgress.rankProfile;
-          const remoteNewerCalibration =
-            remote.rankedGames === local.rankedGames &&
-            (remote.quickAssessmentCompletedAt || 0) > (local.quickAssessmentCompletedAt || 0);
-          if (remote.rankedGames > local.rankedGames || remoteNewerCalibration) {
-            candidateProgress.rankProfile = { ...local, ...remote };
-          }
+          candidateProgress.rankProfile = mergeRankProfiles(
+            candidateProgress.rankProfile,
+            val.rankProfile
+          );
         }
         if (val.pointsWallet && typeof val.pointsWallet === 'object') {
           candidateProgress.pointsWallet = mergePointsWallets(

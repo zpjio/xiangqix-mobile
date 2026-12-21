@@ -285,6 +285,98 @@ describe('@xiangqix/core sync protocol & entity mapping', () => {
     expect(merged.nextProgress.pointsWallet?.checkIn.lastCheckInDate).toBe('2026-11-27');
   });
 
+  it('never overwrites quickAssessmentCompletedAt with null when remote has more rankedGames', () => {
+    const localProgress = {
+      ...DEFAULT_PROGRESS,
+      rankProfile: {
+        ...DEFAULT_PROGRESS.rankProfile,
+        elo: 1320,
+        rankedGames: 0,
+        quickAssessmentCompletedAt: 1760000099000,
+        quickAssessmentBestScore: 4,
+        quickAssessmentLastElo: 1320,
+      },
+    };
+    const remoteProgress = {
+      ...DEFAULT_PROGRESS,
+      rankProfile: {
+        ...DEFAULT_PROGRESS.rankProfile,
+        elo: 1250,
+        rankedGames: 3,
+        quickAssessmentCompletedAt: null,
+        quickAssessmentBestScore: 0,
+      },
+    };
+    const merged = mergePulledRecords({
+      ledger: createEmptySyncLedger('user_1'),
+      nextCursor: 25,
+      progress: localProgress,
+      prefs: DEFAULT_PREFS,
+      records: [
+        {
+          entityType: 'kv',
+          entityId: MOBILE_PROGRESS_KV_ENTITY_ID,
+          serverVersion: 3,
+          schemaVersion: 1,
+          deleted: false,
+          clientUpdatedAt: 1760000099500,
+          deviceId: 'other_mobile',
+          payload: buildMobileProgressKvPayload(remoteProgress),
+        },
+      ],
+    });
+    expect(merged.nextProgress.rankProfile.rankedGames).toBe(3);
+    expect(merged.nextProgress.rankProfile.quickAssessmentCompletedAt).toBe(1760000099000);
+    expect(merged.nextProgress.rankProfile.quickAssessmentBestScore).toBe(4);
+    expect(merged.nextProgress.rankProfile.quickAssessmentLastElo).toBe(1320);
+  });
+
+  it('merges remote quickAssessmentCompletedAt even when local has more rankedGames', () => {
+    const localProgress = {
+      ...DEFAULT_PROGRESS,
+      rankProfile: {
+        ...DEFAULT_PROGRESS.rankProfile,
+        elo: 1400,
+        rankedGames: 5,
+        quickAssessmentCompletedAt: null,
+        quickAssessmentBestScore: 0,
+      },
+    };
+    const remoteProgress = {
+      ...DEFAULT_PROGRESS,
+      rankProfile: {
+        ...DEFAULT_PROGRESS.rankProfile,
+        elo: 1300,
+        rankedGames: 0,
+        quickAssessmentCompletedAt: 1760000088000,
+        quickAssessmentBestScore: 5,
+        quickAssessmentLastElo: 1300,
+      },
+    };
+    const merged = mergePulledRecords({
+      ledger: createEmptySyncLedger('user_1'),
+      nextCursor: 26,
+      progress: localProgress,
+      prefs: DEFAULT_PREFS,
+      records: [
+        {
+          entityType: 'kv',
+          entityId: MOBILE_PROGRESS_KV_ENTITY_ID,
+          serverVersion: 4,
+          schemaVersion: 1,
+          deleted: false,
+          clientUpdatedAt: 1760000088500,
+          deviceId: 'other_mobile',
+          payload: buildMobileProgressKvPayload(remoteProgress),
+        },
+      ],
+    });
+    expect(merged.nextProgress.rankProfile.rankedGames).toBe(5);
+    expect(merged.nextProgress.rankProfile.quickAssessmentCompletedAt).toBe(1760000088000);
+    expect(merged.nextProgress.rankProfile.quickAssessmentBestScore).toBe(5);
+    expect(merged.nextProgress.rankProfile.quickAssessmentLastElo).toBe(1300);
+  });
+
   it('does not trigger a kv echo loop after check-in push and immediate pull-back', () => {
     const checkedWallet = performDailyCheckIn(
       normalizePointsWallet(undefined, false, '2026-11-27'),
