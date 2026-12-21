@@ -1,0 +1,10 @@
+/* ---------- 棋盘温润托框与暗色态自动柔光（WXSS 单类兼容） ---------- */
+.xq-board-shell {
+  background-color: var(--xq-board-shell-bg, #1F1813);
+  border: 1px solid var(--xq-board-shell-border, rgba(216, 178, 108, 0.18));
+  box-shadow: var(--xq-board-shell-shadow, none);
+}
+
+.xq-board-night-veil {
+  background-color: var(--xq-board-night-veil, transparent);
+}

@@ -5,7 +5,7 @@
  * 2. 禁止低于 12px 的微小字号（text-[8px] ~ text-[11.9px]）；
  * 3. 禁止在弹层/抽屉中硬编码 z-50 / z-[60] / z-[70]（须使用 --xq-z-* 语义令牌）；
  * 4. 禁止使用 transition-all（须使用定向过渡 transition-[width]/transition-colors/transition-transform）；
- * 5. 禁止引用未在 app.css 中定义的 --xq-* CSS 变量；
+ * 5. 禁止引用未在 app.css / styles/*.css 中定义的 --xq-* CSS 变量；
  * 6. 禁止组件层调用 window.confirm / window.alert（微信小程序不兼容）；
  * 7. 禁止对自定义 xq-* 类名拼接 Tailwind 透明度修饰符（如 xq-border/60，暗色模式会回退刺眼亮线）；
  * 8. 禁止使用微信小程序 WXSS 不兼容的 Tailwind space-x / space-y 类名（须改用 flex + gap）。
@@ -28,12 +28,21 @@ const RUNTIME_VARS = new Set([
 ]);
 
 const definedCssVars = new Set(RUNTIME_VARS);
-if (fs.existsSync(APP_CSS)) {
-  const cssContent = fs.readFileSync(APP_CSS, 'utf8');
-  for (const m of cssContent.matchAll(/(--xq-[a-zA-Z0-9-]+)\s*:/g)) {
-    definedCssVars.add(m[1]);
+function collectCssVars(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectCssVars(full);
+    } else if (entry.isFile() && entry.name.endsWith('.css')) {
+      const cssContent = fs.readFileSync(full, 'utf8');
+      for (const m of cssContent.matchAll(/(--xq-[a-zA-Z0-9-]+)\s*:/g)) {
+        definedCssVars.add(m[1]);
+      }
+    }
   }
 }
+collectCssVars(APP_SRC);
 
 const RULES = [
   {
@@ -91,7 +100,7 @@ function walk(dir) {
         for (const m of line.matchAll(/var\((--xq-[a-zA-Z0-9-]+)/g)) {
           if (!definedCssVars.has(m[1])) {
             violations.push(
-              `${rel}:${idx + 1} [defined-xq-css-vars] 引用了未在 app.css 定义的变量 ${m[1]}`
+              `${rel}:${idx + 1} [defined-xq-css-vars] 引用了未在 app.css / styles/*.css 定义的变量 ${m[1]}`
             );
           }
         }
