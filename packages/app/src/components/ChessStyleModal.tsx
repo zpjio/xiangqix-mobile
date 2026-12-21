@@ -87,8 +87,15 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
         elo: rankProfile.elo,
         gamesSampled: styleProfile.gamesSampled,
       });
-      setShareNote(outcome === 'shared' ? '已调起系统分享棋风人格卡' : '高清宣纸棋风名片已保存至本地');
-    } catch {
+      setShareNote(
+        process.env.TARO_ENV === 'weapp'
+          ? '已生成高清棋风名片，可在预览页保存或转发'
+          : outcome === 'shared'
+            ? '已调起系统分享棋风人格卡'
+            : '高清宣纸棋风名片已保存至本地'
+      );
+    } catch (err) {
+      console.warn('[ChessStyleModal] export mbti card failed:', err);
       setShareNote('名片生成失败，请稍后重试');
     } finally {
       setExporting(false);

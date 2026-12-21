@@ -47,7 +47,7 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.fillText('象棋X · 我的棋风 MBTI 人格卡', 128, 82);
 
   ctx.fillStyle = '#6C6254';
-  ctx.font = '500 18px "JetBrains Mono", monospace';
+  ctx.font = 'normal 18px "JetBrains Mono", monospace';
   ctx.fillText(
     `${params.rankName} · ${params.elo} ELO · ${params.gamesSampled > 0 ? `基于 ${params.gamesSampled} 局真实对弈` : '情景快测画像'}`,
     128,
@@ -73,7 +73,7 @@ export async function shareOrDownloadMbtiCard(params: {
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#8E5D16';
-  ctx.font = '600 18px "PingFang SC", sans-serif';
+  ctx.font = 'bold 18px "PingFang SC", sans-serif';
   ctx.fillText(params.badge, 92, 200);
 
   ctx.fillStyle = '#2D2821';
@@ -81,11 +81,11 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.fillText(params.title, 92, 268);
 
   ctx.fillStyle = '#9E2623';
-  ctx.font = '600 24px "Noto Serif SC", "PingFang SC", serif';
+  ctx.font = 'bold 24px "Noto Serif SC", "PingFang SC", serif';
   ctx.fillText(`「${params.tagline}」`, 92, 314);
 
   ctx.fillStyle = '#584F42';
-  ctx.font = '500 19px "PingFang SC", sans-serif';
+  ctx.font = 'normal 19px "PingFang SC", sans-serif';
   drawWrappedCanvasText(ctx, params.description, 92, 354, W - 184, 28);
 
   // 4. 四维棋风分布条
@@ -100,11 +100,15 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.font = 'bold 24px "Noto Serif SC", serif';
   ctx.fillText('四维棋风雷达分布', 92, barBoxY + 46);
 
+  const clampAxis = (v: unknown) => {
+    const n = typeof v === 'number' && Number.isFinite(v) ? v : 50;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  };
   const dims = [
-    { left: 'A 猛攻', right: 'D 稳守', val: params.axes.aggression, color: '#A3332C' },
-    { left: 'T 杀伐', right: 'S 阵地', val: params.axes.tactical, color: '#9E681B' },
-    { left: 'R 奇袭', right: 'C 精密', val: params.axes.risk, color: '#3B6896' },
-    { left: 'F 闪电', right: 'M 深思', val: params.axes.pace, color: '#2A7053' },
+    { left: 'A 猛攻', right: 'D 稳守', val: clampAxis(params.axes?.aggression), color: '#A3332C' },
+    { left: 'T 杀伐', right: 'S 阵地', val: clampAxis(params.axes?.tactical), color: '#9E681B' },
+    { left: 'R 奇袭', right: 'C 精密', val: clampAxis(params.axes?.risk), color: '#3B6896' },
+    { left: 'F 闪电', right: 'M 深思', val: clampAxis(params.axes?.pace), color: '#2A7053' },
   ];
 
   dims.forEach((d, idx) => {
@@ -114,12 +118,12 @@ export async function shareOrDownloadMbtiCard(params: {
 
     ctx.textAlign = 'left';
     ctx.fillStyle = isLeft ? '#2D2821' : '#8B8070';
-    ctx.font = `${isLeft ? 'bold' : '500'} 19px "PingFang SC", sans-serif`;
+    ctx.font = `${isLeft ? 'bold' : 'normal'} 19px "PingFang SC", sans-serif`;
     ctx.fillText(d.left, 92, rowY);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = !isLeft ? '#2D2821' : '#8B8070';
-    ctx.font = `${!isLeft ? 'bold' : '500'} 19px "PingFang SC", sans-serif`;
+    ctx.font = `${!isLeft ? 'bold' : 'normal'} 19px "PingFang SC", sans-serif`;
     ctx.fillText(d.right, W - 92, rowY);
 
     // 进度轨道
@@ -137,7 +141,7 @@ export async function shareOrDownloadMbtiCard(params: {
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#584F42';
-    ctx.font = '600 15px "JetBrains Mono", monospace';
+    ctx.font = 'bold 15px "JetBrains Mono", monospace';
     ctx.fillText(`${isLeft ? d.left.slice(0, 1) : d.right.slice(0, 1)} ${pct}%`, W / 2, rowY + 22);
   });
 
@@ -154,14 +158,14 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.font = 'bold 20px "PingFang SC", sans-serif';
   ctx.fillText('核心杀手锏', 92, detailY + 48);
   ctx.fillStyle = '#2D2821';
-  ctx.font = '500 19px "PingFang SC", sans-serif';
+  ctx.font = 'normal 19px "PingFang SC", sans-serif';
   drawWrappedCanvasText(ctx, params.strength, 92, detailY + 80, W - 184, 28);
 
   ctx.fillStyle = '#A6651A';
   ctx.font = 'bold 20px "PingFang SC", sans-serif';
   ctx.fillText('易踩坑点', 92, detailY + 150);
   ctx.fillStyle = '#2D2821';
-  ctx.font = '500 19px "PingFang SC", sans-serif';
+  ctx.font = 'normal 19px "PingFang SC", sans-serif';
   drawWrappedCanvasText(ctx, params.blindspot, 92, detailY + 182, W - 184, 28);
 
   // 底部搭档与天敌分隔区
@@ -172,14 +176,14 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.stroke();
 
   ctx.fillStyle = '#6C6254';
-  ctx.font = '500 17px "PingFang SC", sans-serif';
+  ctx.font = 'normal 17px "PingFang SC", sans-serif';
   ctx.fillText('最佳拍档', 92, detailY + 272);
   ctx.fillStyle = '#2A7053';
   ctx.font = 'bold 22px "Noto Serif SC", serif';
   ctx.fillText(params.soulmate, 92, detailY + 304);
 
   ctx.fillStyle = '#6C6254';
-  ctx.font = '500 17px "PingFang SC", sans-serif';
+  ctx.font = 'normal 17px "PingFang SC", sans-serif';
   ctx.fillText('宿命天敌', W / 2 + 20, detailY + 272);
   ctx.fillStyle = '#9E2623';
   ctx.font = 'bold 22px "Noto Serif SC", serif';
@@ -217,11 +221,11 @@ export async function shareOrDownloadMbtiCard(params: {
   );
 
   ctx.fillStyle = '#584F42';
-  ctx.font = '500 18px "PingFang SC", sans-serif';
+  ctx.font = 'normal 18px "PingFang SC", sans-serif';
   ctx.fillText('对弈自动生成专属棋风画像与复盘报告', 274, footY + 116, W - 320);
 
   ctx.fillStyle = '#9A6316';
-  ctx.font = '600 17px "Noto Serif SC", serif';
+  ctx.font = 'bold 17px "Noto Serif SC", serif';
   ctx.fillText('象棋X · 中国象棋', 274, footY + 160);
 
   return exportCanvasCompat(

@@ -266,37 +266,128 @@ export async function readClipboardTextCrossPlatform(): Promise<string> {
   throw new Error('Clipboard read unavailable');
 }
 
+function extractWeappErrMsg(err: unknown): string {
+  if (!err) return '';
+  if (typeof err === 'string') return err;
+  if (err instanceof Error) return err.message || '';
+  const obj = err as { errMsg?: unknown; message?: unknown };
+  if (typeof obj.errMsg === 'string') return obj.errMsg;
+  if (typeof obj.message === 'string') return obj.message;
+  try {
+    return JSON.stringify(err);
+  } catch {
+    return '';
+  }
+}
+
+function ensureWeappLocalImagePath(tempFilePathOrDataUrl: string, filename: string): string {
+  if (!tempFilePathOrDataUrl.startsWith('data:image/')) {
+    return tempFilePathOrDataUrl;
+  }
+  const fsMgr = Taro.getFileSystemManager();
+  const wxGlobal = globalThis as unknown as { wx?: { env?: { USER_DATA_PATH?: string } } };
+  const baseDir = wxGlobal.wx?.env?.USER_DATA_PATH || Taro.env.USER_DATA_PATH || '';
+  const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const filePath = `${baseDir}/${Date.now()}_${safeName}`;
+  const base64Body = tempFilePathOrDataUrl.split(',')[1] || '';
+  fsMgr.writeFileSync(filePath, base64Body, 'base64');
+  return filePath;
+}
+
+async function openWeappShareImageFallback(filePath: string): Promise<boolean> {
+  const taroAny = Taro as unknown as {
+    showShareImageMenu?: (opts: { path: string }) => Promise<unknown>;
+  };
+  if (typeof taroAny.showShareImageMenu === 'function') {
+    try {
+      await taroAny.showShareImageMenu({ path: filePath });
+      return true;
+    } catch (err: unknown) {
+      const msg = extractWeappErrMsg(err).toLowerCase();
+      if (msg.includes('cancel')) {
+        return false;
+      }
+    }
+  }
+  try {
+    await Taro.previewImage({
+      current: filePath,
+      urls: [filePath],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function tryWeappSaveWithOpenSetting(filePath: string): Promise<boolean> {
+  const res = await Taro.showModal({
+    title: '需要相册权限',
+    content: '请在设置中开启「添加到相册」权限以直接保存，或点击「菜单保存」通过微信图片菜单保存/转发。',
+    confirmText: '前往开启',
+    cancelText: '菜单保存',
+  });
+  if (!res.confirm) {
+    return await openWeappShareImageFallback(filePath);
+  }
+  try {
+    const settingRes = await Taro.openSetting();
+    if (settingRes.authSetting?.['scope.writePhotosAlbum']) {
+      await Taro.saveImageToPhotosAlbum({ filePath });
+      Taro.showToast({ title: '已保存至系统相册', icon: 'success' });
+      return true;
+    }
+  } catch (retryErr: unknown) {
+    const retryMsg = extractWeappErrMsg(retryErr).toLowerCase();
+    if (retryMsg.includes('cancel')) return false;
+  }
+  return await openWeappShareImageFallback(filePath);
+}
+
 export async function saveImageToAlbumCrossPlatform(
   tempFilePathOrDataUrl: string,
   filename = 'xiangqix-poster.png'
 ): Promise<boolean> {
   if (isWeappEnv()) {
+    let filePath = '';
     try {
-      let filePath = tempFilePathOrDataUrl;
-      if (tempFilePathOrDataUrl.startsWith('data:image/')) {
-        const fsMgr = Taro.getFileSystemManager();
-        const wxGlobal = globalThis as unknown as { wx?: { env?: { USER_DATA_PATH?: string } } };
-        const dir = wxGlobal.wx?.env?.USER_DATA_PATH || Taro.env.USER_DATA_PATH || '';
-        filePath = `${dir}/${Date.now()}_${filename}`;
-        const base64Body = tempFilePathOrDataUrl.split(',')[1] || '';
-        fsMgr.writeFileSync(filePath, base64Body, 'base64');
+      filePath = ensureWeappLocalImagePath(tempFilePathOrDataUrl, filename);
+    } catch (err: unknown) {
+      console.warn('[taroAdapter] write temp poster failed:', err);
+      return false;
+    }
+
+    try {
+      const setting = await Taro.getSetting();
+      if (setting.authSetting?.['scope.writePhotosAlbum'] === false) {
+        return await tryWeappSaveWithOpenSetting(filePath);
       }
+    } catch {
+      // getSetting 失败时不阻塞直接尝试保存
+    }
+
+    try {
       await Taro.saveImageToPhotosAlbum({ filePath });
       Taro.showToast({ title: '已保存至系统相册', icon: 'success' });
       return true;
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : JSON.stringify(err || '');
-      if (msg.includes('auth deny') || msg.includes('authorize')) {
-        const res = await Taro.showModal({
-          title: '需要相册权限',
-          content: '请在设置中允许象棋X保存战报海报到您的手机相册',
-          confirmText: '前往开启',
-        });
-        if (res.confirm) {
-          await Taro.openSetting();
-        }
+      const msg = extractWeappErrMsg(err).toLowerCase();
+      if (msg.includes('cancel')) {
+        return false;
       }
-      return false;
+      // 微信小程序隐私协议未声明相册写入权限或用户拒绝隐私弹窗：直接走免权限系统图片菜单兜底
+      if (msg.includes('privacy')) {
+        return await openWeappShareImageFallback(filePath);
+      }
+      if (
+        msg.includes('auth deny') ||
+        msg.includes('authorize') ||
+        msg.includes('deny') ||
+        msg.includes('scope')
+      ) {
+        return await tryWeappSaveWithOpenSetting(filePath);
+      }
+      return await openWeappShareImageFallback(filePath);
     }
   }
 

@@ -62,12 +62,15 @@ export const PosterPreviewModal: React.FC = () => {
       }
     }
 
-    const saved = await saveImageToAlbumCrossPlatform(poster.dataUrl, poster.filename);
+    const saved = await saveImageToAlbumCrossPlatform(
+      poster.tempFilePath || poster.dataUrl,
+      poster.filename
+    );
     if (process.env.TARO_ENV === 'weapp') {
       setSaveNotice(
         saved
-          ? '已保存至微信系统相册'
-          : '未能自动保存，请开启相册权限或长按海报图转发好友'
+          ? '已保存或已打开微信图片保存/转发菜单'
+          : '已取消保存，也可长按上方海报图直接保存或转发'
       );
       return;
     }
@@ -175,7 +178,7 @@ export const PosterPreviewModal: React.FC = () => {
               className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5 shrink-0" />
-              <span>{env.isNativeApp ? '存入手机相册' : '下载高清原图'}</span>
+              <span>{process.env.TARO_ENV === 'weapp' || env.isNativeApp ? '保存至相册' : '下载高清原图'}</span>
             </button>
             <button
               type="button"

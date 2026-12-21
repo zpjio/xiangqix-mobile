@@ -152,7 +152,17 @@ export async function drawPosterCodeBox(
       return true;
     }
   }
-  await drawQrToContext(ctx, opts.qrUrl, opts.x, opts.y, opts.size, opts.dark, opts.light);
+  try {
+    await drawQrToContext(ctx, opts.qrUrl, opts.x, opts.y, opts.size, opts.dark, opts.light);
+  } catch (err) {
+    console.warn('[canvasKit] drawQrToContext failed:', err);
+    ctx.fillStyle = opts.light;
+    roundRectPath(ctx, opts.x, opts.y, opts.size, opts.size, 14);
+    ctx.fill();
+    ctx.strokeStyle = opts.dark;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
   return false;
 }
 
@@ -201,16 +211,37 @@ function writeWeappPosterTempFile(dataUrl: string, filename: string): string | u
   }
 }
 
+function canvasToDataUrlCompat(canvas: HTMLCanvasElement): string {
+  const toDataURL = (canvas as unknown as { toDataURL?: (type?: string, quality?: number) => string }).toDataURL;
+  if (typeof toDataURL !== 'function') {
+    throw new Error('当前环境不支持离屏画布导出');
+  }
+  try {
+    const png = toDataURL.call(canvas, 'image/png');
+    if (typeof png === 'string' && png.startsWith('data:image/')) {
+      return png;
+    }
+  } catch (err) {
+    console.warn('[canvasKit] toDataURL(image/png) failed, falling back to jpeg:', err);
+  }
+  try {
+    const jpeg = toDataURL.call(canvas, 'image/jpeg', 0.92);
+    if (typeof jpeg === 'string' && jpeg.startsWith('data:image/')) {
+      return jpeg;
+    }
+  } catch (err) {
+    console.warn('[canvasKit] toDataURL(image/jpeg) failed:', err);
+  }
+  throw new Error('海报图片导出失败');
+}
+
 export async function exportCanvasCompat(
   canvas: HTMLCanvasElement,
   filename: string,
   title: string
 ): Promise<'shared' | 'downloaded'> {
   if (process.env.TARO_ENV === 'weapp' || typeof document === 'undefined' || typeof canvas.toBlob !== 'function') {
-    const dataUrl = (canvas as unknown as { toDataURL: (t?: string) => string }).toDataURL('image/png');
-    if (!dataUrl || !dataUrl.startsWith('data:image/')) {
-      throw new Error('海报图片导出失败');
-    }
+    const dataUrl = canvasToDataUrlCompat(canvas);
     const tempFilePath = writeWeappPosterTempFile(dataUrl, filename);
     openPosterPreviewModal({ dataUrl, tempFilePath, filename, title });
     return 'shared';
@@ -379,6 +410,27 @@ async function triggerShareOrDownloadBlob(blob: Blob, filename: string, title: s
   return 'downloaded';
 }
 
+function measureCanvasTextWidthSafe(ctx: CanvasRenderingContext2D, text: string): number {
+  if (!text) return 0;
+  try {
+    if (typeof ctx.measureText === 'function') {
+      const measured = ctx.measureText(text)?.width;
+      if (typeof measured === 'number' && Number.isFinite(measured) && measured > 0) {
+        return measured;
+      }
+    }
+  } catch {
+    // 微信小程序部分基础库 OffscreenCanvas.measureText 可能异常，降级为字号估算
+  }
+  const fontMatch = /(\d+(?:\.\d+)?)px/.exec(String(ctx.font || ''));
+  const fontSize = fontMatch ? Number(fontMatch[1]) : 18;
+  let est = 0;
+  for (const ch of text) {
+    est += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? fontSize : fontSize * 0.56;
+  }
+  return est;
+}
+
 export function drawWrappedCanvasText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -387,11 +439,13 @@ export function drawWrappedCanvasText(
   maxWidth: number,
   lineHeight: number
 ): number {
+  const safeText = String(text ?? '');
+  if (!safeText) return y;
   let line = '';
   let curY = y;
-  for (const ch of text) {
+  for (const ch of safeText) {
     const testLine = line + ch;
-    if (ctx.measureText(testLine).width > maxWidth && line.length > 0) {
+    if (measureCanvasTextWidthSafe(ctx, testLine) > maxWidth && line.length > 0) {
       ctx.fillText(line, x, curY);
       line = ch;
       curY += lineHeight;
