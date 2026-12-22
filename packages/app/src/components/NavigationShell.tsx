@@ -267,7 +267,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
           </nav>
 
           {/* 右：仅保留当前页情境轻按钮（如首页未签到领积分 / 桌面端电脑续拆），撤除全局设置齿轮 */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="ml-auto lg:ml-0 flex items-center gap-2 shrink-0">
             {!isOnline && (
               <span className="hidden min-[390px]:inline text-xs font-medium xq-text-muted whitespace-nowrap mr-0.5">
                 离线

@@ -6,6 +6,7 @@ import {
   openIncomingAssessmentInvite,
   openIncomingMbtiModal,
 } from '@/store/appStore';
+import { setMineTabActive } from '@/store/navUiStore';
 
 let lastIncomingQuerySignature = '';
 let lastIncomingQueryAt = 0;
@@ -45,6 +46,7 @@ export function handleIncomingWeappQuery(
   trackShareInbound(q, launchScene);
 
   if (!hasActionableTarget) return;
+  setMineTabActive(false);
 
   const now = Date.now();
   if (signature === lastIncomingQuerySignature && now - lastIncomingQueryAt < 2500) {

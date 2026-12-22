@@ -8,10 +8,11 @@ import {
   Monitor,
   PenTool,
   RotateCcw,
+  Settings,
   Sparkles,
   Swords,
 } from 'lucide-react';
-import { setActiveTab } from '@/store/appStore';
+import { setActiveTab, setSettingsOpen } from '@/store/appStore';
 import { setStudioReturnTab } from '@/store/navUiStore';
 import { BottomSheetModal } from '../ui';
 
@@ -202,6 +203,14 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
             >
               <Monitor className="w-4 h-4 shrink-0" />
               <span>电脑续拆</span>
+            </button>
+            <button
+              type="button"
+              onClick={bind(() => setSettingsOpen(true))}
+              className={`${actionClass} col-span-2 xq-btn-secondary font-medium`}
+            >
+              <Settings className="w-4 h-4 shrink-0" />
+              <span>音效与外观设置</span>
             </button>
             {canExportKillPoster && (
               <button
