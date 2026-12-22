@@ -76,18 +76,31 @@ export default defineConfig<'webpack5'>(async (merge) => {
               },
               { from: 'src/assets/audio/', to: 'dist/weapp/assets/audio/' },
               { from: 'src/assets/logo.png', to: 'dist/weapp/assets/logo.png' },
+              // 共享特效精灵图（3套主题 MD5 字节完全一致，主包仅存 1 份 ~41KB，三份分包共用）
+              {
+                from: 'src/board-skins/atlases/xuan-rosewood--kaiti-serif--s--coords--x1/fx-simp-1x.png',
+                to: 'dist/weapp/assets/atlases/shared/fx-simp-1x.png',
+              },
+              {
+                from: 'src/board-skins/atlases/xuan-rosewood--kaiti-serif--t--coords--x1/fx-trad-1x.png',
+                to: 'dist/weapp/assets/atlases/shared/fx-trad-1x.png',
+              },
               // Craft Chromium-baked sRGB atlases (pixel lock) — per board subpackage.
+              // 排除已编译进 JS 的 manifest JSON（~288KB）与已提至主包共享的 fx-*.png（~372KB）
               {
                 from: 'src/board-skins/atlases/',
                 to: 'dist/weapp/packagePlay/assets/atlases/',
+                ignore: ['**/xiangqi-atlas-manifest.json', '**/fx-*.png'],
               },
               {
                 from: 'src/board-skins/atlases/',
                 to: 'dist/weapp/packageOpening/assets/atlases/',
+                ignore: ['**/xiangqi-atlas-manifest.json', '**/fx-*.png'],
               },
               {
                 from: 'src/board-skins/atlases/',
                 to: 'dist/weapp/packageStudio/assets/atlases/',
+                ignore: ['**/xiangqi-atlas-manifest.json', '**/fx-*.png'],
               },
             ]
           : []),
@@ -180,7 +193,7 @@ export default defineConfig<'webpack5'>(async (merge) => {
         // 校准性能预算以适配已知的大体积静态/按需资产（而非关闭提示）：
         // - 最大 JS chunk ~845 KiB（PlayWorkspace 等重功能页按需 chunk）
         // - app 入口合计 ~737 KiB
-        // - 静态资产：xiangqix_engine.wasm 528 KiB、logo-1024.png 419 KiB
+        // - 静态资产：xiangqix_engine.wasm 528 KiB
         // 预算留约 8% 余量；超过即说明有新增未拆分的体积回归，仍会告警。
         chain.performance
           .hints('warning')

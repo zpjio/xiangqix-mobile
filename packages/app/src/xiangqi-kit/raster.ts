@@ -36,17 +36,18 @@ export {
 } from './raster/atlasLoader';
 export type { PrebakedAtlasInput } from './raster/atlasLoader';
 
+export { compositeXiangqiFrame } from './raster/atlasCompositor';
+export type { CompositeFrameParams } from './raster/atlasCompositor';
+
 export {
   DRIFT_PROFILES,
-  compositeXiangqiFrame,
   computePixelDiffReport,
   renderPlatformDriftComparisonFrame,
-} from './raster/atlasCompositor';
+} from './raster/driftDiagnostics';
 export type {
-  CompositeFrameParams,
   PixelDiffReport,
   PlatformDriftProfile,
-} from './raster/atlasCompositor';
+} from './raster/driftDiagnostics';
 
 export {
   buildCrossPlatformZipBlob,
