@@ -3,6 +3,7 @@ import { PropsWithChildren, useEffect } from 'react';
 import Taro, { useDidHide, useDidShow, useLaunch } from '@tarojs/taro';
 import { getTaroSystemSafeInsets, initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import { engineClient } from '@/adapters/engineClient';
+import { syncWeappSubscribeTemplatesFromServer } from '@/adapters/weappSubscribe';
 import {
   attemptSilentWeappLogin,
   flushStorePersistence,
@@ -54,7 +55,7 @@ export default function App({ children }: PropsWithChildren) {
       document.documentElement?.setAttribute?.('data-perf-tier', 'low');
     }
 
-    // 首屏渲染完毕后在后台静默恢复登录态；引擎 WASM Worker 在非棋盘首页延后预热，避免抢占首屏主线程
+    // 首屏渲染完毕后在后台静默恢复登录态与动态订阅模板；引擎 WASM Worker 在非棋盘首页延后预热，避免抢占首屏主线程
     const launchPath = String(options?.path || '');
     const isBoardLaunch =
       launchPath.includes('packagePlay') ||
@@ -63,6 +64,7 @@ export default function App({ children }: PropsWithChildren) {
     setTimeout(() => {
       if (process.env.TARO_ENV === 'weapp') {
         void attemptSilentWeappLogin();
+        void syncWeappSubscribeTemplatesFromServer();
       }
       if (isBoardLaunch) {
         engineClient.warmup();

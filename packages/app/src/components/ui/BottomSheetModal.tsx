@@ -190,6 +190,12 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       } justify-center animate-backdrop-fade ${IS_WEAPP ? '' : 'backdrop-blur-[2px]'}`}
       style={{
         backgroundColor: 'var(--xq-bg-backdrop)',
+        boxSizing: 'border-box',
+        ...(IS_WEAPP
+          ? {
+              paddingTop: 'calc(var(--xq-status-bar-top, 0px) + 52px)',
+            }
+          : {}),
         opacity: IS_WEAPP && weappDragOffsetY > 0 ? Math.max(0.25, 1 - weappDragOffsetY / 320) : 1,
         transition: IS_WEAPP && weappIsDragging ? 'none' : 'opacity 200ms ease-out',
       }}
@@ -199,7 +205,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
         ref={sheetRef}
         className={`w-full ${maxWidthClass} ${
           alignMobileCenter ? 'rounded-2xl' : 'rounded-t-3xl sm:rounded-2xl'
-        } max-h-[90dvh] flex flex-col xq-float animate-sheet-up overflow-hidden`}
+        } ${IS_WEAPP ? 'max-h-full' : 'max-h-[90dvh]'} flex flex-col xq-float animate-sheet-up overflow-hidden`}
         style={
           !alignMobileCenter
             ? {
