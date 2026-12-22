@@ -292,6 +292,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     redName?: string;
     blackName?: string;
     board: BoardMatrix;
+    allowMystery?: boolean;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const visionInputRef = useRef<HTMLInputElement | null>(null);
@@ -1425,13 +1426,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       onOpenDesktopHandoff(buildStudioHandoffPayload());
                     } else {
                       setShareTarget({
-                        title: '自摆局面',
+                        title: visionImageUrl ? '识盘局面' : '自摆局面',
                         subtitle: `${setupTurn === 'red' ? '红方先走' : '黑方先走'} · 扫码直达拆招`,
                         fen: setupFen,
                         movesIccs: [],
                         redName: '红方',
                         blackName: '黑方',
                         board: setupBoard,
+                        allowMystery: Boolean(visionImageUrl),
                       });
                     }
                   }}
@@ -1945,7 +1947,12 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           onAssignGameFolder={onAssignGameFolder}
           onTriggerSync={onTriggerSync}
           onOpenLogin={onOpenLogin}
-          onShareGame={(target) => setShareTarget(target)}
+          onShareGame={(target) =>
+            setShareTarget({
+              ...target,
+              allowMystery: target.movesIccs.length > 0,
+            })
+          }
         />
       )}
 
@@ -2084,13 +2091,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     onOpenDesktopHandoff(buildStudioHandoffPayload());
                   } else {
                     setShareTarget({
-                      title: '自摆局面',
+                      title: visionImageUrl ? '识盘局面' : '自摆局面',
                       subtitle: `${setupTurn === 'red' ? '红方先走' : '黑方先走'} · 扫码直达拆招`,
                       fen: setupFen,
                       movesIccs: [],
                       redName: '红方',
                       blackName: '黑方',
                       board: setupBoard,
+                      allowMystery: Boolean(visionImageUrl),
                     });
                   }
                 }}
@@ -2119,7 +2127,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             board={shareTarget.board}
             boardMaterial={prefs.boardMaterial}
             rankLabel={currentRankName}
-            allowMysteryToggle
+            allowMysteryToggle={Boolean(shareTarget.allowMystery)}
             onClose={() => setShareTarget(null)}
           />
         </Suspense>

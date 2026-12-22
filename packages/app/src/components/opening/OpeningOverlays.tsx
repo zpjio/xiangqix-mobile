@@ -246,7 +246,7 @@ export const OpeningOverlays: React.FC<OpeningOverlaysProps> = ({
             flipped={flipped}
             boardMaterial={boardMaterial}
             rankLabel={rankLabel}
-            allowMysteryToggle
+            allowMysteryToggle={libraryShareTarget.movesIccs.length > 0}
             onClose={onCloseLibraryShare}
           />
         </Suspense>
