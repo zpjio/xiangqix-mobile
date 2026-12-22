@@ -136,7 +136,7 @@ export async function shareOrDownloadThreeStepKillPoster(
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 32px "Noto Serif SC", serif';
-  ctx.fillText(payload.title || '象棋X · 三步连环绝杀图谱', 128, 78, W - 180);
+  ctx.fillText(payload.title || '三步连环绝杀图谱', 128, 78, W - 180);
 
   ctx.fillStyle = '#6C6254';
   ctx.font = '500 20px "Plus Jakarta Sans", "PingFang SC", sans-serif';
@@ -244,7 +244,7 @@ export async function shareOrDownloadThreeStepKillPoster(
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 26px "Noto Serif SC", serif';
   ctx.fillText(
-    usedSunCode ? '微信长按小程序码 · 复刻此杀局' : '扫码复刻此杀局 · 亲自拆招',
+    usedSunCode ? '长按识别 · 复刻这步杀局' : '扫码复刻这步杀局',
     292,
     footY + 82,
     W - 330
@@ -253,9 +253,7 @@ export async function shareOrDownloadThreeStepKillPoster(
   ctx.fillStyle = '#584F42';
   ctx.font = '500 19px "PingFang SC", sans-serif';
   ctx.fillText(
-    `${payload.rankName || '象棋X 棋友'}  ·  ${
-      usedSunCode ? '长按识别小程序码即刻入局' : '扫码查看棋盘并复盘拆招'
-    }`,
+    `${payload.rankName || '象棋棋友'}  ·  点开直接摆盘拆解`,
     292,
     footY + 126,
     W - 350

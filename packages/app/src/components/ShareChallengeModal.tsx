@@ -5,9 +5,11 @@ import { BoardMaterial } from '@xiangqix/core';
 import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import {
   renderQrDataUrlCrossPlatform,
+  renderWeappShareBoardCover,
   resolvePosterShareCode,
   shareOrDownloadDuelPoster,
 } from '@/adapters/shareCardCanvas';
+import { trackShareOutbound } from '@/adapters/shareAnalytics';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import {
   useWeappSubscribeSceneConfigured,
@@ -101,6 +103,34 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   }, [open, fen, movesIccs, flipped, title, redName, blackName, shareMode, isMystery, hintIdea]);
 
   const sideToMove = useMemo(() => (fen.trim().split(/\s+/)[1] === 'b' ? '黑先' : '红先'), [fen]);
+  const [weappCoverUrl, setWeappCoverUrl] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!open || process.env.TARO_ENV !== 'weapp') {
+      setWeappCoverUrl(undefined);
+      return;
+    }
+    let cancelled = false;
+    void renderWeappShareBoardCover({
+      board,
+      flipped,
+      themeId: resolveXiangqiThemeId(undefined, boardMaterial),
+      useTraditionalChar,
+      badge: isMystery ? `${sideToMove}破局` : '棋局拆招',
+      headline: title || (isMystery ? '悬念残局' : '精彩对局'),
+      subline: isMystery ? '隐藏答案 · 独立破局' : '打开即看当前盘面',
+      accent: isMystery ? 'crimson' : 'gold',
+    })
+      .then((filePath) => {
+        if (!cancelled) setWeappCoverUrl(filePath);
+      })
+      .catch(() => {
+        if (!cancelled) setWeappCoverUrl(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, board, flipped, boardMaterial, useTraditionalChar, isMystery, sideToMove, title]);
 
   useEffect(() => {
     if (!open || !shareInfo.token) {
@@ -112,11 +142,13 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
         ? `${title}，${sideToMove}你能几步破局？`
         : `这盘「${title}」有点意思，帮我看看怎么走`,
       path: `/pages/index/index?xqx=${encodeURIComponent(shareInfo.token)}`,
+      imageUrl: weappCoverUrl,
+      source: isMystery ? 'mystery_card' : 'duel_card',
     });
     return () => {
       setActiveWeappSharePayload(null);
     };
-  }, [open, isMystery, title, sideToMove, shareInfo.token]);
+  }, [open, isMystery, title, sideToMove, shareInfo.token, weappCoverUrl]);
 
   // 二维码使用紧凑令牌（长局仅编入当前局面 FEN，避免 180px 码点过密无法识别）
   const compactQrToken = useMemo(() => {
@@ -202,6 +234,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
         fen,
         useTraditionalChar,
       });
+      trackShareOutbound(isMystery ? 'mystery_card' : 'duel_card', 'poster');
     } finally {
       setExportingPoster(false);
     }

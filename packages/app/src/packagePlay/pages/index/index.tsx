@@ -1,5 +1,9 @@
 import { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
-import { getActiveWeappSharePayload, getActiveWeappTimelineShare } from '@/adapters/weappShareContext';
+import {
+  buildDefaultWeappSharePayload,
+  getActiveWeappSharePayload,
+  getActiveWeappTimelineShare,
+} from '@/adapters/weappShareContext';
 import { PlayWorkspace } from '@/components/PlayWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
@@ -36,10 +40,7 @@ export default function PackagePlayPage() {
   useShareAppMessage(() => {
     const active = getActiveWeappSharePayload();
     if (active) return active;
-    return {
-      title: '来下一盘象棋切磋一下？',
-      path: '/pages/index/index',
-    };
+    return buildDefaultWeappSharePayload('来下一盘象棋切磋一下？', '/pages/index/index', 'page_default');
   });
 
   useShareTimeline(() => getActiveWeappTimelineShare('来下一盘象棋切磋一下？'));

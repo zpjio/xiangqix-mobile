@@ -9,6 +9,7 @@ import {
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import { ChessStyleProfile, RankProfile } from '@xiangqix/core';
 import { shareOrDownloadMbtiCard } from '@/adapters/shareCardCanvas';
+import { trackShareOutbound } from '@/adapters/shareAnalytics';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { BottomSheetModal } from './ui';
 
@@ -57,6 +58,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
     setActiveWeappSharePayload({
       title: `测了下我的象棋棋风是「${archetype.title}」(${archetype.code})，来看看你是哪种？`,
       path: '/pages/index/index',
+      source: 'mbti_card',
     });
     return () => {
       setActiveWeappSharePayload(null);
@@ -103,6 +105,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
         elo: rankProfile.elo,
         gamesSampled: styleProfile.gamesSampled,
       });
+      trackShareOutbound('mbti_card', 'poster');
       setShareNote(
         process.env.TARO_ENV === 'weapp'
           ? '已生成高清棋风名片，可直接转发好友或保存相册'

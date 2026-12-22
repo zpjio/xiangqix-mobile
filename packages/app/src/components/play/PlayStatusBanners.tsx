@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Button as TaroButton } from '@tarojs/components';
 import {
   AlertTriangle,
@@ -14,8 +14,12 @@ import {
   Star,
   X,
 } from 'lucide-react';
+import { parseFen } from '@xiangqix/core';
+import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import type { BestMoveExplanation, EngineEvaluation, GameEndState, MoveRecord } from '@xiangqix/core';
+import { renderWeappShareBoardCover } from '@/adapters/shareCardCanvas';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
+import { useAppStoreSelector } from '@/store/appStore';
 
 export interface PendingBlunderGuard {
   fromRow: number;
@@ -520,6 +524,43 @@ export const EndgameSummaryBanner: React.FC<{
 
   const isWin = endState.winner === humanCamp;
   const isHighlightGame = isWin || (analysisDigest !== null && analysisDigest.primaryAccuracy >= 85);
+  const boardMaterial = useAppStoreSelector((s) => s.prefs.boardMaterial);
+  const useTraditionalChar = useAppStoreSelector((s) => s.prefs.useTraditionalChar !== false);
+  const [endgameCoverUrl, setEndgameCoverUrl] = useState<string | undefined>(undefined);
+  const finalFen = reviewedMoves && reviewedMoves.length > 0 ? reviewedMoves[reviewedMoves.length - 1]?.fenAfter : undefined;
+
+  useEffect(() => {
+    if (process.env.TARO_ENV !== 'weapp' || !finalFen || movesLength <= 0) {
+      setEndgameCoverUrl(undefined);
+      return;
+    }
+    let cancelled = false;
+    try {
+      const parsed = parseFen(finalFen);
+      const rounds = Math.max(1, Math.ceil(movesLength / 2));
+      void renderWeappShareBoardCover({
+        board: parsed.board,
+        flipped: humanCamp === 'black',
+        themeId: resolveXiangqiThemeId(undefined, boardMaterial),
+        useTraditionalChar,
+        badge: analysisDigest ? `精准度 ${analysisDigest.primaryAccuracy}%` : isWin ? '对局获胜' : '精彩对局',
+        headline: endState.label,
+        subline: `${rounds} 回合 · ${endState.detail}`,
+        accent: isWin ? 'jade' : 'gold',
+      })
+        .then((filePath) => {
+          if (!cancelled) setEndgameCoverUrl(filePath);
+        })
+        .catch(() => {
+          if (!cancelled) setEndgameCoverUrl(undefined);
+        });
+    } catch {
+      setEndgameCoverUrl(undefined);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [finalFen, movesLength, humanCamp, boardMaterial, useTraditionalChar, analysisDigest, isWin, endState.label, endState.detail]);
 
   useEffect(() => {
     if (movesLength <= 0) {
@@ -538,11 +579,13 @@ export const EndgameSummaryBanner: React.FC<{
     setActiveWeappSharePayload({
       title: shareTitle,
       path: '/pages/index/index',
+      imageUrl: endgameCoverUrl,
+      source: 'endgame_share',
     });
     return () => {
       setActiveWeappSharePayload(null);
     };
-  }, [movesLength, isWin, analysisDigest]);
+  }, [movesLength, isWin, analysisDigest, endgameCoverUrl]);
 
   return (
     <div
