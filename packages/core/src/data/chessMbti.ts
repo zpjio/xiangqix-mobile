@@ -410,3 +410,55 @@ export function updateStyleProfileFromGame(
     updatedAt: Date.now(),
   };
 }
+
+export function getChessMbtiArchetypeByCode(code?: string | null): ChessMbtiArchetype | null {
+  if (!code) return null;
+  const normalized = code.trim().toUpperCase();
+  if (!/^[AD][TS][RC][FM]$/.test(normalized)) return null;
+  return ARCHETYPE_MAP[normalized] || null;
+}
+
+export interface ChessMbtiCompatibility {
+  relation: 'soulmate' | 'nemesis' | 'same' | 'complementary';
+  label: string;
+  summary: string;
+}
+
+export function evaluateChessMbtiCompatibility(
+  self: ChessMbtiArchetype,
+  other: ChessMbtiArchetype
+): ChessMbtiCompatibility {
+  if (self.code === other.code) {
+    return {
+      relation: 'same',
+      label: '同道知音',
+      summary: `你俩同属「${self.title}」，棋路节奏高度同频，拆棋最容易想到一块去。`,
+    };
+  }
+  if (self.soulmate.startsWith(other.code) || other.soulmate.startsWith(self.code)) {
+    return {
+      relation: 'soulmate',
+      label: '最佳拍档',
+      summary: `「${self.title}」与「${other.title}」攻守互补，联手拆局或互练残局效率拉满。`,
+    };
+  }
+  if (self.nemesis.startsWith(other.code) || other.nemesis.startsWith(self.code)) {
+    return {
+      relation: 'nemesis',
+      label: '宿命天敌',
+      summary: `「${self.title}」遇上「${other.title}」棋风天然相克，真杀一盘绝对火星四溅。`,
+    };
+  }
+  let sharedAxes = 0;
+  for (let i = 0; i < 4; i++) {
+    if (self.code[i] === other.code[i]) sharedAxes++;
+  }
+  return {
+    relation: 'complementary',
+    label: sharedAxes >= 2 ? '棋逢对手' : '风格反差',
+    summary:
+      sharedAxes >= 2
+        ? `你与「${other.title}」有 ${sharedAxes} 个维度契合，实战切磋最能互相涨棋。`
+        : `你与「${other.title}」棋路截然不同，互换视角复盘能照出彼此盲区。`,
+  };
+}

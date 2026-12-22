@@ -1,4 +1,3 @@
-import { setActiveWeappShareReferralCode } from '@/adapters/weappShareContext';
 import { useRef, useSyncExternalStore } from 'react';
 import Taro from '@tarojs/taro';
 import {
@@ -129,6 +128,7 @@ export interface AppStoreState {
     target: 'archive';
   } | null;
   handoffPayload: DesktopHandoffPayload | null;
+  incomingMbtiCode: string | null;
   pointsInsufficientPrompt: PointsInsufficientPrompt | null;
   pointsToast: { id: number; text: string } | null;
 }
@@ -222,11 +222,7 @@ let state: AppStoreState = {
   progress: initialProgress,
   recentGames: loadRecentGames(),
   accountSession: initialAccountSession,
-  cloudEntitlements: (() => {
-    const cached = getCachedEntitlements();
-    setActiveWeappShareReferralCode(cached?.referralCode);
-    return cached;
-  })(),
+  cloudEntitlements: getCachedEntitlements(),
   cloudSyncError: null,
   settingsOpen: false,
   accountDrawerOpen: false,
@@ -239,6 +235,7 @@ let state: AppStoreState = {
   challengeShortcut: null,
   studioShortcut: null,
   handoffPayload: null,
+  incomingMbtiCode: null,
   pointsInsufficientPrompt: null,
   pointsToast: null,
 };
@@ -558,13 +555,13 @@ export function handleCanConsumeFeature(params: {
   );
 }
 
-export function handleConsumeFeatureDetailed(params: {
+export function handleConsumeFeature(params: {
   feature: 'ai_hint' | 'game_review' | 'puzzle_hint';
   gameFingerprint?: string;
   isExemptFree?: boolean;
   exemptReason?: string;
   customTitle?: string;
-}) {
+}): boolean {
   const res = consumeFeaturePoints(
     state.progress.pointsWallet,
     {
@@ -575,7 +572,10 @@ export function handleConsumeFeatureDetailed(params: {
     },
     state.dayKey || getLocalDateKey()
   );
-  if (res.allowed && res.nextWallet !== state.progress.pointsWallet) {
+  if (!res.allowed) {
+    return false;
+  }
+  if (res.nextWallet !== state.progress.pointsWallet) {
     const nextProgress: UserProgress = {
       ...state.progress,
       pointsWallet: res.nextWallet,
@@ -583,17 +583,7 @@ export function handleConsumeFeatureDetailed(params: {
     setState({ progress: nextProgress });
     scheduleSaveProgress(nextProgress);
   }
-  return res;
-}
-
-export function handleConsumeFeature(params: {
-  feature: 'ai_hint' | 'game_review' | 'puzzle_hint';
-  gameFingerprint?: string;
-  isExemptFree?: boolean;
-  exemptReason?: string;
-  customTitle?: string;
-}): boolean {
-  return handleConsumeFeatureDetailed(params).allowed;
+  return true;
 }
 
 export function handleCompletePlayMatch(plyCount: number): void {
@@ -666,7 +656,22 @@ export function handleConsumeStudyLoad(): void {
   setState({ studyLoad: null });
 }
 
+export function openIncomingMbtiModal(code: string): void {
+  const normalized = code.trim().toUpperCase();
+  if (!/^[AD][TS][RC][FM]$/.test(normalized)) return;
+  setState({ incomingMbtiCode: normalized });
+}
+
+export function clearIncomingMbtiModal(): void {
+  setState({ incomingMbtiCode: null });
+}
+
 export function handleIncomingDuelUrl(urlOrToken: string): void {
+  const mbtiMatch = urlOrToken.trim().match(/^XQX1_MBTI_([A-Za-z]{4})$/i);
+  if (mbtiMatch) {
+    openIncomingMbtiModal(mbtiMatch[1]);
+    return;
+  }
   const duel = extractDuelFromTextOrUrl(urlOrToken);
   if (!duel) return;
   handleTransferToStudy({
@@ -1539,7 +1544,6 @@ export async function attemptSilentWeappLogin(): Promise<boolean> {
 
   void handleRefreshCloudState();
   void flushPendingWeappSubscriptions();
-  void flushPendingReferralCode();
   handleTriggerSync();
   return true;
 }
@@ -1580,7 +1584,6 @@ export function handleLoginSuccess(payload: {
 
   void handleRefreshCloudState();
   void flushPendingWeappSubscriptions();
-  void flushPendingReferralCode();
   handleTriggerSync();
 }
 
@@ -1682,7 +1685,6 @@ export async function handleRefreshCloudState(): Promise<void> {
         },
       };
     }
-    setActiveWeappShareReferralCode(nextEntitlements?.referralCode);
     setState({
       cloudEntitlements: nextEntitlements,
       accountSession: nextSession,
@@ -2074,47 +2076,6 @@ export function handleRemoveDevice(sessionIdOrDeviceId: string): void {
   }
 }
 
-const PENDING_REFERRAL_STORAGE_KEY = 'xiangqix:pending_referral_code:v1';
-const REFERRAL_CODE_PATTERN = /^[A-Za-z0-9_-]{4,32}$/;
-
-/**
- * 捕获落地链接或微信小程序 URL Link 带来的邀请码（?ref=REF-XXXX）。
- * 若当前已登录则立即静默尝试绑定；未登录时暂存，待登录成功后自动兑换并清理。
- */
-export function capturePendingReferralCode(raw?: string | null): void {
-  const clean = (raw || '').trim();
-  if (!clean || !REFERRAL_CODE_PATTERN.test(clean)) return;
-  try {
-    getCoreStorage().setItem(PENDING_REFERRAL_STORAGE_KEY, clean);
-  } catch {
-    // ignore storage failures
-  }
-  if (state.accountSession.isLoggedIn) {
-    void flushPendingReferralCode();
-  }
-}
-
-export async function flushPendingReferralCode(): Promise<void> {
-  if (!state.accountSession.isLoggedIn) return;
-  let code: string | null = null;
-  try {
-    code = getCoreStorage().getItem(PENDING_REFERRAL_STORAGE_KEY);
-    if (code) {
-      getCoreStorage().removeItem(PENDING_REFERRAL_STORAGE_KEY);
-    }
-  } catch {
-    return;
-  }
-  const clean = (code || '').trim();
-  if (!clean || !REFERRAL_CODE_PATTERN.test(clean)) return;
-  try {
-    await redeemMembershipCode(clean);
-    await handleRefreshCloudState();
-  } catch {
-    // 静默忽略已绑定、自邀或过期等常见错误，不打扰棋盘体验
-  }
-}
-
 export async function handleRedeemCode(code: string): Promise<RedeemResponse> {
   const res = await redeemMembershipCode(code);
   await handleRefreshCloudState();
@@ -2123,7 +2084,6 @@ export async function handleRedeemCode(code: string): Promise<RedeemResponse> {
 
 export function handleLogout(): void {
   authEpoch += 1;
-  setActiveWeappShareReferralCode(null);
   if (syncTimer) {
     clearTimeout(syncTimer);
     syncTimer = null;

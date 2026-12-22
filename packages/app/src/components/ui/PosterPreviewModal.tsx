@@ -126,7 +126,7 @@ export const PosterPreviewModal: React.FC = () => {
         >
           <div className="min-w-0">
             <div className="text-xs font-bold font-serif-sc xq-text-primary truncate">
-              {poster.title || '象棋X · 高清战报海报'}
+              {poster.title || '象棋X · 对局复盘长图'}
             </div>
             <div className="text-xs xq-text-secondary truncate">
               微信与手机 App 内可直接长按下方图片保存或转发

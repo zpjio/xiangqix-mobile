@@ -305,7 +305,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
             style={{ margin: 0, lineHeight: 'normal' }}
           >
             <Share2 className="w-4 h-4 shrink-0" />
-            <span>{isMystery ? '直接转发残局给微信好友' : '直接转发棋局给微信好友'}</span>
+            <span>{isMystery ? '考考微信棋友' : '发给微信棋友'}</span>
           </TaroButton>
         )}
 
@@ -380,10 +380,10 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           <ImageDown className="w-4 h-4" />
           <span>
             {exportingPoster
-              ? '正在合成海报…'
+              ? '生成图片中…'
               : isMystery
-              ? '生成悬念残局自测海报'
-              : '生成带二维码局面海报'}
+              ? '保存出题图'
+              : '保存局面图'}
           </span>
         </button>
       </div>

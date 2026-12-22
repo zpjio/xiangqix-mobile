@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Button as TaroButton } from '@tarojs/components';
 import { ArrowLeft, ArrowRight, Compass, ImageDown, RefreshCw, Share2, Sparkles, Swords } from 'lucide-react';
 import {
   applyQuizAnswersToProfile,
+  evaluateChessMbtiCompatibility,
   getChessMbtiArchetype,
+  getChessMbtiArchetypeByCode,
   MBTI_QUIZ_SCENARIOS,
   MbtiQuizOption,
 } from '@xiangqix/core/data/chessMbti';
@@ -15,6 +18,7 @@ import { BottomSheetModal } from './ui';
 
 interface ChessStyleModalProps {
   open: boolean;
+  inviterCode?: string | null;
   styleProfile: ChessStyleProfile;
   rankProfile: RankProfile;
   onUpdateStyleProfile: (next: ChessStyleProfile) => void;
@@ -23,6 +27,7 @@ interface ChessStyleModalProps {
 
 export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
   open,
+  inviterCode,
   styleProfile,
   rankProfile,
   onUpdateStyleProfile,
@@ -47,6 +52,11 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
   }, [open, styleProfile.quizCompleted, styleProfile.gamesSampled]);
 
   const archetype = useMemo(() => getChessMbtiArchetype(styleProfile), [styleProfile]);
+  const inviterArchetype = useMemo(() => getChessMbtiArchetypeByCode(inviterCode), [inviterCode]);
+  const compatibility = useMemo(
+    () => (inviterArchetype ? evaluateChessMbtiCompatibility(archetype, inviterArchetype) : null),
+    [archetype, inviterArchetype]
+  );
   const rankName = useMemo(() => getRankForElo(rankProfile.elo).current.name, [rankProfile.elo]);
 
   useEffect(() => {
@@ -56,8 +66,8 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
       return;
     }
     setActiveWeappSharePayload({
-      title: `测了下我的象棋棋风是「${archetype.title}」(${archetype.code})，来看看你是哪种？`,
-      path: '/pages/index/index',
+      title: `我是「${archetype.title}」(${archetype.code})，测测咱俩是搭档还是天敌？`,
+      path: `/pages/index/index?mbti=${encodeURIComponent(archetype.code)}`,
       source: 'mbti_card',
     });
     return () => {
@@ -161,6 +171,20 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
     >
       {mode === 'quiz' ? (
         <div className="flex flex-col gap-4">
+          {inviterArchetype && (
+            <div
+              className="px-3.5 py-2.5 rounded-xl border text-xs leading-relaxed"
+              style={{
+                backgroundColor: 'var(--xq-gold-soft-bg)',
+                borderColor: 'var(--xq-gold-border)',
+              }}
+            >
+              <span className="font-semibold xq-text-primary">
+                棋友的棋风是「{inviterArchetype.title}」({inviterArchetype.code})
+              </span>
+              <span className="xq-text-secondary"> · 答完 5 题，看看你俩是最佳拍档还是宿命天敌</span>
+            </div>
+          )}
           <div className="flex items-center justify-between text-xs xq-text-muted">
             <span>情景快测 · 30 秒解锁你的象棋人格</span>
             <span className="font-mono-tabular font-semibold xq-text-primary">
@@ -232,6 +256,37 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
         </div>
       ) : (
         <div className="flex flex-col gap-4">
+          {inviterArchetype && compatibility && (
+            <div
+              className="p-3.5 rounded-2xl border flex flex-col gap-1.5"
+              style={{
+                backgroundColor: 'var(--xq-gold-soft-bg)',
+                borderColor: 'var(--xq-gold-border)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold xq-text-primary">
+                  与棋友「{inviterArchetype.title}」的契合度
+                </span>
+                <span
+                  className="px-2 py-0.5 rounded-full text-xs font-bold shrink-0"
+                  style={{
+                    backgroundColor:
+                      compatibility.relation === 'nemesis'
+                        ? 'var(--xq-crimson-soft-bg)'
+                        : 'var(--xq-jade-soft-bg)',
+                    color:
+                      compatibility.relation === 'nemesis'
+                        ? 'var(--xq-eval-red)'
+                        : 'var(--xq-accent-jade)',
+                  }}
+                >
+                  {compatibility.label}
+                </span>
+              </div>
+              <p className="text-xs xq-text-secondary leading-relaxed">{compatibility.summary}</p>
+            </div>
+          )}
           {/* 单层主卡，不再多层套框 */}
           <div className="p-4 rounded-2xl xq-surface flex flex-col gap-2.5">
             <div className="flex items-start justify-between gap-3">
@@ -329,35 +384,57 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
             </div>
           )}
 
-          {/* 小程序与其它战报海报保持一致：先生成带太阳码的高清棋风名片预览，再由预览页一键转发好友或保存相册 */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={startQuiz}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>重新快测</span>
-            </button>
-            <button
-              type="button"
-              disabled={exporting}
-              onClick={handleExportCard}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-40"
-            >
-              {process.env.TARO_ENV === 'weapp' ? (
-                <>
-                  <Share2 className="w-4 h-4 shrink-0" />
-                  <span>{exporting ? '生成名片中…' : '生成并分享名片'}</span>
-                </>
-              ) : (
-                <>
-                  <ImageDown className="w-4 h-4 shrink-0" />
-                  <span>{exporting ? '生成中…' : '保存棋风名片'}</span>
-                </>
-              )}
-            </button>
-          </div>
+          {process.env.TARO_ENV === 'weapp' ? (
+            <div className="flex flex-col gap-2">
+              <TaroButton
+                openType="share"
+                className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5"
+                style={{ margin: 0, lineHeight: 'normal' }}
+              >
+                <Share2 className="w-4 h-4 shrink-0" />
+                <span>测测好友棋风</span>
+              </TaroButton>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={startQuiz}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>重新快测</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={handleExportCard}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-40"
+                >
+                  <ImageDown className="w-3.5 h-3.5 shrink-0" />
+                  <span>{exporting ? '生成中…' : '保存棋风卡'}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={startQuiz}
+                className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>重新快测</span>
+              </button>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={handleExportCard}
+                className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-40"
+              >
+                <ImageDown className="w-4 h-4 shrink-0" />
+                <span>{exporting ? '生成中…' : '保存棋风卡'}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </BottomSheetModal>
