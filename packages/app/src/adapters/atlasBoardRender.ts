@@ -1,9 +1,7 @@
 import type { BoardMatrix, FontScheme, XiangqiThemeId } from '@xiangqix/core';
-import {
-  compositeXiangqiFrame,
-  loadPrebakedAtlas,
-  type RuntimeAtlasSource,
-} from '@/xiangqi-kit/raster';
+import { compositeXiangqiFrame } from '@/xiangqi-kit/raster/atlasCompositor';
+import { loadPrebakedAtlas } from '@/xiangqi-kit/raster/atlasLoader';
+import type { RuntimeAtlasSource } from '@/xiangqi-kit/raster/deterministicBaker';
 import { boardToCraftPieces, flipCoord, resolveCraftLastMove } from '@/components/board/atlas/bridgeBoardProps';
 import { atlasPrebakedInput, type AtlasBundleKey } from '@/components/board/atlas/resolveAtlasBundle';
 import { resolvePackagedAtlasKey } from '@/components/board/atlas/atlasRegistry';

@@ -339,13 +339,11 @@ html[data-perf-tier="low"] .xq-piece-selected-halo,
   animation: none !important;
 }
 
-/* 矮屏/分屏/横屏紧凑断点：收紧顶栏与棋盘舞台留白，保证一屏完整容纳棋盘不触发微滚动 */
+/* 矮屏/分屏/横屏紧凑断点：按 0.87 真实比例收缩棋盘宽度（不改顶栏高度以保持微信胶囊对齐，也不用 max-height 避免裁切棋盘） */
 @media (max-height: 640px) {
-  .xq-shell-header > div {
-    height: 40px !important;
-  }
   .xq-board-stage {
-    max-height: calc(100dvh - 180px);
+    max-width: clamp(220px, min(100%, calc((100vh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.87)), 400px);
+    max-width: clamp(220px, min(100%, calc((100dvh - var(--xq-chrome-v, 228px) - var(--xq-safe-v)) * 0.87)), 400px);
   }
 }
 
