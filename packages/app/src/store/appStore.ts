@@ -329,14 +329,19 @@ export function useAppStoreSelector<T>(
   return useSyncExternalStore(subscribeAppStore, getSelectedSnapshot, getSelectedSnapshot);
 }
 
+let lastSyncedWeappPage: unknown = null;
 let lastSyncedWeappThemeKey = '';
 
 export function syncThemeToWeapp(theme: AppTheme, suite?: XiangqiThemeId | null): void {
   if (process.env.TARO_ENV !== 'weapp') return;
+  const pages = Taro.getCurrentPages();
+  const topPage = pages[pages.length - 1];
+  if (!topPage) return;
   const mode = resolveMode(theme);
   const bg = getPaletteSwatch(mode, suite).canvas;
-  const syncKey = `${mode}:${bg}`;
-  if (syncKey === lastSyncedWeappThemeKey) return;
+  const syncKey = `${topPage.route || ''}:${mode}:${bg}`;
+  if (topPage === lastSyncedWeappPage && syncKey === lastSyncedWeappThemeKey) return;
+  lastSyncedWeappPage = topPage;
   lastSyncedWeappThemeKey = syncKey;
   const front = mode === 'dark' ? '#ffffff' : '#000000';
   try {
@@ -467,6 +472,7 @@ function navigateWeappIfNeeded(tab: MobileTab): void {
 
 /** 分包页 onShow 时仅同步 tab 状态，禁止再次 reLaunch（否则会 routeDone webviewId 竞态） */
 export function syncActiveTabFromRoute(tab: MobileTab): void {
+  syncThemeToWeapp(state.prefs.theme, state.prefs.boardThemeId || state.prefs.themeId);
   setState((prev) => ({
     ...prev,
     activeTab: tab,
