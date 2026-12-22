@@ -129,6 +129,7 @@ export interface AppStoreState {
   } | null;
   handoffPayload: DesktopHandoffPayload | null;
   incomingMbtiCode: string | null;
+  incomingAssessmentInvite: { elo: number; rankName: string } | null;
   pointsInsufficientPrompt: PointsInsufficientPrompt | null;
   pointsToast: { id: number; text: string } | null;
 }
@@ -236,6 +237,7 @@ let state: AppStoreState = {
   studioShortcut: null,
   handoffPayload: null,
   incomingMbtiCode: null,
+  incomingAssessmentInvite: null,
   pointsInsufficientPrompt: null,
   pointsToast: null,
 };
@@ -664,6 +666,18 @@ export function openIncomingMbtiModal(code: string): void {
 
 export function clearIncomingMbtiModal(): void {
   setState({ incomingMbtiCode: null });
+}
+
+export function openIncomingAssessmentInvite(elo: number, rankName?: string): void {
+  if (!Number.isFinite(elo)) return;
+  const clampedElo = Math.max(800, Math.min(2600, Math.round(elo)));
+  const resolvedRank = (rankName || '').trim() || getRankForElo(clampedElo).current.name;
+  setState({ incomingAssessmentInvite: { elo: clampedElo, rankName: resolvedRank } });
+}
+
+export function clearIncomingAssessmentInvite(): void {
+  if (!state.incomingAssessmentInvite) return;
+  setState({ incomingAssessmentInvite: null });
 }
 
 export function handleIncomingDuelUrl(urlOrToken: string): void {
