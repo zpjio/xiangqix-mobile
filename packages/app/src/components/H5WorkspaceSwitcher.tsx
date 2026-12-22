@@ -47,16 +47,19 @@ import {
   setLoginModalOpen,
   useAppStoreSelector,
 } from '@/store/appStore';
+import { useNavUiState } from '@/store/navUiStore';
 import { ChallengeWorkspace } from './ChallengeWorkspace';
 import { TabPageShell } from './TabPageShell';
 
 const loadPlayWorkspace = () => import('./PlayWorkspace').then((m) => ({ default: m.PlayWorkspace }));
 const loadOpeningWorkspace = () => import('./OpeningWorkspace').then((m) => ({ default: m.OpeningWorkspace }));
 const loadStudioWorkspace = () => import('./StudioWorkspace').then((m) => ({ default: m.StudioWorkspace }));
+const loadMineWorkspace = () => import('./MineWorkspace').then((m) => ({ default: m.MineWorkspace }));
 
 const LazyPlayWorkspace = lazy(loadPlayWorkspace);
 const LazyOpeningWorkspace = lazy(loadOpeningWorkspace);
 const LazyStudioWorkspace = lazy(loadStudioWorkspace);
+const LazyMineWorkspace = lazy(loadMineWorkspace);
 
 const TabChunkFallback: React.FC<{ label: string }> = ({ label }) => (
   <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 px-4 text-center">
@@ -84,6 +87,7 @@ const openRepertoireLibraryShortcut = () => handleOpenChallengeShortcut('reperto
 const openLoginModal = () => setLoginModalOpen(true);
 
 export const H5WorkspaceSwitcher: React.FC = () => {
+  const navUi = useNavUiState();
   // 精细化订阅工作区所需状态，避免开关设置/个人中心/登录弹窗或云端权益刷新触发 4 大工作区全量重渲染
   const store = useAppStoreSelector((s) => ({
     activeTab: s.activeTab,
@@ -161,7 +165,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
 
   return (
     <TabPageShell onPrefetchTab={handlePrefetchTab}>
-      <TabActivityBoundary active={store.activeTab === 'challenge'}>
+      <TabActivityBoundary active={store.activeTab === 'challenge' && !navUi.mineTabActive}>
         <ChallengeWorkspace
           prefs={store.prefs}
           progress={store.progress}
@@ -270,6 +274,13 @@ export const H5WorkspaceSwitcher: React.FC = () => {
               onOpenDesktopHandoff={setHandoffPayload}
               onSyncHandoffProvider={handleSyncStudioHandoff}
             />
+          </Suspense>
+        </TabActivityBoundary>
+      )}
+      {navUi.mineTabActive && (
+        <TabActivityBoundary active={store.activeTab === 'challenge' && navUi.mineTabActive}>
+          <Suspense fallback={<TabChunkFallback label="个人中心" />}>
+            <LazyMineWorkspace />
           </Suspense>
         </TabActivityBoundary>
       )}
