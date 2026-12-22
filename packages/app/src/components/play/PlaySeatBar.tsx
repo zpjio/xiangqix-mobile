@@ -131,9 +131,6 @@ export const PlaySeatBar: React.FC<PlaySeatBarProps> = React.memo(({
           · {handicapShortLabel}
         </span>
       )}
-      {isClickableTopSeat && (
-        <Sliders className="w-3.5 h-3.5 xq-text-muted shrink-0 ml-0.5" aria-hidden="true" />
-      )}
     </>
   );
 
@@ -145,7 +142,7 @@ export const PlaySeatBar: React.FC<PlaySeatBarProps> = React.memo(({
             <button
               type="button"
               onClick={onOpenSetup}
-              title="点击调整电脑棋力、模式、让子与棋钟"
+              title="点击调整对手棋力、模式、让子与棋钟"
               aria-label={`${name}，点击打开对局设定`}
               className="min-h-[44px] sm:min-h-[40px] -my-1 -ml-1.5 pl-1.5 pr-1.5 rounded-xl flex items-center gap-2 min-w-0 cursor-pointer hover:bg-[var(--xq-bg-hover)] active:scale-[0.98] transition-[background-color,transform]"
             >
@@ -207,6 +204,18 @@ export const PlaySeatBar: React.FC<PlaySeatBarProps> = React.memo(({
             >
               {formatClock(clockMs)}
             </span>
+          )}
+          {isClickableTopSeat && (
+            <button
+              type="button"
+              onClick={onOpenSetup}
+              title="调整对手棋力、模式、让子与棋钟"
+              aria-label="打开对局设定"
+              className="h-8 px-2.5 rounded-full xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.97] transition-transform"
+            >
+              <Sliders className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} aria-hidden="true" />
+              <span>设定</span>
+            </button>
           )}
           {isTopSeat && isRatedExam && (
             isEndState ? (
