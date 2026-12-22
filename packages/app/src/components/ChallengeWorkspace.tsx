@@ -26,7 +26,7 @@ import { QuickAssessmentOutcome } from '@xiangqix/core/data/assessmentPack';
 import { AI_PROFILE_MAP, getRankForElo, XIANGQI_RANK_TIERS } from '@xiangqix/core/data/rankSystem';
 import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
-import { renderWeappShareBoardCover } from '@/adapters/shareCardCanvas';
+import { renderWeappShareBoardCover } from '@/adapters/share/shareCover';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { clearIncomingAssessmentInvite, setChallengeImmersive, setLoginModalOpen, useAppStoreSelector } from '@/store/appStore';
 import {
