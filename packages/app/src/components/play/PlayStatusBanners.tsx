@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -6,11 +6,13 @@ import {
   GraduationCap,
   ImageDown,
   Lightbulb,
+  Loader2,
   Radar,
   ShieldCheck,
+  Star,
   X,
 } from 'lucide-react';
-import type { BestMoveExplanation, EngineEvaluation, GameEndState } from '@xiangqix/core';
+import type { BestMoveExplanation, EngineEvaluation, GameEndState, MoveRecord } from '@xiangqix/core';
 
 export interface PendingBlunderGuard {
   fromRow: number;
@@ -432,96 +434,249 @@ export const HintCardBanner: React.FC<{ hint: ActiveHintState; onClose: () => vo
   </div>
 );
 
+function calcCampAccuracy(reviewed: MoveRecord[], camp: 'red' | 'black'): number {
+  const list = reviewed.filter((m) => m.camp === camp);
+  if (list.length === 0) return 100;
+  const avgLoss =
+    list.reduce((acc, m) => acc + Math.min(350, Math.max(0, -(m.deltaCp ?? 0))), 0) / list.length;
+  return Math.max(25, Math.min(99, Math.round(100 - avgLoss * 0.22)));
+}
+
 export const EndgameSummaryBanner: React.FC<{
   endState: GameEndState;
   humanCamp: 'red' | 'black';
+  opponentMode?: 'ai' | 'local-pvp';
+  isRatedExam?: boolean;
   lastMatchDelta: number | null;
   movesLength: number;
+  isStarred?: boolean;
+  onToggleStar?: () => void;
   isExportingReport: boolean;
   onExportReport: () => void;
   isPostGameScanning: boolean;
   hasPostGameReviewed: boolean;
+  reviewedMoves?: MoveRecord[] | null;
   postGameMistakeCount: number;
+  onJumpToReviewPly?: (ply: number) => void;
   onOpenMistakeBook?: () => void;
 }> = ({
   endState,
   humanCamp,
+  opponentMode = 'ai',
+  isRatedExam = false,
   lastMatchDelta,
   movesLength,
+  isStarred = false,
+  onToggleStar,
   isExportingReport,
   onExportReport,
   isPostGameScanning,
   hasPostGameReviewed,
+  reviewedMoves,
   postGameMistakeCount,
+  onJumpToReviewPly,
   onOpenMistakeBook,
-}) => (
-  <div
-    className="xq-board-stage px-3.5 py-2.5 rounded-xl border flex flex-col gap-2 xq-elevated"
-    style={{
-      borderColor:
-        endState.winner === humanCamp ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)',
-    }}
-  >
-    <div className="flex items-center justify-between gap-2.5">
-      <div className="min-w-0">
-        <span
-          className="font-serif-sc font-bold text-sm"
-          style={{
-            color: endState.winner === humanCamp ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
-          }}
-        >
-          {endState.label}
-        </span>
-        <span className="mx-1.5 xq-text-muted">·</span>
-        <span className="text-xs xq-text-secondary">{endState.detail}</span>
-        {lastMatchDelta !== null && (
+}) => {
+  const analysisDigest = useMemo(() => {
+    if (!reviewedMoves || reviewedMoves.length === 0) return null;
+    const reviewed = reviewedMoves.filter((m) => m.quality !== undefined);
+    if (reviewed.length === 0) return null;
+
+    const redAcc = calcCampAccuracy(reviewed, 'red');
+    const blackAcc = calcCampAccuracy(reviewed, 'black');
+    const focusMoves = opponentMode === 'ai' ? reviewed.filter((m) => m.camp === humanCamp) : reviewed;
+
+    let greatCount = 0;
+    let inaccuracyCount = 0;
+    let mistakeCount = 0;
+    for (const m of focusMoves) {
+      if (m.quality === 'brilliant' || m.quality === 'good') greatCount += 1;
+      else if (m.quality === 'inaccuracy') inaccuracyCount += 1;
+      else if (m.quality === 'mistake' || m.quality === 'blunder') mistakeCount += 1;
+    }
+
+    // 优先定位本方最大失着转折点，其次取全局波动最大手
+    const focusMistakes = focusMoves
+      .filter((m) => m.quality === 'blunder' || m.quality === 'mistake')
+      .sort((a, b) => Math.abs(b.deltaCp ?? 0) - Math.abs(a.deltaCp ?? 0));
+    const fallbackTurning = reviewed
+      .filter((m) => m.quality === 'blunder' || m.quality === 'mistake' || m.quality === 'brilliant')
+      .sort((a, b) => Math.abs(b.deltaCp ?? 0) - Math.abs(a.deltaCp ?? 0));
+    const keyMove = focusMistakes[0] ?? fallbackTurning[0] ?? null;
+
+    return {
+      primaryAccuracy: humanCamp === 'red' ? redAcc : blackAcc,
+      redAcc,
+      blackAcc,
+      greatCount,
+      inaccuracyCount,
+      mistakeCount,
+      keyMove,
+    };
+  }, [reviewedMoves, opponentMode, humanCamp]);
+
+  const isWin = endState.winner === humanCamp;
+
+  return (
+    <div
+      className="xq-board-stage px-3.5 py-2.5 rounded-xl border flex flex-col gap-2 xq-elevated"
+      style={{
+        borderColor: isWin ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)',
+      }}
+    >
+      {/* 第一层：结果确认 + 轻量次级动作（收藏 / 分享战报） */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
           <span
-            className="ml-2 font-mono-tabular text-xs font-bold"
+            className="font-serif-sc font-bold text-sm"
             style={{
-              color: lastMatchDelta >= 0 ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+              color: isWin ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
             }}
           >
-            {lastMatchDelta >= 0 ? `+${lastMatchDelta}` : lastMatchDelta} 分
+            {endState.label}
           </span>
-        )}
+          <span className="xq-text-muted text-xs">·</span>
+          <span className="text-xs xq-text-secondary truncate">{endState.detail}</span>
+          {lastMatchDelta !== null && (
+            <span
+              className="font-mono-tabular text-xs font-bold px-1.5 py-0.5 rounded-md"
+              style={{
+                color: lastMatchDelta >= 0 ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
+                backgroundColor:
+                  lastMatchDelta >= 0 ? 'var(--xq-jade-soft-bg)' : 'var(--xq-crimson-soft-bg)',
+              }}
+            >
+              {isRatedExam ? '评测 ' : ''}
+              {lastMatchDelta >= 0 ? `+${lastMatchDelta}` : lastMatchDelta} 分
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {onToggleStar && movesLength > 0 && (
+            <button
+              type="button"
+              onClick={onToggleStar}
+              title={isStarred ? '取消收藏' : '收藏本局'}
+              aria-label={isStarred ? '取消收藏' : '收藏本局'}
+              className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary inline-flex items-center justify-center cursor-pointer"
+            >
+              <Star
+                className="w-3.5 h-3.5 shrink-0"
+                fill={isStarred ? 'currentColor' : 'none'}
+                style={isStarred ? { color: 'var(--xq-accent-gold)' } : undefined}
+              />
+            </button>
+          )}
+          {movesLength > 0 && (
+            <button
+              type="button"
+              disabled={isExportingReport}
+              onClick={onExportReport}
+              title="分享战报图"
+              aria-label="分享战报图"
+              className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
+            >
+              {isExportingReport ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <ImageDown className="w-3.5 h-3.5 shrink-0" />
+              )}
+            </button>
+          )}
+        </div>
       </div>
-      {movesLength > 0 && (
-        <button
-          type="button"
-          disabled={isExportingReport}
-          onClick={onExportReport}
-          title="分享战报图"
-          aria-label="分享战报图"
-          className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+
+      {/* 第二层：即时对局分析数据（终局核心关注点） */}
+      {isPostGameScanning ? (
+        <div
+          className="px-2.5 py-2 rounded-lg xq-surface flex items-center gap-2 text-xs xq-text-secondary"
         >
-          <ImageDown className="w-3.5 h-3.5 shrink-0" />
-          <span>{isExportingReport ? '生成中…' : '战报'}</span>
-        </button>
-      )}
-    </div>
-    {(isPostGameScanning || hasPostGameReviewed) && (
-      <div
-        className="pt-1.5 border-t flex items-center justify-between gap-2 text-xs"
-        style={{ borderColor: 'var(--xq-border-subtle)' }}
-      >
-        <span className="xq-text-secondary truncate">
-          {isPostGameScanning
-            ? '引擎正在快速诊断本局失着与胜率曲线…'
-            : postGameMistakeCount > 0
-            ? `发现 ${postGameMistakeCount} 处本方关键失着 · 已自动收录至「错题档案」`
-            : '本局发挥稳健 · 未发现明显大漏'}
-        </span>
-        {!isPostGameScanning && postGameMistakeCount > 0 && onOpenMistakeBook && (
+          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+          <span className="truncate">引擎正在诊断本局精准度、着法质量与关键转折…</span>
+        </div>
+      ) : hasPostGameReviewed && analysisDigest ? (
+        <div className="px-2.5 py-2 rounded-lg xq-surface flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
+            <div className="flex items-center gap-1.5 font-mono-tabular">
+              <span className="xq-text-muted">
+                {opponentMode === 'ai' ? '本方精准度' : '精准度'}
+              </span>
+              {opponentMode === 'ai' ? (
+                <span className="font-bold text-[13px]" style={{ color: 'var(--xq-accent-gold)' }}>
+                  {analysisDigest.primaryAccuracy}%
+                </span>
+              ) : (
+                <span className="font-bold text-xs xq-text-primary">
+                  红 {analysisDigest.redAcc}% · 黑 {analysisDigest.blackAcc}%
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 font-mono-tabular">
+              <span style={{ color: 'var(--xq-accent-jade)' }}>佳着 {analysisDigest.greatCount}</span>
+              <span className="xq-text-muted">缓 {analysisDigest.inaccuracyCount}</span>
+              <span
+                style={{
+                  color:
+                    analysisDigest.mistakeCount > 0
+                      ? 'var(--xq-eval-red)'
+                      : 'var(--xq-text-muted)',
+                }}
+              >
+                失着 {analysisDigest.mistakeCount}
+              </span>
+            </div>
+          </div>
+
+          {analysisDigest.keyMove ? (
+            <div
+              className="pt-1.5 border-t flex items-center justify-between gap-2 text-xs"
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              <span className="xq-text-secondary truncate">
+                关键转折：第 {Math.ceil(analysisDigest.keyMove.ply / 2)} 回合{' '}
+                <span className="font-serif-sc font-semibold xq-text-primary">
+                  {analysisDigest.keyMove.notation}
+                </span>
+              </span>
+              {onJumpToReviewPly && (
+                <button
+                  type="button"
+                  onClick={() => onJumpToReviewPly(analysisDigest.keyMove!.ply)}
+                  className="font-semibold shrink-0 cursor-pointer whitespace-nowrap"
+                  style={{ color: 'var(--xq-accent-gold)' }}
+                >
+                  查看该手 →
+                </button>
+              )}
+            </div>
+          ) : (
+            <div
+              className="pt-1.5 border-t text-xs xq-text-muted"
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              全盘发挥稳健 · 未出现明显大漏
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* 第三层：错题闭环入口（仅发现本方失着时展示） */}
+      {!isPostGameScanning && hasPostGameReviewed && postGameMistakeCount > 0 && onOpenMistakeBook && (
+        <div className="flex items-center justify-between gap-2 text-xs px-0.5">
+          <span className="xq-text-muted truncate">
+            已自动收录 {postGameMistakeCount} 处本方失着至「错题档案」
+          </span>
           <button
             type="button"
             onClick={onOpenMistakeBook}
-            className="font-semibold shrink-0 cursor-pointer"
+            className="font-semibold shrink-0 cursor-pointer whitespace-nowrap"
             style={{ color: 'var(--xq-accent-gold)' }}
           >
             去练错题 →
           </button>
-        )}
-      </div>
-    )}
-  </div>
-);
+        </div>
+      )}
+    </div>
+  );
+};

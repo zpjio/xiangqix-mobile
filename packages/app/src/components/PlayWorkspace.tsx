@@ -2961,13 +2961,43 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <EndgameSummaryBanner
                   endState={endState}
                   humanCamp={humanCamp}
+                  opponentMode={opponentMode}
+                  isRatedExam={isRatedExam}
                   lastMatchDelta={lastMatchDelta}
                   movesLength={moves.length}
+                  isStarred={isCurrentGameStarred}
+                  onToggleStar={handleSaveToArchive}
                   isExportingReport={isExportingReport}
                   onExportReport={handleExportReport}
                   isPostGameScanning={isPostGameScanning}
                   hasPostGameReviewed={Boolean(postGameReviewedMoves)}
+                  reviewedMoves={postGameReviewedMoves}
                   postGameMistakeCount={postGameMistakeCount}
+                  onJumpToReviewPly={
+                    onTransferToStudy && moves.length >= 2
+                      ? (targetPly) =>
+                          onTransferToStudy({
+                            baseFen,
+                            movesIccs: moves.map((m) => m.iccs),
+                            currentPly: targetPly,
+                            flipped,
+                            title: isRatedExam
+                              ? `评测复盘 · ${openingMatch?.name || AI_PROFILE_MAP[prefs.difficulty]?.name || '考官局'}`
+                              : openingMatch?.name
+                              ? `实战复盘 · ${openingMatch.name}`
+                              : '实战复盘',
+                            redName,
+                            blackName,
+                            autoRunReview: true,
+                            humanCamp: opponentMode === 'ai' ? humanCamp : undefined,
+                            landingStrategy: 'keep',
+                            preAnalyzedMoves:
+                              postGameReviewedMoves && postGameReviewedMoves.length === moves.length
+                                ? postGameReviewedMoves
+                                : undefined,
+                          })
+                      : undefined
+                  }
                   onOpenMistakeBook={onOpenMistakeBook}
                 />
               ),
@@ -3061,7 +3091,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               className="min-h-[46px] rounded-xl xq-btn-primary flex items-center justify-center gap-1.5 text-xs font-bold whitespace-nowrap cursor-pointer"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>再来一局</span>
+              <span>{isRatedExam ? '继续评测' : '再来一局'}</span>
             </button>
           </div>
           {!isLoggedIn && (
