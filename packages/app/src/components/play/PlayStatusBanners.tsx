@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
+import { Button as TaroButton } from '@tarojs/components';
 import {
   AlertTriangle,
   Award,
@@ -8,11 +9,13 @@ import {
   Lightbulb,
   Loader2,
   Radar,
+  Share2,
   ShieldCheck,
   Star,
   X,
 } from 'lucide-react';
 import type { BestMoveExplanation, EngineEvaluation, GameEndState, MoveRecord } from '@xiangqix/core';
+import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 
 export interface PendingBlunderGuard {
   fromRow: number;
@@ -516,6 +519,30 @@ export const EndgameSummaryBanner: React.FC<{
   }, [reviewedMoves, opponentMode, humanCamp]);
 
   const isWin = endState.winner === humanCamp;
+  const isHighlightGame = isWin || (analysisDigest !== null && analysisDigest.primaryAccuracy >= 85);
+
+  useEffect(() => {
+    if (movesLength <= 0) {
+      setActiveWeappSharePayload(null);
+      return;
+    }
+    const rounds = Math.max(1, Math.ceil(movesLength / 2));
+    const shareTitle =
+      isWin && analysisDigest
+        ? `刚赢了一盘象棋，精准度 ${analysisDigest.primaryAccuracy}%，来帮我看看这局下得怎么样`
+        : isWin
+        ? `刚赢了一盘 ${rounds} 回合的象棋，来切磋一局？`
+        : analysisDigest && analysisDigest.primaryAccuracy >= 85
+        ? `刚下完一盘精准度 ${analysisDigest.primaryAccuracy}% 的象棋，来帮我复盘看看`
+        : `刚下完一盘 ${rounds} 回合的象棋，来帮我看看关键步`;
+    setActiveWeappSharePayload({
+      title: shareTitle,
+      path: '/pages/index/index',
+    });
+    return () => {
+      setActiveWeappSharePayload(null);
+    };
+  }, [movesLength, isWin, analysisDigest]);
 
   return (
     <div
@@ -568,13 +595,23 @@ export const EndgameSummaryBanner: React.FC<{
               />
             </button>
           )}
+          {process.env.TARO_ENV === 'weapp' && movesLength > 0 && isHighlightGame && (
+            <TaroButton
+              openType="share"
+              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center justify-center gap-1"
+              style={{ margin: 0, lineHeight: 'normal' }}
+            >
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
+              <span>发给棋友</span>
+            </TaroButton>
+          )}
           {movesLength > 0 && (
             <button
               type="button"
               disabled={isExportingReport}
               onClick={onExportReport}
-              title="分享战报图"
-              aria-label="分享战报图"
+              title="保存战报图"
+              aria-label="保存战报图"
               className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
             >
               {isExportingReport ? (
