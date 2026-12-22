@@ -63,18 +63,19 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   const [challengeSubNote, setChallengeSubNote] = useState<string | null>(null);
   const [subscribingChallenge, setSubscribingChallenge] = useState(false);
   const showChallengeSubscribe = useWeappSubscribeSceneConfigured('challenge');
-  const [shareMode, setShareMode] = useState<'duel' | 'mystery'>(defaultMode);
+  const resolvedDefaultMode: 'duel' | 'mystery' = allowMysteryToggle ? defaultMode : 'duel';
+  const [shareMode, setShareMode] = useState<'duel' | 'mystery'>(resolvedDefaultMode);
   const copyTimerRef = React.useRef<number | null>(null);
 
   useEffect(() => {
     if (open) {
-      setShareMode(defaultMode);
+      setShareMode(resolvedDefaultMode);
       setCopiedMode(null);
     } else if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = null;
     }
-  }, [open, defaultMode]);
+  }, [open, resolvedDefaultMode]);
 
   useEffect(() => {
     return () => {
