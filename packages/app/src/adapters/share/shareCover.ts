@@ -6,7 +6,7 @@ import {
   drawXiangqiXLogo,
   exportCanvasToWeappTempFile,
   roundRectPath,
-} from './canvasKit';
+} from './canvasPrimitives';
 
 export interface WeappShareBoardCoverParams {
   board: BoardMatrix;

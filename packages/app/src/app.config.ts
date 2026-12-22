@@ -17,11 +17,23 @@ export default defineAppConfig({
       pages: ['pages/index/index'],
     },
   ],
-  // Avoid preloading all three atlas-heavy subpackages at once (DevTools routeDone races).
+  // 全网络按需预加载高频棋盘分包（单规则控制在微信 2MB 上限内，避免首次切入棋盘页闪现原生「加载中」黑屏）
   preloadRule: {
     'pages/index/index': {
-      network: 'wifi',
-      packages: ['play'],
+      network: 'all',
+      packages: ['play', 'opening'],
+    },
+    'packagePlay/pages/index/index': {
+      network: 'all',
+      packages: ['opening', 'studio'],
+    },
+    'packageOpening/pages/index/index': {
+      network: 'all',
+      packages: ['play', 'studio'],
+    },
+    'packageStudio/pages/index/index': {
+      network: 'all',
+      packages: ['play', 'opening'],
     },
   },
   resizable: true,
