@@ -2845,6 +2845,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   isPostGameScanning={isPostGameScanning}
                   hasPostGameReviewed={Boolean(postGameReviewedMoves)}
                   reviewedMoves={postGameReviewedMoves}
+                  baseFen={baseFen}
                   postGameMistakeCount={postGameMistakeCount}
                   onJumpToReviewPly={
                     onTransferToStudy && moves.length >= 2

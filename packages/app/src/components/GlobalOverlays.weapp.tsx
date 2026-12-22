@@ -187,7 +187,8 @@ export const GlobalOverlays: React.FC = React.memo(() => {
         <ChessStyleModal
           open
           onClose={clearIncomingMbtiModal}
-          progress={overlay.progress}
+          styleProfile={overlay.progress.styleProfile}
+          rankProfile={overlay.progress.rankProfile}
           inviterCode={overlay.incomingMbtiCode}
           onUpdateStyleProfile={handleUpdateStyleProfile}
         />
