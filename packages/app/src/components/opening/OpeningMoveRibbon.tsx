@@ -1,5 +1,8 @@
 import React from 'react';
+import { Camera } from 'lucide-react';
 import type { MoveRecord } from '@xiangqix/core';
+import { setActiveTab } from '@/store/appStore';
+import { setStudioReturnTab } from '@/store/navUiStore';
 
 export interface OpeningMoveRibbonProps {
   ribbonRef: React.RefObject<HTMLDivElement>;
@@ -46,9 +49,22 @@ export const OpeningMoveRibbon: React.FC<OpeningMoveRibbonProps> = ({
       开局
     </button>
     {moves.length === 0 ? (
-      <span className="text-xs xq-text-muted px-1.5 whitespace-nowrap">
-        在棋盘落子推演，或点右上角「棋谱库」载入对局
-      </span>
+      <div className="flex-1 min-w-0 flex items-center justify-between gap-2 pl-1.5 pr-0.5">
+        <span className="text-xs xq-text-muted truncate">
+          在棋盘落子推演，或导入对局复盘
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setStudioReturnTab('opening');
+            setActiveTab('studio');
+          }}
+          className="h-[30px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+        >
+          <Camera className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+          <span>拍照 / 导入</span>
+        </button>
+      </div>
     ) : (
       moves.map((m) => {
         const isCur = m.ply === activePly;

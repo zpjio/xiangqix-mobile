@@ -1,4 +1,5 @@
 import Taro from '@tarojs/taro';
+import { getCloudApiBase } from './api/client';
 
 export type ShareSourceTag =
   | 'duel_card'
@@ -109,6 +110,46 @@ function reportToWechatAnalytics(event: ShareFunnelEvent): void {
   }
 }
 
+function reportToCloudAnalytics(event: ShareFunnelEvent): void {
+  const apiBase = getCloudApiBase().replace(/\/$/, '');
+  if (!apiBase) return;
+  const endpoint = `${apiBase}/v1/analytics/share-event`;
+  const payload = {
+    direction: event.direction,
+    src: event.src,
+    channel: event.channel,
+    scene: typeof event.scene === 'number' ? event.scene : 0,
+    platform: process.env.TARO_ENV === 'weapp' ? 'weapp' : 'h5',
+    at: event.at,
+  };
+  try {
+    if (process.env.TARO_ENV === 'weapp' && typeof Taro.request === 'function') {
+      void Taro.request({
+        url: endpoint,
+        method: 'POST',
+        data: payload,
+        timeout: 3000,
+      }).catch(() => {});
+      return;
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      navigator.sendBeacon(endpoint, blob);
+      return;
+    }
+    if (typeof fetch === 'function') {
+      void fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true,
+      }).catch(() => {});
+    }
+  } catch {
+    // 静默忽略网络或未上线接口异常，不干扰分享与回流主流程
+  }
+}
+
 /** 为小程序分享路径统一追加 src 来源标记，便于统计不同入口的回流打开量 */
 export function appendShareSourceToPath(path: string, source: ShareSourceTag): string {
   const trimmed = (path || '/pages/index/index').trim();
@@ -127,6 +168,7 @@ export function trackShareOutbound(source: ShareSourceTag, channel: 'weapp_card'
   snap.recentEvents = [...snap.recentEvents, evt].slice(-MAX_RECENT_EVENTS);
   writeSnapshot(snap);
   reportToWechatAnalytics(evt);
+  reportToCloudAnalytics(evt);
 }
 
 /** 记录一次分享回流打开（自动去重冷启动 useLaunch + 首页 useLoad 重复触发） */
@@ -174,6 +216,7 @@ export function trackShareInbound(
   snap.recentEvents = [...snap.recentEvents, evt].slice(-MAX_RECENT_EVENTS);
   writeSnapshot(snap);
   reportToWechatAnalytics(evt);
+  reportToCloudAnalytics(evt);
   return resolved;
 }
 

@@ -258,6 +258,10 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
             </button>
           )}
 
+          <div className="pt-1 text-center text-xs xq-text-secondary">
+            桌面版支持高深度引擎、AI 讲棋与手机摄像头连线观棋
+          </div>
+
           <button
             type="button"
             onClick={() => void handleCopy('website', OFFICIAL_WEBSITE_URL)}
