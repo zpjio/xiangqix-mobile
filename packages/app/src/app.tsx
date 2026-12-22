@@ -7,6 +7,7 @@ import { syncWeappSubscribeTemplatesFromServer } from '@/adapters/weappSubscribe
 import { trackShareInbound } from '@/adapters/shareAnalytics';
 import {
   attemptSilentWeappLogin,
+  capturePendingReferralCode,
   flushStorePersistence,
   getAppStoreSnapshot,
   handleIncomingDuelUrl,
@@ -24,6 +25,12 @@ export default function App({ children }: PropsWithChildren) {
       try {
         const q = (options?.query || {}) as Record<string, string | undefined>;
         trackShareInbound(q, typeof options?.scene === 'number' ? options.scene : undefined);
+        if (q.ref) {
+          capturePendingReferralCode(decodeURIComponent(q.ref));
+        } else if (typeof window !== 'undefined' && window.location?.search) {
+          const urlRef = new URLSearchParams(window.location.search).get('ref');
+          if (urlRef) capturePendingReferralCode(urlRef);
+        }
         const rawToken = q.xqx || q.share || q.q;
         if (rawToken) {
           handleIncomingDuelUrl(decodeURIComponent(rawToken));

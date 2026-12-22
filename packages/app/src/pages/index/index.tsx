@@ -10,6 +10,7 @@ import {
 import { ChallengeWorkspace } from '@/components/ChallengeWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
+  capturePendingReferralCode,
   handleApplyQuickAssessment,
   handleChallengeSendToAnalysis,
   handleClearAntiTrap,
@@ -40,6 +41,9 @@ const WeappChallengePage: React.FC = () => {
 
   useLoad((query) => {
     trackShareInbound(query as Record<string, string | undefined>);
+    if (query?.ref) {
+      capturePendingReferralCode(decodeURIComponent(query.ref));
+    }
     const token = query?.xqx || query?.share || query?.q;
     if (token) {
       handleIncomingDuelUrl(decodeURIComponent(token));
