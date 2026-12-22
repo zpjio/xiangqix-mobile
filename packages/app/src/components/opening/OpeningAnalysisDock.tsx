@@ -39,6 +39,7 @@ export interface OpeningAnalysisDockProps {
   isEvaluating: boolean;
   isReviewing: boolean;
   reviewProgress: { completed: number; total: number } | null;
+  reviewCostHint?: string;
   savedMistakeIds: Set<string>;
   highlights: HighlightMoment[];
   reviewFocusCamp?: Camp;
@@ -77,6 +78,7 @@ export const OpeningAnalysisDock: React.FC<OpeningAnalysisDockProps> = (props) =
     isEvaluating,
     isReviewing,
     reviewProgress,
+    reviewCostHint,
     savedMistakeIds,
     highlights,
     reviewFocusCamp,
@@ -164,6 +166,7 @@ export const OpeningAnalysisDock: React.FC<OpeningAnalysisDockProps> = (props) =
         isEvaluating={isEvaluating}
         isReviewing={isReviewing}
         reviewProgress={reviewProgress}
+        reviewCostHint={reviewCostHint}
         savedMistakeIds={savedMistakeIds}
         highlights={highlights}
         controlledTab={tab}
@@ -230,7 +233,7 @@ export const OpeningAnalysisDock: React.FC<OpeningAnalysisDockProps> = (props) =
           <span className="text-xs xq-text-secondary leading-relaxed">
             {openingDeviation
               ? `第 ${openingDeviation.divergePly} 手已脱谱，谱库正着推荐「${openingDeviation.expectedNotation}」。`
-              : '当前盘面已脱离基础定式词典，可切回「算路」结合引擎主变拆解，或前往开局背谱系统训练。'}
+              : '当前盘面已脱离基础定式词典，可切回「分析」结合引擎推荐拆解，或前往开局背谱系统训练。'}
           </span>
           <div className="flex items-center gap-2 flex-wrap">
             <button

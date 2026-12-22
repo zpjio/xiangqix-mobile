@@ -221,13 +221,13 @@
 }
 
 .xq-btn-engine-on {
-  background-color: var(--xq-btn-engine-bg);
-  color: var(--xq-btn-engine-text);
-  border: 1px solid transparent;
+  background-color: var(--xq-btn-primary-bg);
+  color: var(--xq-btn-primary-text);
+  border: 1px solid var(--xq-btn-primary-border);
   transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .xq-btn-engine-on:hover:not(:disabled) {
-  background-color: var(--xq-btn-engine-hover);
+  background-color: var(--xq-btn-primary-hover);
 }
 .xq-btn-engine-on:active:not(:disabled) {
   transform: scale(0.97);

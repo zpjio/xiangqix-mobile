@@ -253,7 +253,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
           onChange={setSubTab}
           items={[
             { id: 'moves', label: `着法棋谱 (${moves.length})` },
-            { id: 'engine', label: '引擎算路' },
+            { id: 'engine', label: '实时分析' },
             { id: 'review', label: '整局复盘' },
           ]}
         />
@@ -280,17 +280,17 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
             <button
               type="button"
               onClick={onToggleAnalysis}
-              className={`min-h-[44px] sm:min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[32px] px-2.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                 analysisEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
               }`}
             >
-              {analysisEnabled ? '引擎运行中' : '开启引擎'}
+              {analysisEnabled ? '引擎已开' : '开启引擎'}
             </button>
           </div>
 
           {!analysisEnabled ? (
             <div className="p-4 rounded-xl text-xs xq-text-muted text-center xq-elevated">
-              已暂停实时算路，点击右上“开启引擎”即可查看多主变推荐与威胁提示
+              已暂停实时分析，点击右上“开启引擎”即可查看推荐变例与威胁提示
             </div>
           ) : isEvaluating && !evaluation ? (
             <div className="p-4 rounded-xl text-xs xq-text-muted text-center xq-elevated">
@@ -325,17 +325,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                         </span>
                       ))}
                     </div>
-                    {evaluation.bestMoveIccs && (
-                      <button
-                        type="button"
-                        onClick={() => evaluation.bestMoveIccs && onPlayPvMove(evaluation.bestMoveIccs)}
-                        className="min-h-[36px] px-2 -mr-1 rounded-lg text-xs font-semibold flex items-center gap-0.5 cursor-pointer hover:bg-[var(--xq-bg-hover)]"
-                        style={{ color: 'var(--xq-accent-jade)' }}
-                      >
-                        <Play className="w-3 h-3" />
-                        <span>演示主变</span>
-                      </button>
-                    )}
+
                   </div>
                   <div className="text-xs leading-relaxed xq-text-primary">
                     {bestMoveExplanation.headline}
@@ -396,7 +386,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
               当前局面已无合法着法
             </div>
           )}
-          {showMovesInEngine && (
+          {showMovesInEngine && moves.length > 0 && (
             <div className="pt-1">
               <div className="flex items-center justify-between px-0.5 mb-1.5 text-xs xq-text-muted">
                 <span>着法记录</span>

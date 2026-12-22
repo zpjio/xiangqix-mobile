@@ -124,16 +124,16 @@ export const OpeningOverlays: React.FC<OpeningOverlaysProps> = ({
         open={analysisSheetOpen}
         onClose={onCloseAnalysisSheet}
         mobileOnly
-        title="拆棋分析舱"
-        closeLabel="关闭分析舱"
+        title="局面分析"
+        closeLabel="关闭局面分析"
         headerExtra={
           <SegmentedTabs
             size="sm"
-            ariaLabel="移动端拆棋分析舱切换"
+            ariaLabel="移动端局面分析切换"
             value={studyDockTab}
             onChange={onChangeStudyDockTab}
             items={[
-              { id: 'engine', label: '算路' },
+              { id: 'engine', label: '分析' },
               {
                 id: 'review',
                 label:
@@ -156,6 +156,26 @@ export const OpeningOverlays: React.FC<OpeningOverlaysProps> = ({
           variant="mobile"
           tab={studyDockTab}
           {...analysisDockProps}
+          onSelectPly={(ply) => {
+            analysisDockProps.onSelectPly(ply);
+            onCloseAnalysisSheet();
+          }}
+          onPlayPvMove={(iccs) => {
+            analysisDockProps.onPlayPvMove(iccs);
+            onCloseAnalysisSheet();
+          }}
+          onPlayBookMove={(iccs) => {
+            analysisDockProps.onPlayBookMove(iccs);
+            onCloseAnalysisSheet();
+          }}
+          onStartRetryMistake={(move) => {
+            analysisDockProps.onStartRetryMistake(move);
+            onCloseAnalysisSheet();
+          }}
+          onTryBestMove={(move) => {
+            analysisDockProps.onTryBestMove(move);
+            onCloseAnalysisSheet();
+          }}
         />
       </BottomSheetModal>
 

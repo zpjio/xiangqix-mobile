@@ -1,5 +1,5 @@
 import { showWeappToast } from '@/adapters/taroAdapter';
-import { findSavedGameMatch } from '@/store/appStore';
+import { findSavedGameMatch, handleConsumeFeature } from '@/store/appStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
@@ -45,6 +45,8 @@ import {
 } from '@xiangqix/core';
 import {
   detectOpeningDeviation,
+  formatGameFingerprint,
+  getFeatureQuotaInfo,
   restoreStudyBranchesFromPgn,
   serializeStudyBranchesToPgn,
 } from '@xiangqix/core';
@@ -404,12 +406,31 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         focusCamp?: Camp;
         landingStrategy?: ReviewLandingStrategy;
         openReportOnFinish?: boolean;
+        chargeQuota?: boolean;
       }
     ) => {
       if (targetMoves.length === 0) return;
       const effectiveTitle = opts?.title || studyTitle;
       const effectiveCamp = opts?.focusCamp ?? reviewFocusCamp;
       const strategy = opts?.landingStrategy ?? 'first-mistake';
+      if (opts?.chargeQuota) {
+        const gameFingerprint = formatGameFingerprint(
+          targetBaseFen,
+          targetMoves.map((m) => m.iccs)
+        );
+        const allowed = handleConsumeFeature({
+          feature: 'game_review',
+          gameFingerprint,
+          customTitle: '复盘页 · 全盘分析',
+        });
+        if (!allowed) {
+          const quota = getFeatureQuotaInfo(progress.pointsWallet, 'game_review');
+          showNotice(
+            `积分不足（全盘分析需 ${quota.cost} 积分，当前 ${quota.balance} 积分），可前往个人中心每日签到领取`
+          );
+          return;
+        }
+      }
       userTouchedPlyDuringReviewRef.current = false;
 
       setIsReviewing(true);
@@ -464,7 +485,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         setReviewProgress(null);
       }
     },
-    [activeBranchId, studyTitle, reviewFocusCamp, onAddMistakes, showNotice]
+    [activeBranchId, studyTitle, reviewFocusCamp, onAddMistakes, showNotice, progress.pointsWallet]
   );
 
   // 统一棋谱载荷还原（用于外部转入、#share= 直链以及顶部棋谱库一键载入）
@@ -1354,6 +1375,18 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     () => moves.length >= 2 && moves.some((m) => m.quality !== undefined),
     [moves]
   );
+  const reviewCostHint = useMemo(() => {
+    if (moves.length < 2) return undefined;
+    const fp = formatGameFingerprint(
+      baseFen,
+      moves.map((m) => m.iccs)
+    );
+    const alreadyUnlocked = progress.pointsWallet?.reviewedGameKeys?.includes(fp);
+    if (alreadyUnlocked || hasReviewed) return '本局已解锁';
+    const quota = getFeatureQuotaInfo(progress.pointsWallet, 'game_review');
+    if (quota.freeRemaining > 0) return `今日免费剩余 ${quota.freeRemaining} 次`;
+    return `${quota.cost} 积分/次`;
+  }, [baseFen, moves, hasReviewed, progress.pointsWallet]);
 
   return (
     <div className="w-full min-w-0 flex flex-col gap-2.5 sm:gap-3.5 max-w-6xl mx-auto">
@@ -1725,17 +1758,42 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               </div>
             )}
 
-            {/* 当手手写批注条 */}
+            {/* 当手手写批注条（编辑态改为两行舒展卡片，彻底消除窄屏输入框裁切） */}
             {activeMove && (commentEditorOpen || activeMove.comment) && (
               <div
-                className="xq-board-stage px-2.5 py-1.5 rounded-xl border xq-surface flex items-center justify-between gap-2 text-xs"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
+                className="xq-board-stage px-3 py-2.5 rounded-xl border xq-surface flex flex-col gap-2 text-xs"
+                style={{ borderColor: commentEditorOpen ? 'var(--xq-gold-border)' : 'var(--xq-border-subtle)' }}
               >
                 {commentEditorOpen ? (
                   <>
-                    <span className="font-mono-tabular xq-text-muted shrink-0">
-                      #{activeMove.ply} {activeMove.notation}
-                    </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-tabular font-semibold xq-text-secondary truncate">
+                        第 {activeMove.ply} 手{' '}
+                        <span className="font-serif-sc xq-text-primary">{activeMove.notation}</span>
+                        <span className="mx-1 opacity-50">·</span>
+                        <span>本手批注</span>
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCommentDraft(activeMove.comment || '');
+                            setCommentEditorOpen(false);
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveMoveComment(commentDraft)}
+                          className="min-h-[32px] px-3 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>保存</span>
+                        </button>
+                      </div>
+                    </div>
                     <input
                       type="text"
                       value={commentDraft}
@@ -1744,33 +1802,15 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                         if (e.key === 'Enter') handleSaveMoveComment(commentDraft);
                         else if (e.key === 'Escape') setCommentEditorOpen(false);
                       }}
-                      placeholder="输入此手心得、飞刀要点或复盘手记…"
+                      placeholder="记录此手心得、飞刀要点或复盘手记…"
                       maxLength={120}
                       autoFocus
-                      className="flex-1 min-w-0 px-2.5 py-1 rounded-lg border xq-elevated xq-text-primary text-xs focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                      className="w-full min-h-[40px] px-3 py-2 rounded-lg border xq-elevated xq-text-primary text-[13px] leading-normal focus:outline-none focus:border-[var(--xq-accent-gold)]"
                       style={{ borderColor: 'var(--xq-border-strong)' }}
                     />
-                    <button
-                      type="button"
-                      onClick={() => handleSaveMoveComment(commentDraft)}
-                      className="min-h-[38px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>保存</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCommentDraft(activeMove.comment || '');
-                        setCommentEditorOpen(false);
-                      }}
-                      className="min-h-[38px] px-2 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      取消
-                    </button>
                   </>
                 ) : (
-                  <>
+                  <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0 flex-1 truncate xq-text-primary">
                       <span className="xq-text-muted font-mono-tabular">#{activeMove.ply} 批注 · </span>
                       <span>{activeMove.comment}</span>
@@ -1781,11 +1821,11 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                         setCommentDraft(activeMove.comment || '');
                         setCommentEditorOpen(true);
                       }}
-                      className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[32px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
                     >
                       编辑
                     </button>
-                  </>
+                  </div>
                 )}
               </div>
             )}
@@ -1844,7 +1884,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     className="flex-1 min-w-0 min-h-[40px] sm:min-h-[36px] text-left flex items-center gap-2 cursor-pointer"
                   >
                     {!analysisEnabled ? (
-                      <span className="text-xs xq-text-muted truncate">引擎已关闭 · 点击查看算路与复盘</span>
+                      <span className="text-xs xq-text-muted truncate">引擎已关闭 · 点击查看分析与复盘</span>
                     ) : evaluation?.pvs?.[0] ? (
                       <>
                         <span
@@ -1865,7 +1905,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                       <span className="text-xs xq-text-muted truncate">
                         {isEvaluating
                           ? '正在计算…'
-                          : bookLookup.currentOpening?.name || '点击查看算路与复盘'}
+                          : bookLookup.currentOpening?.name || '点击查看分析与复盘'}
                       </span>
                     )}
                   </button>
@@ -1884,7 +1924,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                         ? `失着 ${mistakeList.length}`
                         : hasReviewed
                         ? '报告'
-                        : '算路'}
+                        : '分析'}
                     </span>
                   </button>
                 </div>
@@ -1896,23 +1936,15 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               activePly={activePly}
               movesLength={moves.length}
               isReviewing={isReviewing}
-              primaryKind={
-                moves.length < 2
-                  ? 'library'
-                  : hasReviewed
-                  ? 'report'
-                  : 'review'
-              }
+              primaryKind={hasReviewed ? 'report' : 'review'}
               primaryLabel={
-                moves.length < 2
-                  ? '棋谱库'
-                  : hasReviewed
+                hasReviewed
                   ? mistakeList.length > 0
                     ? `报告(${mistakeList.length})`
                     : '复盘报告'
                   : '全盘分析'
               }
-              primaryDisabled={isReviewing}
+              primaryDisabled={isReviewing || moves.length < 2}
               onPrev={() => {
                 if (stepHoldFiredRef.current) {
                   stepHoldFiredRef.current = false;
@@ -1930,13 +1962,14 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 setActivePly((p) => Math.min(moves.length, p + 1));
               }}
               onPrimary={() => {
-                if (moves.length < 2) {
-                  setLibraryModal({ open: true, tab: 'all' });
-                } else if (hasReviewed) {
+                if (hasReviewed) {
                   setStudyDockTab('review');
                   setMobileSheetMode('analysis');
                 } else {
-                  void runFullReview(baseFen, moves, activeBranchId, { openReportOnFinish: true });
+                  void runFullReview(baseFen, moves, activeBranchId, {
+                    openReportOnFinish: true,
+                    chargeQuota: true,
+                  });
                 }
               }}
               onOpenMore={() => setMobileSheetMode('more')}
@@ -1968,7 +2001,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 setSelectedSquare(null);
                 setActivePly(moves.length);
               }}
-              onRunReview={() => void runFullReview(baseFen, moves)}
+              onRunReview={() => void runFullReview(baseFen, moves, activeBranchId, { chargeQuota: true })}
               onOpenMore={() => setMobileSheetMode('more')}
             />
           </div>
@@ -1982,7 +2015,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 value={studyDockTab}
                 onChange={setStudyDockTab}
                 items={[
-                  { id: 'engine', label: '算路' },
+                  { id: 'engine', label: '分析' },
                   {
                     id: 'review',
                     label: mistakeList.length > 0 ? `复盘 (${mistakeList.length})` : '复盘',
@@ -2007,6 +2040,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 isEvaluating={isEvaluating}
                 isReviewing={isReviewing}
                 reviewProgress={reviewProgress}
+                reviewCostHint={reviewCostHint}
                 savedMistakeIds={savedMistakeIds}
                 highlights={highlights}
                 reviewFocusCamp={reviewFocusCamp}
@@ -2023,7 +2057,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   setActivePly(ply);
                 }}
                 onPlayPvMove={executeMoveIccs}
-                onRunReview={() => void runFullReview(baseFen, moves)}
+                onRunReview={() => void runFullReview(baseFen, moves, activeBranchId, { chargeQuota: true })}
                 onToggleAnalysis={() => setAnalysisEnabled((v) => !v)}
                 onTryBestMove={handleTryBestMoveVariation}
                 onExportReport={handleExportStudyReport}
@@ -2050,7 +2084,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         canRunReview={moves.length > 0}
         isReviewing={isReviewing}
         hasReviewed={hasReviewed}
-        onRunReview={() => void runFullReview(baseFen, moves, activeBranchId, { openReportOnFinish: true })}
+        onRunReview={() => void runFullReview(baseFen, moves, activeBranchId, { openReportOnFinish: true, chargeQuota: true })}
         onMirrorStudy={handleMirrorStudy}
         onFlipBoard={() => setFlipped((f) => !f)}
         onSendToPlay={() =>
@@ -2116,6 +2150,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               }
             : undefined
         }
+        canReset={moves.length > 0 || baseFen !== STANDARD_FEN}
         onResetStandard={() => {
           setBaseFen(STANDARD_FEN);
           setBranches([{ id: 'main', label: '主变原谱', forkPly: 0, moves: [] }]);
@@ -2143,6 +2178,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           isEvaluating,
           isReviewing,
           reviewProgress,
+          reviewCostHint,
           savedMistakeIds,
           highlights,
           reviewFocusCamp,
@@ -2166,7 +2202,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             executeMoveIccs(iccs);
             setMobileSheetMode('none');
           },
-          onRunReview: () => void runFullReview(baseFen, moves),
+          onRunReview: () => void runFullReview(baseFen, moves, activeBranchId, { openReportOnFinish: true, chargeQuota: true }),
           onToggleAnalysis: () => setAnalysisEnabled((v) => !v),
           onTryBestMove: (m) => {
             handleTryBestMoveVariation(m);

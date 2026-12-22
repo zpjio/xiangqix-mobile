@@ -28,6 +28,7 @@ export interface OpeningMoreToolsSheetProps {
   onEditComment: () => void;
   isStarred?: boolean;
   onSaveToFavorites?: () => void;
+  canReset?: boolean;
   onResetStandard: () => void;
   canExportKillPoster: boolean;
   exportingKillPoster: boolean;
@@ -53,6 +54,7 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
   onEditComment,
   isStarred = false,
   onSaveToFavorites,
+  canReset = true,
   onResetStandard,
   canExportKillPoster,
   exportingKillPoster,
@@ -93,7 +95,7 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
               className={`${actionClass} xq-btn-secondary font-semibold`}
             >
               <Swords className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>从此手续战 AI</span>
+              <span>从此步人机对弈</span>
             </button>
             <button
               type="button"
@@ -105,11 +107,12 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
             </button>
             <button
               type="button"
+              disabled={!canReset}
               onClick={bind(onResetStandard)}
               className={`${actionClass} xq-btn-secondary font-medium`}
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>重置标准开局</span>
+              <span>清空重摆</span>
             </button>
           </div>
         </div>
