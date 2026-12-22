@@ -3,9 +3,11 @@ import {
   BOARD_OFFSET_X,
   BOARD_STEP,
   BOARD_VIEW_W,
-  CrossPlatformAtlasManifest,
   getBoardLogicalHeight,
   getBoardOffsetY,
+} from './boardMetrics';
+import type {
+  CrossPlatformAtlasManifest,
   RuntimeAtlasSource,
 } from './deterministicBaker';
 

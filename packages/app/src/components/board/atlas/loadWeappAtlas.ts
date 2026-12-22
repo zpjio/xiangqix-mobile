@@ -67,6 +67,20 @@ function resolveCacheKey(key: AtlasBundleKey): {
   };
 }
 
+function releaseAtlasCanvases(bundle: RuntimeAtlasSource | undefined): void {
+  if (!bundle) return;
+  for (const sheet of [bundle.boardCanvas, bundle.piecesCanvas, bundle.fxCanvas]) {
+    try {
+      if (sheet && typeof sheet.width === 'number') {
+        sheet.width = 0;
+        sheet.height = 0;
+      }
+    } catch {
+      // ignore read-only or already-disposed canvas
+    }
+  }
+}
+
 function touchCacheEntry(cacheKey: string, task: Promise<RuntimeAtlasSource>): void {
   cache.delete(cacheKey);
   cache.set(cacheKey, task);
@@ -74,7 +88,9 @@ function touchCacheEntry(cacheKey: string, task: Promise<RuntimeAtlasSource>): v
     const oldest = cache.keys().next().value;
     if (!oldest) break;
     cache.delete(oldest);
+    const evicted = syncCache.get(oldest);
     syncCache.delete(oldest);
+    releaseAtlasCanvases(evicted);
   }
 }
 
@@ -128,7 +144,9 @@ export function loadWeappPrebakedAtlas(
       fxCanvas,
       manifest,
     };
-    syncCache.set(cacheKey, bundle);
+    if (cache.get(cacheKey) === task) {
+      syncCache.set(cacheKey, bundle);
+    }
     return bundle;
   })().catch((err) => {
     cache.delete(cacheKey);
