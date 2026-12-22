@@ -1941,7 +1941,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 hasReviewed
                   ? mistakeList.length > 0
                     ? `报告(${mistakeList.length})`
-                    : '复盘报告'
+                    : '分析报告'
                   : '全盘分析'
               }
               primaryDisabled={isReviewing || moves.length < 2}
@@ -2012,27 +2012,28 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               <SegmentedTabs
                 fullWidth
                 ariaLabel="拆棋复盘工作舱切换"
-                value={studyDockTab}
+                value={studyDockTab === 'book' && bookLookup.continuations.length === 0 ? 'engine' : studyDockTab}
                 onChange={setStudyDockTab}
                 items={[
-                  { id: 'engine', label: '分析' },
+                  { id: 'engine', label: '实时分析' },
                   {
                     id: 'review',
-                    label: mistakeList.length > 0 ? `复盘 (${mistakeList.length})` : '复盘',
+                    label: mistakeList.length > 0 ? `全盘分析 (${mistakeList.length})` : '全盘分析',
                   },
-                  {
-                    id: 'book',
-                    label:
-                      bookLookup.continuations.length > 0
-                        ? `定式 (${bookLookup.continuations.length})`
-                        : '定式',
-                  },
+                  ...(bookLookup.continuations.length > 0
+                    ? [
+                        {
+                          id: 'book' as const,
+                          label: `定式 (${bookLookup.continuations.length})`,
+                        },
+                      ]
+                    : []),
                 ]}
               />
 
               <OpeningAnalysisDock
                 variant="desktop"
-                tab={studyDockTab}
+                tab={studyDockTab === 'book' && bookLookup.continuations.length === 0 ? 'engine' : studyDockTab}
                 moves={moves}
                 activePly={activePly}
                 evaluation={evaluation}
@@ -2081,7 +2082,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             setShareOpen(true);
           }
         }}
-        canRunReview={moves.length > 0}
+        canRunReview={moves.length >= 2}
         isReviewing={isReviewing}
         hasReviewed={hasReviewed}
         onRunReview={() => void runFullReview(baseFen, moves, activeBranchId, { openReportOnFinish: true, chargeQuota: true })}

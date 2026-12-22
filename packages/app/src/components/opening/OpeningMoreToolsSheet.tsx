@@ -154,21 +154,21 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
         <div className="flex flex-col gap-2">
           <div className="text-xs font-semibold xq-text-muted">分析与导出</div>
           <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={!canRunReview || isReviewing}
-              onClick={bind(onRunReview)}
-              className={`${actionClass} xq-btn-secondary font-semibold`}
-            >
-              <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>
-                {isReviewing ? '正在分析…' : hasReviewed ? '重新全盘分析' : '全盘引擎分析'}
-              </span>
-            </button>
+            {!hasReviewed && (
+              <button
+                type="button"
+                disabled={!canRunReview || isReviewing}
+                onClick={bind(onRunReview)}
+                className={`${actionClass} xq-btn-secondary font-semibold`}
+              >
+                <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span>{isReviewing ? '正在分析…' : '全盘分析'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={bind(onDesktopHandoff)}
-              className={`${actionClass} xq-btn-secondary font-medium`}
+              className={`${actionClass} ${hasReviewed ? 'col-span-2' : ''} xq-btn-secondary font-medium`}
             >
               <Monitor className="w-4 h-4 shrink-0" />
               <span>电脑续拆</span>

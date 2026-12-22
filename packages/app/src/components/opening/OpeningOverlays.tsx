@@ -124,37 +124,42 @@ export const OpeningOverlays: React.FC<OpeningOverlaysProps> = ({
         open={analysisSheetOpen}
         onClose={onCloseAnalysisSheet}
         mobileOnly
-        title="局面分析"
-        closeLabel="关闭局面分析"
+        title="复盘分析"
+        closeLabel="关闭复盘分析"
         headerExtra={
           <SegmentedTabs
             size="sm"
-            ariaLabel="移动端局面分析切换"
-            value={studyDockTab}
+            ariaLabel="移动端复盘分析切换"
+            value={
+              studyDockTab === 'book' && analysisDockProps.bookLookup.continuations.length === 0
+                ? 'engine'
+                : studyDockTab
+            }
             onChange={onChangeStudyDockTab}
             items={[
-              { id: 'engine', label: '分析' },
+              { id: 'engine', label: '实时分析' },
               {
                 id: 'review',
                 label:
                   analysisDockProps.mistakeList.length > 0
-                    ? `复盘(${analysisDockProps.mistakeList.length})`
-                    : '复盘',
+                    ? `全盘分析(${analysisDockProps.mistakeList.length})`
+                    : '全盘分析',
               },
-              {
-                id: 'book',
-                label:
-                  analysisDockProps.bookLookup.continuations.length > 0
-                    ? `定式(${analysisDockProps.bookLookup.continuations.length})`
-                    : '定式',
-              },
+              ...(analysisDockProps.bookLookup.continuations.length > 0
+                ? [
+                    {
+                      id: 'book' as const,
+                      label: `定式(${analysisDockProps.bookLookup.continuations.length})`,
+                    },
+                  ]
+                : []),
             ]}
           />
         }
       >
         <OpeningAnalysisDock
           variant="mobile"
-          tab={studyDockTab}
+          tab={studyDockTab === 'book' && analysisDockProps.bookLookup.continuations.length === 0 ? 'engine' : studyDockTab}
           {...analysisDockProps}
           onSelectPly={(ply) => {
             analysisDockProps.onSelectPly(ply);

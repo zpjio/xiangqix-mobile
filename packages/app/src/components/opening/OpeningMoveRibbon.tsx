@@ -47,7 +47,7 @@ export const OpeningMoveRibbon: React.FC<OpeningMoveRibbonProps> = ({
     </button>
     {moves.length === 0 ? (
       <span className="text-xs xq-text-muted px-1.5 whitespace-nowrap">
-        在棋盘走子推演，或点下方算路试走
+        在棋盘落子推演，或点右上角「棋谱库」载入对局
       </span>
     ) : (
       moves.map((m) => {

@@ -254,7 +254,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
           items={[
             { id: 'moves', label: `着法棋谱 (${moves.length})` },
             { id: 'engine', label: '实时分析' },
-            { id: 'review', label: '整局复盘' },
+            { id: 'review', label: '全盘分析' },
           ]}
         />
       )}
@@ -403,7 +403,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
           {reviewTopSlot}
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="text-xs xq-text-secondary">
-              {analysisEnabled ? '全盘复盘与失着诊断' : '当前未开启分析'}
+              {analysisEnabled ? '全盘分析与失着诊断' : '当前未开启分析'}
               {analysisEnabled && reviewCostHint && (
                 <span className="ml-1.5 font-mono-tabular text-xs" style={{ color: 'var(--xq-accent-gold)' }}>
                   · {reviewCostHint}
@@ -422,20 +422,22 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                   <span>{isExportingReport ? '生成中…' : '分享战报图'}</span>
                 </button>
               )}
-              {analysisEnabled && (
+              {analysisEnabled && !reviewStats && (
                 <button
                   type="button"
-                  disabled={moves.length === 0 || isReviewing}
+                  disabled={moves.length < 2 || isReviewing}
                   onClick={onRunReview}
-                  className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg text-xs font-medium xq-btn-primary whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                  className={`min-h-[36px] px-3 rounded-lg text-xs whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer ${
+                    moves.length < 2 && !isReviewing
+                      ? 'xq-surface xq-text-muted border border-[var(--xq-border-subtle)] font-medium opacity-55 cursor-not-allowed'
+                      : 'xq-btn-primary font-medium disabled:opacity-50'
+                  }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>
                     {isReviewing && reviewProgress
-                      ? `复盘中 ${reviewProgress.completed}/${reviewProgress.total}`
-                      : reviewStats
-                      ? '重新复盘'
-                      : '全盘复盘'}
+                      ? `分析中 ${reviewProgress.completed}/${reviewProgress.total}`
+                      : '全盘分析'}
                   </span>
                 </button>
               )}
@@ -754,7 +756,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
             </div>
           ) : (
             <div className="p-3 rounded-xl text-xs xq-text-muted text-center xq-elevated">
-              点击上方“全盘复盘”，本地引擎将逐手评测精准度、阶段表现与 AI 教练评语
+              点击上方「全盘分析」，本地引擎将逐手评测精准度、阶段表现与关键失着
             </div>
           )}
             </>

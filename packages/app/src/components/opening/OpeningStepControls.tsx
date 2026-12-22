@@ -96,7 +96,11 @@ export const OpeningMobileStepBar: React.FC<OpeningMobileStepBarProps> = ({
         type="button"
         disabled={primaryDisabled || isReviewing}
         onClick={onPrimary}
-        className={`${baseClass} xq-btn-primary font-bold disabled:opacity-40`}
+        className={`${baseClass} ${
+          primaryDisabled && !isReviewing
+            ? 'xq-surface xq-text-muted border border-[var(--xq-border-subtle)] font-medium opacity-55 cursor-not-allowed'
+            : 'xq-btn-primary font-bold disabled:opacity-50'
+        }`}
       >
         <PrimaryIcon className="w-3.5 h-3.5 shrink-0" />
         <span>{isReviewing ? '分析中' : primaryLabel}</span>
@@ -161,9 +165,13 @@ export const OpeningDesktopStepBar: React.FC<OpeningDesktopStepBarProps> = ({
       </button>
       <button
         type="button"
-        disabled={movesLength === 0 || isReviewing}
+        disabled={movesLength < 2 || isReviewing}
         onClick={onRunReview}
-        className={`${baseClass} xq-btn-primary font-semibold disabled:opacity-40`}
+        className={`${baseClass} ${
+          movesLength < 2 && !isReviewing
+            ? 'xq-surface xq-text-muted border border-[var(--xq-border-subtle)] font-medium opacity-55 cursor-not-allowed'
+            : 'xq-btn-primary font-semibold disabled:opacity-50'
+        }`}
       >
         <Sparkles className="w-4 h-4" />
         <span>{isReviewing ? '分析中' : '全盘分析'}</span>
