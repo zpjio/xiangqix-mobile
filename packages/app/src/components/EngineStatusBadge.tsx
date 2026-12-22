@@ -36,8 +36,8 @@ function getStatusMeta(status: NnueBackendStatus, lastBackend?: 'nnue' | 'wasm-h
       isLoading: false,
     };
   }
-  if (status.state === 'loading' || status.state === 'wasm-hce') {
-    const isHce = effective === 'wasm-hce' || status.state === 'wasm-hce';
+  if (status.state === 'loading') {
+    const isHce = effective === 'wasm-hce';
     return {
       label: '引擎加速中',
       fullTitle: isHce
@@ -50,6 +50,19 @@ function getStatusMeta(status: NnueBackendStatus, lastBackend?: 'nnue' | 'wasm-h
       bgColor: 'var(--xq-gold-soft-bg)',
       canRetry: false,
       isLoading: true,
+    };
+  }
+  if (status.state === 'wasm-hce') {
+    return {
+      label: '标准引擎',
+      fullTitle: `象棋X 标准引擎已就绪（可升级至 ${verNum} NNUE 引擎）`,
+      backendLabel: '标准加速引擎',
+      dotColor: 'var(--xq-accent-gold)',
+      textColor: 'var(--xq-accent-gold)',
+      borderColor: 'var(--xq-gold-border)',
+      bgColor: 'var(--xq-gold-soft-bg)',
+      canRetry: true,
+      isLoading: false,
     };
   }
   if (status.state === 'failed') {

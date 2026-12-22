@@ -10,7 +10,6 @@ import {
   RankProfile,
   RankTier,
 } from '@xiangqix/core';
-import { EngineStatusBadge } from '../EngineStatusBadge';
 import { BottomSheetModal } from '../ui/BottomSheetModal';
 import { ToggleSwitch } from '../ui/ToggleSwitch';
 
@@ -58,9 +57,6 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
   clockPresetLabels,
   rankProfile,
   currentRankInfo,
-  engineLastDepth,
-  engineLastNodes,
-  engineLastBackend,
   onSelectOpponentMode,
   onSelectHumanCamp,
   onSelectDifficulty,
@@ -182,15 +178,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
 
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <div className="text-xs font-semibold xq-text-secondary">电脑棋力（12级对齐）</div>
-                  <EngineStatusBadge
-                    variant="pill"
-                    lastDepth={engineLastDepth}
-                    lastNodes={engineLastNodes}
-                    lastBackend={engineLastBackend}
-                  />
-                </div>
+                <div className="text-xs font-semibold xq-text-secondary">对手棋力</div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs xq-text-muted whitespace-nowrap">自动匹配同级</span>
                   <ToggleSwitch
