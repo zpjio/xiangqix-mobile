@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  Cloud,
   KeyRound,
   Mail,
   ShieldCheck,
@@ -249,32 +250,34 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const weappLoginAllowed = isWeapp && (meta?.features.weappLoginEnabled ?? true);
   const emailLoginAllowed = !isWeapp && (meta?.features.emailLoginEnabled ?? true);
 
+  const archiveParts = [isCalibrated ? `${digest.rankName}（${digest.elo}分）` : '待定级'];
+  if (digest.savedGamesCount > 0) archiveParts.push(`收藏 ${digest.savedGamesCount} 局`);
+  if (digest.mistakeCount > 0) archiveParts.push(`错题 ${digest.mistakeCount} 道`);
+
   return (
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title="登录象棋X 云端账号"
+      title="登录象棋X"
       closeLabel="关闭登录窗口"
       maxWidthClass="sm:max-w-[420px]"
     >
-      <div className="flex flex-col gap-4 pt-0.5">
-        {/* 本机档案保障摘要卡 */}
+      <div className="flex flex-col gap-3.5 pt-0.5">
+        {/* 本机档案同步摘要卡 */}
         <div
           className="rounded-2xl border px-3.5 py-3 xq-surface flex items-start gap-2.5"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
-          <ShieldCheck
-            className="w-5 h-5 shrink-0 mt-0.5"
-            style={{ color: 'var(--xq-accent-jade)' }}
+          <Cloud
+            className="w-4 h-4 shrink-0 mt-0.5"
+            style={{ color: 'var(--xq-accent-gold)' }}
           />
           <div className="min-w-0 flex-1">
             <div className="text-[13.5px] font-semibold xq-text-primary leading-snug">
-              本地功能永久离线免费 · 登录后可跨电脑与手机增量同步
+              登录后自动云端同步棋谱与段位
             </div>
             <div className="text-xs xq-text-secondary font-mono-tabular mt-1 leading-relaxed">
-              本机档案：
-              {isCalibrated ? `${digest.rankName}（${digest.elo} 分）` : '待定级'}
-              {' · '}收藏 {digest.savedGamesCount} 局{' · '}错题 {digest.mistakeCount} 道
+              将同步本机数据：{archiveParts.join(' · ')}
             </div>
           </div>
         </div>
@@ -299,15 +302,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               type="button"
               disabled={isSubmitting}
               onClick={() => void handleWeappLogin()}
-              className="w-full min-h-[46px] px-4 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 cursor-pointer transition-opacity active:opacity-90 disabled:opacity-70 shadow-sm"
-              style={{ backgroundColor: '#1F9D6B' }}
+              className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-opacity active:opacity-90 disabled:opacity-70 shadow-sm"
             >
               <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>{isSubmitting ? '正在微信授权并同步…' : '微信一键登录'}</span>
             </button>
 
-            <p className="text-xs xq-text-muted leading-relaxed">
-              登录后可在「个人中心 → 账号安全与帮助」绑定常用邮箱，换设备、桌面端或网页端均可使用邮箱验证码找回并互通棋谱。
+            <p className="text-xs xq-text-muted text-center leading-relaxed">
+              本地功能永久离线免费 · 登录后可按需绑定邮箱跨端互通
             </p>
           </>
         ) : emailLoginAllowed ? (
@@ -449,9 +451,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               style={
                 agreed
                   ? {
-                      backgroundColor: '#1F9D6B',
-                      borderColor: '#1F9D6B',
-                      color: '#FFFFFF',
+                      backgroundColor: 'var(--xq-accent-gold)',
+                      borderColor: 'var(--xq-accent-gold)',
+                      color: 'var(--xq-text-on-accent)',
                     }
                   : {
                       backgroundColor: 'var(--xq-bg-elevated)',
@@ -462,13 +464,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               {agreed && <Check className="w-3.5 h-3.5 stroke-[2.8]" />}
             </button>
 
-            <div className="text-xs xq-text-secondary leading-relaxed select-none">
+            <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-0.5 gap-y-1 text-xs xq-text-secondary leading-snug select-none pt-0.5">
               <span
                 onClick={() => {
                   setAgreed((v) => !v);
                   if (errorText) setErrorText(null);
                 }}
-                className="cursor-pointer"
+                className="cursor-pointer whitespace-nowrap"
               >
                 我已阅读并同意
               </span>
@@ -476,29 +478,20 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 role="button"
                 tabIndex={0}
                 onClick={() => setPolicyDoc((d) => (d === 'terms' ? null : 'terms'))}
-                className="inline font-medium underline underline-offset-2 cursor-pointer"
+                className="font-medium underline underline-offset-2 cursor-pointer whitespace-nowrap"
                 style={{ color: 'var(--xq-text-primary)' }}
               >
                 《用户协议》
               </span>
-              <span>与</span>
+              <span className="whitespace-nowrap">与</span>
               <span
                 role="button"
                 tabIndex={0}
                 onClick={() => setPolicyDoc((d) => (d === 'privacy' ? null : 'privacy'))}
-                className="inline font-medium underline underline-offset-2 cursor-pointer"
+                className="font-medium underline underline-offset-2 cursor-pointer whitespace-nowrap"
                 style={{ color: 'var(--xq-text-primary)' }}
               >
                 《隐私政策》
-              </span>
-              <span
-                onClick={() => {
-                  setAgreed((v) => !v);
-                  if (errorText) setErrorText(null);
-                }}
-                className="cursor-pointer"
-              >
-                （版本 {LEGAL_VERSION}），仅同步我主动保存的棋谱与学习进度。
               </span>
             </div>
           </div>
