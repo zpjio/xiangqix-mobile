@@ -18,11 +18,34 @@ const WEAPP_AUDIO_BASE = (process.env.TARO_APP_AUDIO_BASE_URL || '').replace(/\/
 // 语音就绪只要求将军/绝杀两段（完整着法字音包已从包内移除）。
 export const WEAPP_VOICE_READY_KEYS = ['jiangjun', 'juesha'] as const;
 const WEAPP_PRELOAD_SFX_KEYS = ['clack_normal', 'clack_capture', 'clack_check', 'clack_invalid'] as const;
-const weappClipCtxMap = new Map<string, Taro.InnerAudioContext>();
+
+// 微信小程序原生 InnerAudioContext 坑点：
+// 1. 同一实例同步连续调用 stop() + seek(0) + play() 会触发原生异步竞态，
+//    iOS/Android 端易静默丢弃或截断前 40-80ms（clack_normal.wav 全长仅 90ms，能量集中在首 30ms，直接吞音）；
+// 2. 播放结束后若不复位，部分基础库二次 play() 无声；应在 onEnded 后异步 stop() 归零，而非播放前同步 stop+seek；
+// 3. 高频普通走子（我方落子 + AI 应手 / 连续点谱）使用双槽乒乓池轮播，避免同一实例尚未播完即被抢占。
+interface WeappClipSlot {
+  ctx: Taro.InnerAudioContext;
+  src: string;
+  playing: boolean;
+  resetTimer: ReturnType<typeof setTimeout> | null;
+}
+
+interface WeappClipPool {
+  slots: WeappClipSlot[];
+  cursor: number;
+}
+
+const WEAPP_SFX_FALLBACK_RESET_MS = 520;
+const weappClipPoolMap = new Map<string, WeappClipPool>();
 let weappSfxPreloaded = false;
 
 function resolveWeappClipSrc(clipKey: string): string {
   return LOCAL_WEAPP_SFX[clipKey] || (WEAPP_AUDIO_BASE ? `${WEAPP_AUDIO_BASE}/${clipKey}.mp3` : '');
+}
+
+function getPoolSizeForClip(clipKey: string): number {
+  return clipKey === 'clack_normal' ? 2 : 1;
 }
 
 // 语音包是否完整只取决于打包进包内的资源表，模块加载时算一次即可，
@@ -33,41 +56,176 @@ export function hasWeappVoicePack(): boolean {
   return WEAPP_VOICE_PACK_READY;
 }
 
-function getOrCreateWeappClipCtx(clipKey: string): Taro.InnerAudioContext | null {
-  const existing = weappClipCtxMap.get(clipKey);
-  if (existing) return existing;
-  const src = resolveWeappClipSrc(clipKey);
-  if (!src) return null;
+function clearSlotResetTimer(slot: WeappClipSlot): void {
+  if (slot.resetTimer !== null) {
+    clearTimeout(slot.resetTimer);
+    slot.resetTimer = null;
+  }
+}
+
+function evictClipSlot(clipKey: string, slot: WeappClipSlot): void {
+  clearSlotResetTimer(slot);
+  slot.playing = false;
+  const pool = weappClipPoolMap.get(clipKey);
+  if (pool) {
+    const idx = pool.slots.indexOf(slot);
+    if (idx !== -1) pool.slots.splice(idx, 1);
+    if (pool.slots.length === 0) weappClipPoolMap.delete(clipKey);
+  }
+  try {
+    slot.ctx.destroy();
+  } catch {
+    // ignore
+  }
+}
+
+function createClipSlot(clipKey: string, src: string): WeappClipSlot | null {
   try {
     const ctx = Taro.createInnerAudioContext();
     ctx.obeyMuteSwitch = true;
     ctx.src = src;
-    weappClipCtxMap.set(clipKey, ctx);
-    return ctx;
+    const slot: WeappClipSlot = {
+      ctx,
+      src,
+      playing: false,
+      resetTimer: null,
+    };
+
+    const handleEnded = () => {
+      clearSlotResetTimer(slot);
+      slot.playing = false;
+      // 在播完空闲期调用 stop() 归零，供下次直接 play()，避免播放前同步 stop+seek 竞态
+      try {
+        if (typeof ctx.stop === 'function') ctx.stop();
+      } catch {
+        // ignore
+      }
+    };
+
+    const handleStop = () => {
+      clearSlotResetTimer(slot);
+      slot.playing = false;
+    };
+
+    const handleError = () => {
+      // 音频会话中断或原生实例失效时自动剔除，下次落子重建健康实例
+      evictClipSlot(clipKey, slot);
+    };
+
+    try {
+      ctx.onEnded(handleEnded);
+      if (typeof ctx.onStop === 'function') ctx.onStop(handleStop);
+      ctx.onError(handleError);
+    } catch {
+      // ignore in mocked sandbox
+    }
+    return slot;
   } catch {
     return null;
   }
 }
 
-/** 进入棋盘页时静默预建高频落子音效实例，消除 iOS 微信首步 150-300ms 冷启动延迟与快手吞音 */
+function getOrCreateClipPool(clipKey: string): WeappClipPool | null {
+  const src = resolveWeappClipSrc(clipKey);
+  if (!src) return null;
+  let pool = weappClipPoolMap.get(clipKey);
+  if (!pool) {
+    pool = { slots: [], cursor: 0 };
+    weappClipPoolMap.set(clipKey, pool);
+  }
+  const targetSize = getPoolSizeForClip(clipKey);
+  while (pool.slots.length < targetSize) {
+    const slot = createClipSlot(clipKey, src);
+    if (!slot) break;
+    pool.slots.push(slot);
+  }
+  return pool.slots.length > 0 ? pool : null;
+}
+
+function playOneShotWeappClip(src: string): void {
+  try {
+    const ctx = Taro.createInnerAudioContext();
+    ctx.obeyMuteSwitch = true;
+    ctx.src = src;
+    let cleaned = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      try {
+        ctx.destroy();
+      } catch {
+        // ignore
+      }
+    };
+    try {
+      ctx.onEnded(cleanup);
+      ctx.onError(cleanup);
+    } catch {
+      // ignore
+    }
+    timer = setTimeout(cleanup, 650);
+    ctx.play();
+  } catch {
+    // ignore missing audio clip in sandbox
+  }
+}
+
+/** 进入棋盘页时静默预建高频落子音效实例（普通走子双槽轮播），消除 iOS 首步冷启动延迟与连续落子吞音 */
 export function preloadWeappBoardSfx(): void {
   if (weappSfxPreloaded) return;
   if (typeof Taro.createInnerAudioContext !== 'function') return;
   weappSfxPreloaded = true;
   for (const key of WEAPP_PRELOAD_SFX_KEYS) {
-    getOrCreateWeappClipCtx(key);
+    getOrCreateClipPool(key);
   }
 }
 
 export function playWeappClip(clipKey: string): void {
-  const ctx = getOrCreateWeappClipCtx(clipKey);
-  if (!ctx) return;
+  const src = resolveWeappClipSrc(clipKey);
+  if (!src) return;
+  const pool = getOrCreateClipPool(clipKey);
+  if (!pool) return;
+
+  // 轮询选取空闲槽位；所有槽位均在播放（极速连点）时用一次性实例兜底，不掐断且不竞态
+  const count = pool.slots.length;
+  let chosen: WeappClipSlot | null = null;
+  for (let i = 0; i < count; i++) {
+    const idx = (pool.cursor + i) % count;
+    const candidate = pool.slots[idx];
+    if (!candidate.playing) {
+      chosen = candidate;
+      pool.cursor = (idx + 1) % count;
+      break;
+    }
+  }
+
+  if (!chosen) {
+    playOneShotWeappClip(src);
+    return;
+  }
+
+  chosen.playing = true;
+  clearSlotResetTimer(chosen);
+  chosen.resetTimer = setTimeout(() => {
+    chosen!.resetTimer = null;
+    if (!chosen!.playing) return;
+    chosen!.playing = false;
+    try {
+      if (typeof chosen!.ctx.stop === 'function') chosen!.ctx.stop();
+    } catch {
+      // ignore
+    }
+  }, WEAPP_SFX_FALLBACK_RESET_MS);
+
   try {
-    if (typeof ctx.stop === 'function') ctx.stop();
-    if (typeof ctx.seek === 'function') ctx.seek(0);
-    ctx.play();
+    chosen.ctx.play();
   } catch {
-    // ignore missing audio clip in sandbox
+    evictClipSlot(clipKey, chosen);
   }
 }
 
