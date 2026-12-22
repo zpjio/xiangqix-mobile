@@ -213,6 +213,7 @@ export interface EntitlementsResponse {
   planCode: string;
   planName: string;
   expiresAt?: number;
+  referralCode?: string | null;
   features: PlanFeaturesDto;
   usage: UsageDto;
 }

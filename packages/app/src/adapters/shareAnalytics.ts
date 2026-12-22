@@ -8,6 +8,7 @@ export type ShareSourceTag =
   | 'mbti_card'
   | 'quick_assessment'
   | 'micro_practice'
+  | 'desktop_share'
   | 'page_default'
   | 'unknown';
 
@@ -39,6 +40,7 @@ const VALID_SOURCES = new Set<ShareSourceTag>([
   'mbti_card',
   'quick_assessment',
   'micro_practice',
+  'desktop_share',
   'page_default',
   'unknown',
 ]);

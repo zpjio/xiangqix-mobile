@@ -46,6 +46,19 @@ export default function App({ children }: PropsWithChildren) {
       applyDeeplink();
     }
 
+    if (typeof Taro.onAppShow === 'function') {
+      Taro.onAppShow((showOpts) => {
+        try {
+          const sq = (showOpts?.query || {}) as Record<string, string | undefined>;
+          if (sq.ref) {
+            capturePendingReferralCode(decodeURIComponent(sq.ref));
+          }
+        } catch {
+          // ignore malformed query
+        }
+      });
+    }
+
     if (typeof Taro.getNetworkType === 'function') {
       Taro.getNetworkType()
         .then((res) => {

@@ -1,3 +1,4 @@
+import { setActiveWeappShareReferralCode } from '@/adapters/weappShareContext';
 import { useRef, useSyncExternalStore } from 'react';
 import Taro from '@tarojs/taro';
 import {
@@ -221,7 +222,11 @@ let state: AppStoreState = {
   progress: initialProgress,
   recentGames: loadRecentGames(),
   accountSession: initialAccountSession,
-  cloudEntitlements: getCachedEntitlements(),
+  cloudEntitlements: (() => {
+    const cached = getCachedEntitlements();
+    setActiveWeappShareReferralCode(cached?.referralCode);
+    return cached;
+  })(),
   cloudSyncError: null,
   settingsOpen: false,
   accountDrawerOpen: false,
@@ -1677,6 +1682,7 @@ export async function handleRefreshCloudState(): Promise<void> {
         },
       };
     }
+    setActiveWeappShareReferralCode(nextEntitlements?.referralCode);
     setState({
       cloudEntitlements: nextEntitlements,
       accountSession: nextSession,
@@ -2117,6 +2123,7 @@ export async function handleRedeemCode(code: string): Promise<RedeemResponse> {
 
 export function handleLogout(): void {
   authEpoch += 1;
+  setActiveWeappShareReferralCode(null);
   if (syncTimer) {
     clearTimeout(syncTimer);
     syncTimer = null;
