@@ -152,7 +152,7 @@ export async function createShareSnapshot(
       url: `${getCloudApiBase()}/v1/share/snapshots`,
       method: 'POST',
       data: { token: trimmed, withWxacode },
-      timeoutMs: 4500,
+      timeoutMs: withWxacode ? 8000 : 4500,
     });
     if (res.status >= 200 && res.status < 300 && res.data?.code) {
       return res.data;

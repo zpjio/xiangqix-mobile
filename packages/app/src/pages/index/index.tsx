@@ -1,7 +1,7 @@
 import React from 'react';
 import { useDidShow, useLoad, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
-import { fetchShareSnapshot } from '@/adapters/backendApi';
-import { trackShareInbound } from '@/adapters/shareAnalytics';
+import { handleIncomingWeappQuery } from '@/adapters/weappIncomingQuery';
+
 import {
   buildDefaultWeappSharePayload,
   getActiveWeappSharePayload,
@@ -21,9 +21,6 @@ import {
   handleClearMasteredMistakes,
   handleDeleteMistake,
   handleGoToPlayTab,
-  handleIncomingDuelUrl,
-  openIncomingAssessmentInvite,
-  openIncomingMbtiModal,
   handleMasterTactic,
   handleMistakeSparringOutcome,
   handleReviewMistakeOutcome,
@@ -41,34 +38,7 @@ const WeappChallengePage: React.FC = () => {
   }));
 
   useLoad((query) => {
-    trackShareInbound(query as Record<string, string | undefined>);
-    const mbtiCode = query?.mbti ? decodeURIComponent(query.mbti).trim() : '';
-    if (mbtiCode) {
-      openIncomingMbtiModal(mbtiCode);
-      return;
-    }
-    const assessEloRaw = query?.assess_elo || query?.assess;
-    if (assessEloRaw) {
-      const parsedElo = Number(decodeURIComponent(assessEloRaw).trim());
-      if (Number.isFinite(parsedElo) && parsedElo >= 800 && parsedElo <= 2600) {
-        const parsedRank = query?.assess_rank ? decodeURIComponent(query.assess_rank).trim() : undefined;
-        openIncomingAssessmentInvite(parsedElo, parsedRank);
-        return;
-      }
-    }
-    const token = query?.xqx || query?.share || query?.q;
-    if (token) {
-      handleIncomingDuelUrl(decodeURIComponent(token));
-      return;
-    }
-    const rawScene = query?.scene ? decodeURIComponent(query.scene).trim() : '';
-    if (rawScene.startsWith('s_') && rawScene.length > 2) {
-      void fetchShareSnapshot(rawScene.slice(2)).then((resolvedToken) => {
-        if (resolvedToken) {
-          handleIncomingDuelUrl(resolvedToken);
-        }
-      });
-    }
+    handleIncomingWeappQuery(query as Record<string, string | undefined>);
   });
 
   useDidShow(() => {

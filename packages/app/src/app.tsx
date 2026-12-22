@@ -4,13 +4,12 @@ import Taro, { useDidHide, useDidShow, useLaunch } from '@tarojs/taro';
 import { getTaroSystemSafeInsets, initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import { engineClient } from '@/adapters/engineClient';
 import { syncWeappSubscribeTemplatesFromServer } from '@/adapters/weappSubscribe';
-import { trackShareInbound } from '@/adapters/shareAnalytics';
+import { handleIncomingWeappQuery } from '@/adapters/weappIncomingQuery';
 import {
   attemptSilentWeappLogin,
   capturePendingReferralCode,
   flushStorePersistence,
   getAppStoreSnapshot,
-  handleIncomingDuelUrl,
   refreshDayKey,
   scheduleAutoCloudSync,
   setStoreOnlineState,
@@ -24,16 +23,10 @@ export default function App({ children }: PropsWithChildren) {
     const applyDeeplink = () => {
       try {
         const q = (options?.query || {}) as Record<string, string | undefined>;
-        trackShareInbound(q, typeof options?.scene === 'number' ? options.scene : undefined);
-        if (q.ref) {
-          capturePendingReferralCode(decodeURIComponent(q.ref));
-        } else if (typeof window !== 'undefined' && window.location?.search) {
+        handleIncomingWeappQuery(q, typeof options?.scene === 'number' ? options.scene : undefined);
+        if (!q.ref && typeof window !== 'undefined' && window.location?.search) {
           const urlRef = new URLSearchParams(window.location.search).get('ref');
           if (urlRef) capturePendingReferralCode(urlRef);
-        }
-        const rawToken = q.xqx || q.share || q.q;
-        if (rawToken) {
-          handleIncomingDuelUrl(decodeURIComponent(rawToken));
         }
       } catch {
         // ignore malformed query
@@ -50,9 +43,7 @@ export default function App({ children }: PropsWithChildren) {
       Taro.onAppShow((showOpts) => {
         try {
           const sq = (showOpts?.query || {}) as Record<string, string | undefined>;
-          if (sq.ref) {
-            capturePendingReferralCode(decodeURIComponent(sq.ref));
-          }
+          handleIncomingWeappQuery(sq, typeof showOpts?.scene === 'number' ? showOpts.scene : undefined);
         } catch {
           // ignore malformed query
         }

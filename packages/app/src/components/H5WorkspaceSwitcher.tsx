@@ -22,6 +22,7 @@ import {
   handleGoToPlayTab,
   handleReturnFromImmersive,
   handleIncomingDuelUrl,
+  openIncomingMbtiModal,
   handleJumpToRepertoire,
   handleMasterTactic,
   handleMistakeSparringOutcome,
@@ -133,6 +134,11 @@ export const H5WorkspaceSwitcher: React.FC = () => {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const processUrl = () => {
+      const mbtiParam = new URLSearchParams(window.location.search).get('mbti');
+      if (mbtiParam && /^[A-Za-z]{4}$/.test(mbtiParam.trim())) {
+        openIncomingMbtiModal(mbtiParam.trim());
+        return;
+      }
       handleIncomingDuelUrl(window.location.href);
     };
     processUrl();
