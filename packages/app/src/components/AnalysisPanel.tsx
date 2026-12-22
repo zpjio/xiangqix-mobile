@@ -416,14 +416,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                   type="button"
                   disabled={moves.length === 0 || isExportingReport}
                   onClick={onExportReport}
-                  className={`min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1 ${
-                    moves.length === 0 || isExportingReport
-                      ? 'xq-btn-disabled'
-                      : 'xq-btn-secondary cursor-pointer'
-                  }`}
+                  className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
                   <ImageDown className="w-3.5 h-3.5" />
-                  <span>{isExportingReport ? '生成中…' : '分享战报图'}</span>
+                  <span>{isExportingReport ? '生成中…' : '保存复盘长图'}</span>
                 </button>
               )}
               {analysisEnabled && !reviewStats && (
