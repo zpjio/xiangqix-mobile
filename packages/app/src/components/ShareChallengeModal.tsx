@@ -247,7 +247,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title={isMystery ? '悬念残局自测卡' : '分享棋局'}
+      title={isMystery ? '残局考题' : '分享棋局'}
       closeLabel="关闭分享窗口"
       titleIcon={<QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />}
     >
@@ -294,9 +294,9 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           </div>
           <div className="text-xs xq-text-muted text-center">
             {isMystery
-              ? '扫码直接挑战残局，隐藏参考着法，破局后揭晓'
+              ? '扫码独立破局，走对后揭晓答案'
               : process.env.TARO_ENV === 'weapp'
-              ? '直接转发给微信好友或长按小程序码即可复盘拆招'
+              ? '转发微信好友，或长按小程序码打开'
               : '扫码或打开链接即可查看棋盘并复盘拆招'}
           </div>
         </div>

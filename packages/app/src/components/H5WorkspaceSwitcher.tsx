@@ -205,7 +205,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
 
       {store.visitedTabs.play && (
         <TabActivityBoundary active={store.activeTab === 'play'}>
-          <Suspense fallback={<TabChunkFallback label="实战对弈" />}>
+          <Suspense fallback={<TabChunkFallback label="对弈" />}>
             <LazyPlayWorkspace
               isActive={store.activeTab === 'play'}
               prefs={store.prefs}
@@ -233,7 +233,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
 
       {store.visitedTabs.opening && (
         <TabActivityBoundary active={store.activeTab === 'opening'}>
-          <Suspense fallback={<TabChunkFallback label="拆棋复盘" />}>
+          <Suspense fallback={<TabChunkFallback label="复盘" />}>
             <LazyOpeningWorkspace
               isActive={store.activeTab === 'opening'}
               prefs={store.prefs}
@@ -264,7 +264,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
 
       {store.visitedTabs.studio && (
         <TabActivityBoundary active={store.activeTab === 'studio'}>
-          <Suspense fallback={<TabChunkFallback label="局面编辑" />}>
+          <Suspense fallback={<TabChunkFallback label="摆盘" />}>
             <LazyStudioWorkspace
               prefs={store.prefs}
               progress={store.progress}
