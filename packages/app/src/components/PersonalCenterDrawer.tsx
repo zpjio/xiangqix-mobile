@@ -14,7 +14,6 @@ import {
   Pencil,
   RefreshCw,
   ShieldCheck,
-  UserCheck,
   X,
 } from 'lucide-react';
 import { getChessMbtiArchetype } from '@xiangqix/core/data/chessMbti';
@@ -90,7 +89,7 @@ interface PersonalCenterDrawerProps {
   cloudSyncError?: string | null;
   onOpenSettings: () => void;
   onNavigateTab: (tab: MobileTab) => void;
-  onOpenChallengeShortcut?: (target: 'daily' | 'mistakes' | 'repertoire') => void;
+  onOpenChallengeShortcut?: (target: 'daily' | 'mistakes' | 'path' | 'repertoire') => void;
   onOpenStudioShortcut?: (target: 'archive') => void;
   onUpdateStyleProfile?: (next: ChessStyleProfile) => void;
   onCheckIn?: () => { awarded: number; consecutiveDays: number; alreadyCheckedIn: boolean };
@@ -575,6 +574,8 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                 } else if (target === 'mistake') {
                   if (onOpenChallengeShortcut) onOpenChallengeShortcut('mistakes');
                   else onNavigateTab('challenge');
+                } else if (onOpenChallengeShortcut) {
+                  onOpenChallengeShortcut('path');
                 } else {
                   onNavigateTab('challenge');
                 }
@@ -806,18 +807,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           )}
         </div>
 
-        {/* 仅未登录游客在底部展示登录入口；已登录用户的退出与注销已收归「账号安全」二级页防误触 */}
-        {!session.isLoggedIn && (
-          <div
-            className="px-4 sm:px-5 pt-3 pb-[calc(0.9rem+env(safe-area-inset-bottom,0px))] border-t flex items-center justify-between gap-2 shrink-0"
-            style={{ borderColor: 'var(--xq-border-subtle)', backgroundColor: 'var(--xq-bg-surface)' }}
-          >
-            <Button variant="primary" fullWidth onClick={onOpenLogin}>
-              <UserCheck className="w-4 h-4 shrink-0" />
-              <span>账号登录</span>
-            </Button>
-          </div>
-        )}
+
       </div>
 
       {canShowH5Billing && (

@@ -21,6 +21,7 @@ export interface OpeningMobileStepBarProps {
   hasBestMove?: boolean;
   primaryKind?: OpeningPrimaryKind;
   primaryLabel: string;
+  primarySubLabel?: string;
   primaryDisabled: boolean;
   onPrev: () => void;
   onNext: () => void;
@@ -39,6 +40,7 @@ export const OpeningMobileStepBar: React.FC<OpeningMobileStepBarProps> = ({
   isReviewing,
   primaryKind = 'review',
   primaryLabel,
+  primarySubLabel,
   primaryDisabled,
   onPrev,
   onNext,
@@ -96,14 +98,26 @@ export const OpeningMobileStepBar: React.FC<OpeningMobileStepBarProps> = ({
         type="button"
         disabled={primaryDisabled || isReviewing}
         onClick={onPrimary}
-        className={`${baseClass} ${
+        className={`${baseClass} ${!isReviewing && primarySubLabel ? 'flex-col gap-0.5 py-1' : ''} ${
           primaryDisabled && !isReviewing
             ? 'xq-surface xq-text-muted border border-[var(--xq-border-subtle)] font-medium opacity-55 cursor-not-allowed'
             : 'xq-btn-primary font-bold disabled:opacity-50'
         }`}
       >
-        <PrimaryIcon className="w-3.5 h-3.5 shrink-0" />
-        <span>{isReviewing ? '分析中' : primaryLabel}</span>
+        {!isReviewing && primarySubLabel ? (
+          <>
+            <span className="inline-flex items-center justify-center gap-1 leading-tight">
+              <PrimaryIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>{primaryLabel}</span>
+            </span>
+            <span className="text-xs font-medium opacity-80 leading-none">{primarySubLabel}</span>
+          </>
+        ) : (
+          <>
+            <PrimaryIcon className="w-3.5 h-3.5 shrink-0" />
+            <span>{isReviewing ? '分析中' : primaryLabel}</span>
+          </>
+        )}
       </button>
       <button
         type="button"

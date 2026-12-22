@@ -3038,7 +3038,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   ? '支招 · 免费'
                   : hintQuota.freeRemaining > 0
                   ? `支招 · 免${hintQuota.freeRemaining}`
-                  : `支招 · -${hintQuota.cost}分`}
+                  : `支招 · ${hintQuota.cost}分`}
               </span>
             </button>
             <button

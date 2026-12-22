@@ -1,5 +1,6 @@
 import type { QuotaFeatureId } from '@xiangqix/core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Button as TaroButton } from '@tarojs/components';
 import {
   ArrowLeft,
   Award,
@@ -11,7 +12,9 @@ import {
   GraduationCap,
   Flag,
   Play,
+  Check,
   RotateCcw,
+  Share2,
   ShieldCheck,
   Swords,
   Target,
@@ -21,6 +24,8 @@ import {
 } from 'lucide-react';
 import { QuickAssessmentOutcome } from '@xiangqix/core/data/assessmentPack';
 import { AI_PROFILE_MAP, getRankForElo, XIANGQI_RANK_TIERS } from '@xiangqix/core/data/rankSystem';
+import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
+import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { setChallengeImmersive, setLoginModalOpen, useAppStoreSelector } from '@/store/appStore';
 import {
   getMergedAntiTrapScenarios,
@@ -167,6 +172,21 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   const [sessionCompletedSlots, setSessionCompletedSlots] = useState<Record<number, boolean>>({});
   const [sessionStartedAt, setSessionStartedAt] = useState<number>(() => Date.now());
   const [sessionSummary, setSessionSummary] = useState<SessionSummaryState | null>(null);
+  const [summaryShareCopied, setSummaryShareCopied] = useState(false);
+
+  useEffect(() => {
+    if (subView !== 'micro-practice' || !sessionSummary) return;
+    const pct = Math.round(
+      (sessionSummary.firstPassCleanCount / Math.max(1, sessionSummary.initialCount)) * 100
+    );
+    setActiveWeappSharePayload({
+      title: `象棋专项特训收官：一次命中率 ${pct}%，最高 ${sessionSummary.maxCombo} 连对，敢来挑战吗？`,
+      path: '/pages/index/index',
+    });
+    return () => {
+      setActiveWeappSharePayload(null);
+    };
+  }, [subView, sessionSummary]);
   const showDailyTrainSubscribe = useWeappSubscribeSceneConfigured('daily_train');
   const [localClearedAntiTrapIds, setLocalClearedAntiTrapIds] = useState<Record<string, boolean>>({});
   const [catalogRevision, setCatalogRevision] = useState(0);
@@ -650,6 +670,42 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               返回练棋中心
             </button>
           </div>
+
+          {process.env.TARO_ENV === 'weapp' ? (
+            <TaroButton
+              openType="share"
+              className="w-full min-h-[42px] rounded-xl xq-btn-secondary text-xs font-semibold flex items-center justify-center gap-1.5"
+              style={{ margin: 0, lineHeight: 'normal' }}
+            >
+              <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+              <span>分享本组战绩给微信好友</span>
+            </TaroButton>
+          ) : (
+            <button
+              type="button"
+              onClick={async () => {
+                const text = `我刚在「象棋X」完成一组专项特训：一次命中率 ${accuracyPct}%，最高 ${sessionSummary.maxCombo} 连对！来试试看：${typeof window !== 'undefined' ? window.location.origin : 'https://xiangqix.com'}`;
+                const ok = await copyTextCrossPlatform(text);
+                if (ok) {
+                  setSummaryShareCopied(true);
+                  setTimeout(() => setSummaryShareCopied(false), 2200);
+                }
+              }}
+              className="w-full min-h-[42px] rounded-xl xq-btn-secondary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              {summaryShareCopied ? (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                  <span>战绩分享文案已复制</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>分享本组战绩</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -1483,7 +1539,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 shrink-0" />
-              <span>实战定级</span>
+              <span>直接下棋</span>
             </button>
           </div>
           {!isLoggedIn && (

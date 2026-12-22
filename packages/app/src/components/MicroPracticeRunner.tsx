@@ -692,7 +692,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                     ? '看提示'
                     : puzzleQuota.freeRemaining > 0
                     ? `提示 · 免${puzzleQuota.freeRemaining}`
-                    : `提示 · -${puzzleQuota.cost}分`}
+                    : `提示 · ${puzzleQuota.cost}分`}
                 </span>
               </button>
             )}

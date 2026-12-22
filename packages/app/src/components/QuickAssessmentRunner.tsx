@@ -1,5 +1,6 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Eye, ShieldCheck, XCircle } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button as TaroButton } from '@tarojs/components';
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, Eye, Share2, ShieldCheck, XCircle } from 'lucide-react';
 import {
   calibrateQuickAssessmentResult,
   QuickAssessmentOutcome,
@@ -17,6 +18,8 @@ import {
   parseFen,
 } from '@xiangqix/core';
 import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '@/adapters/soundEffects';
+import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
+import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { useWeappSubscribeSceneConfigured } from '@/adapters/weappSubscribe';
 import { BoardArrow, XiangqiBoard } from '@/components/board/XiangqiBoard';
 import { WeappSubscribeBanner } from '@/components/ui';
@@ -84,6 +87,19 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   } | null>(null);
   const [tapHint, setTapHint] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<QuickAssessmentOutcome | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
+
+  useEffect(() => {
+    if (!outcome) return;
+    const displayName = getRankForElo(
+      Math.max(outcome.calibratedElo, initialSnapshotRef.current.currentElo)
+    ).current.name;
+    const shareTitle = `我刚在象棋X测出棋力「${displayName}」（${outcome.calibratedElo}分），3 分钟来测测你几级？`;
+    setActiveWeappSharePayload({ title: shareTitle, path: '/pages/index/index' });
+    return () => {
+      setActiveWeappSharePayload(null);
+    };
+  }, [outcome]);
   const showDailyTrainSubscribe = useWeappSubscribeSceneConfigured('daily_train');
 
   const question = questions[currentIdx];
@@ -433,6 +449,43 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               返回棋力评测中心
             </button>
           </div>
+
+          {process.env.TARO_ENV === 'weapp' ? (
+            <TaroButton
+              openType="share"
+              className="w-full min-h-[42px] rounded-xl xq-btn-secondary text-xs font-semibold flex items-center justify-center gap-1.5"
+              style={{ margin: 0, lineHeight: 'normal' }}
+            >
+              <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+              <span>分享我的定级 · 邀请好友来测</span>
+            </TaroButton>
+          ) : (
+            <button
+              type="button"
+              onClick={async () => {
+                const displayRank = preservedHigherRank ? preservedRankName : outcome.rankName;
+                const text = `我刚在「象棋X」完成 3 分钟棋力快测，评级「${displayRank}」（${outcome.calibratedElo}分）！来测测你的棋力：${typeof window !== 'undefined' ? window.location.origin : 'https://xiangqix.com'}`;
+                const ok = await copyTextCrossPlatform(text);
+                if (ok) {
+                  setShareCopied(true);
+                  setTimeout(() => setShareCopied(false), 2200);
+                }
+              }}
+              className="w-full min-h-[42px] rounded-xl xq-btn-secondary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              {shareCopied ? (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                  <span>定级分享文案已复制</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>分享我的定级 · 邀请好友来测</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
     );

@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
-import { Monitor } from 'lucide-react';
-import { getLocalDateKey, isCheckedInToday, MobileTab, normalizePointsWallet } from '@xiangqix/core';
+import { Coins, Monitor } from 'lucide-react';
+import { getLocalDateKey, getNextCheckInReward, isCheckedInToday, MobileTab, normalizePointsWallet } from '@xiangqix/core';
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import {
+  handleCheckIn,
   handleOpenAccount,
   handleReturnFromImmersive,
   handleTriggerTopDesktopHandoff,
@@ -47,11 +48,17 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
     dayKey: s.dayKey,
   }));
 
-  const showCheckInDot = useMemo(() => {
+  const checkInMeta = useMemo(() => {
     const wallet = normalizePointsWallet(shell.pointsWallet);
     const todayKey = shell.dayKey || getLocalDateKey();
-    return !isCheckedInToday(wallet, todayKey);
+    const checkedIn = isCheckedInToday(wallet, todayKey);
+    const next = getNextCheckInReward(wallet, todayKey);
+    return {
+      showDot: !checkedIn,
+      rewardAmount: next.rewardAmount,
+    };
   }, [shell.pointsWallet, shell.dayKey]);
+  const showCheckInDot = checkInMeta.showDot;
 
   const tab = pageTab ?? shell.activeTab;
   const immersive =
@@ -60,6 +67,26 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
     tab === 'studio' ||
     (tab === 'challenge' && shell.challengeImmersive);
   const topActionSlot = useMemo(() => {
+    if (tab === 'challenge' && showCheckInDot && !shell.challengeImmersive) {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            handleCheckIn();
+          }}
+          title="每日签到领取积分"
+          className="min-h-[34px] px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.96] transition-transform"
+          style={{
+            background: 'var(--xq-gold-soft-bg)',
+            color: 'var(--xq-accent-gold)',
+            border: '1px solid var(--xq-gold-border)',
+          }}
+        >
+          <Coins className="w-3.5 h-3.5 shrink-0" />
+          <span>领 +{checkInMeta.rewardAmount}分</span>
+        </button>
+      );
+    }
     if (tab !== 'opening' && tab !== 'studio') return null;
     return (
       <button
@@ -72,7 +99,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         <span>电脑续拆</span>
       </button>
     );
-  }, [tab]);
+  }, [tab, showCheckInDot, shell.challengeImmersive, checkInMeta.rewardAmount]);
 
   return (
     <>

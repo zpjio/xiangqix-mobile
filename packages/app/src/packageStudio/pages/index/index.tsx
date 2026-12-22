@@ -40,12 +40,12 @@ export default function PackageStudioPage() {
     const active = getActiveWeappSharePayload();
     if (active) return active;
     return {
-      title: '象棋X · 摆局工坊与棋谱档案',
+      title: '我摆了一道象棋残局，红先几步能绝杀？',
       path: '/pages/index/index',
     };
   });
 
-  useShareTimeline(() => getActiveWeappTimelineShare('象棋X · 摆局工坊与棋谱档案'));
+  useShareTimeline(() => getActiveWeappTimelineShare('我摆了一道象棋残局，红先几步能绝杀？'));
 
   return (
     <TabPageShell pageTab="studio">

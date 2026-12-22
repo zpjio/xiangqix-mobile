@@ -273,9 +273,11 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           </TaroButton>
         )}
 
-        <div className="p-3 rounded-xl xq-surface text-xs xq-text-secondary break-all leading-relaxed select-all">
-          {shareInfo.commandText}
-        </div>
+        {process.env.TARO_ENV !== 'weapp' && (
+          <div className="p-3 rounded-xl xq-surface text-xs xq-text-secondary break-all leading-relaxed select-all">
+            {shareInfo.commandText}
+          </div>
+        )}
 
         {copiedMode === 'err' && (
           <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>

@@ -40,12 +40,12 @@ export default function PackageOpeningPage() {
     const active = getActiveWeappSharePayload();
     if (active) return active;
     return {
-      title: '象棋X · 拆棋复盘与全盘诊断',
+      title: '这盘象棋藏着一步关键转折，来帮我看看怎么走',
       path: '/pages/index/index',
     };
   });
 
-  useShareTimeline(() => getActiveWeappTimelineShare('象棋X · 拆棋复盘与全盘诊断'));
+  useShareTimeline(() => getActiveWeappTimelineShare('这盘象棋藏着一步关键转折，来帮我看看怎么走'));
 
   return (
     <TabPageShell pageTab="opening">

@@ -1954,9 +1954,12 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   ? mistakeList.length > 0
                     ? `报告(${mistakeList.length})`
                     : '分析报告'
-                  : reviewCostState.paidCost > 0
-                  ? `分析·-${reviewCostState.paidCost}分`
                   : '全盘分析'
+              }
+              primarySubLabel={
+                !hasReviewed && reviewCostState.paidCost > 0
+                  ? `${reviewCostState.paidCost} 积分`
+                  : undefined
               }
               primaryDisabled={isReviewing || moves.length < 2}
               onPrev={() => {
