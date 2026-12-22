@@ -1,7 +1,12 @@
 import React from 'react';
 import { useDidShow, useLoad, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
 import { fetchShareSnapshot } from '@/adapters/backendApi';
-import { getActiveWeappSharePayload, getActiveWeappTimelineShare } from '@/adapters/weappShareContext';
+import { trackShareInbound } from '@/adapters/shareAnalytics';
+import {
+  buildDefaultWeappSharePayload,
+  getActiveWeappSharePayload,
+  getActiveWeappTimelineShare,
+} from '@/adapters/weappShareContext';
 import { ChallengeWorkspace } from '@/components/ChallengeWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
@@ -34,6 +39,7 @@ const WeappChallengePage: React.FC = () => {
   }));
 
   useLoad((query) => {
+    trackShareInbound(query as Record<string, string | undefined>);
     const token = query?.xqx || query?.share || query?.q;
     if (token) {
       handleIncomingDuelUrl(decodeURIComponent(token));
@@ -56,10 +62,7 @@ const WeappChallengePage: React.FC = () => {
   useShareAppMessage(() => {
     const active = getActiveWeappSharePayload();
     if (active) return active;
-    return {
-      title: '来下盘象棋，顺便测测棋力？',
-      path: '/pages/index/index',
-    };
+    return buildDefaultWeappSharePayload('来下盘象棋，顺便测测棋力？', '/pages/index/index', 'page_default');
   });
 
   useShareTimeline(() => getActiveWeappTimelineShare('来下盘象棋，顺便测测棋力？'));

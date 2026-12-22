@@ -4,6 +4,7 @@ import Taro, { useDidHide, useDidShow, useLaunch } from '@tarojs/taro';
 import { getTaroSystemSafeInsets, initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import { engineClient } from '@/adapters/engineClient';
 import { syncWeappSubscribeTemplatesFromServer } from '@/adapters/weappSubscribe';
+import { trackShareInbound } from '@/adapters/shareAnalytics';
 import {
   attemptSilentWeappLogin,
   flushStorePersistence,
@@ -22,6 +23,7 @@ export default function App({ children }: PropsWithChildren) {
     const applyDeeplink = () => {
       try {
         const q = (options?.query || {}) as Record<string, string | undefined>;
+        trackShareInbound(q, typeof options?.scene === 'number' ? options.scene : undefined);
         const rawToken = q.xqx || q.share || q.q;
         if (rawToken) {
           handleIncomingDuelUrl(decodeURIComponent(rawToken));
