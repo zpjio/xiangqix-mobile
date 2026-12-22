@@ -100,6 +100,8 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     });
   }, [open, fen, movesIccs, flipped, title, redName, blackName, shareMode, isMystery, hintIdea]);
 
+  const sideToMove = useMemo(() => (fen.trim().split(/\s+/)[1] === 'b' ? '黑先' : '红先'), [fen]);
+
   useEffect(() => {
     if (!open || !shareInfo.token) {
       setActiveWeappSharePayload(null);
@@ -107,14 +109,14 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     }
     setActiveWeappSharePayload({
       title: isMystery
-        ? `【悬念残局】${title}，你能几步破局？`
-        : `【象棋X】${title} · 点开直接拆棋复盘`,
+        ? `${title}，${sideToMove}你能几步破局？`
+        : `这盘「${title}」有点意思，帮我看看怎么走`,
       path: `/pages/index/index?xqx=${encodeURIComponent(shareInfo.token)}`,
     });
     return () => {
       setActiveWeappSharePayload(null);
     };
-  }, [open, isMystery, title, shareInfo.token]);
+  }, [open, isMystery, title, sideToMove, shareInfo.token]);
 
   // 二维码使用紧凑令牌（长局仅编入当前局面 FEN，避免 180px 码点过密无法识别）
   const compactQrToken = useMemo(() => {
@@ -197,6 +199,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
         rankLabel,
         mystery: isMystery,
         hintIdea,
+        fen,
         useTraditionalChar,
       });
     } finally {
@@ -251,7 +254,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
             </div>
           )}
           <div className="text-xs font-serif-sc font-semibold xq-text-primary text-center">
-            {isMystery ? `${title} · 红先几步能绝杀？` : title}
+            {isMystery ? `${title} · ${sideToMove}几步能绝杀？` : title}
           </div>
           <div className="text-xs xq-text-muted text-center">
             {isMystery

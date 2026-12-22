@@ -94,7 +94,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
     const displayName = getRankForElo(
       Math.max(outcome.calibratedElo, initialSnapshotRef.current.currentElo)
     ).current.name;
-    const shareTitle = `我刚在象棋X测出棋力「${displayName}」（${outcome.calibratedElo}分），3 分钟来测测你几级？`;
+    const shareTitle = `刚测了下象棋棋力：${displayName}（${outcome.calibratedElo}分），你来试试能测几级？`;
     setActiveWeappSharePayload({ title: shareTitle, path: '/pages/index/index' });
     return () => {
       setActiveWeappSharePayload(null);

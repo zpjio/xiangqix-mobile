@@ -48,6 +48,7 @@ export async function shareOrDownloadDuelPoster(params: {
   rankLabel?: string;
   mystery?: boolean;
   hintIdea?: string;
+  fen?: string;
   useTraditionalChar?: boolean;
 }): Promise<'shared' | 'downloaded'> {
   const W = 820;
@@ -77,7 +78,10 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 30px "Noto Serif SC", serif';
-  const mainTitle = params.mystery ? `${params.title || '悬念残局'} · 红先几步绝杀？` : params.title || '象棋X · 局面拆招卡';
+  const sideToMove = params.fen?.trim().split(/\s+/)[1] === 'b' ? '黑先' : '红先';
+  const mainTitle = params.mystery
+    ? `${params.title || '悬念残局'} · ${sideToMove}几步绝杀？`
+    : params.title || '局面拆招卡';
   ctx.fillText(mainTitle, 118, 76, W - 168);
 
   ctx.fillStyle = params.mystery ? '#9E2623' : '#6C6254';
@@ -120,11 +124,11 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.font = 'bold 26px "Noto Serif SC", serif';
   const duelCta = params.mystery
     ? usedSunCode
-      ? '微信长按小程序码 · 挑战残局'
+      ? '长按识别 · 挑战这道残局'
       : '扫码挑战这道残局'
     : usedSunCode
-    ? '微信长按小程序码 · 复盘本局'
-    : '扫码查看本局 · 立即拆招';
+    ? '长按识别 · 打开这盘棋'
+    : '扫码打开这盘棋';
   ctx.fillText(duelCta, 320, footY + 78, W - 360);
 
   ctx.fillStyle = '#584F42';
@@ -133,7 +137,7 @@ export async function shareOrDownloadDuelPoster(params: {
     const teaser = params.hintIdea ? `提示：${params.hintIdea.slice(0, 34)}${params.hintIdea.length > 34 ? '…' : ''}` : '不露参考着法 · 独立破局自测';
     ctx.fillText(teaser, 320, footY + 122, W - 360);
   } else {
-    ctx.fillText('免登录直接查看棋盘并复盘拆招', 320, footY + 122, W - 360);
+    ctx.fillText('点开直接摆盘，一起研究这手棋', 320, footY + 122, W - 360);
   }
 
   if (params.rankLabel) {

@@ -55,7 +55,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
       return;
     }
     setActiveWeappSharePayload({
-      title: `我的象棋X棋风是「${archetype.title}」(${archetype.code})，来测测你的象棋人格！`,
+      title: `测了下我的象棋棋风是「${archetype.title}」(${archetype.code})，来看看你是哪种？`,
       path: '/pages/index/index',
     });
     return () => {

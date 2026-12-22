@@ -57,12 +57,12 @@ const WeappChallengePage: React.FC = () => {
     const active = getActiveWeappSharePayload();
     if (active) return active;
     return {
-      title: '象棋X — 3 分钟测棋力，口袋拆棋复盘',
+      title: '来下盘象棋，顺便测测棋力？',
       path: '/pages/index/index',
     };
   });
 
-  useShareTimeline(() => getActiveWeappTimelineShare('象棋X — 3 分钟测棋力，口袋拆棋复盘'));
+  useShareTimeline(() => getActiveWeappTimelineShare('来下盘象棋，顺便测测棋力？'));
 
   return (
     <TabPageShell pageTab="challenge">
