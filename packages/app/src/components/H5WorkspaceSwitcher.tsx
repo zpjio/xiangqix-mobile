@@ -47,7 +47,7 @@ import {
   setLoginModalOpen,
   useAppStoreSelector,
 } from '@/store/appStore';
-import { useNavUiState } from '@/store/navUiStore';
+import { setMineTabActive, useNavUiState } from '@/store/navUiStore';
 import { ChallengeWorkspace } from './ChallengeWorkspace';
 import { TabPageShell } from './TabPageShell';
 
@@ -102,38 +102,52 @@ export const H5WorkspaceSwitcher: React.FC = () => {
     studyLoad: s.studyLoad,
   }));
 
-  // H5 / Capacitor 顶层 Tab 历史栈同步：从对弈/复盘/摆谱侧滑返回时退回来源页或首页，不再直接退出应用
+  // H5 / Capacitor 顶层 Tab 历史栈同步：从对弈/复盘/摆盘/我的侧滑返回时退回来源页或首页，不再直接退出应用
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.history?.pushState !== 'function') return;
     const tab = store.activeTab;
-    const currentTabForHistory: MobileTab = tab;
+    const currentTabForHistory: MobileTab | 'mine' =
+      tab === 'challenge' && navUi.mineTabActive ? 'mine' : tab;
     const currentHash = window.location.hash || '';
-    if (tab !== 'challenge' && !currentHash.startsWith('#share=') && !currentHash.startsWith('#duel=')) {
-      const targetHash = `#/tab/${tab}`;
-      if (window.location.hash !== targetHash && window.history.state?.xqTab !== tab) {
+    if (
+      currentTabForHistory !== 'challenge' &&
+      !currentHash.startsWith('#share=') &&
+      !currentHash.startsWith('#duel=')
+    ) {
+      const targetHash = `#/tab/${currentTabForHistory}`;
+      if (window.location.hash !== targetHash && window.history.state?.xqTab !== currentTabForHistory) {
         try {
-          window.history.pushState({ xqTab: tab }, '', targetHash);
+          window.history.pushState({ xqTab: currentTabForHistory }, '', targetHash);
         } catch {
           // ignore restricted history environments
         }
       }
     }
     const onPopState = (ev: PopStateEvent) => {
-      const nextTab = ev.state?.xqTab as MobileTab | undefined;
+      const nextTab = ev.state?.xqTab as (MobileTab | 'mine') | undefined;
+      if (nextTab === 'mine') {
+        setMineTabActive(true);
+        if (tab !== 'challenge') setActiveTab('challenge');
+        return;
+      }
       if (nextTab && ['challenge', 'play', 'opening', 'studio'].includes(nextTab)) {
-        if (nextTab !== currentTabForHistory) {
+        setMineTabActive(false);
+        if (nextTab !== tab) {
           setActiveTab(nextTab);
         }
         return;
       }
       if (!ev.state?.xqSubView && currentTabForHistory !== 'challenge') {
-        handleReturnFromImmersive();
-        setActiveTab('challenge');
+        setMineTabActive(false);
+        if (tab !== 'challenge') {
+          handleReturnFromImmersive();
+          setActiveTab('challenge');
+        }
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [store.activeTab]);
+  }, [store.activeTab, navUi.mineTabActive]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

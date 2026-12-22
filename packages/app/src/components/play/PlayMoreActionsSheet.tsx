@@ -13,11 +13,13 @@ import {
   Play,
   Radar,
   RotateCcw,
+  Settings,
   X,
 } from 'lucide-react';
 import type { GameEndState, PlayOpponentMode } from '@xiangqix/core';
 import { BottomSheetModal } from '../ui';
-import { handleOpenStudioShortcut } from '@/store/appStore';
+import { handleOpenStudioShortcut, setSettingsOpen } from '@/store/appStore';
+import { setStudioReturnTab } from '@/store/navUiStore';
 
 export interface PlayMoreActionsSheetProps {
   open: boolean;
@@ -175,12 +177,24 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
               type="button"
               onClick={() => {
                 onClose();
+                setStudioReturnTab('play');
                 handleOpenStudioShortcut('archive');
               }}
               className="col-span-2 min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <BookMarked className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
               <span>最近对局与棋谱库</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                setSettingsOpen(true);
+              }}
+              className="col-span-2 min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Settings className="w-4 h-4 shrink-0" />
+              <span>音效与外观设置</span>
             </button>
             {movesLength > 0 && (
               <button
