@@ -11,6 +11,7 @@ import {
   markBillingOrderPaid,
 } from '@/adapters/backendApi';
 import { detectPlatformEnvironment } from '@/adapters/platformBridge';
+import { isSafeHttpsUrl } from '@/adapters/safeUrl';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 
 export interface MembershipSheetProps {
@@ -369,7 +370,7 @@ const MembershipSheetBody: React.FC<{
 
             {notice && <div className="text-xs text-[var(--xq-accent-jade)]">{notice}</div>}
 
-            {order.cashierUrl && (
+            {isSafeHttpsUrl(order.cashierUrl) && (
               <a
                 href={order.cashierUrl}
                 target="_blank"

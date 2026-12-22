@@ -16,6 +16,7 @@ import {
   fetchInboxMessages,
   markInboxMessagesRead,
 } from '@/adapters/backendApi';
+import { isSafeTrustedExternalUrl } from '@/adapters/safeUrl';
 import { useHasConfiguredWeappSubscribeTemplates } from '@/adapters/weappSubscribe';
 import { Button, WeappSubscribeBanner } from '../ui';
 
@@ -357,7 +358,9 @@ export const InboxMessagesPane: React.FC<InboxMessagesPaneProps> = React.memo(
               const allowUpgradeAction = msg.actionType === 'open_upgrade' && canShowH5Billing;
               const allowSyncAction = msg.actionType === 'open_sync';
               const allowUrlAction =
-                msg.actionType === 'open_url' && Boolean(msg.actionTarget) && !IS_WEAPP;
+                msg.actionType === 'open_url' &&
+                isSafeTrustedExternalUrl(msg.actionTarget) &&
+                !IS_WEAPP;
               const longText = isLongBody(msg.body);
               const expanded = expandedKeys.has(key);
 
@@ -450,6 +453,7 @@ export const InboxMessagesPane: React.FC<InboxMessagesPaneProps> = React.memo(
                           } else if (
                             allowUrlAction &&
                             msg.actionTarget &&
+                            isSafeTrustedExternalUrl(msg.actionTarget) &&
                             typeof window !== 'undefined'
                           ) {
                             window.open(msg.actionTarget, '_blank', 'noopener,noreferrer');
