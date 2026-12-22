@@ -174,8 +174,8 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
                 <span>
                   {isReviewing
                     ? '正在分析…'
-                    : canRunReview && reviewCostSubLabel
-                    ? `全盘分析 · ${reviewCostSubLabel}`
+                    : canRunReview
+                    ? `全盘分析 · ${reviewCostSubLabel || '本局已解锁'}`
                     : '全盘分析'}
                 </span>
               </button>

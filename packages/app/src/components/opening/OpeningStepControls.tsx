@@ -71,6 +71,8 @@ export const OpeningMobileStepBar: React.FC<OpeningMobileStepBarProps> = ({
       : primaryKind === 'report'
       ? BarChart3
       : Sparkles;
+  const effectiveSubLabel =
+    primarySubLabel ?? (primaryKind === 'review' && movesLength >= 2 ? '本局已解锁' : undefined);
 
   return (
     <div className="lg:hidden xq-board-stage grid grid-cols-4 gap-1.5">
@@ -106,19 +108,19 @@ export const OpeningMobileStepBar: React.FC<OpeningMobileStepBarProps> = ({
         type="button"
         disabled={primaryDisabled || isReviewing}
         onClick={onPrimary}
-        className={`${baseClass} ${!isReviewing && primarySubLabel ? 'flex-col gap-0.5 py-1' : ''} ${
+        className={`${baseClass} ${!isReviewing && effectiveSubLabel ? 'flex-col gap-0.5 py-1' : ''} ${
           primaryDisabled && !isReviewing
             ? 'xq-surface xq-text-muted border border-[var(--xq-border-subtle)] font-medium opacity-55 cursor-not-allowed'
             : 'xq-btn-primary font-bold disabled:opacity-50'
         }`}
       >
-        {!isReviewing && primarySubLabel ? (
+        {!isReviewing && effectiveSubLabel ? (
           <>
             <span className="inline-flex items-center justify-center gap-1 leading-tight">
               <PrimaryIcon className="w-3.5 h-3.5 shrink-0" />
               <span>{primaryLabel}</span>
             </span>
-            <span className="text-xs font-medium opacity-80 leading-none">{primarySubLabel}</span>
+            <span className="text-xs font-medium opacity-80 leading-none">{effectiveSubLabel}</span>
           </>
         ) : (
           <>
