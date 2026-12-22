@@ -24,7 +24,6 @@ export interface OpeningMoreToolsSheetProps {
   hasReviewed?: boolean;
   reviewCostSubLabel?: string;
   onRunReview: () => void;
-  onMirrorStudy?: () => void;
   onFlipBoard: () => void;
   onSendToPlay: () => void;
   hasActiveMove: boolean;

@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   ChevronRight,
   Compass,
-  EyeOff,
   GraduationCap,
   Flag,
   Play,
@@ -45,7 +44,6 @@ import {
   UserProgress,
 } from '@xiangqix/core';
 import { analyzeMistakeWeaknessProfile, DifficultyLevel, encodeDuelToken, parseFen } from '@xiangqix/core';
-import { BlindfoldTrainView } from './BlindfoldTrainView';
 import { MicroPracticeReceipt, MicroPracticeRunner, MicroPracticeTask } from './MicroPracticeRunner';
 import { OnboardingStage } from './OnboardingStage';
 import { QuickAssessmentRunner } from './QuickAssessmentRunner';
@@ -71,7 +69,7 @@ interface ChallengeWorkspaceProps {
   onMasterTactic: (tacticId: string, attempts: number) => void;
   onClearEndgame: (endgameId: string, steps: number) => void;
   onClearAntiTrap?: (scenarioId: string, rounds: number) => void;
-  onClearBlindfold: (drillId: string, attempts: number) => void;
+  onClearBlindfold?: (drillId: string, attempts: number) => void;
   onCompleteOnboarding: (lessonId: string, attempts: number) => void;
   onSendToAnalysis: (payload: { baseFen: string; movesIccs: string[]; title?: string }) => void;
   onGoToPlay: () => void;
@@ -88,7 +86,7 @@ interface ChallengeWorkspaceProps {
 }
 
 type TopicTab = 'mistakes' | 'antitrap' | 'tactics' | 'endgame';
-type SubView = 'hub' | 'topics' | 'quick-test' | 'micro-practice' | 'blindfold' | 'onboarding';
+type SubView = 'hub' | 'topics' | 'quick-test' | 'micro-practice' | 'onboarding';
 
 const SESSION_BATCH_SIZE = 5;
 
@@ -143,7 +141,6 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   onMasterTactic,
   onClearEndgame,
   onClearAntiTrap,
-  onClearBlindfold,
   onCompleteOnboarding,
   onSendToAnalysis,
   onGoToPlay,
@@ -273,12 +270,11 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     setConfirmClearMastered(false);
   };
 
-  // 棋盘沉浸态同步：进入微实战/3分钟快测/盲棋/入门教学时隐藏底部 Tab 栏，释放 64px 棋盘视野
+  // 棋盘沉浸态同步：进入微实战/3分钟快测/入门教学时隐藏底部 Tab 栏，释放 64px 棋盘视野
   useEffect(() => {
     const isBoardRunner =
       subView === 'micro-practice' ||
       subView === 'quick-test' ||
-      subView === 'blindfold' ||
       subView === 'onboarding';
     setChallengeImmersive(isBoardRunner);
     return () => setChallengeImmersive(false);
@@ -422,7 +418,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     lossCp: m.lossCp,
     principle:
       m.coachComment ||
-      `原战局走了「${m.badMoveNotation}」导致亏损 ${(m.lossCp / 100).toFixed(1)} 兵。走出正着「${m.bestMoveNotation}」即完成巩固；可选加练 3 回合稳守，检验优势转化。`,
+      `原局「${m.badMoveNotation}」亏 ${(m.lossCp / 100).toFixed(1)} 兵，走出正着「${m.bestMoveNotation}」即可巩固`,
     sparringRounds: 3,
     sparringDifficulty: m.sparringDifficulty ?? examDifficulty,
   });
@@ -826,30 +822,6 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           });
         }}
       />
-    );
-  }
-
-  // 次级入口：盲棋心算
-  if (subView === 'blindfold') {
-    return (
-      <div className="w-full max-w-5xl mx-auto flex flex-col gap-3 sm:gap-4 pb-4">
-        <div className="flex items-center gap-2 -ml-1">
-          <button
-            type="button"
-            onClick={() => setSubView('hub')}
-            aria-label="返回练棋首页"
-            className="min-w-[40px] min-h-[40px] rounded-xl inline-flex items-center justify-center xq-text-secondary hover:bg-[var(--xq-bg-hover)] cursor-pointer"
-          >
-            <ArrowLeft className="w-[18px] h-[18px]" />
-          </button>
-          <h2 className="text-[20px] font-bold font-serif-sc xq-text-primary leading-tight">盲棋心算</h2>
-        </div>
-        <BlindfoldTrainView
-          prefs={prefs}
-          progress={progress}
-          onClearBlindfold={onClearBlindfold}
-        />
-      </div>
     );
   }
 
@@ -1823,7 +1795,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       {/* 次级安静入口：结构化分组条（替代散落灰字，确保 44px 触控区与视觉边界） */}
       <div
         className={`rounded-2xl xq-surface border grid ${
-          isCalibrated ? 'grid-cols-3' : 'grid-cols-2'
+          isCalibrated ? 'grid-cols-2' : 'grid-cols-1'
         } overflow-hidden text-xs font-medium xq-text-secondary`}
         style={{ borderColor: 'var(--xq-border-subtle)' }}
       >
@@ -1838,15 +1810,6 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             <span>棋力复测</span>
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => setSubView('blindfold')}
-          className="min-h-[44px] px-2 border-r inline-flex items-center justify-center gap-1.5 hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)] transition-colors whitespace-nowrap cursor-pointer"
-          style={{ borderColor: 'var(--xq-border-subtle)' }}
-        >
-          <EyeOff className="w-3.5 h-3.5 shrink-0" />
-          <span>盲棋心算</span>
-        </button>
         <button
           type="button"
           onClick={() => setSubView('onboarding')}

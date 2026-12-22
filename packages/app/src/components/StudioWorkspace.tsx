@@ -6,16 +6,12 @@ import {
   BookmarkPlus,
   Camera,
   Check,
-  ChevronLeft,
-  ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   ClipboardPaste,
   Copy,
   Eraser,
   FileUp,
-  FlipHorizontal,
-  GitBranch,
   GraduationCap,
   Loader2,
   Monitor,
@@ -43,7 +39,7 @@ import {
 } from '@xiangqix/core';
 import { parseBranchedPgn } from '@xiangqix/core';
 import { extractDuelFromTextOrUrl } from '@xiangqix/core';
-import { playInvalidTapSound, playWoodClackSound, speakXiangqiMove, triggerHapticFeedback } from '@/adapters/soundEffects';
+import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '@/adapters/soundEffects';
 import {
   copyTextCrossPlatform,
   pickAndEncodeBoardImageCrossPlatform,
@@ -58,9 +54,7 @@ import {
   createEmptyBoard,
   exportPgnText,
   formatChineseMove,
-  getLegalMovesForSquare,
   iccsToCoords,
-  isCampInCheck,
   isSetupPiecePlacementAllowed,
   parseFen,
   parseImportText,
@@ -73,7 +67,7 @@ import {
 import { findSavedGameMatch } from '@/store/appStore';
 import { ChessLibraryPanel } from './ChessLibraryPanel';
 import { DesktopHandoffPayload } from './DesktopHandoffModal';
-import { BoardActionDock, BoardStageHeader, BottomSheetModal, SegmentedTabs } from './ui';
+import { BottomSheetModal, SegmentedTabs } from './ui';
 import { XiangqiBoard } from '@/components/board/XiangqiBoard';
 
 const loadShareChallengeModal = () =>
@@ -202,7 +196,6 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   onSendToPlay,
   onTransferToStudy,
   onSaveToArchive,
-  onSaveToRepertoire,
   onToggleStarSavedGame,
   onRenameSavedGame,
   onDeleteSavedGame,
@@ -273,17 +266,6 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       setPasteNotice('未能自动读取剪贴板，请直接长按下方输入框粘贴');
     }
   }, []);
-  const [branchViewerOpen, setBranchViewerOpen] = useState(false);
-  const [activeLineIds, setActiveLineIds] = useState<string[]>([]);
-  const [studyCursor, setStudyCursor] = useState(0);
-  const [studyFlipped, setStudyFlipped] = useState(false);
-  const [trialState, setTrialState] = useState<{
-    board: BoardMatrix;
-    turn: Camp;
-    lastMove: { fromRow: number; fromCol: number; toRow: number; toCol: number } | null;
-    notations: string[];
-  } | null>(null);
-  const [trialSelected, setTrialSelected] = useState<{ row: number; col: number } | null>(null);
   const [shareTarget, setShareTarget] = useState<{
     title: string;
     subtitle: string;
@@ -543,153 +525,6 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       pgnOut,
     };
   }, [importInput, importTitle]);
-
-  // 同步当前含分支浏览路径与游标
-  useEffect(() => {
-    if (importPreview?.ok && importPreview.branchStudy) {
-      setActiveLineIds(importPreview.branchStudy.mainLineIds);
-      setStudyCursor(0);
-      setTrialState(null);
-      setTrialSelected(null);
-      if (importPreview.branchStudy.totalBranches > 0) {
-        setBranchViewerOpen(true);
-      }
-    } else {
-      setActiveLineIds([]);
-      setStudyCursor(0);
-      setTrialState(null);
-      setTrialSelected(null);
-    }
-  }, [importPreview]);
-
-  const currentStudyView = useMemo(() => {
-    if (!importPreview?.ok || !importPreview.branchStudy) return null;
-    const study = importPreview.branchStudy;
-    const currentNodeId = studyCursor === 0 ? study.rootId : activeLineIds[studyCursor - 1] || study.rootId;
-    const currentNode = study.nodes[currentNodeId] || study.nodes[study.rootId];
-    if (!currentNode) return null;
-
-    const parsedPos = parseFen(currentNode.fenAfter);
-    const parentNode = currentNode.parentId ? study.nodes[currentNode.parentId] : null;
-    const lastCoords = currentNode.iccs ? iccsToCoords(currentNode.iccs) : null;
-
-    // 单行变着切换候选：优先展示当前节点之后的可选分支（超过1条时）；否则展示当前步的同级兄弟变着
-    let forkParent = currentNode;
-    let forkMode: 'next' | 'sibling' = 'next';
-    if (currentNode.childrenIds.length <= 1 && parentNode && parentNode.childrenIds.length > 1) {
-      forkParent = parentNode;
-      forkMode = 'sibling';
-    }
-    const variationOptions =
-      forkParent.childrenIds.length > 1
-        ? forkParent.childrenIds
-            .map((cid, idx) => {
-              const node = study.nodes[cid];
-              if (!node) return null;
-              const isSelected =
-                forkMode === 'sibling' ? cid === currentNode.id : activeLineIds[studyCursor] === cid;
-              return {
-                id: cid,
-                label: idx === 0 ? `主变 · ${node.notation}` : `变${idx} · ${node.notation}`,
-                isSelected,
-                forkMode,
-              };
-            })
-            .filter((x): x is NonNullable<typeof x> => Boolean(x))
-        : [];
-
-    return {
-      study,
-      currentNode,
-      board: parsedPos.board,
-      turn: parsedPos.turn,
-      lastMove: lastCoords,
-      variationOptions,
-    };
-  }, [importPreview, activeLineIds, studyCursor]);
-
-  const handleSelectStudyVariation = useCallback(
-    (nodeId: string, forkMode: 'next' | 'sibling') => {
-      if (!importPreview?.ok || !importPreview.branchStudy) return;
-      const study = importPreview.branchStudy;
-      const prefixCount = forkMode === 'sibling' ? Math.max(0, studyCursor - 1) : studyCursor;
-      const nextLine = activeLineIds.slice(0, prefixCount);
-      let cursorId: string | undefined = nodeId;
-      while (cursorId && study.nodes[cursorId]) {
-        nextLine.push(cursorId);
-        cursorId = study.nodes[cursorId].childrenIds[0];
-      }
-      setActiveLineIds(nextLine);
-      setStudyCursor(prefixCount + 1);
-      setTrialState(null);
-      setTrialSelected(null);
-    },
-    [importPreview, activeLineIds, studyCursor]
-  );
-
-  const studyDisplayBoard = trialState ? trialState.board : currentStudyView?.board || setupBoard;
-  const studyDisplayTurn = trialState ? trialState.turn : currentStudyView?.turn || 'red';
-  const studyDisplayLastMove = trialState ? trialState.lastMove : currentStudyView?.lastMove || null;
-
-  const studyTrialLegalTargets = useMemo(() => {
-    if (!branchViewerOpen || !trialSelected) return [];
-    const p = studyDisplayBoard[trialSelected.row][trialSelected.col];
-    if (!p || p.camp !== studyDisplayTurn) return [];
-    return getLegalMovesForSquare(studyDisplayBoard, trialSelected.row, trialSelected.col);
-  }, [branchViewerOpen, trialSelected, studyDisplayBoard, studyDisplayTurn]);
-
-  const handleStudySquareClick = useCallback(
-    (row: number, col: number) => {
-      if (!currentStudyView) return;
-      const curBoard = studyDisplayBoard;
-      const curTurn = studyDisplayTurn;
-      const clicked = curBoard[row][col];
-
-      if (trialSelected) {
-        if (trialSelected.row === row && trialSelected.col === col) {
-          setTrialSelected(null);
-          return;
-        }
-        if (studyTrialLegalTargets.some((t) => t.toRow === row && t.toCol === col)) {
-          const notation = formatChineseMove(curBoard, trialSelected.row, trialSelected.col, row, col);
-          const { nextBoard, captured } = applyMoveOnBoard(curBoard, trialSelected.row, trialSelected.col, row, col);
-          const nextTurn: Camp = curTurn === 'red' ? 'black' : 'red';
-          const inChk = isCampInCheck(nextBoard, nextTurn);
-          setTrialState((prev) => ({
-            board: nextBoard,
-            turn: nextTurn,
-            lastMove: { fromRow: trialSelected.row, fromCol: trialSelected.col, toRow: row, toCol: col },
-            notations: [...(prev?.notations || []), notation],
-          }));
-          setTrialSelected(null);
-          playWoodClackSound(row, col, { isCapture: !!captured, isCheck: inChk, enabled: prefs.soundEnabled });
-          speakXiangqiMove(notation, {
-            isCapture: !!captured,
-            isCheck: inChk,
-            enabled: prefs.voiceEnabled,
-          });
-          triggerHapticFeedback(inChk ? 'check' : captured ? 'capture' : 'move', prefs.hapticsEnabled);
-          return;
-        }
-      }
-
-      if (clicked && clicked.camp === curTurn) {
-        setTrialSelected({ row, col });
-      } else {
-        setTrialSelected(null);
-      }
-    },
-    [
-      currentStudyView,
-      studyDisplayBoard,
-      studyDisplayTurn,
-      trialSelected,
-      studyTrialLegalTargets,
-      prefs.soundEnabled,
-      prefs.voiceEnabled,
-      prefs.hapticsEnabled,
-    ]
-  );
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1030,41 +865,92 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       {subTab === 'setup' && (
         <div className="w-full min-w-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,600px)_minmax(0,1fr)] gap-2 lg:gap-5 items-start">
           <div className="w-full min-w-0 flex flex-col gap-1.5">
-            {/* 拍照识谱结果提示条 */}
+            {/* 拍照识谱结果提示条：识别合法时直接给「看 AI 怎么走」「我来接着下」，减少停留在摆盘页的摩擦 */}
             {visionStatus && (
               <div className="px-2.5 sm:px-0">
               <div
-                className="xq-board-stage px-3 py-1.5 rounded-xl border xq-elevated text-xs flex items-center justify-between gap-2"
+                className="xq-board-stage px-3 py-2 rounded-xl border xq-elevated text-xs flex flex-col gap-2"
                 style={{
                   borderColor: visionStatus.tone === 'ok' ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
                   color: visionStatus.tone === 'ok' ? 'var(--xq-accent-jade)' : 'var(--xq-eval-red)',
                 }}
               >
-                <span className="truncate font-medium min-w-0 flex-1">
-                  {visionStatus.title} · {visionStatus.detail}
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  {visionStatus.tone === 'ok' && visionImageUrl && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-medium min-w-0 flex-1">
+                    {visionStatus.title} · {visionStatus.detail}
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {visionStatus.tone === 'ok' && visionImageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setVisionCompareOpen(true)}
+                        className="px-2 py-0.5 rounded-lg xq-btn-secondary text-xs font-semibold whitespace-nowrap cursor-pointer"
+                      >
+                        对照原图
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setVisionCompareOpen(true)}
-                      className="px-2 py-0.5 rounded-lg xq-btn-secondary text-xs font-semibold whitespace-nowrap cursor-pointer"
+                      onClick={() => {
+                        setVisionStatus(null);
+                        setVisionImageUrl(null);
+                        setVisionCompareOpen(false);
+                      }}
+                      className="text-xs xq-text-muted shrink-0 cursor-pointer"
                     >
-                      对照原图
+                      收起
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVisionStatus(null);
-                      setVisionImageUrl(null);
-                      setVisionCompareOpen(false);
-                    }}
-                    className="text-xs xq-text-muted shrink-0 cursor-pointer"
-                  >
-                    收起
-                  </button>
+                  </div>
                 </div>
+                {visionStatus.tone === 'ok' && setupValidation.valid && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!guardValidSetup('AI 拆解')) return;
+                        if (onTransferToStudy) {
+                          onTransferToStudy({
+                            baseFen: setupFen,
+                            movesIccs: [],
+                            title: '识谱局面',
+                            redName: '红方',
+                            blackName: '黑方',
+                            autoRunReview: false,
+                          });
+                        } else {
+                          onSendToPlay({
+                            baseFen: setupFen,
+                            movesIccs: [],
+                            redName: '红方',
+                            blackName: '黑方',
+                            enableAnalysis: true,
+                            opponentMode: 'ai',
+                          });
+                        }
+                      }}
+                      className="min-h-[38px] px-3 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      看 AI 怎么走
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!guardValidSetup('人机对弈')) return;
+                        onSendToPlay({
+                          baseFen: setupFen,
+                          movesIccs: [],
+                          redName: '我方',
+                          blackName: 'AI 陪练',
+                          enableAnalysis: false,
+                          opponentMode: 'ai',
+                        });
+                      }}
+                      className="min-h-[38px] px-3 rounded-lg xq-btn-secondary text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      我来接着下
+                    </button>
+                  </div>
+                )}
               </div>
               </div>
             )}
@@ -1263,7 +1149,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-5 gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+              <div className="grid grid-cols-4 gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
                 <button
                   type="button"
                   onClick={() => {
@@ -1285,22 +1171,6 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 >
                   <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                   <span>还原</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSetupBoard((prev) =>
-                      prev.map((row, rIdx) =>
-                        [...row].reverse().map((cell, cIdx) =>
-                          cell ? { ...cell, row: rIdx, col: cIdx } : null
-                        )
-                      )
-                    );
-                    setSetupHint('已执行「左右镜像」对称转换');
-                  }}
-                  className="min-h-[42px] px-2 rounded-xl text-xs font-medium xq-btn-secondary whitespace-nowrap cursor-pointer"
-                >
-                  镜像
                 </button>
                 <button
                   type="button"
@@ -1485,196 +1355,6 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       {/* 子标签 2：FEN / PGN 导入导出与含分支棋谱浏览 */}
       {subTab === 'import' && (
         <div className="flex flex-col gap-4">
-          {/* 含分支棋谱轻量移动端阅览区（单行变着切换 + 棋盘局部试走，无画笔） */}
-          {importPreview?.ok && currentStudyView && branchViewerOpen && (
-            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,600px)_minmax(0,1fr)] gap-4 items-start">
-              <div className="flex flex-col gap-2.5">
-                <BoardStageHeader
-                  backLabel="收起棋盘"
-                  onBack={() => setBranchViewerOpen(false)}
-                  leftExtra={
-                    <button
-                      type="button"
-                      onClick={() => setStudyFlipped((f) => !f)}
-                      title="上下翻转棋盘（红黑视角互换）"
-                      className="min-h-[44px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                    >
-                      <ArrowUpDown className="w-3.5 h-3.5 shrink-0" />
-                      <span>翻转</span>
-                    </button>
-                  }
-                  title={currentStudyView.study.title || '含分支棋谱阅览'}
-                  subtitle={trialState ? '临时试走中' : `第 ${studyCursor} / ${activeLineIds.length} 手`}
-                />
-
-                <div className="xq-board-stage">
-                <XiangqiBoard
-                  board={studyDisplayBoard}
-                  flipped={studyFlipped}
-                  themeId={prefs.boardThemeId}
-                  fontScheme={prefs.fontScheme}
-                  effectsLevel="light"
-                  soundEnabled={prefs.soundEnabled}
-                  craftStyle={prefs.pieceCraft}
-                  boardMaterial={prefs.boardMaterial}
-                  showCoordinates={prefs.showCoordinates}
-                  selectedSquare={trialSelected}
-                  legalTargets={studyTrialLegalTargets}
-                  lastMove={studyDisplayLastMove}
-                  inCheckCamp={isCampInCheck(studyDisplayBoard, studyDisplayTurn) ? studyDisplayTurn : null}
-                  onSquareClick={handleStudySquareClick}
-                />
-                </div>
-
-                {/* 统一位序拇指步进坞 */}
-                <BoardActionDock
-                  columns={4}
-                  items={[
-                    {
-                      key: 'start',
-                      label: '开局',
-                      ariaLabel: '回到开局',
-                      icon: <ChevronsLeft className="w-4 h-4 shrink-0" />,
-                      disabled: studyCursor === 0 && !trialState,
-                      onClick: () => {
-                        setTrialState(null);
-                        setTrialSelected(null);
-                        setStudyCursor(0);
-                      },
-                    },
-                    {
-                      key: 'prev',
-                      label: '上步',
-                      ariaLabel: '上一步',
-                      icon: <ChevronLeft className="w-4 h-4 shrink-0" />,
-                      disabled: studyCursor === 0 && !trialState,
-                      onClick: () => {
-                        setTrialState(null);
-                        setTrialSelected(null);
-                        setStudyCursor((c) => Math.max(0, c - 1));
-                      },
-                    },
-                    {
-                      key: 'next',
-                      label: '下步',
-                      ariaLabel: '下一步',
-                      icon: <ChevronRight className="w-4 h-4 shrink-0" />,
-                      disabled: studyCursor >= activeLineIds.length,
-                      onClick: () => {
-                        setTrialState(null);
-                        setTrialSelected(null);
-                        setStudyCursor((c) => Math.min(activeLineIds.length, c + 1));
-                      },
-                    },
-                    {
-                      key: 'end',
-                      label: '末尾',
-                      ariaLabel: '跳到末尾',
-                      icon: <ChevronsRight className="w-4 h-4 shrink-0" />,
-                      disabled: studyCursor >= activeLineIds.length,
-                      onClick: () => {
-                        setTrialState(null);
-                        setTrialSelected(null);
-                        setStudyCursor(activeLineIds.length);
-                      },
-                    },
-                  ]}
-                />
-
-                {/* 单行变着分支切换栏（仅在存在多分支节点出现） */}
-                {currentStudyView.variationOptions.length > 1 && (
-                  <div className="xq-board-stage flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                    <span className="text-xs font-semibold xq-text-muted shrink-0 whitespace-nowrap">
-                      变着切换：
-                    </span>
-                    {currentStudyView.variationOptions.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => handleSelectStudyVariation(opt.id, opt.forkMode)}
-                        className={`min-h-[42px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
-                          opt.isSelected ? 'xq-btn-primary font-semibold' : 'xq-btn-secondary'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div
-                className="rounded-2xl border p-4 xq-surface flex flex-col gap-3"
-                style={{ borderColor: 'var(--xq-border-subtle)' }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold xq-text-secondary">
-                    当前路线 · 第 {studyCursor} / {activeLineIds.length} 手
-                  </span>
-                  {trialState && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTrialState(null);
-                        setTrialSelected(null);
-                      }}
-                      className="min-h-[40px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>回到原谱</span>
-                    </button>
-                  )}
-                </div>
-
-                {trialState ? (
-                  <div className="p-3 rounded-xl xq-elevated text-xs xq-text-primary leading-relaxed">
-                    <span className="font-semibold mr-1.5" style={{ color: 'var(--xq-accent-gold)' }}>
-                      本地临时试走：
-                    </span>
-                    <span>{trialState.notations.join(' → ')}（不会改动原 PGN 文本）</span>
-                  </div>
-                ) : currentStudyView.currentNode.comment ? (
-                  <div className="p-3 rounded-xl xq-elevated text-xs xq-text-primary leading-relaxed">
-                    <span className="font-semibold mr-1.5" style={{ color: 'var(--xq-accent-gold)' }}>
-                      着法讲评：
-                    </span>
-                    <span>{currentStudyView.currentNode.comment}</span>
-                  </div>
-                ) : (
-                  <div className="text-xs xq-text-muted">
-                    轻点棋盘棋子可临时局部试走；下方点击任意一步着法即可快速跳转。
-                  </div>
-                )}
-
-                <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pt-1">
-                  {activeLineIds.map((nid, idx) => {
-                    const nd = currentStudyView.study.nodes[nid];
-                    if (!nd) return null;
-                    const active = studyCursor === idx + 1 && !trialState;
-                    const hasAlt = (nd.parentId && (currentStudyView.study.nodes[nd.parentId]?.childrenIds.length || 0) > 1);
-                    return (
-                      <button
-                        key={nid}
-                        type="button"
-                        onClick={() => {
-                          setTrialState(null);
-                          setTrialSelected(null);
-                          setStudyCursor(idx + 1);
-                        }}
-                        className={`min-h-[40px] px-2.5 rounded-lg text-xs font-serif-sc cursor-pointer whitespace-nowrap ${
-                          active ? 'xq-btn-primary font-semibold' : 'xq-elevated xq-text-primary hover:opacity-85'
-                        }`}
-                      >
-                        {idx + 1}. {nd.notation}
-                        {hasAlt ? ' ⎇' : ''}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div className="lg:col-span-7 rounded-2xl border p-4 sm:p-5 xq-surface flex flex-col gap-3" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1707,7 +1387,6 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                         setImportInput('');
                         setImportTitle('');
                         setPasteNotice(null);
-                        setBranchViewerOpen(false);
                       }}
                       aria-label="清空输入内容"
                       className="min-h-[38px] px-2.5 rounded-xl text-xs font-medium xq-btn-secondary flex items-center gap-1 whitespace-nowrap cursor-pointer"
@@ -1767,15 +1446,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                           ? ` · ${importPreview.parsed.redName || '红方'} vs ${importPreview.parsed.blackName || '黑方'}`
                           : ''}
                       </span>
-                      {importPreview.branchStudy && importPreview.branchStudy.mainLineIds.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setBranchViewerOpen((v) => !v)}
-                          className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                        >
-                          <GitBranch className="w-3.5 h-3.5" />
-                          <span>{branchViewerOpen ? '隐藏阅览棋盘' : '展开分支棋盘'}</span>
-                        </button>
+                      {importPreview.branchStudy && importPreview.branchStudy.totalBranches > 0 && (
+                        <span className="text-xs xq-text-muted">
+                          含多分支，手机端默认载入主线，完整分支树可到电脑端续拆
+                        </span>
                       )}
                     </div>
                     {importPreview.chineseMoves.length > 0 && (
@@ -1832,7 +1506,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   className="flex-1 min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-primary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <Play className="w-4 h-4 shrink-0" />
-                  <span>载入拆棋复盘</span>
+                  <span>载入复盘</span>
                 </button>
                 <button
                   type="button"
@@ -1851,39 +1525,14 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       pgnText: hasRichPgn ? importInput.trim() : importPreview.pgnOut,
                       category: 'saved',
                     });
-                    flashSavedNotice('已存入「棋谱档案库」', 2200);
+                    flashSavedNotice('已存入棋谱库', 2200);
                   }}
                   className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                 >
                   <BookmarkPlus className="w-4 h-4 shrink-0" />
-                  <span>存入棋谱档案库</span>
+                  <span>存入棋谱库</span>
                 </button>
-                {onSaveToRepertoire && importPreview?.ok && importPreview.branchStudy && importPreview.branchStudy.mainLineIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const title = importTitle.trim() || importPreview.parsed.title || '自建多分支背谱';
-                      const branchCount = importPreview.branchStudy?.totalBranches || 0;
-                      onSaveToRepertoire({
-                        id: `custom-rep-${Date.now()}`,
-                        title,
-                        subtitle: `${importPreview.parsed.redName || '红方'} vs ${importPreview.parsed.blackName || '黑方'} · 主变 ${importPreview.parsed.movesIccs.length} 手${branchCount > 0 ? ` · ${branchCount + 1} 条路线` : ''}`,
-                        category: '自建谱库',
-                        recommendedCamp: 'red',
-                        difficulty: '进阶',
-                        pgnText: importInput.trim(),
-                        tags: ['研社导入', branchCount > 0 ? `${branchCount + 1}条分支` : '单线定式'],
-                        isCustom: true,
-                        createdAt: Date.now(),
-                      });
-                      flashSavedNotice('已存入「开局 · 专业背谱树」，可随时多分支盲练', 2600);
-                    }}
-                    className="min-h-[44px] px-4 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                  >
-                    <GitBranch className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <span>存为背谱树</span>
-                  </button>
-                )}
+
               </div>
             </div>
 
@@ -2005,7 +1654,6 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         onClose={() => setSetupMoreOpen(false)}
         mobileOnly
         title="摆局工具"
-        subtitle="棋盘调整、FEN 复制与跨端续拆"
         closeLabel="关闭摆局工具"
         maxWidthClass="sm:max-w-md"
       >
@@ -2027,30 +1675,12 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setSetupBoard((prev) =>
-                    prev.map((row, rIdx) =>
-                      [...row].reverse().map((cell, cIdx) =>
-                        cell ? { ...cell, row: rIdx, col: cIdx } : null
-                      )
-                    )
-                  );
-                  setSetupHint('已左右镜像');
-                  setSetupMoreOpen(false);
-                }}
-                className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <FlipHorizontal className="w-4 h-4 shrink-0" />
-                <span>左右镜像</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
                   setSetupBoard(parseFen(STANDARD_FEN).board);
                   setSetupTurn('red');
                   setSetupHint('已还原标准开局');
                   setSetupMoreOpen(false);
                 }}
-                className="col-span-2 min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>还原标准开局</span>

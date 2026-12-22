@@ -515,6 +515,67 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               )}
             </div>
 
+            {/* 紧凑棋力数据条：并入身份卡内部，减少卡片堆叠并避免与下方棋力档案重复 */}
+            <div
+              className="grid grid-cols-3 border-t"
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              <button
+                type="button"
+                onClick={() => setActivePane('card')}
+                className="px-2 py-2 flex flex-col items-center justify-center gap-0.5 text-center cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <span
+                  className="text-sm font-bold font-mono-tabular leading-tight"
+                  style={{ color: isCalibrated ? 'var(--xq-accent-gold)' : 'var(--xq-text-primary)' }}
+                >
+                  {isCalibrated ? digest.elo : '待定级'}
+                </span>
+                <span className="text-xs xq-text-muted whitespace-nowrap">段位分</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (onOpenChallengeShortcut) onOpenChallengeShortcut('path');
+                  else onNavigateTab('challenge');
+                }}
+                className="px-2 py-2 border-l flex flex-col items-center justify-center gap-0.5 text-center cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <span className="text-sm font-bold font-mono-tabular leading-tight xq-text-primary">
+                  {digest.solvedPuzzlesCount}
+                </span>
+                <span className="text-xs xq-text-muted whitespace-nowrap">已练题数</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (onOpenChallengeShortcut) onOpenChallengeShortcut('mistakes');
+                  else onNavigateTab('challenge');
+                }}
+                className="px-2 py-2 border-l flex flex-col items-center justify-center gap-0.5 text-center cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <span
+                  className="text-sm font-bold font-mono-tabular leading-tight"
+                  style={{
+                    color:
+                      digest.mistakeCount > 0
+                        ? 'var(--xq-accent-crimson)'
+                        : 'var(--xq-accent-jade)',
+                  }}
+                >
+                  {digest.mistakeCount}
+                </span>
+                <span className="text-xs xq-text-muted whitespace-nowrap">待复习错题</span>
+              </button>
+            </div>
+
             {/* 每日签到与免费额度积分区 */}
             <PointsCheckInCard
               wallet={wallet}
@@ -609,7 +670,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
-                        {isCalibrated ? `${rankInfo.current.name} · ${digest.elo}` : '待定级'}
+                        {isCalibrated ? rankInfo.current.name : '查看详情'}
                       </span>
                       <ChevronRight className="w-4 h-4 xq-text-muted" />
                     </div>

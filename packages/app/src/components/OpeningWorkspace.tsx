@@ -13,7 +13,6 @@ import {
   ChevronsRight,
   Compass,
   Cpu,
-  FlipHorizontal,
   GitBranch,
   GraduationCap,
   ListOrdered,
@@ -207,18 +206,6 @@ function reconstructMovesFromIccs(
   }
 
   return records;
-}
-
-function mirrorFenHorizontally(fen: string): string {
-  const parsed = parseFen(fen);
-  const mirrored: BoardMatrix = parsed.board.map((row) => [...row].reverse());
-  return serializeFen(mirrored, parsed.turn, 1);
-}
-
-function mirrorIccsHorizontally(iccs: string): string {
-  const c = iccsToCoords(iccs);
-  if (!c) return iccs;
-  return coordsToIccs(c.fromRow, 8 - c.fromCol, c.toRow, 8 - c.toCol);
 }
 
 interface StudyBranch {
@@ -599,7 +586,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     [runFullReview, showNotice]
   );
 
-  // 接收来自「实战对弈 / 专项特训 / 局面编辑 / #share= 直链」转入的棋局载荷（支持多分支与批注无损还原）
+  // 接收来自「实战对弈 / 专项特训 / 摆盘 / #share= 直链」转入的棋局载荷（支持多分支与批注无损还原）
   const lastStudyLoadIdRef = useRef<number | null>(null);
   useEffect(() => {
     if (!studyLoad || studyLoad.id === lastStudyLoadIdRef.current) return;
@@ -1069,25 +1056,6 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     showNotice('已移除该分支并回到分叉点');
   }, [activeBranchId, activeBranch.forkPly, showNotice]);
 
-  // 左右镜像整谱（对标桌面版快捷键 X：将起始局面与全部分支着法左右对称翻转）
-  const handleMirrorStudy = useCallback(() => {
-    const mirroredBase = mirrorFenHorizontally(baseFen);
-    setBaseFen(mirroredBase);
-    setBranches((prev) =>
-      prev.map((b) => ({
-        ...b,
-        moves: reconstructMovesFromIccs(
-          mirroredBase,
-          b.moves.map((m) => mirrorIccsHorizontally(m.iccs)),
-          b.moves.map((m) => m.comment)
-        ),
-      }))
-    );
-    setSelectedSquare(null);
-    setRetryMistake(null);
-    showNotice('已执行「左右镜像整谱」对称转换');
-  }, [baseFen, showNotice]);
-
   // 开启败着「在此手重练」
   const handleStartRetryMistake = useCallback(
     (m: MoveRecord) => {
@@ -1458,7 +1426,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setLibraryModal({ open: true, tab: 'all' })}
-                  title="打开棋谱档案库（与桌面端同账号自动同步）"
+                  title="打开棋谱库（与桌面端同账号自动同步）"
                   className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <BookMarked className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
@@ -1474,16 +1442,6 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 >
                   <Cpu className="w-3.5 h-3.5 shrink-0" />
                   <span>{analysisEnabled ? '引擎开' : '引擎关'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleMirrorStudy}
-                  title="左右镜像整谱"
-                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  <FlipHorizontal className="w-3.5 h-3.5" />
-                  <span>镜像</span>
                 </button>
 
                 <button
@@ -2128,7 +2086,6 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             : undefined
         }
         onRunReview={() => void runFullReview(baseFen, moves, activeBranchId, { openReportOnFinish: true, chargeQuota: true })}
-        onMirrorStudy={handleMirrorStudy}
         onFlipBoard={() => setFlipped((f) => !f)}
         onSendToPlay={() =>
           onSendToPlay({

@@ -1231,10 +1231,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     showToast,
   ]);
 
-  // 终局后同步更新棋风 MBTI 画像（仅人机对局，避免双人同屏混杂统计）
+  // 终局后同步更新棋风画像（仅有效人机实战 >= 10 手，排除双人同屏/分支推演/教学引导）
   useEffect(() => {
     if (!endState || styleRecordedRef.current || !onUpdateStyleProfile) return;
-    if (opponentMode !== 'ai' || moves.length < 4) return;
+    if (opponentMode !== 'ai' || sandboxBranch || guidedActive || moves.length < 10) return;
     styleRecordedRef.current = true;
     const samples = humanThinkMsRef.current;
     const avgMs = samples.length > 0 ? samples.reduce((a, b) => a + b, 0) / samples.length : 5500;
@@ -1244,7 +1244,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       avgMoveMs: avgMs,
     });
     onUpdateStyleProfile(nextProfile);
-  }, [endState, moves, opponentMode, humanCamp, styleProfile, onUpdateStyleProfile]);
+  }, [endState, moves, opponentMode, sandboxBranch, guidedActive, humanCamp, styleProfile, onUpdateStyleProfile]);
 
   // 终局后结算每日对弈完赛任务积分（需行棋 >= 10 手）
   useEffect(() => {

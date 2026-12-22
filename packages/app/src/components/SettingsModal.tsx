@@ -273,9 +273,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          <p className="text-xs xq-text-muted leading-relaxed">
-            棋具套系仅切换盘面与棋子材质纹理；暗色与护眼模式可在设置首页一键切换。
-          </p>
         </div>
       ) : (
         <div className="flex flex-col gap-5">
@@ -466,7 +463,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <GroupedCard>
               <SwitchRow
                 label="棋盘坐标"
-                description="红方九~一、黑方 1~9"
+                description="显示红黑路数"
                 checked={prefs.showCoordinates}
                 onChange={(next) => onUpdatePrefs({ showCoordinates: next })}
               />
