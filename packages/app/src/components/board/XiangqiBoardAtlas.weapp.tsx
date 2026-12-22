@@ -343,8 +343,10 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
   useLayoutEffect(() => {
     if (!suppressNativeCanvas) {
-      // 延迟至 Canvas 恢复可见并完成首帧绘制后再清空快照，消除弹窗关闭 1~2 帧露底闪烁
-      return;
+      // 延迟至 Canvas 恢复可见并完成首帧绘制后再清空快照，消除弹窗关闭 1~2 帧露底闪烁；
+      // 同时设 220ms 兜底清理，防止异常/快速开关弹窗导致旧快照滞留遮挡实盘
+      const failsafe = setTimeout(() => setSnapshotUrl(null), 220);
+      return () => clearTimeout(failsafe);
     }
     if (!ready) return;
     // 中低端机跳过同步 toDataURL 编码，避免弹窗展开瞬间阻塞主线程掉帧
@@ -652,6 +654,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
               retryTimer = setTimeout(() => attemptLoad(attempt + 1), 50);
               return;
             }
+            setSnapshotUrl(null);
             setError('Canvas 节点未就绪');
             return;
           }
@@ -674,6 +677,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
             })
             .catch((err) => {
               if (cancelled) return;
+              setSnapshotUrl(null);
               setError(err instanceof Error ? err.message : '图集加载失败');
             });
         });
