@@ -192,18 +192,32 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
                   {sendFeedback.text}
                 </div>
               )}
-              <button
-                type="button"
-                onClick={() => handleCopy('link', desktopUrl)}
-                className="w-full min-h-[44px] px-4 rounded-xl xq-btn-secondary transition-colors inline-flex items-center justify-center gap-2 text-[13px] font-medium whitespace-nowrap cursor-pointer"
-              >
-                {copiedKey === 'link' ? (
-                  <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-                ) : (
-                  <Link2 className="w-4 h-4 shrink-0 xq-text-secondary" />
-                )}
-                <span>{copiedKey === 'link' ? '已复制，粘贴到桌面端「导入」打开' : '复制续拆链接'}</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopy('link', desktopUrl)}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary transition-colors inline-flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+                >
+                  {copiedKey === 'link' ? (
+                    <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                  ) : (
+                    <Link2 className="w-4 h-4 shrink-0 xq-text-secondary" />
+                  )}
+                  <span>{copiedKey === 'link' ? '已复制链接' : '复制续拆链接'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopy('pgn', payload.pgnText)}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary transition-colors inline-flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+                >
+                  {copiedKey === 'pgn' ? (
+                    <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                  ) : (
+                    <FileText className="w-4 h-4 shrink-0 xq-text-secondary" />
+                  )}
+                  <span>{copiedKey === 'pgn' ? '已复制棋谱' : '复制棋谱'}</span>
+                </button>
+              </div>
             </>
           ) : (
             <>
@@ -213,31 +227,32 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
                 className="w-full min-h-[46px] px-4 rounded-xl text-sm font-semibold xq-btn-primary transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 {copiedKey === 'link' ? <Check className="w-4 h-4 shrink-0" /> : <Link2 className="w-4 h-4 shrink-0" />}
-                <span>{copiedKey === 'link' ? '已复制，粘贴到桌面端「导入」打开' : '复制续拆链接'}</span>
+                <span>{copiedKey === 'link' ? '已复制，在电脑端「导入」打开' : '复制续拆链接'}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setLoginModalOpen(true)}
-                className="w-full min-h-[44px] px-4 rounded-xl xq-btn-secondary transition-colors inline-flex items-center justify-center gap-2 text-[13px] font-medium whitespace-nowrap cursor-pointer"
-              >
-                <Monitor className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>登录账号，一键推送到桌面版直接打开</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLoginModalOpen(true)}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary transition-colors inline-flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+                >
+                  <Monitor className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>登录直推电脑</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopy('pgn', payload.pgnText)}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary transition-colors inline-flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+                >
+                  {copiedKey === 'pgn' ? (
+                    <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                  ) : (
+                    <FileText className="w-4 h-4 shrink-0 xq-text-secondary" />
+                  )}
+                  <span>{copiedKey === 'pgn' ? '已复制棋谱' : '复制棋谱'}</span>
+                </button>
+              </div>
             </>
           )}
-
-          <button
-            type="button"
-            onClick={() => handleCopy('pgn', payload.pgnText)}
-            className="w-full min-h-[44px] px-4 rounded-xl xq-btn-secondary transition-colors inline-flex items-center justify-center gap-2 text-[13px] font-medium whitespace-nowrap cursor-pointer"
-          >
-            {copiedKey === 'pgn' ? (
-              <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-            ) : (
-              <FileText className="w-4 h-4 shrink-0 xq-text-secondary" />
-            )}
-            <span>{copiedKey === 'pgn' ? '已复制棋谱' : '复制棋谱'}</span>
-          </button>
 
           {canNativeShare && (
             <button
@@ -269,7 +284,7 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
           >
             {copiedKey === 'website'
               ? `已复制 ${OFFICIAL_WEBSITE_URL}，请在电脑浏览器打开`
-              : '尚未安装桌面版？点此复制官网 xiangqix.com 下载（Win / macOS / Linux）'}
+              : '复制官网 xiangqix.com 下载电脑版'}
           </button>
         </div>
       </div>
