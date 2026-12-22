@@ -538,7 +538,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               type="button"
               onClick={async () => {
                 const displayRank = preservedHigherRank ? preservedRankName : outcome.rankName;
-                const text = `我刚在「象棋X」完成 3 分钟棋力快测，评级「${displayRank}」（${outcome.calibratedElo}分）！来测测你的棋力：${typeof window !== 'undefined' ? window.location.origin : 'https://xiangqix.com'}`;
+                const text = `我刚在「象棋X」完成 3 分钟棋力快测，评级「${displayRank}」（${outcome.calibratedElo}分）！来测测你的棋力：${typeof window !== 'undefined' ? window.location.origin : 'https://app.xiangqix.com'}`;
                 const ok = await copyTextCrossPlatform(text);
                 if (ok) {
                   setShareCopied(true);
