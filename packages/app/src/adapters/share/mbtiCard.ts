@@ -44,7 +44,7 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 30px "Noto Serif SC", "Songti SC", serif';
-  ctx.fillText('我的象棋棋风名片', 128, 82);
+  ctx.fillText('象棋棋风画像', 128, 82);
 
   ctx.fillStyle = '#6C6254';
   ctx.font = 'normal 18px "JetBrains Mono", monospace';
@@ -229,7 +229,7 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 25px "Noto Serif SC", serif';
   ctx.fillText(
-    usedSunCode ? '长按识别 · 识君棋风' : '扫码入局 · 识君棋风',
+    usedSunCode ? '长按测测你的棋风' : '扫码测测你的棋风',
     274,
     footY + 74,
     W - 320
