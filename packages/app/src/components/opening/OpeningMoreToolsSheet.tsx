@@ -117,7 +117,7 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
             <button
               type="button"
               onClick={bind(handleOpenStudio)}
-              className={`${actionClass} col-span-2 xq-btn-secondary font-medium`}
+              className={`${actionClass} xq-btn-secondary font-medium`}
             >
               <PenTool className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
               <span>摆盘编辑 / 拍照导入</span>
