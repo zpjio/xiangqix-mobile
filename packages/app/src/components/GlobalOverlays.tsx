@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { Coins } from 'lucide-react';
 import { getTaroSystemSafeInsets, showWeappToast } from '@/adapters/taroAdapter';
 import {
+  clearIncomingMbtiModal,
   closePointsInsufficientPrompt,
   getAppStoreSnapshot,
   handleBindEmail,
@@ -45,6 +46,9 @@ const LoginModal = lazy(() =>
 const DesktopHandoffModal = lazy(() =>
   import('./DesktopHandoffModal').then((m) => ({ default: m.DesktopHandoffModal }))
 );
+const ChessStyleModal = lazy(() =>
+  import('./ChessStyleModal').then((m) => ({ default: m.ChessStyleModal }))
+);
 
 const closeSettingsModal = () => setSettingsOpen(false);
 const closeAccountDrawer = () => setAccountDrawerOpen(false);
@@ -70,6 +74,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
     const needSettings = s.settingsOpen;
     const needLogin = s.loginModalOpen;
     const needPointsPrompt = s.pointsInsufficientPrompt != null;
+    const needMbti = s.incomingMbtiCode != null;
     return {
       theme: s.prefs.theme,
       suite: s.prefs.boardThemeId || s.prefs.themeId,
@@ -79,10 +84,11 @@ export const GlobalOverlays: React.FC = React.memo(() => {
       accountInitialSection: needAccount ? s.accountInitialSection : ('card' as const),
       loginModalOpen: needLogin,
       handoffPayload: s.handoffPayload,
+      incomingMbtiCode: s.incomingMbtiCode,
       pointsInsufficientPrompt: s.pointsInsufficientPrompt,
       pointsToast: s.pointsToast,
       prefs: needAccount || needSettings ? s.prefs : null,
-      progress: needAccount || needLogin || needPointsPrompt ? s.progress : null,
+      progress: needAccount || needLogin || needPointsPrompt || needMbti ? s.progress : null,
       accountSession: needAccount ? s.accountSession : null,
       cloudEntitlements: needAccount ? s.cloudEntitlements : null,
       cloudSyncError: needAccount ? s.cloudSyncError : null,
@@ -168,6 +174,17 @@ export const GlobalOverlays: React.FC = React.memo(() => {
             open
             payload={overlay.handoffPayload}
             onClose={closeHandoffModal}
+          />
+        )}
+
+        {overlay.incomingMbtiCode && overlay.progress && (
+          <ChessStyleModal
+            open
+            inviterCode={overlay.incomingMbtiCode}
+            styleProfile={overlay.progress.styleProfile}
+            rankProfile={overlay.progress.rankProfile}
+            onUpdateStyleProfile={handleUpdateStyleProfile}
+            onClose={clearIncomingMbtiModal}
           />
         )}
       </Suspense>

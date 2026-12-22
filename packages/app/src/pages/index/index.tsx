@@ -10,7 +10,6 @@ import {
 import { ChallengeWorkspace } from '@/components/ChallengeWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
 import {
-  capturePendingReferralCode,
   handleApplyQuickAssessment,
   handleChallengeSendToAnalysis,
   handleClearAntiTrap,
@@ -23,6 +22,7 @@ import {
   handleDeleteMistake,
   handleGoToPlayTab,
   handleIncomingDuelUrl,
+  openIncomingMbtiModal,
   handleMasterTactic,
   handleMistakeSparringOutcome,
   handleReviewMistakeOutcome,
@@ -41,8 +41,10 @@ const WeappChallengePage: React.FC = () => {
 
   useLoad((query) => {
     trackShareInbound(query as Record<string, string | undefined>);
-    if (query?.ref) {
-      capturePendingReferralCode(decodeURIComponent(query.ref));
+    const mbtiCode = query?.mbti ? decodeURIComponent(query.mbti).trim() : '';
+    if (mbtiCode) {
+      openIncomingMbtiModal(mbtiCode);
+      return;
     }
     const token = query?.xqx || query?.share || query?.q;
     if (token) {

@@ -6,6 +6,7 @@ import {
   openPosterPreviewModal,
 } from '../platformBridge';
 import { buildShareLandingUrl, createShareSnapshot } from '../backendApi';
+import { STATIC_WEAPP_SUN_CODE_DATA_URL } from './weappSunCodeAsset';
 
 export function createCanvasCompat(width: number, height: number): HTMLCanvasElement {
   if (process.env.TARO_ENV === 'weapp' || typeof document === 'undefined') {
@@ -124,13 +125,17 @@ export async function resolvePosterShareCode(
     if (snap?.code) {
       shortUrl = buildShareLandingUrl(snap.code);
     }
-    if (isWeapp && snap?.wxacodeDataUrl && snap.wxacodeDataUrl.startsWith('data:image/png;base64,')) {
+    if (
+      isWeapp &&
+      snap?.wxacodeDataUrl &&
+      /^data:image\/(png|jpe?g|webp);base64,/i.test(snap.wxacodeDataUrl)
+    ) {
       sunCodeUrl = snap.wxacodeDataUrl;
     }
   }
 
-  if (isWeapp && !sunCodeUrl && STATIC_WEAPP_QR_URL) {
-    sunCodeUrl = STATIC_WEAPP_QR_URL;
+  if (isWeapp && !sunCodeUrl) {
+    sunCodeUrl = STATIC_WEAPP_QR_URL || STATIC_WEAPP_SUN_CODE_DATA_URL;
   }
 
   return {
@@ -138,6 +143,35 @@ export async function resolvePosterShareCode(
     sunCodeUrl,
     shortUrl,
   };
+}
+
+/**
+ * 微信小程序 Canvas 2D / OffscreenCanvas 的 createImage() 在 iOS 与部分基础库上不支持直接赋值 data:image/* base64，
+ * 需先落盘到 USER_DATA_PATH 固定临时路径再加载，避免静默触发 onerror 退化为普通二维码。
+ */
+function materializeWeappDataUrlForCanvas(dataUrl: string, slotName = 'wxacode_latest'): string | null {
+  if (process.env.TARO_ENV !== 'weapp') return null;
+  const match = dataUrl.match(/^data:image\/(png|jpe?g|webp);base64,([\s\S]+)$/i);
+  if (!match) return null;
+  const ext = match[1].toLowerCase() === 'png' ? 'png' : match[1].toLowerCase() === 'webp' ? 'webp' : 'jpg';
+  const base64 = match[2];
+  try {
+    const fsm = Taro.getFileSystemManager();
+    const userDataPath = (Taro.env as { USER_DATA_PATH?: string } | undefined)?.USER_DATA_PATH;
+    if (!userDataPath || !fsm?.writeFileSync) return null;
+    const dir = `${userDataPath}/posters`;
+    try {
+      fsm.mkdirSync(dir, true);
+    } catch {
+      // 目录已存在时忽略
+    }
+    const filePath = `${dir}/${slotName}.${ext}`;
+    fsm.writeFileSync(filePath, base64, 'base64');
+    return filePath;
+  } catch (err) {
+    console.warn('[canvasKit] materializeWeappDataUrlForCanvas failed:', err);
+    return null;
+  }
 }
 
 async function loadImageForPosterCanvas(
@@ -150,6 +184,9 @@ async function loadImageForPosterCanvas(
       createImage?: () => { src: string; onload: (() => void) | null; onerror: (() => void) | null };
     }).createImage;
     if (typeof createImage !== 'function') return null;
+    const resolvedSrc = src.startsWith('data:image/')
+      ? materializeWeappDataUrlForCanvas(src, 'wxacode_latest') || src
+      : src;
     return await new Promise<CanvasImageSource | null>((resolve) => {
       const img = createImage.call(canvas);
       const timer = setTimeout(() => resolve(null), 4000);
@@ -161,7 +198,7 @@ async function loadImageForPosterCanvas(
         clearTimeout(timer);
         resolve(null);
       };
-      img.src = src;
+      img.src = resolvedSrc;
     });
   }
   if (typeof Image === 'undefined') return null;
@@ -194,13 +231,23 @@ export async function drawPosterCodeBox(
     light: string;
   }
 ): Promise<boolean> {
-  if (opts.qrImageDataUrl) {
-    const img = await loadImageForPosterCanvas(canvas, opts.qrImageDataUrl);
+  const isWeapp = process.env.TARO_ENV === 'weapp';
+  const candidates: string[] = [];
+  if (opts.qrImageDataUrl) candidates.push(opts.qrImageDataUrl);
+  if (isWeapp && opts.qrImageDataUrl !== STATIC_WEAPP_SUN_CODE_DATA_URL) {
+    candidates.push(STATIC_WEAPP_SUN_CODE_DATA_URL);
+  }
+  for (const candidate of candidates) {
+    const img = await loadImageForPosterCanvas(canvas, candidate);
     if (img) {
-      ctx.fillStyle = opts.light;
-      roundRectPath(ctx, opts.x, opts.y, opts.size, opts.size, 14);
+      // 太阳码为白底圆形，使用纯净柔白圆角底托，避免宣纸底色与白底 JPEG 产生色差方框
+      ctx.fillStyle = '#FFFFFF';
+      roundRectPath(ctx, opts.x, opts.y, opts.size, opts.size, 16);
       ctx.fill();
-      const pad = 8;
+      ctx.strokeStyle = 'rgba(45, 40, 33, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      const pad = 6;
       ctx.drawImage(img, opts.x + pad, opts.y + pad, opts.size - pad * 2, opts.size - pad * 2);
       return true;
     }
