@@ -17,6 +17,8 @@ export interface MbtiQuizScenario {
 export interface ChessMbtiArchetype {
   code: string; // e.g. ATRF
   title: string;
+  pieceChar: string;
+  classicEcho: string;
   badge: string;
   tagline: string;
   verse: string;
@@ -129,6 +131,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   ATRF: {
     code: 'ATRF',
     title: '烈风奇袭客',
+    pieceChar: '炮',
+    classicEcho: '气韵近于《橘中秘》· 中炮急攻流',
     badge: '猛攻 · 杀伐 · 奇袭 · 闪电',
     tagline: '落子如风，敢以孤军直捣黄龙',
     verse: '其疾如风，侵略如火，落子惊雷',
@@ -141,6 +145,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   ATRM: {
     code: 'ATRM',
     title: '破军重炮手',
+    pieceChar: '车',
+    classicEcho: '气韵近于《适情雅趣》· 弃子破阵流',
     badge: '猛攻 · 杀伐 · 奇袭 · 深思',
     tagline: '谋定而后动，一击必中的重装杀手',
     verse: '静观其变，蓄势千钧，一炮破千军',
@@ -153,6 +159,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   ATCF: {
     code: 'ATCF',
     title: '快剑寻隙客',
+    pieceChar: '马',
+    classicEcho: '气韵近于《百局象棋谱》· 灵动快杀流',
     badge: '猛攻 · 杀伐 · 精密 · 闪电',
     tagline: '眼疾手快，专取寸隙的战术利刃',
     verse: '剑出无声，寸隙必争，快刃斩乱麻',
@@ -165,6 +173,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   ATCM: {
     code: 'ATCM',
     title: '玉面算师',
+    pieceChar: '帅',
+    classicEcho: '气韵近于《橘中秘》· 精密入局流',
     badge: '猛攻 · 杀伐 · 精密 · 深思',
     tagline: '从容落子，步步紧逼的清雅杀手',
     verse: '胸有成竹，纤毫不爽，谈笑定乾坤',
@@ -177,6 +187,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   ASRF: {
     code: 'ASRF',
     title: '铁骑先锋',
+    pieceChar: '车',
+    classicEcho: '气韵近于《自出洞来无敌手》· 渡河强推流',
     badge: '猛攻 · 阵地 · 奇袭 · 闪电',
     tagline: '大军压境，以势迫人的快节奏统帅',
     verse: '铁骑渡河，长驱直入，势如破竹',
@@ -189,6 +201,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   ASRM: {
     code: 'ASRM',
     title: '破阵狂生',
+    pieceChar: '车',
+    classicEcho: '气韵近于《韬略元机》· 重兵破阵流',
     badge: '猛攻 · 阵地 · 奇袭 · 深思',
     tagline: '厚积薄发，以重兵硬撼防线的将才',
     verse: '重兵合围，胆气过人，破阵见真章',
@@ -201,6 +215,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   ASCF: {
     code: 'ASCF',
     title: '清风布局师',
+    pieceChar: '马',
+    classicEcho: '气韵近于《事林广记》· 轻灵先手流',
     badge: '猛攻 · 阵地 · 精密 · 闪电',
     tagline: '行云流水，暗藏机锋的节奏大师',
     verse: '行云流水，步步生风，先手入囊中',
@@ -213,6 +229,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   ASCM: {
     code: 'ASCM',
     title: '经纬谋士',
+    pieceChar: '帅',
+    classicEcho: '气韵近于《梅花泉》· 经纬运子流',
     badge: '猛攻 · 阵地 · 精密 · 深思',
     tagline: '运筹帷幄，步步为营的古典名家',
     verse: '经纬纵横，运筹帷幄，一子定河山',
@@ -225,6 +243,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   DTRF: {
     code: 'DTRF',
     title: '诡道伏兵',
+    pieceChar: '炮',
+    classicEcho: '气韵近于《梅花谱》· 屏风马奇袭流',
     badge: '稳守 · 杀伐 · 奇袭 · 闪电',
     tagline: '敛锋待机，专打防反的灵动奇兵',
     verse: '藏锋于鞘，诱敌深入，反手定胜负',
@@ -237,6 +257,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   DTRM: {
     code: 'DTRM',
     title: '藏锋刺客',
+    pieceChar: '马',
+    classicEcho: '气韵近于《心武残篇》· 藏锋反杀流',
     badge: '稳守 · 杀伐 · 奇袭 · 深思',
     tagline: '深藏若虚，一击制敌的沉潜高手',
     verse: '静若处子，动如脱兔，后发先至',
@@ -249,6 +271,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   DTCF: {
     code: 'DTCF',
     title: '幽谷捕手',
+    pieceChar: '炮',
+    classicEcho: '气韵近于《梅花谱》· 后发制人流',
     badge: '稳守 · 杀伐 · 精密 · 闪电',
     tagline: '冷静敏锐，专擒错漏的快棋名手',
     verse: '波澜不惊，明察秋毫，一网收漏着',
@@ -261,6 +285,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   DTCM: {
     code: 'DTCM',
     title: '冷面狙击客',
+    pieceChar: '士',
+    classicEcho: '气韵近于《渊深海阔》· 铁壁反制流',
     badge: '稳守 · 杀伐 · 精密 · 深思',
     tagline: '铁壁藏锋，一眼洞穿破绽的算手',
     verse: '铁壁合围，洞若观火，精准破来锋',
@@ -273,6 +299,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   DSRF: {
     code: 'DSRF',
     title: '太极推手',
+    pieceChar: '相',
+    classicEcho: '气韵近于《崇本堂梅花秘谱》· 柔劲化锋流',
     badge: '稳守 · 阵地 · 奇袭 · 闪电',
     tagline: '以柔克刚，化千钧于无形的巧手',
     verse: '以柔克刚，随势而变，云淡风轻',
@@ -285,6 +313,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   DSRM: {
     code: 'DSRM',
     title: '磐石诡士',
+    pieceChar: '相',
+    classicEcho: '气韵近于《竹香斋象戏谱》· 韧战缠斗流',
     badge: '稳守 · 阵地 · 奇袭 · 深思',
     tagline: '外守如山，内藏暗礁的缠斗宗师',
     verse: '外守如山，内藏机锋，久战显神威',
@@ -297,6 +327,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   DSCF: {
     code: 'DSCF',
     title: '禅意守门人',
+    pieceChar: '仕',
+    classicEcho: '气韵近于《无双品梅花谱》· 守拙藏巧流',
     badge: '稳守 · 阵地 · 精密 · 闪电',
     tagline: '心静如水，化繁为简的快棋名宿',
     verse: '心静如水，守拙藏巧，举重若轻',
@@ -309,6 +341,8 @@ const ARCHETYPE_MAP: Record<string, ChessMbtiArchetype> = {
   DSCM: {
     code: 'DSCM',
     title: '不动明王',
+    pieceChar: '帅',
+    classicEcho: '气韵近于《竹香斋象戏谱》· 滴水不漏流',
     badge: '稳守 · 阵地 · 精密 · 深思',
     tagline: '不动如山，滴水不漏的残局宗师',
     verse: '不动如山，滴水不漏，寸土化千钧',
