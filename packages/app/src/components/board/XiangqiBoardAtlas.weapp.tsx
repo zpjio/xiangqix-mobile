@@ -14,8 +14,8 @@ import {
   BOARD_VIEW_W,
   getBoardLogicalHeight,
   getBoardOffsetY,
-  type RuntimeAtlasSource,
-} from '@/xiangqi-kit/raster/deterministicBaker';
+} from '@/xiangqi-kit/raster/boardMetrics';
+import type { RuntimeAtlasSource } from '@/xiangqi-kit/raster/deterministicBaker';
 import type {
   Camp,
   CombatEffect,
@@ -43,7 +43,7 @@ function captureCanvasSnapshot(canvas: HTMLCanvasElement | null): string | null 
   const toDataURL = (canvas as unknown as { toDataURL?: (type?: string, quality?: number) => string }).toDataURL;
   if (typeof toDataURL !== 'function') return null;
   try {
-    const jpeg = toDataURL.call(canvas, 'image/jpeg', 0.88);
+    const jpeg = toDataURL.call(canvas, 'image/jpeg', 0.72);
     if (typeof jpeg === 'string' && jpeg.startsWith('data:image/')) return jpeg;
   } catch {
     // 某些基础库不支持 image/jpeg，回退 PNG
@@ -334,6 +334,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   const [slowLoading, setSlowLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // WeChat native Canvas 2D paints above WebView layers — hide while any modal is open.
+  const appTheme = useAppStoreSelector((s) => s.prefs.theme);
   const suppressNativeCanvas = useAppStoreSelector((s) => s.openModalCount > 0);
   const boardPreviewUrl = useMemo(
     () => getWeappBoardPreviewUrl(atlasKey),
@@ -342,10 +343,12 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
   useLayoutEffect(() => {
     if (!suppressNativeCanvas) {
-      setSnapshotUrl(null);
+      // 延迟至 Canvas 恢复可见并完成首帧绘制后再清空快照，消除弹窗关闭 1~2 帧露底闪烁
       return;
     }
     if (!ready) return;
+    // 中低端机跳过同步 toDataURL 编码，避免弹窗展开瞬间阻塞主线程掉帧
+    if (getTaroSystemSafeInsets().isLowEndDevice) return;
     const captured = captureCanvasSnapshot(canvasRef.current);
     if (captured) {
       setSnapshotUrl(captured);
@@ -382,6 +385,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     checkedCamp,
     arrows,
     flipped,
+    appTheme,
   });
   latestRef.current = {
     pieces,
@@ -394,6 +398,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     checkedCamp,
     arrows,
     flipped,
+    appTheme,
   };
 
   const nowMonotonicMs = () =>
@@ -529,6 +534,14 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       }
     }
 
+    // 暗色主题柔光蒙层直接绘入 Canvas，彻底消除原生层穿透风险及弹窗快照亮度跳闪
+    if (snap.appTheme === 'dark') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(18, 13, 9, 0.12)';
+      ctx.fillRect(0, 0, physW, physH);
+      ctx.restore();
+    }
+
     // 非将杀终局印章（和棋/认输/超时）直接绘制在 Canvas 2D 层，避免小程序原生 Canvas 遮挡 DOM 浮层
     if (snap.sealStamp && snap.sealStamp.variant !== 'mate') {
       const scale = atlasKey.scale;
@@ -536,7 +549,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       const accent =
         seal.tone === 'red' ? '#9E2623' : seal.tone === 'black' ? '#26211C' : '#8E5D16';
       ctx.save();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
       ctx.fillRect(0, 0, physW, physH);
 
       const titleSize = Math.round(52 * scale);
@@ -548,30 +561,51 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
         ctx.font = `500 ${subSize}px sans-serif`;
         subW = ctx.measureText(seal.subtitle).width;
       }
-      const padX = 42 * scale;
-      const padY = 26 * scale;
+      const padX = 44 * scale;
+      const padY = 28 * scale;
       const boxW = Math.max(titleW, subW) + padX * 2;
       const boxH = titleSize + (seal.subtitle ? subSize + 14 * scale : 0) + padY * 2;
       const bx = (physW - boxW) / 2;
       const by = (physH - boxH) / 2;
-      const r = 16 * scale;
+      const r = 14 * scale;
 
-      ctx.beginPath();
-      ctx.moveTo(bx + r, by);
-      ctx.lineTo(bx + boxW - r, by);
-      ctx.arcTo(bx + boxW, by, bx + boxW, by + r, r);
-      ctx.lineTo(bx + boxW, by + boxH - r);
-      ctx.arcTo(bx + boxW, by + boxH, bx + boxW - r, by + boxH, r);
-      ctx.lineTo(bx + r, by + boxH);
-      ctx.arcTo(bx, by + boxH, bx, by + boxH - r, r);
-      ctx.lineTo(bx, by + r);
-      ctx.arcTo(bx, by, bx + r, by, r);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(248, 244, 234, 0.96)';
+      const traceRoundRect = (x: number, y: number, w: number, h: number, rad: number) => {
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.lineTo(x + w - rad, y);
+        ctx.arcTo(x + w, y, x + w, y + rad, rad);
+        ctx.lineTo(x + w, y + h - rad);
+        ctx.arcTo(x + w, y + h, x + w - rad, y + h, rad);
+        ctx.lineTo(x + rad, y + h);
+        ctx.arcTo(x, y + h, x, y + h - rad, rad);
+        ctx.lineTo(x, y + rad);
+        ctx.arcTo(x, y, x + rad, y, rad);
+        ctx.closePath();
+      };
+
+      // 外印宣纸底板与柔和浮影
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+      ctx.shadowBlur = 18 * scale;
+      ctx.shadowOffsetY = 5 * scale;
+      traceRoundRect(bx, by, boxW, boxH, r);
+      ctx.fillStyle = 'rgba(248, 243, 232, 0.97)';
       ctx.fill();
+      ctx.restore();
+
+      // 双层古风印章细框
+      traceRoundRect(bx, by, boxW, boxH, r);
       ctx.lineWidth = 3 * scale;
       ctx.strokeStyle = accent;
       ctx.stroke();
+
+      const inset = 6 * scale;
+      traceRoundRect(bx + inset, by + inset, boxW - inset * 2, boxH - inset * 2, Math.max(4, r - inset * 0.6));
+      ctx.lineWidth = 1.2 * scale;
+      ctx.globalAlpha = 0.52;
+      ctx.strokeStyle = accent;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
 
       ctx.fillStyle = accent;
       ctx.textAlign = 'center';
@@ -597,6 +631,9 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     let repaintTimer: ReturnType<typeof setTimeout> | null = null;
     const scheduleSurfaceRepaint = () => {
       draw();
+      Taro.nextTick(() => {
+        if (!cancelled) setSnapshotUrl(null);
+      });
       if (repaintTimer) clearTimeout(repaintTimer);
       repaintTimer = setTimeout(() => {
         if (!cancelled) draw();
@@ -699,10 +736,21 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     const tick = () => {
       if (!active) return;
       draw();
-      if (hasOneShotAnim) {
+      const now = nowMonotonicMs();
+      const snap = latestRef.current;
+      const moveStillRunning =
+        Boolean(snap.lastMove) && moveStartRef.current > 0 && now - moveStartRef.current < 190;
+      const impactStillRunning =
+        Boolean(snap.impactEffect) && impactStartRef.current > 0 && now - impactStartRef.current < 480;
+      const combatStillRunning =
+        Boolean(snap.combatEffect) && combatStartRef.current > 0 && now - combatStartRef.current < 950;
+      if (moveStillRunning || impactStillRunning || combatStillRunning) {
         scheduleNext(tick);
-      } else {
+      } else if (hasContinuousAnim) {
         scheduleIdle(tick);
+      } else {
+        active = false;
+        cancelPending();
       }
     };
     if (hasOneShotAnim) {
@@ -737,6 +785,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     checkedCamp,
     arrows,
     flipped,
+    appTheme,
   ]);
 
   const boardBoxRef = useRef<{
@@ -798,6 +847,11 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       }
     };
   }, [ready, suppressNativeCanvas, hitId, viewH, showCoordinates]);
+
+  // 顶部状态条（将军/终局/建议箭头）变化可能引起棋盘纵向位移，主动失效坐标缓存防点击偏移
+  useEffect(() => {
+    boardBoxRef.current = null;
+  }, [checkedCamp, sealStamp?.text, arrows.length]);
 
   const onTouchCancel = () => {
     touchStartRef.current = null;
@@ -929,18 +983,14 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
             display: suppressNativeCanvas ? 'none' : 'block',
           }}
         />
-        {/* 暗色主题下轻度柔化盘面高光，避免黑屏中央过亮造成瞳孔疲劳 */}
-        {!suppressNativeCanvas && (
-          <View className="absolute inset-0 z-[5] xq-board-night-veil" style={{ pointerEvents: 'none' }} />
-        )}
         {/* Decorative overlays only — parent View owns hit testing. */}
         {!suppressNativeCanvas && (
           <View className="absolute inset-0 z-10" style={{ pointerEvents: 'none' }}>
             {overlay}
           </View>
         )}
-        {(!ready || suppressNativeCanvas) && (() => {
-          const fallbackBoardUrl = (suppressNativeCanvas && snapshotUrl) || boardPreviewUrl;
+        {(!ready || suppressNativeCanvas || Boolean(snapshotUrl)) && (() => {
+          const fallbackBoardUrl = snapshotUrl || boardPreviewUrl;
           return (
             <View className="absolute inset-0 z-20" style={{ backgroundColor: 'var(--xq-board-shell-bg, #2A1F18)' }}>
               {fallbackBoardUrl && (
