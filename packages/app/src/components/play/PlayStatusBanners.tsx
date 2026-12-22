@@ -14,7 +14,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { parseFen } from '@xiangqix/core';
+import { encodeDuelToken, parseFen } from '@xiangqix/core';
 import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import type { BestMoveExplanation, EngineEvaluation, GameEndState, MoveRecord } from '@xiangqix/core';
 import { renderWeappShareBoardCover } from '@/adapters/shareCardCanvas';
@@ -576,16 +576,35 @@ export const EndgameSummaryBanner: React.FC<{
         : analysisDigest && analysisDigest.primaryAccuracy >= 85
         ? `刚下完一盘精准度 ${analysisDigest.primaryAccuracy}% 的象棋，来帮我复盘看看`
         : `刚下完一盘 ${rounds} 回合的象棋，来帮我看看关键步`;
+    const targetFen = analysisDigest?.keyMove?.fenBefore || finalFen;
+    let sharePath = '/pages/index/index';
+    if (targetFen) {
+      try {
+        const token = encodeDuelToken({
+          fen: targetFen,
+          movesIccs: [],
+          flipped: humanCamp === 'black',
+          title: analysisDigest?.keyMove
+            ? `关键转折 · 第 ${Math.ceil(analysisDigest.keyMove.ply / 2)} 回合`
+            : endState.label,
+        });
+        if (token) {
+          sharePath = `/pages/index/index?xqx=${encodeURIComponent(token)}`;
+        }
+      } catch {
+        sharePath = '/pages/index/index';
+      }
+    }
     setActiveWeappSharePayload({
       title: shareTitle,
-      path: '/pages/index/index',
+      path: sharePath,
       imageUrl: endgameCoverUrl,
       source: 'endgame_share',
     });
     return () => {
       setActiveWeappSharePayload(null);
     };
-  }, [movesLength, isWin, analysisDigest, endgameCoverUrl]);
+  }, [movesLength, isWin, analysisDigest, endgameCoverUrl, finalFen, humanCamp, endState.label]);
 
   return (
     <div

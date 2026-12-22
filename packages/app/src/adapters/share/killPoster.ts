@@ -187,10 +187,10 @@ export async function shareOrDownloadThreeStepKillPoster(
     ctx.font = '500 20px "PingFang SC", sans-serif';
     const desc =
       idx === frames.length - 1
-        ? '一锤定音锁死将门，完成绝杀擒王！'
+        ? '一剑封喉，锁死将门定鼎乾坤！'
         : idx === 0
-        ? '洞察防守薄弱环节，抢占关键攻击肋道。'
-        : '连环催杀步步紧逼，迫使对方防线瓦解。';
+        ? '先手破隙，暗度陈仓抢占要津。'
+        : '连环催杀，步步紧逼不留余喘。';
     ctx.fillText(desc, rx, cy + 198, W - rx - 76);
 
     ctx.fillStyle = '#746959';
@@ -244,16 +244,16 @@ export async function shareOrDownloadThreeStepKillPoster(
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 26px "Noto Serif SC", serif';
   ctx.fillText(
-    usedSunCode ? '长按识别 · 复刻这步杀局' : '扫码复刻这步杀局',
+    usedSunCode ? '长按识别 · 亲演杀招' : '扫码入局 · 亲演杀招',
     292,
     footY + 82,
     W - 330
   );
 
   ctx.fillStyle = '#584F42';
-  ctx.font = '500 19px "PingFang SC", sans-serif';
+  ctx.font = '500 18px "Noto Serif SC", "PingFang SC", serif';
   ctx.fillText(
-    `${payload.rankName || '象棋棋友'}  ·  点开直接摆盘拆解`,
+    `${payload.rankName || '纹枰棋友'} · 「十步杀一人，千里不留行」`,
     292,
     footY + 126,
     W - 350
@@ -261,7 +261,7 @@ export async function shareOrDownloadThreeStepKillPoster(
 
   ctx.fillStyle = '#9A6316';
   ctx.font = '600 17px "Noto Serif SC", serif';
-  ctx.fillText('象棋X · 中国象棋', 292, footY + 174);
+  ctx.fillText('象棋X · 绝杀图谱', 292, footY + 174);
 
   return exportCanvasCompat(canvas, `xiangqix-3step-kill-${new Date().toISOString().slice(0, 10)}.png`, payload.title);
 }

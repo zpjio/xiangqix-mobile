@@ -1,6 +1,7 @@
 import React from 'react';
 import { getTaroSystemSafeInsets, showWeappToast } from '@/adapters/taroAdapter';
 import {
+  clearIncomingMbtiModal,
   closePointsInsufficientPrompt,
   getAppStoreSnapshot,
   handleBindEmail,
@@ -28,6 +29,7 @@ import {
   setSettingsOpen,
   useAppStoreSelector,
 } from '@/store/appStore';
+import { ChessStyleModal } from './ChessStyleModal';
 import { DesktopHandoffModal } from './DesktopHandoffModal';
 import { LoginModal } from './LoginModal';
 import { PersonalCenterDrawer } from './PersonalCenterDrawer';
@@ -60,6 +62,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
     const needSettings = s.settingsOpen;
     const needLogin = s.loginModalOpen;
     const needPointsPrompt = s.pointsInsufficientPrompt != null;
+    const needMbti = s.incomingMbtiCode != null;
     return {
       theme: s.prefs.theme,
       suite: s.prefs.boardThemeId || s.prefs.themeId,
@@ -69,9 +72,10 @@ export const GlobalOverlays: React.FC = React.memo(() => {
       accountInitialSection: needAccount ? s.accountInitialSection : ('card' as const),
       loginModalOpen: needLogin,
       handoffPayload: s.handoffPayload,
+      incomingMbtiCode: s.incomingMbtiCode,
       pointsInsufficientPrompt: s.pointsInsufficientPrompt,
       prefs: needAccount || needSettings ? s.prefs : null,
-      progress: needAccount || needLogin || needPointsPrompt ? s.progress : null,
+      progress: needAccount || needLogin || needPointsPrompt || needMbti ? s.progress : null,
       accountSession: needAccount ? s.accountSession : null,
       cloudEntitlements: needAccount ? s.cloudEntitlements : null,
       cloudSyncError: needAccount ? s.cloudSyncError : null,
@@ -176,6 +180,16 @@ export const GlobalOverlays: React.FC = React.memo(() => {
             }
           }}
           onOpenPersonalCenter={() => handleOpenAccount('card')}
+        />
+      )}
+
+      {overlay.incomingMbtiCode != null && overlay.progress && (
+        <ChessStyleModal
+          open
+          onClose={clearIncomingMbtiModal}
+          progress={overlay.progress}
+          inviterCode={overlay.incomingMbtiCode}
+          onUpdateStyleProfile={handleUpdateStyleProfile}
         />
       )}
 

@@ -65,16 +65,16 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
     payload.endState?.winner === 'red'
       ? redAcc !== null
         ? `红方 ${redAcc}% 精准度获胜`
-        : '红方获胜 · 对局战报'
+        : '红方获胜 · 对局复盘'
       : payload.endState?.winner === 'black'
       ? blackAcc !== null
         ? `黑方 ${blackAcc}% 精准度获胜`
-        : '黑方获胜 · 对局战报'
+        : '黑方获胜 · 对局复盘'
       : payload.endState?.winner === 'draw'
-      ? '握手言和 · 对局战报'
+      ? '握手言和 · 对局复盘'
       : payload.moves.length > 0
       ? `${headlineRounds} 回合精彩对局`
-      : '对局战报';
+      : '对局复盘';
 
   // 2. 顶部象棋X 玄黑描金官方徽标 + 标题
   drawXiangqiXLogo(ctx, 52, 50, 60);
@@ -138,7 +138,7 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 22px "Noto Serif SC", serif';
-  const verdictStr = payload.endState ? `${payload.endState.label} · ${payload.endState.detail}` : '对局推演局面战报';
+  const verdictStr = payload.endState ? `${payload.endState.label} · ${payload.endState.detail}` : '对局推演复盘';
   ctx.fillText(verdictStr, 76, panelY + 38, W - 152);
 
   // 胜率线
@@ -253,21 +253,40 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
     light: '#FAF6EE',
   });
 
+  const winnerAcc =
+    payload.endState?.winner === 'red'
+      ? redAcc
+      : payload.endState?.winner === 'black'
+      ? blackAcc
+      : null;
+  const poeticVerse =
+    payload.endState?.winner === 'draw'
+      ? '「棋逢对手，各显神通不让先」'
+      : payload.endState?.winner === 'red' || payload.endState?.winner === 'black'
+      ? winnerAcc !== null && winnerAcc >= 85
+        ? '「落子无悔，运筹帷幄决千里」'
+        : totalRounds >= 40
+        ? '「楚河汉界，一着风云定乾坤」'
+        : totalRounds <= 22
+        ? '「奇兵突进，三军未动已擒王」'
+        : '「胸有丘壑，纵横方寸见真章」'
+      : '「胜负兵家常事，复盘方见真功」';
+
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 25px "Noto Serif SC", serif';
   ctx.fillText(
-    usedSunCode ? '长按识别 · 接手这盘棋试试' : '扫码看盘 · 接手这盘棋试试',
+    usedSunCode ? '长按识别 · 共赏此局' : '扫码入局 · 共赏此局',
     274,
     footY + 76,
     W - 320
   );
 
   ctx.fillStyle = '#584F42';
-  ctx.font = '500 18px "PingFang SC", sans-serif';
+  ctx.font = '500 18px "Noto Serif SC", "PingFang SC", serif';
   ctx.fillText(
-    payload.shareToken ? '打开即看终局棋盘，一起复盘拆招' : '中国象棋对弈、复盘与残局练习',
+    poeticVerse,
     274,
     footY + 118,
     W - 320
@@ -275,7 +294,7 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
 
   ctx.fillStyle = '#9A6316';
   ctx.font = '600 17px "Noto Serif SC", serif';
-  ctx.fillText('象棋X · 中国象棋', 274, footY + 162);
+  ctx.fillText('象棋X · 纹枰论道', 274, footY + 162);
 
   return canvas;
 }
@@ -283,7 +302,7 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
 export async function shareOrDownloadReport(payload: ShareCardPayload): Promise<'shared' | 'downloaded'> {
   const stamp = new Date().toISOString().slice(0, 10);
   const filename = `xiangqix-report-${stamp}.png`;
-  const title = `${payload.redName} vs ${payload.blackName} · 象棋X战报`;
+  const title = `${payload.redName} vs ${payload.blackName} · 象棋X复盘`;
   const canvas = await renderBattleReportCanvas(payload);
   return exportCanvasCompat(canvas, filename, title);
 }

@@ -24,9 +24,11 @@ import {
 } from 'lucide-react';
 import { QuickAssessmentOutcome } from '@xiangqix/core/data/assessmentPack';
 import { AI_PROFILE_MAP, getRankForElo, XIANGQI_RANK_TIERS } from '@xiangqix/core/data/rankSystem';
+import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
+import { renderWeappShareBoardCover } from '@/adapters/shareCardCanvas';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
-import { setChallengeImmersive, setLoginModalOpen, useAppStoreSelector } from '@/store/appStore';
+import { clearIncomingAssessmentInvite, setChallengeImmersive, setLoginModalOpen, useAppStoreSelector } from '@/store/appStore';
 import {
   getMergedAntiTrapScenarios,
   getMergedEndgameTheoryList,
@@ -42,7 +44,7 @@ import {
   UserPreferences,
   UserProgress,
 } from '@xiangqix/core';
-import { analyzeMistakeWeaknessProfile, DifficultyLevel } from '@xiangqix/core';
+import { analyzeMistakeWeaknessProfile, DifficultyLevel, encodeDuelToken, parseFen } from '@xiangqix/core';
 import { BlindfoldTrainView } from './BlindfoldTrainView';
 import { MicroPracticeReceipt, MicroPracticeRunner, MicroPracticeTask } from './MicroPracticeRunner';
 import { OnboardingStage } from './OnboardingStage';
@@ -173,20 +175,84 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   const [sessionStartedAt, setSessionStartedAt] = useState<number>(() => Date.now());
   const [sessionSummary, setSessionSummary] = useState<SessionSummaryState | null>(null);
   const [summaryShareCopied, setSummaryShareCopied] = useState(false);
+  const [summaryCoverUrl, setSummaryCoverUrl] = useState<string | undefined>(undefined);
+  const incomingAssessmentInvite = useAppStoreSelector((s) => s.incomingAssessmentInvite);
+
+  useEffect(() => {
+    if (incomingAssessmentInvite && subView !== 'quick-test') {
+      setSubView('quick-test');
+    }
+  }, [incomingAssessmentInvite, subView]);
+
+  useEffect(() => {
+    if (process.env.TARO_ENV !== 'weapp' || subView !== 'micro-practice' || !sessionSummary) {
+      setSummaryCoverUrl(undefined);
+      return;
+    }
+    const sampleTask = sessionQueue[0]?.task;
+    if (!sampleTask?.fen) return;
+    let cancelled = false;
+    try {
+      const parsed = parseFen(sampleTask.fen);
+      const pct = Math.round(
+        (sessionSummary.firstPassCleanCount / Math.max(1, sessionSummary.initialCount)) * 100
+      );
+      void renderWeappShareBoardCover({
+        board: parsed.board,
+        flipped: sampleTask.camp === 'black',
+        themeId: resolveXiangqiThemeId(prefs.boardThemeId, prefs.boardMaterial),
+        useTraditionalChar: prefs.useTraditionalChar !== false,
+        badge: '杀法残局考友',
+        headline: sampleTask.title || '经典杀招局面',
+        subline: `一次命中 ${pct}% · 最高 ${sessionSummary.maxCombo} 连对`,
+        accent: 'jade',
+      })
+        .then((filePath) => {
+          if (!cancelled) setSummaryCoverUrl(filePath);
+        })
+        .catch(() => {
+          if (!cancelled) setSummaryCoverUrl(undefined);
+        });
+    } catch {
+      setSummaryCoverUrl(undefined);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [subView, sessionSummary, sessionQueue, prefs.boardThemeId, prefs.boardMaterial, prefs.useTraditionalChar]);
 
   useEffect(() => {
     if (subView !== 'micro-practice' || !sessionSummary) return;
     const pct = Math.round(
       (sessionSummary.firstPassCleanCount / Math.max(1, sessionSummary.initialCount)) * 100
     );
+    const sampleTask = sessionQueue[0]?.task;
+    let sharePath = '/pages/index/index';
+    if (sampleTask?.fen) {
+      try {
+        const token = encodeDuelToken({
+          fen: sampleTask.fen,
+          movesIccs: [],
+          flipped: sampleTask.camp === 'black',
+          title: sampleTask.title || '考考棋友 · 经典局面',
+        });
+        if (token) {
+          sharePath = `/pages/index/index?xqx=${encodeURIComponent(token)}`;
+        }
+      } catch {
+        sharePath = '/pages/index/index';
+      }
+    }
     setActiveWeappSharePayload({
-      title: `象棋专项特训收官：一次命中率 ${pct}%，最高 ${sessionSummary.maxCombo} 连对，敢来挑战吗？`,
-      path: '/pages/index/index',
+      title: `这组象棋题我一次命中率 ${pct}%，这步杀招你能几秒看出来？`,
+      path: sharePath,
+      imageUrl: summaryCoverUrl,
+      source: 'micro_practice',
     });
     return () => {
       setActiveWeappSharePayload(null);
     };
-  }, [subView, sessionSummary]);
+  }, [subView, sessionSummary, sessionQueue, summaryCoverUrl]);
   const showDailyTrainSubscribe = useWeappSubscribeSceneConfigured('daily_train');
   const [localClearedAntiTrapIds, setLocalClearedAntiTrapIds] = useState<Record<string, boolean>>({});
   const [catalogRevision, setCatalogRevision] = useState(0);
@@ -505,8 +571,12 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         hasRankedGames={rankProfile.rankedGames > 0}
         hasCompletedQuickTest={Boolean(rankProfile.quickAssessmentCompletedAt)}
         isLoggedIn={isLoggedIn}
+        inviterChallenge={incomingAssessmentInvite}
         onRequestLogin={() => setLoginModalOpen(true)}
-        onExit={() => setSubView('hub')}
+        onExit={() => {
+          clearIncomingAssessmentInvite();
+          setSubView('hub');
+        }}
         onApplyResult={(outcome, missed) => {
           onApplyQuickAssessment?.(outcome, missed);
           if (missed.length > 0) {
@@ -515,6 +585,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           }
         }}
         onStartRatedExam={() => {
+          clearIncomingAssessmentInvite();
           setSubView('hub');
           handleStartExam();
         }}
@@ -545,7 +616,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             <ArrowLeft className="w-4 h-4" />
             返回
           </button>
-          <span className="text-[13.5px] font-bold xq-text-primary">本组战报</span>
+          <span className="text-[13.5px] font-bold xq-text-primary">本组小结</span>
           <span className="w-12" />
         </div>
 
@@ -678,13 +749,13 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               style={{ margin: 0, lineHeight: 'normal' }}
             >
               <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>分享本组战绩给微信好友</span>
+              <span>发题考考微信棋友</span>
             </TaroButton>
           ) : (
             <button
               type="button"
               onClick={async () => {
-                const text = `我刚在「象棋X」完成一组专项特训：一次命中率 ${accuracyPct}%，最高 ${sessionSummary.maxCombo} 连对！来试试看：${typeof window !== 'undefined' ? window.location.origin : 'https://xiangqix.com'}`;
+                const text = `我刚在「象棋X」完成一组专项特训：一次命中率 ${accuracyPct}%，最高 ${sessionSummary.maxCombo} 连对！来试试看：${typeof window !== 'undefined' ? window.location.origin : 'https://app.xiangqix.com'}`;
                 const ok = await copyTextCrossPlatform(text);
                 if (ok) {
                   setSummaryShareCopied(true);
@@ -701,7 +772,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               ) : (
                 <>
                   <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                  <span>分享本组战绩</span>
+                  <span>发题考考棋友</span>
                 </>
               )}
             </button>
@@ -730,7 +801,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         onComplete={handleCompleteMicroPractice}
         onBonusSparringOutcome={onMistakeSparringOutcome}
         hasNextTask={true}
-        nextTaskLabel={hasMoreInSession ? '进入下一题' : '查看本组战报'}
+        nextTaskLabel={hasMoreInSession ? '进入下一题' : '查看本组小结'}
         sessionProgress={{
           clearedCount: sessionClearedCount,
           totalCount: sessionQueue.length,

@@ -7,6 +7,7 @@ import {
   selectQuickAssessmentQuestions,
 } from '@xiangqix/core/data/assessmentPack';
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
+import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import { MistakePuzzleItem, UserPreferences } from '@xiangqix/core';
 import {
   applyMoveOnBoard,
@@ -19,6 +20,7 @@ import {
 } from '@xiangqix/core';
 import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '@/adapters/soundEffects';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
+import { renderWeappShareBoardCover } from '@/adapters/shareCardCanvas';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { useWeappSubscribeSceneConfigured } from '@/adapters/weappSubscribe';
 import { BoardArrow, XiangqiBoard } from '@/components/board/XiangqiBoard';
@@ -30,6 +32,7 @@ interface QuickAssessmentRunnerProps {
   hasRankedGames?: boolean;
   hasCompletedQuickTest?: boolean;
   isLoggedIn?: boolean;
+  inviterChallenge?: { elo: number; rankName: string } | null;
   onRequestLogin?: () => void;
   onExit: () => void;
   onApplyResult: (outcome: QuickAssessmentOutcome, missedMistakes: MistakePuzzleItem[]) => void;
@@ -53,6 +56,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   hasRankedGames = false,
   hasCompletedQuickTest = false,
   isLoggedIn = true,
+  inviterChallenge = null,
   onRequestLogin,
   onExit,
   onApplyResult,
@@ -88,6 +92,44 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   const [tapHint, setTapHint] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<QuickAssessmentOutcome | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
+  const [assessCoverUrl, setAssessCoverUrl] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (process.env.TARO_ENV !== 'weapp' || !outcome) {
+      setAssessCoverUrl(undefined);
+      return;
+    }
+    const sampleQuestion = questions[questions.length - 1] ?? questions[0];
+    if (!sampleQuestion?.fen) return;
+    let cancelled = false;
+    try {
+      const parsed = parseFen(sampleQuestion.fen);
+      const displayName = getRankForElo(
+        Math.max(outcome.calibratedElo, initialSnapshotRef.current.currentElo)
+      ).current.name;
+      void renderWeappShareBoardCover({
+        board: parsed.board,
+        flipped: sampleQuestion.camp === 'black',
+        themeId: resolveXiangqiThemeId(prefs.boardThemeId, prefs.boardMaterial),
+        useTraditionalChar: prefs.useTraditionalChar !== false,
+        badge: '3分钟棋力快测',
+        headline: `${displayName} · ${outcome.calibratedElo}分`,
+        subline: `答对 ${outcome.correctCount}/${outcome.totalCount} 题 · 来测测你能几级`,
+        accent: 'gold',
+      })
+        .then((filePath) => {
+          if (!cancelled) setAssessCoverUrl(filePath);
+        })
+        .catch(() => {
+          if (!cancelled) setAssessCoverUrl(undefined);
+        });
+    } catch {
+      setAssessCoverUrl(undefined);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [outcome, questions, prefs.boardThemeId, prefs.boardMaterial, prefs.useTraditionalChar]);
 
   useEffect(() => {
     if (!outcome) return;
@@ -95,11 +137,17 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
       Math.max(outcome.calibratedElo, initialSnapshotRef.current.currentElo)
     ).current.name;
     const shareTitle = `刚测了下象棋棋力：${displayName}（${outcome.calibratedElo}分），你来试试能测几级？`;
-    setActiveWeappSharePayload({ title: shareTitle, path: '/pages/index/index' });
+    const sharePath = `/pages/index/index?assess_elo=${outcome.calibratedElo}&assess_rank=${encodeURIComponent(displayName)}`;
+    setActiveWeappSharePayload({
+      title: shareTitle,
+      path: sharePath,
+      imageUrl: assessCoverUrl,
+      source: 'quick_assessment',
+    });
     return () => {
       setActiveWeappSharePayload(null);
     };
-  }, [outcome]);
+  }, [outcome, assessCoverUrl]);
   const showDailyTrainSubscribe = useWeappSubscribeSceneConfigured('daily_train');
 
   const question = questions[currentIdx];
@@ -396,6 +444,32 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
             </span>
           </div>
 
+          {inviterChallenge && (() => {
+            const diff = outcome.calibratedElo - inviterChallenge.elo;
+            const verdict =
+              diff > 30
+                ? `比好友高 +${diff} 分 · 棋力占优`
+                : diff < -30
+                ? `距好友差 ${Math.abs(diff)} 分 · 再练两局可反超`
+                : '与好友棋力相当 · 旗鼓相当';
+            return (
+              <div
+                className="rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 text-xs"
+                style={{
+                  borderColor: 'var(--xq-accent-gold)',
+                  background: 'var(--xq-bg-surface)',
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold xq-text-primary">{verdict}</div>
+                  <div className="xq-text-muted mt-0.5 font-mono-tabular">
+                    好友：{inviterChallenge.rankName}（{inviterChallenge.elo}分） · 我：{outcome.calibratedElo}分
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           <p className="text-[13px] leading-relaxed xq-text-secondary">{outcome.weakSummary}</p>
 
           {showDailyTrainSubscribe && (
@@ -457,14 +531,14 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               style={{ margin: 0, lineHeight: 'normal' }}
             >
               <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>分享我的定级 · 邀请好友来测</span>
+              <span>分享定级 · 邀请好友PK</span>
             </TaroButton>
           ) : (
             <button
               type="button"
               onClick={async () => {
                 const displayRank = preservedHigherRank ? preservedRankName : outcome.rankName;
-                const text = `我刚在「象棋X」完成 3 分钟棋力快测，评级「${displayRank}」（${outcome.calibratedElo}分）！来测测你的棋力：${typeof window !== 'undefined' ? window.location.origin : 'https://xiangqix.com'}`;
+                const text = `我刚在「象棋X」完成 3 分钟棋力快测，评级「${displayRank}」（${outcome.calibratedElo}分）！来测测你的棋力：${typeof window !== 'undefined' ? window.location.origin : 'https://app.xiangqix.com'}`;
                 const ok = await copyTextCrossPlatform(text);
                 if (ok) {
                   setShareCopied(true);
@@ -481,7 +555,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               ) : (
                 <>
                   <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                  <span>分享我的定级 · 邀请好友来测</span>
+                  <span>分享定级 · 邀请好友PK</span>
                 </>
               )}
             </button>
@@ -520,6 +594,21 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
             {currentIdx + 1}/{questions.length}
           </span>
         </div>
+
+        {inviterChallenge && (
+          <div
+            className="rounded-xl border px-3 py-2 text-xs flex items-center justify-between gap-2 xq-elevated"
+            style={{ borderColor: 'var(--xq-accent-gold)' }}
+          >
+            <span className="xq-text-secondary truncate">
+              好友刚测出「<strong className="xq-text-primary">{inviterChallenge.rankName}</strong>」
+              （<span className="font-mono-tabular">{inviterChallenge.elo}</span>分）
+            </span>
+            <span className="font-semibold shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
+              来比一比
+            </span>
+          </div>
+        )}
 
         {/* 5 格细进度条 */}
         <div className="grid grid-cols-5 gap-1.5">
