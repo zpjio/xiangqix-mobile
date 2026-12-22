@@ -320,17 +320,33 @@
   padding-top: max(env(safe-area-inset-top, 0px), var(--xq-status-bar-top, 0px));
 }
 
-/* 中低端安卓/微信 WebView 合成层减负：关闭高开销毛玻璃模糊与无限循环光晕动画 */
+/* 中低端安卓/微信 WebView 合成层减负：同时兼容 H5 html[data-perf-tier] 与小程序 .xq-perf-low 根类 */
 html[data-perf-tier="low"] .backdrop-blur-md,
 html[data-perf-tier="low"] .backdrop-blur-sm,
-html[data-perf-tier="low"] .backdrop-blur-\[2px\] {
+html[data-perf-tier="low"] .backdrop-blur-\[2px\],
+.xq-perf-low .backdrop-blur-md,
+.xq-perf-low .backdrop-blur-sm,
+.xq-perf-low .backdrop-blur-\[2px\] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 html[data-perf-tier="low"] .xq-piece-selected-float,
 html[data-perf-tier="low"] .xq-piece-selected-shadow,
-html[data-perf-tier="low"] .xq-piece-selected-halo {
+html[data-perf-tier="low"] .xq-piece-selected-halo,
+.xq-perf-low .xq-piece-selected-float,
+.xq-perf-low .xq-piece-selected-shadow,
+.xq-perf-low .xq-piece-selected-halo {
   animation: none !important;
+}
+
+/* 矮屏/分屏/横屏紧凑断点：收紧顶栏与棋盘舞台留白，保证一屏完整容纳棋盘不触发微滚动 */
+@media (max-height: 640px) {
+  .xq-shell-header > div {
+    height: 40px !important;
+  }
+  .xq-board-stage {
+    max-height: calc(100dvh - 180px);
+  }
 }
 
 .overflow-y-auto,

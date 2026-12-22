@@ -3,7 +3,6 @@ import { PropsWithChildren, useEffect } from 'react';
 import Taro, { useDidHide, useDidShow, useLaunch } from '@tarojs/taro';
 import { getTaroSystemSafeInsets, initTaroPlatformAdapter } from '@/adapters/taroAdapter';
 import { engineClient } from '@/adapters/engineClient';
-import { syncWeappSubscribeTemplatesFromServer } from '@/adapters/weappSubscribe';
 import {
   attemptSilentWeappLogin,
   flushStorePersistence,
@@ -55,16 +54,25 @@ export default function App({ children }: PropsWithChildren) {
       document.documentElement?.setAttribute?.('data-perf-tier', 'low');
     }
 
-    // 首帧并行发起老用户微信静默登录恢复，尽量缩短清缓存重进时的 3 分钟快测闪现
-    if (process.env.TARO_ENV === 'weapp') {
-      void attemptSilentWeappLogin();
-      void syncWeappSubscribeTemplatesFromServer();
-    }
-
-    // 首屏渲染完毕后在后台预热 Worker 与引擎（棋盘图集由实际可见的页面 Canvas 节点按需解码，避免 iOS 离屏跨 Canvas 纹理为空）
+    // 首屏渲染完毕后在后台静默恢复登录态；引擎 WASM Worker 在非棋盘首页延后预热，避免抢占首屏主线程
+    const launchPath = String(options?.path || '');
+    const isBoardLaunch =
+      launchPath.includes('packagePlay') ||
+      launchPath.includes('packageOpening') ||
+      launchPath.includes('packageStudio');
     setTimeout(() => {
-      engineClient.warmup();
+      if (process.env.TARO_ENV === 'weapp') {
+        void attemptSilentWeappLogin();
+      }
+      if (isBoardLaunch) {
+        engineClient.warmup();
+      }
     }, 600);
+    if (!isBoardLaunch) {
+      setTimeout(() => {
+        engineClient.warmup();
+      }, 1800);
+    }
   });
 
   useDidShow(() => {

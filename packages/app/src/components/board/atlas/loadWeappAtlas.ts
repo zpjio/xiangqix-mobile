@@ -62,7 +62,8 @@ function resolveCacheKey(key: AtlasBundleKey): {
   return {
     packageRoot,
     resolvedKey,
-    cacheKey: `${packageRoot}:${atlasBundleDirName(resolvedKey)}`,
+    // 三份分包同名图集字节完全一致，去 packageRoot 实现跨分包 100% 命中
+    cacheKey: atlasBundleDirName(resolvedKey),
   };
 }
 
@@ -107,11 +108,12 @@ export function loadWeappPrebakedAtlas(
     const baseUrl = atlasBundleBaseUrl(resolvedKey, packageRoot);
     const boardUrl = `${baseUrl}${manifest.sheets.board.filename}`;
     const piecesUrl = `${baseUrl}${manifest.sheets.pieces.filename}`;
-    const fxUrl = `${baseUrl}${manifest.sheets.fx.filename}`;
+    const sharedFxUrl = `/assets/atlases/shared/${manifest.sheets.fx.filename}`;
+    const fallbackFxUrl = `${baseUrl}${manifest.sheets.fx.filename}`;
     const [boardCanvas, piecesCanvas, fxCanvas] = await Promise.all([
       imageToCanvas(hostCanvas, boardUrl),
       imageToCanvas(hostCanvas, piecesUrl),
-      imageToCanvas(hostCanvas, fxUrl),
+      imageToCanvas(hostCanvas, sharedFxUrl).catch(() => imageToCanvas(hostCanvas, fallbackFxUrl)),
     ]);
     const bundle: RuntimeAtlasSource = {
       options: {
