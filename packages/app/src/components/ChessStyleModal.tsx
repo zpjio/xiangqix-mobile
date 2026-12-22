@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button as TaroButton } from '@tarojs/components';
 import { ArrowLeft, ArrowRight, Compass, ImageDown, RefreshCw, Share2, Sparkles, Swords } from 'lucide-react';
 import {
   applyQuizAnswersToProfile,
@@ -106,7 +105,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
       });
       setShareNote(
         process.env.TARO_ENV === 'weapp'
-          ? '已生成高清棋风名片，可在预览页保存或转发'
+          ? '已生成高清棋风名片，可直接转发好友或保存相册'
           : outcome === 'shared'
             ? '已调起系统分享棋风人格卡'
             : '高清宣纸棋风名片已保存至本地'
@@ -327,17 +326,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
             </div>
           )}
 
-          {process.env.TARO_ENV === 'weapp' && (
-            <TaroButton
-              openType="share"
-              className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2"
-              style={{ margin: 0, lineHeight: 'normal' }}
-            >
-              <Share2 className="w-4 h-4 shrink-0" />
-              <span>直接转发棋风给微信好友</span>
-            </TaroButton>
-          )}
-
+          {/* 小程序与其它战报海报保持一致：先生成带太阳码的高清棋风名片预览，再由预览页一键转发好友或保存相册 */}
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
@@ -351,12 +340,19 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
               type="button"
               disabled={exporting}
               onClick={handleExportCard}
-              className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-40 ${
-                process.env.TARO_ENV === 'weapp' ? 'xq-btn-secondary' : 'xq-btn-primary'
-              }`}
+              className="min-h-[44px] px-3 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-40"
             >
-              <ImageDown className="w-4 h-4" />
-              <span>{exporting ? '生成中…' : '保存棋风名片'}</span>
+              {process.env.TARO_ENV === 'weapp' ? (
+                <>
+                  <Share2 className="w-4 h-4 shrink-0" />
+                  <span>{exporting ? '生成名片中…' : '生成并分享名片'}</span>
+                </>
+              ) : (
+                <>
+                  <ImageDown className="w-4 h-4 shrink-0" />
+                  <span>{exporting ? '生成中…' : '保存棋风名片'}</span>
+                </>
+              )}
             </button>
           </div>
         </div>
