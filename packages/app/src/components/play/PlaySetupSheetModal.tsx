@@ -292,8 +292,10 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
 
               <div>
                 <div className="text-xs font-semibold xq-text-secondary mb-1.5">棋钟</div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(Object.keys(clockPresetLabels) as ClockPresetId[]).map((cid) => (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(Object.keys(clockPresetLabels) as ClockPresetId[])
+                    .filter((cid) => cid !== 'classical-20-10')
+                    .map((cid) => (
                     <button
                       key={cid}
                       type="button"

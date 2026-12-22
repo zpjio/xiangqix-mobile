@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button as TaroButton } from '@tarojs/components';
-import { Check, Copy, ImageDown, Link2, QrCode, Share2 } from 'lucide-react';
+import { Check, ChevronDown, Copy, ImageDown, Link2, QrCode, Share2 } from 'lucide-react';
 import { BoardMaterial } from '@xiangqix/core';
 import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import {
@@ -62,6 +62,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
   const [exportingPoster, setExportingPoster] = useState(false);
   const [challengeSubNote, setChallengeSubNote] = useState<string | null>(null);
   const [subscribingChallenge, setSubscribingChallenge] = useState(false);
+  const [showMoreShare, setShowMoreShare] = useState(process.env.TARO_ENV !== 'weapp');
   const showChallengeSubscribe = useWeappSubscribeSceneConfigured('challenge');
   const resolvedDefaultMode: 'duel' | 'mystery' = allowMysteryToggle ? defaultMode : 'duel';
   const [shareMode, setShareMode] = useState<'duel' | 'mystery'>(resolvedDefaultMode);
@@ -71,6 +72,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     if (open) {
       setShareMode(resolvedDefaultMode);
       setCopiedMode(null);
+      setShowMoreShare(process.env.TARO_ENV !== 'weapp');
     } else if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = null;
@@ -299,55 +301,33 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           </div>
         </div>
 
-        {process.env.TARO_ENV === 'weapp' && (
-          <TaroButton
-            openType="share"
-            className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2"
-            style={{ margin: 0, lineHeight: 'normal' }}
-          >
-            <Share2 className="w-4 h-4 shrink-0" />
-            <span>{isMystery ? '考考微信棋友' : '发给微信棋友'}</span>
-          </TaroButton>
-        )}
+        <div className="flex flex-col gap-2">
+          {process.env.TARO_ENV === 'weapp' && (
+            <TaroButton
+              openType="share"
+              className="w-full min-h-[46px] px-4 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-2"
+              style={{ margin: 0, lineHeight: 'normal' }}
+            >
+              <Share2 className="w-4 h-4 shrink-0" />
+              <span>{isMystery ? '考考微信棋友' : '发给微信棋友'}</span>
+            </TaroButton>
+          )}
 
-        {process.env.TARO_ENV !== 'weapp' && (
-          <div className="p-3 rounded-xl xq-surface text-xs xq-text-secondary break-all leading-relaxed select-all">
-            {shareInfo.commandText}
-          </div>
-        )}
-
-        {copiedMode === 'err' && (
-          <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>
-            当前环境限制自动剪贴板写入，请长按或全选上方口令文本手动复制
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => handleCopy(shareInfo.commandText, 'cmd')}
-            className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            disabled={exportingPoster}
+            onClick={handleExportPoster}
+            className={`w-full min-h-[46px] px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 ${
+              process.env.TARO_ENV === 'weapp' ? 'xq-btn-secondary' : 'xq-btn-primary'
+            }`}
           >
-            {copiedMode === 'cmd' ? <Check className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-4 h-4" />}
-            <span>{copiedMode === 'cmd' ? '口令已复制' : isMystery ? '复制自测口令' : '复制分享口令'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              handleCopy(
-                shortShareUrl || (isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url),
-                'desktop'
-              )
-            }
-            className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            {copiedMode === 'desktop' ? <Check className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} /> : <Link2 className="w-4 h-4" />}
+            <ImageDown className="w-4 h-4" />
             <span>
-              {copiedMode === 'desktop'
-                ? '短链已复制'
+              {exportingPoster
+                ? '生成图片中…'
                 : isMystery
-                ? '复制挑战短链'
-                : '复制分享短链'}
+                ? '保存出题图'
+                : '保存局面图'}
             </span>
           </button>
         </div>
@@ -370,23 +350,62 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
           </button>
         )}
 
-        <button
-          type="button"
-          disabled={exportingPoster}
-          onClick={handleExportPoster}
-          className={`w-full min-h-[46px] px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 ${
-            process.env.TARO_ENV === 'weapp' ? 'xq-btn-secondary' : 'xq-btn-primary'
-          }`}
-        >
-          <ImageDown className="w-4 h-4" />
-          <span>
-            {exportingPoster
-              ? '生成图片中…'
-              : isMystery
-              ? '保存出题图'
-              : '保存局面图'}
-          </span>
-        </button>
+        {process.env.TARO_ENV === 'weapp' && (
+          <button
+            type="button"
+            onClick={() => setShowMoreShare((v) => !v)}
+            className="w-full py-1.5 text-xs xq-text-muted hover:xq-text-primary inline-flex items-center justify-center gap-1 cursor-pointer"
+          >
+            <span>{showMoreShare ? '收起口令与短链' : '更多方式（复制口令 / 分享短链）'}</span>
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMoreShare ? 'rotate-180' : ''}`} />
+          </button>
+        )}
+
+        {showMoreShare && (
+          <div className="flex flex-col gap-2">
+            {process.env.TARO_ENV !== 'weapp' && (
+              <div className="p-3 rounded-xl xq-surface text-xs xq-text-secondary break-all leading-relaxed select-all">
+                {shareInfo.commandText}
+              </div>
+            )}
+
+            {copiedMode === 'err' && (
+              <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>
+                当前环境限制自动剪贴板写入，请长按或全选上方口令文本手动复制
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopy(shareInfo.commandText, 'cmd')}
+                className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                {copiedMode === 'cmd' ? <Check className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} /> : <Copy className="w-4 h-4" />}
+                <span>{copiedMode === 'cmd' ? '口令已复制' : isMystery ? '复制自测口令' : '复制分享口令'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopy(
+                    shortShareUrl || (isMystery ? shareInfo.url : shareInfo.desktopShareUrl || shareInfo.url),
+                    'desktop'
+                  )
+                }
+                className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                {copiedMode === 'desktop' ? <Check className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} /> : <Link2 className="w-4 h-4" />}
+                <span>
+                  {copiedMode === 'desktop'
+                    ? '短链已复制'
+                    : isMystery
+                    ? '复制挑战短链'
+                    : '复制分享短链'}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </BottomSheetModal>
   );

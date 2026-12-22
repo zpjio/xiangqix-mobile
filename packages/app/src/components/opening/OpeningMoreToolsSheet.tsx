@@ -3,7 +3,6 @@ import {
   ArrowUpDown,
   Award,
   Star,
-  FlipHorizontal,
   MessageSquarePlus,
   Monitor,
   PenTool,
@@ -25,7 +24,7 @@ export interface OpeningMoreToolsSheetProps {
   hasReviewed?: boolean;
   reviewCostSubLabel?: string;
   onRunReview: () => void;
-  onMirrorStudy: () => void;
+  onMirrorStudy?: () => void;
   onFlipBoard: () => void;
   onSendToPlay: () => void;
   hasActiveMove: boolean;
@@ -52,7 +51,6 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
   hasReviewed = false,
   reviewCostSubLabel,
   onRunReview,
-  onMirrorStudy,
   onFlipBoard,
   onSendToPlay,
   hasActiveMove,
@@ -106,14 +104,6 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
             >
               <Swords className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
               <span>从此步人机对弈</span>
-            </button>
-            <button
-              type="button"
-              onClick={bind(onMirrorStudy)}
-              className={`${actionClass} xq-btn-secondary font-medium`}
-            >
-              <FlipHorizontal className="w-4 h-4 shrink-0" />
-              <span>左右镜像整谱</span>
             </button>
             <button
               type="button"
