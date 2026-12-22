@@ -22,6 +22,7 @@ import {
   handleDeleteMistake,
   handleGoToPlayTab,
   handleIncomingDuelUrl,
+  openIncomingAssessmentInvite,
   openIncomingMbtiModal,
   handleMasterTactic,
   handleMistakeSparringOutcome,
@@ -45,6 +46,15 @@ const WeappChallengePage: React.FC = () => {
     if (mbtiCode) {
       openIncomingMbtiModal(mbtiCode);
       return;
+    }
+    const assessEloRaw = query?.assess_elo || query?.assess;
+    if (assessEloRaw) {
+      const parsedElo = Number(decodeURIComponent(assessEloRaw).trim());
+      if (Number.isFinite(parsedElo) && parsedElo >= 800 && parsedElo <= 2600) {
+        const parsedRank = query?.assess_rank ? decodeURIComponent(query.assess_rank).trim() : undefined;
+        openIncomingAssessmentInvite(parsedElo, parsedRank);
+        return;
+      }
     }
     const token = query?.xqx || query?.share || query?.q;
     if (token) {

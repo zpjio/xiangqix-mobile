@@ -141,7 +141,11 @@ export function trackShareInbound(
 
   let resolved: ShareSourceTag | null = explicit;
   if (!resolved) {
-    if (rawScene.startsWith('s_') && rawScene.length > 2) {
+    if (query.mbti) {
+      resolved = 'mbti_card';
+    } else if (query.assess_elo || query.assess) {
+      resolved = 'quick_assessment';
+    } else if (rawScene.startsWith('s_') && rawScene.length > 2) {
       resolved = 'battle_report';
     } else if (hasToken) {
       resolved = 'duel_card';
@@ -149,7 +153,7 @@ export function trackShareInbound(
   }
   if (!resolved) return null;
 
-  const dedupeKey = `${resolved}|${rawScene}|${query.xqx || query.share || query.q || ''}`;
+  const dedupeKey = `${resolved}|${rawScene}|${query.mbti || query.assess_elo || query.xqx || query.share || query.q || ''}`;
   const now = Date.now();
   if (dedupeKey === lastInboundKey && now - lastInboundTs < 3000) {
     return resolved;

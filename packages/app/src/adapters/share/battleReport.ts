@@ -65,16 +65,16 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
     payload.endState?.winner === 'red'
       ? redAcc !== null
         ? `红方 ${redAcc}% 精准度获胜`
-        : '红方获胜 · 对局战报'
+        : '红方获胜 · 对局复盘'
       : payload.endState?.winner === 'black'
       ? blackAcc !== null
         ? `黑方 ${blackAcc}% 精准度获胜`
-        : '黑方获胜 · 对局战报'
+        : '黑方获胜 · 对局复盘'
       : payload.endState?.winner === 'draw'
-      ? '握手言和 · 对局战报'
+      ? '握手言和 · 对局复盘'
       : payload.moves.length > 0
       ? `${headlineRounds} 回合精彩对局`
-      : '对局战报';
+      : '对局复盘';
 
   // 2. 顶部象棋X 玄黑描金官方徽标 + 标题
   drawXiangqiXLogo(ctx, 52, 50, 60);
@@ -138,7 +138,7 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 22px "Noto Serif SC", serif';
-  const verdictStr = payload.endState ? `${payload.endState.label} · ${payload.endState.detail}` : '对局推演局面战报';
+  const verdictStr = payload.endState ? `${payload.endState.label} · ${payload.endState.detail}` : '对局推演复盘';
   ctx.fillText(verdictStr, 76, panelY + 38, W - 152);
 
   // 胜率线
@@ -283,7 +283,7 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
 export async function shareOrDownloadReport(payload: ShareCardPayload): Promise<'shared' | 'downloaded'> {
   const stamp = new Date().toISOString().slice(0, 10);
   const filename = `xiangqix-report-${stamp}.png`;
-  const title = `${payload.redName} vs ${payload.blackName} · 象棋X战报`;
+  const title = `${payload.redName} vs ${payload.blackName} · 象棋X复盘`;
   const canvas = await renderBattleReportCanvas(payload);
   return exportCanvasCompat(canvas, filename, title);
 }
