@@ -1004,7 +1004,6 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
                 <Image
                   src={fallbackBoardUrl}
                   mode="scaleToFill"
-                  fadeShow={false}
                   className="w-full h-full block"
                   style={{ width: '100%', height: '100%' }}
                 />

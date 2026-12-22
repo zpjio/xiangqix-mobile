@@ -1,4 +1,5 @@
 import { useDidShow, useLoad, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
+import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import { preloadWeappAtlas } from '@/components/board/atlas/loadWeappAtlas';
 import {
   buildDefaultWeappSharePayload,
@@ -38,7 +39,7 @@ export default function PackagePlayPage() {
   useLoad(() => {
     const { prefs } = getAppStoreSnapshot();
     preloadWeappAtlas({
-      themeId: prefs.boardThemeId || prefs.themeId,
+      themeId: resolveXiangqiThemeId(prefs.boardThemeId || prefs.themeId),
       fontScheme: 'kaiti-serif',
       useTraditionalChar: prefs.useTraditionalChar !== false,
       showCoordinates: true,
