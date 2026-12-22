@@ -263,7 +263,9 @@ export const InboxMessagesPane: React.FC<InboxMessagesPaneProps> = React.memo(
         >
           <Mail className="w-6 h-6 xq-text-muted" />
           <div className="text-xs xq-text-secondary leading-relaxed">
-            登录后即可查看会员动态、版本通知与双端同步消息。
+            {IS_WEAPP
+              ? '登录后即可查看版本通知与双端同步消息。'
+              : '登录后即可查看会员动态、版本通知与双端同步消息。'}
           </div>
           <Button variant="primary" size="sm" onClick={onOpenLogin}>
             立即登录
@@ -277,7 +279,7 @@ export const InboxMessagesPane: React.FC<InboxMessagesPaneProps> = React.memo(
         {showWeappSubscribeBar && (
           <WeappSubscribeBanner
             title="微信服务通知提醒"
-            description="订阅后可通过微信接收错题巩固与权益到期提醒"
+            description="订阅后可通过微信接收错题巩固与日常练棋提醒"
           />
         )}
         <div className="flex items-center justify-between gap-2 flex-wrap">

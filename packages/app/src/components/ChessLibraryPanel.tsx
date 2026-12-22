@@ -154,7 +154,7 @@ interface UnifiedArchiveRow {
 
 const SOURCE_LABELS: Record<SavedGameItem['source'], string> = {
   play: '实战对弈',
-  study: '拆棋复盘',
+  study: '复盘分析',
   studio: '自摆局面',
   import: '导入棋谱',
   desktop: '跨端同步',
@@ -844,7 +844,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
         <div className="min-w-0 flex items-baseline gap-2.5 flex-wrap">
           {variant === 'embedded' && (
             <h2 className="text-base font-serif-sc font-bold xq-text-primary whitespace-nowrap">
-              棋谱档案库
+              棋谱库
             </h2>
           )}
           <span className="text-xs font-mono-tabular xq-text-muted whitespace-nowrap">
@@ -866,7 +866,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
               title={
                 accountSession?.sync.lastSyncedAt
                   ? `上次云同步：${formatShortTime(accountSession.sync.lastSyncedAt)}`
-                  : '与云端和桌面端同步棋谱档案库'
+                  : '与云端和桌面端同步棋谱库'
               }
               className="min-h-[36px] px-2.5 rounded-xl xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-50"
             >
@@ -943,17 +943,17 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => handleQuickImport('save')}
+              onClick={() => handleQuickImport('open')}
               className="flex-1 min-h-[40px] px-3 rounded-xl xq-btn-primary text-xs font-semibold whitespace-nowrap cursor-pointer"
             >
-              存入自存对局
+              直接载入分析
             </button>
             <button
               type="button"
-              onClick={() => handleQuickImport('open')}
+              onClick={() => handleQuickImport('save')}
               className="flex-1 min-h-[40px] px-3 rounded-xl xq-btn-secondary text-xs font-semibold whitespace-nowrap cursor-pointer"
             >
-              直接载入拆棋
+              存入自存对局
             </button>
           </div>
         </div>
@@ -1271,7 +1271,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
               >
                 <div className="text-sm font-semibold xq-text-primary">暂无错题局面</div>
                 <p className="text-xs xq-text-secondary max-w-sm">
-                  在「实战对弈」或「拆棋复盘」进行引擎复盘后，关键失误局面会自动沉淀到错题局面库。
+                  在「对弈」或「复盘」进行全盘分析后，关键失误局面会自动沉淀到错题局面库。
                 </p>
               </div>
             ) : (
@@ -1342,7 +1342,7 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                   ? `完赛满 3 回合的对局会自动留存本机（最多 ${MOBILE_RECENT_GAMES_CAP} 局，不占云端配额），随时可一键转存至云端棋谱库。`
                   : activeCategory === 'starred'
                   ? '点击任意棋谱右侧星标即可加入「我的收藏」，同账号自动同步至桌面端。'
-                  : '可在对弈或拆棋时保存对局，或点击右上角「导入」粘贴棋谱链接与 PGN。'}
+                  : '可在对弈或复盘时保存对局，或点击右上角「导入」粘贴棋谱链接与 PGN。'}
               </p>
             </div>
           ) : (

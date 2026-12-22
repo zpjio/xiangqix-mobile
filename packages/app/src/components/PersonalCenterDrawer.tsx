@@ -729,7 +729,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                      <span className="text-sm font-medium xq-text-primary truncate">账号安全、兑换与帮助</span>
+                      <span className="text-sm font-medium xq-text-primary truncate">
+                        {IS_WEAPP && !redeemUiEnabled ? '账号安全与帮助' : '账号安全、兑换与帮助'}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="text-xs xq-text-muted whitespace-nowrap">邮箱 · 客服</span>

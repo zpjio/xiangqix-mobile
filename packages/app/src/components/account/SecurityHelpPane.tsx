@@ -145,7 +145,9 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
           <div className="min-w-0">
             <div className="text-[13px] font-semibold xq-text-primary">当前为本机游客模式</div>
             <div className="text-xs xq-text-muted mt-0.5 leading-relaxed">
-              登录账号后可管理找回邮箱、激活码兑换与云端账号安全设置。
+              {onRedeemCode
+                ? '登录账号后可管理找回邮箱、激活码兑换与云端账号安全设置。'
+                : '登录账号后可管理找回邮箱与云端账号安全设置。'}
             </div>
           </div>
         </div>
