@@ -116,7 +116,9 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
 
   return (
     <div
-      className={`xq-root ${getAppearanceClassName(theme, suite)} min-h-dvh flex flex-col xq-canvas ${
+      className={`xq-root ${getAppearanceClassName(theme, suite)}${
+        insets.isLowEndDevice ? ' xq-perf-low' : ''
+      } min-h-dvh flex flex-col xq-canvas ${
         IS_WEAPP ? 'w-full max-w-full' : 'overflow-x-clip'
       }`}
       style={{
