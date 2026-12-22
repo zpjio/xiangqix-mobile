@@ -157,7 +157,17 @@ export async function resolvePosterShareCode(
  * 微信小程序 Canvas 2D / OffscreenCanvas 的 createImage() 在 iOS 与部分基础库上不支持直接赋值 data:image/* base64，
  * 需先落盘到 USER_DATA_PATH 固定临时路径再加载，避免静默触发 onerror 退化为普通二维码。
  */
-function materializeWeappDataUrlForCanvas(dataUrl: string, slotName = 'wxacode_latest'): string | null {
+function hashDataUrlShort(input: string): string {
+  let h = 2166136261;
+  const step = Math.max(1, Math.floor(input.length / 256));
+  for (let i = 0; i < input.length; i += step) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `${(h >>> 0).toString(16)}_${input.length}`;
+}
+
+function materializeWeappDataUrlForCanvas(dataUrl: string): string | null {
   if (process.env.TARO_ENV !== 'weapp') return null;
   const match = dataUrl.match(/^data:image\/(png|jpe?g|webp);base64,([\s\S]+)$/i);
   if (!match) return null;
@@ -173,7 +183,7 @@ function materializeWeappDataUrlForCanvas(dataUrl: string, slotName = 'wxacode_l
     } catch {
       // 目录已存在时忽略
     }
-    const filePath = `${dir}/${slotName}.${ext}`;
+    const filePath = `${dir}/wxacode_${hashDataUrlShort(base64)}.${ext}`;
     fsm.writeFileSync(filePath, base64, 'base64');
     return filePath;
   } catch (err) {
@@ -193,7 +203,7 @@ async function loadImageForPosterCanvas(
     }).createImage;
     if (typeof createImage !== 'function') return null;
     const resolvedSrc = src.startsWith('data:image/')
-      ? materializeWeappDataUrlForCanvas(src, 'wxacode_latest') || src
+      ? materializeWeappDataUrlForCanvas(src) || src
       : src;
     return await new Promise<CanvasImageSource | null>((resolve) => {
       const img = createImage.call(canvas);
