@@ -244,7 +244,11 @@ export async function renderQrDataUrlCrossPlatform(
   return dataUrl;
 }
 
-function writeWeappPosterTempFile(dataUrl: string, filename: string): string | undefined {
+function writeWeappPosterTempFile(
+  dataUrl: string,
+  filename: string,
+  useFixedName = false
+): string | undefined {
   if (process.env.TARO_ENV !== 'weapp') return undefined;
   try {
     const base64 = dataUrl.replace(/^data:image\/\w+;base64,/, '');
@@ -256,7 +260,7 @@ function writeWeappPosterTempFile(dataUrl: string, filename: string): string | u
       // 目录已存在
     }
     const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const filePath = `${dir}/${Date.now()}_${safeName}`;
+    const filePath = useFixedName ? `${dir}/${safeName}` : `${dir}/${Date.now()}_${safeName}`;
     fsm.writeFileSync(filePath, base64, 'base64');
     return filePath;
   } catch {
@@ -286,6 +290,21 @@ function canvasToDataUrlCompat(canvas: HTMLCanvasElement): string {
     console.warn('[canvasKit] toDataURL(image/jpeg) failed:', err);
   }
   throw new Error('海报图片导出失败');
+}
+
+/** 仅导出离屏画布为小程序本地临时文件路径（用于转发卡片封面 imageUrl，覆写固定文件名不占存储） */
+export function exportCanvasToWeappTempFile(
+  canvas: HTMLCanvasElement,
+  fixedFilename: string
+): string | undefined {
+  if (process.env.TARO_ENV !== 'weapp') return undefined;
+  try {
+    const dataUrl = canvasToDataUrlCompat(canvas);
+    return writeWeappPosterTempFile(dataUrl, fixedFilename, true);
+  } catch (err) {
+    console.warn('[canvasKit] exportCanvasToWeappTempFile failed:', err);
+    return undefined;
+  }
 }
 
 export async function exportCanvasCompat(
