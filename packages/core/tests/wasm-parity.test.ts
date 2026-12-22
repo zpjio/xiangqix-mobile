@@ -66,7 +66,9 @@ function callWasm<T extends { ok: boolean }>(op: string, payload: unknown): T {
   }
 }
 
-describe('Rust xq_wasm.wasm Golden Oracle 对拍校验', () => {
+// 兄弟仓库 xiangqix 的 xq_wasm.wasm 只在本地工作区存在；CI 仅 checkout 本仓库时跳过，
+// 避免 beforeAll 直接抛错把整个测试套件判为失败。
+describe.skipIf(!wasmPath)('Rust xq_wasm.wasm Golden Oracle 对拍校验', () => {
   beforeAll(async () => {
     expect(wasmPath).toBeTruthy();
     const bytes = fs.readFileSync(wasmPath!);

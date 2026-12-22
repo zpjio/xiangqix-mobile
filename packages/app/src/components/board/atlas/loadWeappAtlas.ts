@@ -116,7 +116,8 @@ export function loadWeappPrebakedAtlas(
     return hit;
   }
 
-  const task = (async () => {
+  let task!: Promise<RuntimeAtlasSource>;
+  task = (async () => {
     const manifest = getPackagedAtlasManifest(resolvedKey);
     if (!manifest) {
       throw new Error(`No packaged atlas for ${atlasBundleDirName(resolvedKey)}`);
