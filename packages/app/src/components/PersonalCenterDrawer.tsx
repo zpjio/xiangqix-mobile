@@ -13,6 +13,7 @@ import {
   Mail,
   Pencil,
   RefreshCw,
+  Settings,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -65,6 +66,8 @@ export type PersonalCenterSection = 'card' | 'wallet' | 'sync';
 
 interface PersonalCenterDrawerProps {
   open: boolean;
+  /** 作为「我的」一级页面内联渲染（不显示弹层遮罩与全局模态计数） */
+  inline?: boolean;
   isOnline: boolean;
   session: AccountSessionState;
   progress: UserProgress;
@@ -106,6 +109,7 @@ const PANE_TITLES: Record<Exclude<ActivePane, 'home'>, string> = {
 
 export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   open,
+  inline = false,
   isOnline,
   session,
   progress,
@@ -126,6 +130,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onDeleteAccount,
   entitlements,
   cloudSyncError,
+  onOpenSettings,
   onNavigateTab,
   onOpenChallengeShortcut,
   onOpenStudioShortcut,
@@ -217,7 +222,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || inline) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (suppressEscape || showDeleteAccount || showMembershipSheet || showStyleModal) return;
       if (e.key === 'Escape') {
@@ -236,7 +241,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
         window.removeEventListener('keydown', handleKeyDown);
       }
     };
-  }, [open, suppressEscape, showDeleteAccount, showMembershipSheet, showStyleModal]);
+  }, [open, inline, suppressEscape, showDeleteAccount, showMembershipSheet, showStyleModal]);
 
   if (!open) return null;
 
@@ -341,59 +346,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     { label: '专题练习', count: `${digest.solvedPuzzlesCount} 题`, detail: '杀法、残局与开局进度' },
   ];
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="个人中心"
-      className="fixed inset-0 z-[var(--xq-z-drawer,50)] flex items-end lg:items-stretch lg:justify-end animate-backdrop-fade backdrop-blur-[2px]"
-      style={{ backgroundColor: 'var(--xq-bg-backdrop)' }}
-      onClick={onClose}
-    >
-      <div
-        className="w-full h-[100dvh] lg:w-[440px] lg:max-w-[92vw] lg:h-full rounded-none lg:border-l shadow-2xl flex flex-col xq-elevated animate-sheet-up lg:animate-drawer-right overflow-hidden"
-        style={{ borderColor: 'var(--xq-border-strong)' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* 顶部栏（左侧统一返回键，避开小程序右上胶囊，消除误触） */}
-        <div
-          className="px-4 sm:px-5 py-2.5 pt-[max(0.75rem,var(--xq-status-bar-top,0px))] lg:pt-3 border-b flex items-center justify-between gap-3 shrink-0"
-          style={{
-            borderColor: 'var(--xq-border-subtle)',
-            paddingRight: IS_WEAPP
-              ? 'max(1rem, calc(0.5rem + var(--xq-capsule-right-inset, 0px)))'
-              : undefined,
-          }}
-        >
-          <div className="min-w-0 flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => (activePane !== 'home' ? setActivePane('home') : onClose())}
-              aria-label={activePane !== 'home' ? '返回个人中心' : '关闭个人中心'}
-              className="-ml-1.5 shrink-0"
-            >
-              <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
-              <span>返回</span>
-            </Button>
-            <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">
-              {activePane !== 'home' ? PANE_TITLES[activePane] : '个人中心'}
-            </h2>
-            {activePane === 'home' && (
-              <span className="text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
-                {isCalibrated ? `${rankInfo.current.name} · ${digest.elo}` : '棋力待定级'}
-              </span>
-            )}
-          </div>
-          <div className="hidden lg:flex shrink-0">
-            <Button variant="secondary" size="sm" onClick={onClose} aria-label="关闭个人中心">
-              <X className="w-4 h-4" />
-            </Button>
-          </div>
-        </div>
+  const paneBody = (
+    <>
 
-        {/* 主体滚动区（使用块级流式排布 + min-h-0，防止小屏手机弹性压扁裁切顶部签到区） */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3.5 pb-[calc(1.25rem+max(env(safe-area-inset-bottom,0px),var(--xq-safe-bottom,0px)))]">
           {/* 首页总览：身份卡 + iOS 分组导航清单 */}
           {activePane === 'home' && (
             <div className="flex flex-col gap-3.5">
@@ -703,8 +658,22 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   )}
               </GroupedCard>
 
-              {/* 3. iOS 分组导航清单：云端与账号 */}
-              <GroupedCard title="云端与账号">
+              {/* 3. iOS 分组导航清单：偏好与账号 */}
+              <GroupedCard title="偏好与账号">
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Settings className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                      <span className="text-sm font-medium xq-text-primary truncate">外观与偏好设置</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-xs xq-text-muted whitespace-nowrap">主题 · 棋盘 · 语音</span>
+                      <ChevronRight className="w-4 h-4 xq-text-muted" />
+                    </div>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setActivePane('sync')}
@@ -807,12 +776,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               onOpenDeleteAccount={() => setShowDeleteAccount(true)}
             />
           )}
-        </div>
 
+    </>
+  );
 
-      </div>
-
-      {canShowH5Billing && (
+  const nestedModals = (
+    <>
+            {canShowH5Billing && (
         <MembershipSheet
           open={showMembershipSheet}
           currentPlanName={entitlements?.planName}
@@ -850,6 +820,94 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
           }}
         />
       )}
+
+    </>
+  );
+
+  if (inline) {
+    return (
+      <div className="max-w-2xl mx-auto w-full flex flex-col gap-3.5 pb-4">
+        {activePane !== 'home' && (
+          <div className="flex items-center gap-2 -mt-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setActivePane('home')}
+              aria-label="返回我的"
+              className="-ml-1.5 shrink-0"
+            >
+              <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+              <span>返回我的</span>
+            </Button>
+            <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">
+              {PANE_TITLES[activePane]}
+            </h2>
+          </div>
+        )}
+        {paneBody}
+        {nestedModals}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="个人中心"
+      className="fixed inset-0 z-[var(--xq-z-drawer,50)] flex items-end lg:items-stretch lg:justify-end animate-backdrop-fade backdrop-blur-[2px]"
+      style={{ backgroundColor: 'var(--xq-bg-backdrop)' }}
+      onClick={onClose}
+    >
+      <div
+        className="w-full h-[100dvh] lg:w-[440px] lg:max-w-[92vw] lg:h-full rounded-none lg:border-l shadow-2xl flex flex-col xq-elevated animate-sheet-up lg:animate-drawer-right overflow-hidden"
+        style={{ borderColor: 'var(--xq-border-strong)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* 顶部栏（左侧统一返回键，避开小程序右上胶囊，消除误触） */}
+        <div
+          className="px-4 sm:px-5 py-2.5 pt-[max(0.75rem,var(--xq-status-bar-top,0px))] lg:pt-3 border-b flex items-center justify-between gap-3 shrink-0"
+          style={{
+            borderColor: 'var(--xq-border-subtle)',
+            paddingRight: IS_WEAPP
+              ? 'max(1rem, calc(0.5rem + var(--xq-capsule-right-inset, 0px)))'
+              : undefined,
+          }}
+        >
+          <div className="min-w-0 flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => (activePane !== 'home' ? setActivePane('home') : onClose())}
+              aria-label={activePane !== 'home' ? '返回个人中心' : '关闭个人中心'}
+              className="-ml-1.5 shrink-0"
+            >
+              <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+              <span>返回</span>
+            </Button>
+            <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">
+              {activePane !== 'home' ? PANE_TITLES[activePane] : '个人中心'}
+            </h2>
+            {activePane === 'home' && (
+              <span className="text-xs xq-text-muted font-mono-tabular whitespace-nowrap">
+                {isCalibrated ? `${rankInfo.current.name} · ${digest.elo}` : '棋力待定级'}
+              </span>
+            )}
+          </div>
+          <div className="hidden lg:flex shrink-0">
+            <Button variant="secondary" size="sm" onClick={onClose} aria-label="关闭个人中心">
+              <X className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+
+        {/* 主体滚动区（使用块级流式排布 + min-h-0，防止小屏手机弹性压扁裁切顶部签到区） */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3.5 pb-[calc(1.25rem+max(env(safe-area-inset-bottom,0px),var(--xq-safe-bottom,0px)))]">
+          {paneBody}
+        </div>
+      </div>
+
+      {nestedModals}
     </div>
   );
 };
