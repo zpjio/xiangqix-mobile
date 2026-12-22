@@ -156,7 +156,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         onPrefetchTab={onPrefetchTab}
         onOpenAccount={() => handleChangeNavTab('mine')}
       >
-        <WorkspaceErrorBoundary label={TAB_LABEL[effectiveTab]}>
+        <WorkspaceErrorBoundary scopeLabel={TAB_LABEL[effectiveTab]}>
           {children}
         </WorkspaceErrorBoundary>
       </NavigationShell>

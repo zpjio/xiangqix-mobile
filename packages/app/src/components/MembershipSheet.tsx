@@ -372,7 +372,7 @@ const MembershipSheetBody: React.FC<{
 
             {isSafeHttpsUrl(order.cashierUrl) && (
               <a
-                href={order.cashierUrl}
+                href={order.cashierUrl ?? undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="block text-center text-xs xq-text-muted underline"
