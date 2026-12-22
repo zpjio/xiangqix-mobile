@@ -4,15 +4,14 @@ import { getLocalDateKey, getNextCheckInReward, isCheckedInToday, MobileTab, nor
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import {
   handleCheckIn,
-  handleOpenAccount,
   handleReturnFromImmersive,
   handleTriggerTopDesktopHandoff,
   setActiveTab,
-  setSettingsOpen,
   useAppStoreSelector,
 } from '@/store/appStore';
+import { setMineTabActive, setStudioReturnTab, useNavUiState } from '@/store/navUiStore';
 import { GlobalOverlays } from './GlobalOverlays';
-import { NavigationShell } from './NavigationShell';
+import { NavigationShell, ShellNavTab } from './NavigationShell';
 import { WorkspaceErrorBoundary } from './ui';
 
 interface TabPageShellProps {
@@ -21,14 +20,16 @@ interface TabPageShellProps {
   children: React.ReactNode;
 }
 
-const TAB_LABEL: Record<MobileTab, string> = {
+const TAB_LABEL: Record<ShellNavTab, string> = {
   challenge: '练棋',
   play: '对弈',
   opening: '复盘',
-  studio: '摆谱',
+  studio: '摆盘编辑',
+  mine: '我的',
 };
 
 export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchTab, children }) => {
+  const navUi = useNavUiState();
   const shell = useAppStoreSelector((s) => ({
     activeTab: s.activeTab,
     returnTab: s.returnTab,
@@ -60,14 +61,45 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
   }, [shell.pointsWallet, shell.dayKey]);
   const showCheckInDot = checkInMeta.showDot;
 
-  const tab = pageTab ?? shell.activeTab;
+  const baseTab = pageTab ?? shell.activeTab;
+  const effectiveTab: ShellNavTab = baseTab === 'challenge' && navUi.mineTabActive ? 'mine' : baseTab;
   const immersive =
-    tab === 'play' ||
-    tab === 'opening' ||
-    tab === 'studio' ||
-    (tab === 'challenge' && shell.challengeImmersive);
+    effectiveTab === 'play' ||
+    effectiveTab === 'opening' ||
+    effectiveTab === 'studio' ||
+    (effectiveTab === 'challenge' && shell.challengeImmersive);
+
+  const effectiveReturnTab: ShellNavTab | null =
+    effectiveTab === 'studio' && navUi.studioReturnTab
+      ? navUi.studioReturnTab
+      : shell.returnTab;
+
+  const handleChangeNavTab = (next: ShellNavTab) => {
+    if (next === 'mine') {
+      setMineTabActive(true);
+      setStudioReturnTab(null);
+      setActiveTab('challenge');
+      return;
+    }
+    setMineTabActive(false);
+    if (next !== 'studio') {
+      setStudioReturnTab(null);
+    }
+    setActiveTab(next);
+  };
+
+  const handleShellReturnBack = () => {
+    if (effectiveTab === 'studio' && navUi.studioReturnTab) {
+      const target = navUi.studioReturnTab;
+      setStudioReturnTab(null);
+      handleChangeNavTab(target);
+      return;
+    }
+    handleReturnFromImmersive();
+  };
+
   const topActionSlot = useMemo(() => {
-    if (tab === 'challenge' && showCheckInDot && !shell.challengeImmersive) {
+    if (effectiveTab === 'challenge' && showCheckInDot && !shell.challengeImmersive) {
       return (
         <button
           type="button"
@@ -87,7 +119,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         </button>
       );
     }
-    if (tab !== 'opening' && tab !== 'studio') return null;
+    if (effectiveTab !== 'opening' && effectiveTab !== 'studio') return null;
     return (
       <button
         type="button"
@@ -99,14 +131,14 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         <span>电脑续拆</span>
       </button>
     );
-  }, [tab, showCheckInDot, shell.challengeImmersive, checkInMeta.rewardAmount]);
+  }, [effectiveTab, showCheckInDot, shell.challengeImmersive, checkInMeta.rewardAmount]);
 
   return (
     <>
       <NavigationShell
-        activeTab={tab}
+        activeTab={effectiveTab}
         immersive={immersive}
-        hideMobileHeader={tab === 'challenge' && shell.challengeImmersive}
+        hideMobileHeader={effectiveTab === 'challenge' && shell.challengeImmersive}
         theme={shell.theme}
         suite={shell.suite}
         isOnline={shell.isOnline}
@@ -116,26 +148,20 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         rankShortName={shell.isCalibrated ? getRankForElo(shell.elo).current.shortName : '待定级'}
         syncStatus={shell.syncStatus}
         showCheckInDot={showCheckInDot}
-        topContextLabel={TAB_LABEL[tab]}
+        topContextLabel={TAB_LABEL[effectiveTab]}
         topActionSlot={topActionSlot}
-        returnTab={immersive && shell.returnTab && shell.returnTab !== tab ? shell.returnTab : null}
-        onReturnBack={handleReturnFromImmersive}
-        onChangeTab={setActiveTab}
+        returnTab={effectiveReturnTab}
+        onReturnBack={handleShellReturnBack}
+        onChangeTab={handleChangeNavTab}
         onPrefetchTab={onPrefetchTab}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onOpenAccount={() => handleOpenAccount('card')}
+        onOpenAccount={() => handleChangeNavTab('mine')}
       >
-        <WorkspaceErrorBoundary
-          scopeLabel={TAB_LABEL[tab]}
-          resetKey={tab}
-          onReturnHome={tab !== 'challenge' ? () => setActiveTab('challenge') : undefined}
-        >
+        <WorkspaceErrorBoundary label={TAB_LABEL[effectiveTab]}>
           {children}
         </WorkspaceErrorBoundary>
       </NavigationShell>
-      <WorkspaceErrorBoundary mode="overlay" scopeLabel="全局弹层" resetKey={tab}>
-        <GlobalOverlays />
-      </WorkspaceErrorBoundary>
+
+      <GlobalOverlays />
     </>
   );
 };

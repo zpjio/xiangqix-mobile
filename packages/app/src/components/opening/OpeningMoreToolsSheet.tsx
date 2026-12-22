@@ -6,10 +6,13 @@ import {
   FlipHorizontal,
   MessageSquarePlus,
   Monitor,
+  PenTool,
   RotateCcw,
   Sparkles,
   Swords,
 } from 'lucide-react';
+import { setActiveTab } from '@/store/appStore';
+import { setStudioReturnTab } from '@/store/navUiStore';
 import { BottomSheetModal } from '../ui';
 
 export interface OpeningMoreToolsSheetProps {
@@ -66,6 +69,10 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
     onClose();
     action();
   };
+  const handleOpenStudio = () => {
+    setStudioReturnTab('opening');
+    setActiveTab('studio');
+  };
   const actionClass =
     'min-h-[44px] px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-40';
 
@@ -115,6 +122,14 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
               <span>清空重摆</span>
+            </button>
+            <button
+              type="button"
+              onClick={bind(handleOpenStudio)}
+              className={`${actionClass} col-span-2 xq-btn-secondary font-medium`}
+            >
+              <PenTool className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+              <span>摆盘编辑 / 拍照导入</span>
             </button>
           </div>
         </div>

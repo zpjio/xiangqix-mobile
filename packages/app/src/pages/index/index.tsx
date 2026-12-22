@@ -8,7 +8,9 @@ import {
   getActiveWeappTimelineShare,
 } from '@/adapters/weappShareContext';
 import { ChallengeWorkspace } from '@/components/ChallengeWorkspace';
+import { MineWorkspace } from '@/components/MineWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
+import { useNavUiState } from '@/store/navUiStore';
 import {
   handleApplyQuickAssessment,
   handleChallengeSendToAnalysis,
@@ -31,6 +33,7 @@ import {
 } from '@/store/appStore';
 
 const WeappChallengePage: React.FC = () => {
+  const navUi = useNavUiState();
   const slice = useAppStoreSelector((s) => ({
     prefs: s.prefs,
     progress: s.progress,
@@ -52,6 +55,14 @@ const WeappChallengePage: React.FC = () => {
   });
 
   useShareTimeline(() => getActiveWeappTimelineShare('来下盘象棋，顺便测测棋力？'));
+
+  if (navUi.mineTabActive) {
+    return (
+      <TabPageShell pageTab="challenge">
+        <MineWorkspace />
+      </TabPageShell>
+    );
+  }
 
   return (
     <TabPageShell pageTab="challenge">
