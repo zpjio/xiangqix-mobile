@@ -17,7 +17,7 @@ import {
 import { encodeDuelToken, parseFen } from '@xiangqix/core';
 import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import type { BestMoveExplanation, EngineEvaluation, GameEndState, MoveRecord } from '@xiangqix/core';
-import { renderWeappShareBoardCover } from '@/adapters/shareCardCanvas';
+import { renderWeappShareBoardCover } from '@/adapters/share/shareCover';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { useAppStoreSelector } from '@/store/appStore';
 
@@ -463,7 +463,6 @@ export const EndgameSummaryBanner: React.FC<{
   isPostGameScanning: boolean;
   hasPostGameReviewed: boolean;
   reviewedMoves?: MoveRecord[] | null;
-  baseFen?: string;
   postGameMistakeCount: number;
   onJumpToReviewPly?: (ply: number) => void;
   onOpenMistakeBook?: () => void;
@@ -481,7 +480,6 @@ export const EndgameSummaryBanner: React.FC<{
   isPostGameScanning,
   hasPostGameReviewed,
   reviewedMoves,
-  baseFen,
   postGameMistakeCount,
   onJumpToReviewPly,
   onOpenMistakeBook,
@@ -512,12 +510,6 @@ export const EndgameSummaryBanner: React.FC<{
       .filter((m) => m.quality === 'blunder' || m.quality === 'mistake' || m.quality === 'brilliant')
       .sort((a, b) => Math.abs(b.deltaCp ?? 0) - Math.abs(a.deltaCp ?? 0));
     const keyMove = focusMistakes[0] ?? fallbackTurning[0] ?? null;
-    let keyMoveFenBefore: string | undefined;
-    if (keyMove) {
-      const keyIndex = reviewedMoves.findIndex((m) => m.id === keyMove.id);
-      keyMoveFenBefore =
-        keyIndex > 0 ? reviewedMoves[keyIndex - 1]?.fenAfter : baseFen || undefined;
-    }
 
     return {
       primaryAccuracy: humanCamp === 'red' ? redAcc : blackAcc,
@@ -527,9 +519,8 @@ export const EndgameSummaryBanner: React.FC<{
       inaccuracyCount,
       mistakeCount,
       keyMove,
-      keyMoveFenBefore,
     };
-  }, [reviewedMoves, opponentMode, humanCamp, baseFen]);
+  }, [reviewedMoves, opponentMode, humanCamp]);
 
   const isWin = endState.winner === humanCamp;
   const isHighlightGame = isWin || (analysisDigest !== null && analysisDigest.primaryAccuracy >= 85);
@@ -585,7 +576,7 @@ export const EndgameSummaryBanner: React.FC<{
         : analysisDigest && analysisDigest.primaryAccuracy >= 85
         ? `刚下完一盘精准度 ${analysisDigest.primaryAccuracy}% 的象棋，来帮我复盘看看`
         : `刚下完一盘 ${rounds} 回合的象棋，来帮我看看关键步`;
-    const targetFen = analysisDigest?.keyMoveFenBefore || finalFen;
+    const targetFen = analysisDigest?.keyMove?.fenBefore || finalFen;
     let sharePath = '/pages/index/index';
     if (targetFen) {
       try {

@@ -159,6 +159,12 @@ export function loadWeappPrebakedAtlas(
   return task;
 }
 
+/** 在页面 onLoad 或组件挂载瞬间并行启动离屏图集解码，与 SelectorQuery / 首屏渲染重叠 */
+export function preloadWeappAtlas(key: AtlasBundleKey): void {
+  if (getCachedWeappAtlas(key)) return;
+  void loadWeappPrebakedAtlas(key, null).catch(() => {});
+}
+
 export function getWeappBoardPreviewUrl(key: AtlasBundleKey): string | null {
   const packageRoot = currentWeappPackageRoot();
   const resolvedKey = resolvePackagedAtlasKey({ ...key, scale: key.scale ?? 1 });

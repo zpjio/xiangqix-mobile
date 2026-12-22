@@ -1,4 +1,5 @@
-import { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
+import { useDidShow, useLoad, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
+import { preloadWeappAtlas } from '@/components/board/atlas/loadWeappAtlas';
 import { getActiveWeappSharePayload, getActiveWeappTimelineShare } from '@/adapters/weappShareContext';
 import { StudioWorkspace } from '@/components/StudioWorkspace';
 import { TabPageShell } from '@/components/TabPageShell';
@@ -19,6 +20,7 @@ import {
   handleTriggerSync,
   setHandoffPayload,
   setLoginModalOpen,
+  getAppStoreSnapshot,
   syncActiveTabFromRoute,
   useAppStoreSelector,
 } from '@/store/appStore';
@@ -31,6 +33,17 @@ export default function PackageStudioPage() {
     isOnline: s.isOnline,
     studioShortcut: s.studioShortcut,
   }));
+
+  useLoad(() => {
+    const { prefs } = getAppStoreSnapshot();
+    preloadWeappAtlas({
+      themeId: prefs.boardThemeId || prefs.themeId,
+      fontScheme: 'kaiti-serif',
+      useTraditionalChar: prefs.useTraditionalChar !== false,
+      showCoordinates: true,
+      scale: 1,
+    });
+  });
 
   useDidShow(() => {
     syncActiveTabFromRoute('studio');

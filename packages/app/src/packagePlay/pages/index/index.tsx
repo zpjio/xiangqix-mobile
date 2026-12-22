@@ -1,4 +1,5 @@
-import { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
+import { useDidShow, useLoad, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
+import { preloadWeappAtlas } from '@/components/board/atlas/loadWeappAtlas';
 import {
   buildDefaultWeappSharePayload,
   getActiveWeappSharePayload,
@@ -18,6 +19,7 @@ import {
   handleTransferToStudy,
   handleUpdatePrefs,
   handleUpdateStyleProfile,
+  getAppStoreSnapshot,
   syncActiveTabFromRoute,
   useAppStoreSelector,
 } from '@/store/appStore';
@@ -32,6 +34,17 @@ export default function PackagePlayPage() {
     customRepertoires: s.progress.customRepertoires,
     pointsWallet: s.progress.pointsWallet,
   }));
+
+  useLoad(() => {
+    const { prefs } = getAppStoreSnapshot();
+    preloadWeappAtlas({
+      themeId: prefs.boardThemeId || prefs.themeId,
+      fontScheme: 'kaiti-serif',
+      useTraditionalChar: prefs.useTraditionalChar !== false,
+      showCoordinates: true,
+      scale: 1,
+    });
+  });
 
   useDidShow(() => {
     syncActiveTabFromRoute('play');

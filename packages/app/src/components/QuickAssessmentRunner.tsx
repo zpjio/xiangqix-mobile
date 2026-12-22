@@ -20,7 +20,7 @@ import {
 } from '@xiangqix/core';
 import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '@/adapters/soundEffects';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
-import { renderWeappShareBoardCover } from '@/adapters/shareCardCanvas';
+import { renderWeappShareBoardCover } from '@/adapters/share/shareCover';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { useWeappSubscribeSceneConfigured } from '@/adapters/weappSubscribe';
 import { BoardArrow, XiangqiBoard } from '@/components/board/XiangqiBoard';

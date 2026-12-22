@@ -34,7 +34,7 @@ import {
   resolveLegalMoves,
   resolveSelectedPieceId,
 } from './atlas/bridgeBoardProps';
-import { getCachedWeappAtlas, getWeappBoardPreviewUrl, loadWeappPrebakedAtlas } from './atlas/loadWeappAtlas';
+import { getCachedWeappAtlas, getWeappBoardPreviewUrl, loadWeappPrebakedAtlas, preloadWeappAtlas } from './atlas/loadWeappAtlas';
 
 const ATLAS_SCALE = 1 as const;
 
@@ -364,7 +364,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       setSlowLoading(false);
       return;
     }
-    const timer = setTimeout(() => setSlowLoading(true), 450);
+    const timer = setTimeout(() => setSlowLoading(true), 1200);
     return () => clearTimeout(timer);
   }, [ready, error]);
   const impactStartRef = useRef(0);
@@ -651,8 +651,8 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
           if (cancelled) return;
           const node = res?.[0]?.node as HTMLCanvasElement | undefined;
           if (!node) {
-            if (attempt < 5) {
-              retryTimer = setTimeout(() => attemptLoad(attempt + 1), 50);
+            if (attempt < 6) {
+              retryTimer = setTimeout(() => attemptLoad(attempt + 1), 32);
               return;
             }
             setSnapshotUrl(null);
@@ -683,7 +683,9 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
             });
         });
     };
-    Taro.nextTick(() => attemptLoad(0));
+    // 先并行启动离屏图集解码，再同步发起 SelectorQuery 取 Canvas 节点，消除串行等待
+    preloadWeappAtlas(atlasKey);
+    attemptLoad(0);
     return () => {
       cancelled = true;
       if (retryTimer) clearTimeout(retryTimer);
@@ -1002,6 +1004,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
                 <Image
                   src={fallbackBoardUrl}
                   mode="scaleToFill"
+                  fadeShow={false}
                   className="w-full h-full block"
                   style={{ width: '100%', height: '100%' }}
                 />

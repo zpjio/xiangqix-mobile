@@ -11,7 +11,6 @@ import {
 } from '@xiangqix/core/data/chessMbti';
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import { ChessStyleProfile, RankProfile } from '@xiangqix/core';
-import { shareOrDownloadMbtiCard } from '@/adapters/shareCardCanvas';
 import { trackShareOutbound } from '@/adapters/shareAnalytics';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
 import { BottomSheetModal } from './ui';
@@ -100,6 +99,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
     setExporting(true);
     setShareNote(null);
     try {
+      const { shareOrDownloadMbtiCard } = await import('@/adapters/share/mbtiCard');
       const outcome = await shareOrDownloadMbtiCard({
         code: archetype.code,
         title: archetype.title,

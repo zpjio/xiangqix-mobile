@@ -59,18 +59,20 @@ export default function App({ children }: PropsWithChildren) {
       });
     }
 
-    if (typeof Taro.getNetworkType === 'function') {
-      Taro.getNetworkType()
-        .then((res) => {
-          setStoreOnlineState(res.networkType !== 'none');
-        })
-        .catch(() => {});
-    }
-    if (typeof Taro.onNetworkStatusChange === 'function') {
-      Taro.onNetworkStatusChange((res) => {
-        setStoreOnlineState(res.isConnected);
-      });
-    }
+    setTimeout(() => {
+      if (typeof Taro.getNetworkType === 'function') {
+        Taro.getNetworkType()
+          .then((res) => {
+            setStoreOnlineState(res.networkType !== 'none');
+          })
+          .catch(() => {});
+      }
+      if (typeof Taro.onNetworkStatusChange === 'function') {
+        Taro.onNetworkStatusChange((res) => {
+          setStoreOnlineState(res.isConnected);
+        });
+      }
+    }, 120);
 
     // 中低端设备自动启用轻量渲染档位（关闭高开销毛玻璃与持续光晕循环）
     if (typeof document !== 'undefined' && getTaroSystemSafeInsets().isLowEndDevice) {
