@@ -49,7 +49,7 @@ export interface PlayMoreActionsSheetProps {
 }
 
 /**
- * 通用「更多对局操作」抽屉：按功能分组收拢低频动作，评测局与自由切磋自适应。
+ * 通用「对局菜单」抽屉：按功能分组收拢低频动作，评测局与自由切磋自适应。
  */
 export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
   open,
@@ -82,8 +82,7 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title={examInProgress ? '正式评测菜单' : '更多对局操作'}
-      subtitle={examInProgress ? '棋谱查看、视角与评测控制' : '辅助开关、棋谱视角与对局控制'}
+      title={examInProgress ? '评测菜单' : '对局菜单'}
       closeLabel="关闭操作菜单"
       maxWidthClass="sm:max-w-md"
     >
@@ -115,7 +114,7 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
                 className="w-full min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <BookOpen className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>转入拆棋复盘（{movesLength} 手）</span>
+                <span>去复盘（{movesLength} 手）</span>
               </button>
             )}
           </div>
@@ -180,10 +179,10 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
                 setStudioReturnTab('play');
                 handleOpenStudioShortcut('archive');
               }}
-              className="col-span-2 min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <BookMarked className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>最近对局与棋谱库</span>
+              <span>棋谱库</span>
             </button>
             <button
               type="button"
@@ -191,12 +190,12 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
                 onClose();
                 setSettingsOpen(true);
               }}
-              className="col-span-2 min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Settings className="w-4 h-4 shrink-0" />
-              <span>音效与外观设置</span>
+              <span>音效与外观</span>
             </button>
-            {movesLength > 0 && (
+            {Boolean(endState) && movesLength > 0 && (
               <button
                 type="button"
                 disabled={isExportingReport}
@@ -227,7 +226,7 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
                 className="col-span-2 min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
               >
                 {clockPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-                <span>{clockPaused ? '恢复棋钟计时' : '暂停棋钟计时'}</span>
+                <span>{clockPaused ? '继续计时' : '暂停计时'}</span>
               </button>
             )}
 
@@ -266,7 +265,7 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
                 className="col-span-2 min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <X className="w-4 h-4 shrink-0" />
-                <span>退出正式评测，切回自由切磋</span>
+                <span>退出评测</span>
               </button>
             ) : (
               <button

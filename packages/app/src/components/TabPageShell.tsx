@@ -24,7 +24,7 @@ const TAB_LABEL: Record<ShellNavTab, string> = {
   challenge: '练棋',
   play: '对弈',
   opening: '复盘',
-  studio: '摆盘编辑',
+  studio: '摆盘',
   mine: '我的',
 };
 

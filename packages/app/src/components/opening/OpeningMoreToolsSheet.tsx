@@ -40,7 +40,7 @@ export interface OpeningMoreToolsSheetProps {
 }
 
 /**
- * 通用拆棋工具抽屉：按「棋盘与对局 / 收藏与批注 / 分析与导出」分组承载辅助工具。
+ * 通用复盘工具抽屉：按「棋盘与对局 / 收藏与批注 / 分析与导出」分组承载辅助工具。
  */
 export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
   open,
@@ -79,8 +79,7 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title="拆棋复盘工具"
-      subtitle="棋盘视角、收藏批注与深度分析"
+      title="复盘工具"
       closeLabel="关闭更多操作"
       maxWidthClass="sm:max-w-md"
     >
@@ -95,7 +94,7 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
               className={`${actionClass} xq-btn-secondary font-medium`}
             >
               <ArrowUpDown className="w-4 h-4 shrink-0" />
-              <span>上下翻转棋盘</span>
+              <span>翻转棋盘</span>
             </button>
             <button
               type="button"
@@ -103,7 +102,7 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
               className={`${actionClass} xq-btn-secondary font-semibold`}
             >
               <Swords className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>从此步人机对弈</span>
+              <span>从此步对弈</span>
             </button>
             <button
               type="button"
@@ -120,7 +119,7 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
               className={`${actionClass} xq-btn-secondary font-medium`}
             >
               <PenTool className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>摆盘编辑 / 拍照导入</span>
+              <span>摆盘 / 拍照导入</span>
             </button>
           </div>
         </div>
@@ -200,7 +199,7 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
               className={`${actionClass} col-span-2 xq-btn-secondary font-medium`}
             >
               <Settings className="w-4 h-4 shrink-0" />
-              <span>音效与外观设置</span>
+              <span>音效与外观</span>
             </button>
             {canExportKillPoster && (
               <button

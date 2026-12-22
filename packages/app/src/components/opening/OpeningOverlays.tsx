@@ -184,13 +184,12 @@ export const OpeningOverlays: React.FC<OpeningOverlaysProps> = ({
         />
       </BottomSheetModal>
 
-      {/* 统一棋谱档案库抽屉（与桌面端同名同分类，同账号自动同步） */}
+      {/* 统一棋谱库抽屉（与桌面端同名同分类，同账号自动同步） */}
       <BottomSheetModal
         open={libraryModal.open}
         onClose={onCloseLibraryModal}
-        title="棋谱档案库"
-        subtitle="跨端同账号实时同步 · 分类检索与一键载入"
-        closeLabel="关闭棋谱档案库"
+        title="棋谱库"
+        closeLabel="关闭棋谱库"
         maxWidthClass="sm:max-w-3xl"
       >
         <ChessLibraryPanel

@@ -92,7 +92,7 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
   }, [wallet.dailyTasksClaimed, wallet.ledger, today]);
 
   const completedTaskCount = dailyTasks.filter((t) => t.done).length;
-  const [tasksExpanded, setTasksExpanded] = useState(() => completedTaskCount < dailyTasks.length);
+  const [tasksExpanded, setTasksExpanded] = useState(false);
   const [ledgerExpanded, setLedgerExpanded] = useState(false);
 
   return (
@@ -116,9 +116,6 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
               style={{ color: 'var(--xq-accent-gold)' }}
             >
               {wallet.balance}
-            </span>
-            <span className="text-xs xq-text-muted whitespace-nowrap">
-              累计获得 {wallet.totalEarned}
             </span>
           </div>
         </div>
