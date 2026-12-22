@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ArrowUpDown,
+  BookMarked,
   BookOpen,
   Star,
   Copy,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { GameEndState, PlayOpponentMode } from '@xiangqix/core';
 import { BottomSheetModal } from '../ui';
+import { handleOpenStudioShortcut } from '@/store/appStore';
 
 export interface PlayMoreActionsSheetProps {
   open: boolean;
@@ -168,6 +170,17 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
             >
               <Copy className="w-4 h-4 shrink-0" />
               <span>复制棋谱</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                handleOpenStudioShortcut('archive');
+              }}
+              className="col-span-2 min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <BookMarked className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+              <span>最近对局与棋谱库</span>
             </button>
             {movesLength > 0 && (
               <button

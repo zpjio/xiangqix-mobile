@@ -247,9 +247,9 @@ export const ProfileArchivePane: React.FC<ProfileArchivePaneProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <BookMarked className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
             <div className="min-w-0">
-              <div className="text-[13.5px] font-medium xq-text-primary">收藏棋谱库</div>
+              <div className="text-[13.5px] font-medium xq-text-primary">棋谱档案库</div>
               <div className="text-xs xq-text-muted font-mono-tabular">
-                已保存 {digest.savedGamesCount} 局个人复盘与残局
+                最近对局与我的收藏 · 已存 {digest.savedGamesCount} 局
               </div>
             </div>
           </div>
