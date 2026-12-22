@@ -103,57 +103,67 @@ export const OpeningAnalysisDock: React.FC<OpeningAnalysisDockProps> = (props) =
   } = props;
 
   if (tab !== 'book') {
-    const visibleMistakes = variant === 'desktop' ? mistakeList.slice(0, 6) : mistakeList;
-    const retryButtons = visibleMistakes.map((m) => {
-      const isRetryingThis = retryMistake?.ply === m.ply;
-      return (
-        <button
-          key={m.id}
-          type="button"
-          onClick={() => onStartRetryMistake(m)}
-          className={`min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
-            isRetryingThis
-              ? 'xq-btn-primary font-semibold'
-              : 'xq-surface xq-text-primary hover:bg-[var(--xq-bg-hover)]'
-          }`}
-        >
-          <span className="font-mono-tabular">第{m.ply}手</span>
-          <span className="font-serif-sc">{m.notation}</span>
-          <span style={{ color: isRetryingThis ? 'inherit' : 'var(--xq-eval-red)' }}>· 重练</span>
-        </button>
-      );
-    });
+    const keyTurningPoints = [...mistakeList]
+      .sort((a, b) => Math.abs(b.deltaCp ?? 0) - Math.abs(a.deltaCp ?? 0))
+      .slice(0, 2);
 
     const reviewTopSlot =
-      mistakeList.length > 0 ? (
+      keyTurningPoints.length > 0 ? (
         <div className="p-3 rounded-xl xq-elevated flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            {variant === 'desktop' ? (
-              <span className="text-xs font-bold font-serif-sc xq-text-primary flex items-center gap-1.5">
-                <GraduationCap
-                  className="w-4 h-4 shrink-0"
-                  style={{ color: 'var(--xq-accent-gold)' }}
-                />
-                <span>败着当场重练 ({mistakeList.length})</span>
-              </span>
-            ) : (
-              <span className="text-xs font-bold font-serif-sc xq-text-primary">
-                败着当场重练 ({mistakeList.length} 处)
-              </span>
-            )}
+            <span className="text-xs font-bold font-serif-sc xq-text-primary flex items-center gap-1.5">
+              <GraduationCap
+                className="w-4 h-4 shrink-0"
+                style={{ color: 'var(--xq-accent-gold)' }}
+              />
+              <span>本局关键拐点（共 {mistakeList.length} 处失着）</span>
+            </span>
             <button
               type="button"
               onClick={onCollectAllMistakes}
-              className={`${
-                variant === 'desktop'
-                  ? 'min-h-[40px] sm:min-h-[36px]'
-                  : 'min-h-[34px]'
-              } px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap`}
+              className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
             >
               全收错题本
             </button>
           </div>
-          <div className="flex flex-wrap gap-1.5">{retryButtons}</div>
+          <div className="flex flex-col gap-1.5">
+            {keyTurningPoints.map((m) => {
+              const isRetryingThis = retryMistake?.ply === m.ply;
+              const absLoss = Math.abs(m.deltaCp ?? 0);
+              const lossLabel =
+                absLoss >= 100 ? `亏 ${(absLoss / 100).toFixed(1)} 兵` : '丢先手';
+              return (
+                <div
+                  key={m.id}
+                  className="px-2.5 py-2 rounded-lg xq-surface flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0 flex items-center gap-1.5 text-xs">
+                    <span className="font-mono-tabular xq-text-muted shrink-0">
+                      第{m.ply}手
+                    </span>
+                    <span className="font-serif-sc font-semibold xq-text-primary shrink-0">
+                      {m.notation}
+                    </span>
+                    <span
+                      className="font-mono-tabular truncate"
+                      style={{ color: 'var(--xq-eval-red)' }}
+                    >
+                      {lossLabel}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onStartRetryMistake(m)}
+                    className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap ${
+                      isRetryingThis ? 'xq-btn-primary' : 'xq-btn-secondary'
+                    }`}
+                  >
+                    {isRetryingThis ? '重走中' : '重走这一步'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       ) : null;
 

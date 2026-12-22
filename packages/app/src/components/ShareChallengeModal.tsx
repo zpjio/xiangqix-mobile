@@ -143,7 +143,9 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     setActiveWeappSharePayload({
       title: isMystery
         ? `${title}，${sideToMove}你能几步破局？`
-        : `这盘「${title}」有点意思，帮我看看怎么走`,
+        : movesIccs.length > 0
+        ? `走到第 ${movesIccs.length} 手，${sideToMove}这步怎么走最狠？`
+        : `这盘「${title}」${sideToMove}，帮我看看怎么走`,
       path: `/pages/index/index?xqx=${encodeURIComponent(shareInfo.token)}`,
       imageUrl: weappCoverUrl,
       source: isMystery ? 'mystery_card' : 'duel_card',
@@ -151,7 +153,7 @@ export const ShareChallengeModal: React.FC<ShareChallengeModalProps> = ({
     return () => {
       setActiveWeappSharePayload(null);
     };
-  }, [open, isMystery, title, sideToMove, shareInfo.token, weappCoverUrl]);
+  }, [open, isMystery, title, sideToMove, movesIccs.length, shareInfo.token, weappCoverUrl]);
 
   // 二维码使用紧凑令牌（长局仅编入当前局面 FEN，避免 180px 码点过密无法识别）
   const compactQrToken = useMemo(() => {
