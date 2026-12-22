@@ -653,8 +653,8 @@ export const EndgameSummaryBanner: React.FC<{
               type="button"
               disabled={isExportingReport}
               onClick={onExportReport}
-              title="保存战报图"
-              aria-label="保存战报图"
+              title="保存复盘长图"
+              aria-label="保存复盘长图"
               className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
             >
               {isExportingReport ? (
