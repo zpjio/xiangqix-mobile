@@ -357,10 +357,11 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [pendingConfirm, setPendingConfirm] = useState<PlayPendingConfirm | null>(null);
 
   const showToast = useCallback((msg: string) => {
-    setToastMsg(msg);
     if (process.env.TARO_ENV === 'weapp') {
       showWeappToast(msg, 2400);
+      return;
     }
+    setToastMsg(msg);
   }, []);
 
   useEffect(() => {
@@ -2659,8 +2660,8 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             );
           })()}
 
-          {/* 轻量 Toast 反馈 */}
-          {toastMsg && (
+          {/* 轻量 Toast 反馈（小程序端走原生 showWeappToast，避免双弹窗） */}
+          {process.env.TARO_ENV !== 'weapp' && toastMsg && (
             <div
               className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-xl text-xs font-medium shadow-lg whitespace-nowrap"
               style={{ backgroundColor: 'var(--xq-text-primary)', color: 'var(--xq-text-inverse)' }}
@@ -3028,9 +3029,28 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   ? `今日剩余 ${hintQuota.freeRemaining} 次免费支招（本局 ${hintsUsedInGame}/${MAX_HINTS_PER_GAME}）`
                   : `每次支招消耗 ${hintQuota.cost} 积分（本局 ${hintsUsedInGame}/${MAX_HINTS_PER_GAME}）`
               }
-              className="min-h-[46px] px-2 rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              className={`min-h-[46px] px-2 rounded-xl flex items-center justify-center gap-1 text-xs whitespace-nowrap ${
+                guidedActive ||
+                hintLimitReached ||
+                (!!endState && !isExploringVariation) ||
+                isBotThinking ||
+                (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)
+                  ? 'xq-btn-disabled font-medium'
+                  : 'xq-btn-secondary font-semibold cursor-pointer'
+              }`}
             >
-              <Lightbulb className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+              <Lightbulb
+                className="w-4 h-4 shrink-0"
+                style={
+                  guidedActive ||
+                  hintLimitReached ||
+                  (!!endState && !isExploringVariation) ||
+                  isBotThinking ||
+                  (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)
+                    ? undefined
+                    : { color: 'var(--xq-accent-gold)' }
+                }
+              />
               <span>
                 {hintLimitReached
                   ? `支招 ${MAX_HINTS_PER_GAME}/${MAX_HINTS_PER_GAME}`
@@ -3054,7 +3074,11 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   ? `本局悔棋次数已用完（${MAX_UNDOS_PER_GAME}/${MAX_UNDOS_PER_GAME}）`
                   : `本局剩余 ${undosRemaining} 次悔棋`
               }
-              className="min-h-[46px] px-2 rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              className={`min-h-[46px] px-2 rounded-xl flex items-center justify-center gap-1 text-xs whitespace-nowrap ${
+                guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0 || undoLimitReached)
+                  ? 'xq-btn-disabled font-medium'
+                  : 'xq-btn-secondary font-semibold cursor-pointer'
+              }`}
             >
               <Undo2 className="w-4 h-4 shrink-0" />
               <span>
@@ -3102,7 +3126,11 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   setActivePly((p) => Math.max(0, p - 1));
                 }
               }}
-              className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:pointer-events-none"
+              className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center ${
+                guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)
+                  ? 'xq-btn-disabled'
+                  : 'xq-btn-secondary cursor-pointer'
+              }`}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -3125,7 +3153,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   setActivePly((p) => Math.min(moves.length, p + 1));
                 }
               }}
-              className="min-w-[34px] min-h-[34px] rounded-lg xq-btn-secondary flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:pointer-events-none"
+              className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center ${
+                guidedActive ||
+                (sandboxBranch
+                  ? sandboxBranch.activePly >= sandboxBranch.moves.length
+                  : activePly >= moves.length)
+                  ? 'xq-btn-disabled'
+                  : 'xq-btn-secondary cursor-pointer'
+              }`}
             >
               <ChevronRight className="w-4 h-4" />
             </button>

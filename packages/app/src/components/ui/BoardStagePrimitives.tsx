@@ -118,9 +118,11 @@ export const BoardActionDock: React.FC<BoardActionDockProps> = ({
           onClick={item.onClick}
           aria-label={item.ariaLabel}
           title={item.title}
-          className={`min-h-[44px] px-1.5 sm:px-2.5 rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap ${variantClass(
-            item.variant
-          )} ${item.colSpan === 2 ? 'col-span-2' : ''}`}
+          className={`min-h-[44px] px-1.5 sm:px-2.5 rounded-xl text-xs flex items-center justify-center gap-1 whitespace-nowrap ${
+            item.disabled
+              ? 'xq-btn-disabled font-medium'
+              : `cursor-pointer ${variantClass(item.variant)}`
+          } ${item.colSpan === 2 ? 'col-span-2' : ''}`}
         >
           {item.icon}
           <span className="truncate">{item.label}</span>

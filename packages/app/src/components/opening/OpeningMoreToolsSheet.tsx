@@ -19,6 +19,7 @@ export interface OpeningMoreToolsSheetProps {
   canRunReview: boolean;
   isReviewing: boolean;
   hasReviewed?: boolean;
+  reviewCostSubLabel?: string;
   onRunReview: () => void;
   onMirrorStudy: () => void;
   onFlipBoard: () => void;
@@ -45,6 +46,7 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
   canRunReview,
   isReviewing,
   hasReviewed = false,
+  reviewCostSubLabel,
   onRunReview,
   onMirrorStudy,
   onFlipBoard,
@@ -109,7 +111,7 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
               type="button"
               disabled={!canReset}
               onClick={bind(onResetStandard)}
-              className={`${actionClass} xq-btn-secondary font-medium`}
+              className={`${actionClass} ${!canReset ? 'xq-btn-disabled' : 'xq-btn-secondary'} font-medium`}
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
               <span>清空重摆</span>
@@ -159,10 +161,23 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
                 type="button"
                 disabled={!canRunReview || isReviewing}
                 onClick={bind(onRunReview)}
-                className={`${actionClass} xq-btn-secondary font-semibold`}
+                className={`${actionClass} ${
+                  !canRunReview || isReviewing
+                    ? 'xq-btn-disabled font-medium'
+                    : 'xq-btn-secondary font-semibold'
+                }`}
               >
-                <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>{isReviewing ? '正在分析…' : '全盘分析'}</span>
+                <Sparkles
+                  className="w-4 h-4 shrink-0"
+                  style={canRunReview && !isReviewing ? { color: 'var(--xq-accent-gold)' } : undefined}
+                />
+                <span>
+                  {isReviewing
+                    ? '正在分析…'
+                    : canRunReview && reviewCostSubLabel
+                    ? `全盘分析 · ${reviewCostSubLabel}`
+                    : '全盘分析'}
+                </span>
               </button>
             )}
             <button

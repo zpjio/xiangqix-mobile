@@ -33,8 +33,9 @@ export const Button: React.FC<ButtonProps> = ({
   type = 'button',
   ...rest
 }) => {
+  const isDisabled = Boolean(rest.disabled);
   const dangerStyle: React.CSSProperties | undefined =
-    variant === 'danger'
+    variant === 'danger' && !isDisabled
       ? {
           backgroundColor: 'var(--xq-accent-crimson)',
           borderColor: 'var(--xq-accent-crimson)',
@@ -46,7 +47,11 @@ export const Button: React.FC<ButtonProps> = ({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-[background-color,border-color,transform,opacity] duration-150 active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-[background-color,border-color,transform,opacity] duration-150 ${
+        isDisabled
+          ? 'xq-btn-disabled font-medium'
+          : `cursor-pointer active:scale-[0.97] ${VARIANT_CLASSES[variant]}`
+      } ${SIZE_CLASSES[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
       style={dangerStyle}
       {...rest}
     />

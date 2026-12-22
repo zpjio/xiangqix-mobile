@@ -190,7 +190,7 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
                   onClose();
                   onExportReport();
                 }}
-                className="col-span-2 min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+                className={`col-span-2 min-h-[44px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 ${isExportingReport ? 'xq-btn-disabled' : 'xq-btn-secondary cursor-pointer'}`}
               >
                 <ImageDown className="w-4 h-4 shrink-0" />
                 <span>{isExportingReport ? '生成中…' : '分享战报图'}</span>
@@ -224,7 +224,7 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
                 onClose();
                 onOfferDraw();
               }}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+              className={`min-h-[44px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 ${endState ? 'xq-btn-disabled' : 'xq-btn-secondary cursor-pointer'}`}
             >
               <Handshake className="w-4 h-4 shrink-0" />
               <span>{opponentMode === 'ai' ? '提和' : '双方议和'}</span>
@@ -236,9 +236,9 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
                 onClose();
                 onResign();
               }}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+              className={`min-h-[44px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 ${endState ? 'xq-btn-disabled' : 'xq-btn-secondary cursor-pointer'}`}
             >
-              <Flag className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
+              <Flag className="w-4 h-4 shrink-0" style={endState ? undefined : { color: 'var(--xq-eval-red)' }} />
               <span>认输</span>
             </button>
 

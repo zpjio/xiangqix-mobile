@@ -79,7 +79,11 @@ export const OpeningMobileStepBar: React.FC<OpeningMobileStepBarProps> = ({
         disabled={activePly === 0}
         onClick={onPrev}
         {...holdHandlers(-1)}
-        className={`${baseClass} xq-btn-secondary font-semibold active:scale-[0.96] transition-[background-color,transform] duration-150 disabled:opacity-40 disabled:pointer-events-none`}
+        className={`${baseClass} transition-[background-color,transform] duration-150 ${
+          activePly === 0
+            ? 'xq-btn-disabled font-medium'
+            : 'xq-btn-secondary font-semibold active:scale-[0.96]'
+        }`}
       >
         <ChevronLeft className="w-4 h-4 shrink-0" />
         <span>上步</span>
@@ -89,7 +93,11 @@ export const OpeningMobileStepBar: React.FC<OpeningMobileStepBarProps> = ({
         disabled={activePly >= movesLength}
         onClick={onNext}
         {...holdHandlers(1)}
-        className={`${baseClass} xq-btn-secondary font-semibold active:scale-[0.96] transition-[background-color,transform] duration-150 disabled:opacity-40 disabled:pointer-events-none`}
+        className={`${baseClass} transition-[background-color,transform] duration-150 ${
+          activePly >= movesLength
+            ? 'xq-btn-disabled font-medium'
+            : 'xq-btn-secondary font-semibold active:scale-[0.96]'
+        }`}
       >
         <span>下步</span>
         <ChevronRight className="w-4 h-4 shrink-0" />
@@ -161,19 +169,19 @@ export const OpeningDesktopStepBar: React.FC<OpeningDesktopStepBarProps> = ({
     'min-h-[46px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:pointer-events-none';
   return (
     <div className="hidden lg:grid xq-board-stage grid-cols-6 gap-1.5">
-      <button type="button" disabled={activePly === 0} onClick={onStart} className={`${baseClass} xq-btn-secondary font-medium`}>
+      <button type="button" disabled={activePly === 0} onClick={onStart} className={`${baseClass} ${activePly === 0 ? 'xq-btn-disabled' : 'xq-btn-secondary'} font-medium`}>
         <ChevronsLeft className="w-4 h-4" />
         <span>开局</span>
       </button>
-      <button type="button" disabled={activePly === 0} onClick={onPrev} className={`${baseClass} xq-btn-secondary font-medium`}>
+      <button type="button" disabled={activePly === 0} onClick={onPrev} className={`${baseClass} ${activePly === 0 ? 'xq-btn-disabled' : 'xq-btn-secondary'} font-medium`}>
         <ChevronLeft className="w-4 h-4" />
         <span>上步</span>
       </button>
-      <button type="button" disabled={activePly >= movesLength} onClick={onNext} className={`${baseClass} xq-btn-secondary font-medium`}>
+      <button type="button" disabled={activePly >= movesLength} onClick={onNext} className={`${baseClass} ${activePly >= movesLength ? 'xq-btn-disabled' : 'xq-btn-secondary'} font-medium`}>
         <ChevronRight className="w-4 h-4" />
         <span>下步</span>
       </button>
-      <button type="button" disabled={activePly >= movesLength} onClick={onEnd} className={`${baseClass} xq-btn-secondary font-medium`}>
+      <button type="button" disabled={activePly >= movesLength} onClick={onEnd} className={`${baseClass} ${activePly >= movesLength ? 'xq-btn-disabled' : 'xq-btn-secondary'} font-medium`}>
         <ChevronsRight className="w-4 h-4" />
         <span>末尾</span>
       </button>

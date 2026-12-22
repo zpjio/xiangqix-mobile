@@ -1,5 +1,5 @@
 import { showWeappToast } from '@/adapters/taroAdapter';
-import { findSavedGameMatch, handleCanConsumeFeature, handleConsumeFeature, openPointsInsufficientPrompt } from '@/store/appStore';
+import { findSavedGameMatch, handleCanConsumeFeature, handleConsumeFeatureDetailed, openPointsInsufficientPrompt } from '@/store/appStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
@@ -444,11 +444,18 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           setReviewProgress({ completed, total });
         });
         if (opts?.chargeQuota) {
-          handleConsumeFeature({
+          const consumeRes = handleConsumeFeatureDetailed({
             feature: 'game_review',
             gameFingerprint,
             customTitle: '复盘页 · 全盘分析',
           });
+          if (consumeRes.allowed && !consumeRes.alreadyUnlocked) {
+            if (consumeRes.cost > 0) {
+              showNotice(`全盘分析完成 · 已消耗 ${consumeRes.cost} 积分`);
+            } else if (consumeRes.usedFreeQuota) {
+              showNotice(`全盘分析完成 · 今日免费剩余 ${consumeRes.remainingFreeQuota} 次`);
+            }
+          }
         }
         setBranches((prev) =>
           prev.map((b) => {
@@ -585,6 +592,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           title: nextTitle,
           focusCamp: payload.humanCamp,
           landingStrategy: strategy,
+          chargeQuota: true,
         });
       }
     },
@@ -1387,16 +1395,22 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     [moves]
   );
   const reviewCostState = useMemo(() => {
-    if (moves.length < 2) return { hint: undefined as string | undefined, paidCost: 0 };
+    if (moves.length < 2) return { hint: undefined as string | undefined, paidCost: 0, freeRemaining: 0 };
     const fp = formatGameFingerprint(
       baseFen,
       moves.map((m) => m.iccs)
     );
     const alreadyUnlocked = progress.pointsWallet?.reviewedGameKeys?.includes(fp);
-    if (alreadyUnlocked || hasReviewed) return { hint: '本局已解锁', paidCost: 0 };
+    if (alreadyUnlocked || hasReviewed) return { hint: '本局已解锁', paidCost: 0, freeRemaining: 0 };
     const quota = getFeatureQuotaInfo(progress.pointsWallet, 'game_review');
-    if (quota.freeRemaining > 0) return { hint: `今日免费剩余 ${quota.freeRemaining} 次`, paidCost: 0 };
-    return { hint: `${quota.cost} 积分/次`, paidCost: quota.cost };
+    if (quota.freeRemaining > 0) {
+      return {
+        hint: `今日免费剩余 ${quota.freeRemaining} 次`,
+        paidCost: 0,
+        freeRemaining: quota.freeRemaining,
+      };
+    }
+    return { hint: `${quota.cost} 积分/次`, paidCost: quota.cost, freeRemaining: 0 };
   }, [baseFen, moves, hasReviewed, progress.pointsWallet]);
   const reviewCostHint = reviewCostState.hint;
 
@@ -1957,8 +1971,12 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   : '全盘分析'
               }
               primarySubLabel={
-                !hasReviewed && reviewCostState.paidCost > 0
-                  ? `${reviewCostState.paidCost} 积分`
+                !hasReviewed && moves.length >= 2
+                  ? reviewCostState.paidCost > 0
+                    ? `${reviewCostState.paidCost} 积分`
+                    : reviewCostState.freeRemaining > 0
+                    ? `免费剩${reviewCostState.freeRemaining}次`
+                    : undefined
                   : undefined
               }
               primaryDisabled={isReviewing || moves.length < 2}
@@ -2102,6 +2120,13 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         canRunReview={moves.length >= 2}
         isReviewing={isReviewing}
         hasReviewed={hasReviewed}
+        reviewCostSubLabel={
+          reviewCostState.paidCost > 0
+            ? `${reviewCostState.paidCost}积分`
+            : reviewCostState.freeRemaining > 0
+            ? `免费剩${reviewCostState.freeRemaining}次`
+            : undefined
+        }
         onRunReview={() => void runFullReview(baseFen, moves, activeBranchId, { openReportOnFinish: true, chargeQuota: true })}
         onMirrorStudy={handleMirrorStudy}
         onFlipBoard={() => setFlipped((f) => !f)}

@@ -553,13 +553,13 @@ export function handleCanConsumeFeature(params: {
   );
 }
 
-export function handleConsumeFeature(params: {
+export function handleConsumeFeatureDetailed(params: {
   feature: 'ai_hint' | 'game_review' | 'puzzle_hint';
   gameFingerprint?: string;
   isExemptFree?: boolean;
   exemptReason?: string;
   customTitle?: string;
-}): boolean {
+}) {
   const res = consumeFeaturePoints(
     state.progress.pointsWallet,
     {
@@ -570,10 +570,7 @@ export function handleConsumeFeature(params: {
     },
     state.dayKey || getLocalDateKey()
   );
-  if (!res.allowed) {
-    return false;
-  }
-  if (res.nextWallet !== state.progress.pointsWallet) {
+  if (res.allowed && res.nextWallet !== state.progress.pointsWallet) {
     const nextProgress: UserProgress = {
       ...state.progress,
       pointsWallet: res.nextWallet,
@@ -581,7 +578,17 @@ export function handleConsumeFeature(params: {
     setState({ progress: nextProgress });
     scheduleSaveProgress(nextProgress);
   }
-  return true;
+  return res;
+}
+
+export function handleConsumeFeature(params: {
+  feature: 'ai_hint' | 'game_review' | 'puzzle_hint';
+  gameFingerprint?: string;
+  isExemptFree?: boolean;
+  exemptReason?: string;
+  customTitle?: string;
+}): boolean {
+  return handleConsumeFeatureDetailed(params).allowed;
 }
 
 export function handleCompletePlayMatch(plyCount: number): void {

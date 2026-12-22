@@ -114,7 +114,11 @@ export const PlayOverlays: React.FC<PlayOverlaysProps> = ({
                 type="button"
                 disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)}
                 onClick={onStepPrev}
-                className="min-h-[42px] rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
+                className={`min-h-[42px] rounded-xl text-xs font-medium flex items-center justify-center gap-1 ${
+                  guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)
+                    ? 'xq-btn-disabled'
+                    : 'xq-btn-secondary cursor-pointer'
+                }`}
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>上一步</span>
@@ -128,7 +132,14 @@ export const PlayOverlays: React.FC<PlayOverlaysProps> = ({
                     : activePly >= moves.length)
                 }
                 onClick={onStepNext}
-                className="min-h-[42px] rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
+                className={`min-h-[42px] rounded-xl text-xs font-medium flex items-center justify-center gap-1 ${
+                  guidedActive ||
+                  (sandboxBranch
+                    ? sandboxBranch.activePly >= sandboxBranch.moves.length
+                    : activePly >= moves.length)
+                    ? 'xq-btn-disabled'
+                    : 'xq-btn-secondary cursor-pointer'
+                }`}
               >
                 <span>下一步</span>
                 <ChevronRight className="w-4 h-4" />
