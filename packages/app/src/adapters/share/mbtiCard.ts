@@ -216,9 +216,11 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.fillStyle = '#736859';
   ctx.font = 'normal 15px "PingFang SC", sans-serif';
   ctx.fillText(
-    params.gamesSampled > 0
+    params.gamesSampled >= 3
       ? `历 ${params.gamesSampled} 局有效实战 · 随对弈实时演化`
-      : '情景快测初版 · 下满有效对局即自动演化',
+      : params.gamesSampled > 0
+      ? `实战校准中 ${params.gamesSampled}/3 局 · 随对弈演化`
+      : '情景初测 · 实战 3 局见真章',
     140,
     120
   );

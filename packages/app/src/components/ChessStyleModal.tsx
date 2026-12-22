@@ -13,6 +13,7 @@ import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import { ChessStyleProfile, RankProfile } from '@xiangqix/core';
 import { trackShareOutbound } from '@/adapters/shareAnalytics';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
+import { setActiveTab } from '@/store/appStore';
 import { BottomSheetModal } from './ui';
 
 interface ChessStyleModalProps {
@@ -21,6 +22,7 @@ interface ChessStyleModalProps {
   styleProfile: ChessStyleProfile;
   rankProfile: RankProfile;
   onUpdateStyleProfile: (next: ChessStyleProfile) => void;
+  onStartCalibrationPlay?: () => void;
   onClose: () => void;
 }
 
@@ -30,9 +32,14 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
   styleProfile,
   rankProfile,
   onUpdateStyleProfile,
+  onStartCalibrationPlay,
   onClose,
 }) => {
-  const needsColdStartQuiz = !styleProfile.quizCompleted && styleProfile.gamesSampled < 3;
+  const CALIBRATION_TARGET_GAMES = 3;
+  const gamesSampled = styleProfile.gamesSampled || 0;
+  const remainingCalibrationGames = Math.max(0, CALIBRATION_TARGET_GAMES - gamesSampled);
+  const isCalibrated = remainingCalibrationGames === 0;
+  const needsColdStartQuiz = !styleProfile.quizCompleted && gamesSampled < CALIBRATION_TARGET_GAMES;
   const [mode, setMode] = useState<'profile' | 'quiz'>(needsColdStartQuiz ? 'quiz' : 'profile');
   const [quizIndex, setQuizIndex] = useState(0);
   const [selectedOptions, setSelectedOptions] = useState<MbtiQuizOption[]>([]);
@@ -65,7 +72,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
       return;
     }
     setActiveWeappSharePayload({
-      title: `我是「${archetype.title}」(${archetype.code})，测测咱俩是搭档还是天敌？`,
+      title: `我是「${archetype.title}」(${archetype.code})，测测咱俩是知音还是劲敌？`,
       path: `/pages/index/index?mbti=${encodeURIComponent(archetype.code)}`,
       source: 'mbti_card',
     });
@@ -73,6 +80,15 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
       setActiveWeappSharePayload(null);
     };
   }, [open, mode, archetype.title, archetype.code]);
+
+  const handleStartCalibrationPlay = () => {
+    onClose();
+    if (onStartCalibrationPlay) {
+      onStartCalibrationPlay();
+    } else {
+      setActiveTab('play');
+    }
+  };
 
   const startQuiz = () => {
     setQuizIndex(0);
@@ -90,7 +106,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
       const updated = applyQuizAnswersToProfile(styleProfile, nextList);
       onUpdateStyleProfile(updated);
       setMode('profile');
-      setShareNote('已为你生成专属棋风人格画像！随着对弈还会持续动态进化。');
+      setShareNote('初版棋风画像已生成！再下几局有效实战，画像会自动校准得更准。');
     }
   };
 
@@ -105,6 +121,9 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
         title: archetype.title,
         badge: archetype.badge,
         tagline: archetype.tagline,
+        verse: archetype.verse,
+        pieceChar: archetype.pieceChar,
+        classicEcho: archetype.classicEcho,
         description: archetype.description,
         strength: archetype.strength,
         blindspot: archetype.blindspot,
@@ -164,7 +183,7 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
     <BottomSheetModal
       open={open}
       onClose={onClose}
-      title="棋风 MBTI 人格画像"
+      title="棋风画像"
       closeLabel="关闭棋风画像"
       maxWidthClass="sm:max-w-lg"
       titleIcon={<Compass className="w-5 h-5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />}
@@ -182,11 +201,11 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
               <span className="font-semibold xq-text-primary">
                 棋友的棋风是「{inviterArchetype.title}」({inviterArchetype.code})
               </span>
-              <span className="xq-text-secondary"> · 答完 5 题，看看你俩是最佳拍档还是宿命天敌</span>
+              <span className="xq-text-secondary"> · 答完 5 题，看看你俩是棋逢知音还是宿命劲敌</span>
             </div>
           )}
           <div className="flex items-center justify-between text-xs xq-text-muted">
-            <span>情景快测 · 30 秒解锁你的象棋人格</span>
+            <span>情景初测 · 15 秒测出你的棋风轮廓</span>
             <span className="font-mono-tabular font-semibold xq-text-primary">
               {quizIndex + 1} / {MBTI_QUIZ_SCENARIOS.length}
             </span>
@@ -294,9 +313,11 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
                 <div className="text-xs xq-text-muted">
                   {archetype.badge}
                   {' · '}
-                  {styleProfile.gamesSampled > 0
-                    ? `已融合 ${styleProfile.gamesSampled} 局实战`
-                    : '情景快测结果'}
+                  {isCalibrated
+                    ? `历 ${gamesSampled} 局实战 · 随对弈演化`
+                    : gamesSampled > 0
+                      ? `实战校准中 ${gamesSampled}/${CALIBRATION_TARGET_GAMES} 局`
+                      : '情景初测 · 实战 3 局见真章'}
                 </div>
                 <h3 className="text-2xl font-bold font-serif-sc xq-text-primary mt-1">
                   {archetype.title}
@@ -345,14 +366,14 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
             <div>
               <div className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--xq-accent-jade)' }}>
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>杀手锏</span>
+                <span>所长</span>
               </div>
               <p className="xq-text-secondary mt-1 leading-relaxed">{archetype.strength}</p>
             </div>
             <div className="pt-2.5 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
               <div className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--xq-accent-amber)' }}>
                 <Swords className="w-3.5 h-3.5" />
-                <span>易踩坑点</span>
+                <span>宜戒</span>
               </div>
               <p className="xq-text-secondary mt-1 leading-relaxed">{archetype.blindspot}</p>
             </div>
@@ -361,19 +382,63 @@ export const ChessStyleModal: React.FC<ChessStyleModalProps> = ({
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               <div>
-                <div className="text-xs xq-text-muted">最佳搭档棋风</div>
+                <div className="text-xs xq-text-muted">棋逢知音</div>
                 <div className="font-serif-sc font-bold mt-0.5" style={{ color: 'var(--xq-accent-jade)' }}>
                   {archetype.soulmate}
                 </div>
               </div>
               <div>
-                <div className="text-xs xq-text-muted">宿命天敌棋风</div>
+                <div className="text-xs xq-text-muted">宿命劲敌</div>
                 <div className="font-serif-sc font-bold mt-0.5" style={{ color: 'var(--xq-eval-red)' }}>
                   {archetype.nemesis}
                 </div>
               </div>
             </div>
           </div>
+
+          {!isCalibrated && (
+            <div
+              className="p-3.5 rounded-2xl border flex items-center justify-between gap-3"
+              style={{
+                backgroundColor: 'var(--xq-gold-soft-bg)',
+                borderColor: 'var(--xq-gold-border)',
+              }}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold xq-text-primary">
+                    {gamesSampled === 0
+                      ? '纸上初测 · 实战 3 局见真章'
+                      : `实战校准进度 ${gamesSampled}/${CALIBRATION_TARGET_GAMES} 局`}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {[0, 1, 2].map((dot) => (
+                      <span
+                        key={dot}
+                        className="w-1.5 h-1.5 rounded-full"
+                        style={{
+                          backgroundColor:
+                            dot < gamesSampled ? 'var(--xq-accent-jade)' : 'var(--xq-border-subtle)',
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <p className="text-xs xq-text-secondary mt-1 leading-relaxed">
+                  {gamesSampled === 0
+                    ? '问答只是初步轮廓，下满 3 局有效对弈（≥10手）后自动校准出真实棋风。'
+                    : `再下 ${remainingCalibrationGames} 局有效对弈，海报即升级为正式实战落款。`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleStartCalibrationPlay}
+                className="shrink-0 min-h-[38px] px-3 rounded-xl xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                去下一局校准
+              </button>
+            </div>
+          )}
 
           {shareNote && (
             <div
