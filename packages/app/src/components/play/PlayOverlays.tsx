@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import {
-  BookmarkPlus,
+  Star,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -26,6 +26,7 @@ export interface PlayOverlaysProps {
   sandboxBranch: SandboxBranch | null;
   canTransferToStudy: boolean;
   onTransferToStudyClick: () => void;
+  isStarred?: boolean;
   onSaveToArchive: () => void;
   onStepPrev: () => void;
   onStepNext: () => void;
@@ -47,6 +48,7 @@ export const PlayOverlays: React.FC<PlayOverlaysProps> = ({
   sandboxBranch,
   canTransferToStudy,
   onTransferToStudyClick,
+  isStarred = false,
   onSaveToArchive,
   onStepPrev,
   onStepNext,
@@ -95,8 +97,12 @@ export const PlayOverlays: React.FC<PlayOverlaysProps> = ({
               onClick={onSaveToArchive}
               className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <BookmarkPlus className="w-3.5 h-3.5" />
-              <span>收藏</span>
+              <Star
+                className="w-3.5 h-3.5"
+                fill={isStarred ? 'currentColor' : 'none'}
+                style={isStarred ? { color: 'var(--xq-accent-gold)' } : undefined}
+              />
+              <span>{isStarred ? '已收藏' : '收藏'}</span>
             </button>
           </div>
         }

@@ -663,6 +663,19 @@ function findDuplicateSavedGameIndex(
   });
 }
 
+export function findSavedGameMatch(
+  games: SavedGameItem[],
+  candidate: {
+    cloudCatalogId?: string;
+    baseFen: string;
+    movesIccs: string[];
+    pgnText?: string;
+  }
+): SavedGameItem | null {
+  const idx = findDuplicateSavedGameIndex(games, candidate);
+  return idx >= 0 ? games[idx] : null;
+}
+
 export function handleSaveGame(payload: {
   title: string;
   source?: SavedGameItem['source'];

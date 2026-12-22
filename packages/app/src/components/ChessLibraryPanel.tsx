@@ -1454,11 +1454,11 @@ export const ChessLibraryPanel: React.FC<ChessLibraryPanelProps> = ({
                           >
                             <Star
                               className="w-4 h-4"
+                              fill={row.starred ? 'currentColor' : 'none'}
                               style={{
                                 color: row.starred
                                   ? 'var(--xq-accent-gold)'
                                   : 'var(--xq-text-muted)',
-                                fill: row.starred ? 'var(--xq-accent-gold)' : 'none',
                               }}
                             />
                           </button>

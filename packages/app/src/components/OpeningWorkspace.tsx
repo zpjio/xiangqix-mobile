@@ -1,4 +1,5 @@
 import { showWeappToast } from '@/adapters/taroAdapter';
+import { findSavedGameMatch } from '@/store/appStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
@@ -2016,9 +2017,24 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           setCommentDraft(activeMove.comment || '');
           setCommentEditorOpen(true);
         }}
+        isStarred={Boolean(
+          findSavedGameMatch(progress.savedGames, {
+            baseFen,
+            movesIccs: moves.map((m) => m.iccs),
+          })?.starred
+        )}
         onSaveToFavorites={
           onSaveGame
             ? () => {
+                const matched = findSavedGameMatch(progress.savedGames, {
+                  baseFen,
+                  movesIccs: moves.map((m) => m.iccs),
+                });
+                if (matched?.starred && onToggleStarSavedGame) {
+                  onToggleStarSavedGame(matched.id);
+                  showNotice('已取消收藏');
+                  return;
+                }
                 const resolvedTitle =
                   studyTitle === '自由拆棋与定式推演' && bookLookup.currentOpening
                     ? `拆棋 · ${bookLookup.currentOpening.name}`
@@ -2030,6 +2046,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   movesIccs: moves.map((m) => m.iccs),
                   redName,
                   blackName,
+                  starred: true,
                   pgnText: serializeStudyBranchesToPgn({
                     title: resolvedTitle,
                     redName,
@@ -2040,8 +2057,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 });
                 showNotice(
                   branches.length > 1
-                    ? `已连同 ${branches.length} 条分支与批注存入「我的收藏」`
-                    : '已连同拆棋批注保存至「棋谱档案库」'
+                    ? `已连同 ${branches.length} 条分支与批注加入「我的收藏」`
+                    : '已加入「我的收藏」'
                 );
               }
             : undefined

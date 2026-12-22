@@ -2,7 +2,7 @@ import React from 'react';
 import {
   ArrowUpDown,
   Award,
-  BookmarkPlus,
+  Star,
   FlipHorizontal,
   MessageSquarePlus,
   Monitor,
@@ -25,6 +25,7 @@ export interface OpeningMoreToolsSheetProps {
   hasActiveMove: boolean;
   hasActiveMoveComment: boolean;
   onEditComment: () => void;
+  isStarred?: boolean;
   onSaveToFavorites?: () => void;
   onResetStandard: () => void;
   canExportKillPoster: boolean;
@@ -48,6 +49,7 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
   hasActiveMove,
   hasActiveMoveComment,
   onEditComment,
+  isStarred = false,
   onSaveToFavorites,
   onResetStandard,
   canExportKillPoster,
@@ -134,8 +136,12 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
             onClick={bind(onSaveToFavorites)}
             className={`${actionClass} xq-btn-secondary font-medium`}
           >
-            <BookmarkPlus className="w-4 h-4 shrink-0" />
-            <span>保存至我的收藏</span>
+            <Star
+              className="w-4 h-4 shrink-0"
+              fill={isStarred ? 'currentColor' : 'none'}
+              style={isStarred ? { color: 'var(--xq-accent-gold)' } : undefined}
+            />
+            <span>{isStarred ? '已收藏' : '收藏至我的收藏'}</span>
           </button>
         )}
 

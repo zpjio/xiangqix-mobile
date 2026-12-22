@@ -2,7 +2,7 @@ import React from 'react';
 import {
   ArrowUpDown,
   BookOpen,
-  BookmarkPlus,
+  Star,
   Copy,
   Flag,
   Handshake,
@@ -28,6 +28,7 @@ export interface PlayMoreActionsSheetProps {
   movesLength: number;
   onOpenMoveSheet: () => void;
   onToggleFlip: () => void;
+  isStarred?: boolean;
   onSaveToArchive: () => void;
   onCopyNotation: () => void;
   isExportingReport: boolean;
@@ -57,6 +58,7 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
   movesLength,
   onOpenMoveSheet,
   onToggleFlip,
+  isStarred = false,
   onSaveToArchive,
   onCopyNotation,
   isExportingReport,
@@ -149,8 +151,12 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
               }}
               className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <BookmarkPlus className="w-4 h-4 shrink-0" />
-              <span>收藏本局</span>
+              <Star
+                className="w-4 h-4 shrink-0"
+                fill={isStarred ? 'currentColor' : 'none'}
+                style={isStarred ? { color: 'var(--xq-accent-gold)' } : undefined}
+              />
+              <span>{isStarred ? '已收藏' : '收藏本局'}</span>
             </button>
             <button
               type="button"

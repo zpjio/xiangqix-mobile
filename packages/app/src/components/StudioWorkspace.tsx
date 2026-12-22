@@ -21,6 +21,7 @@ import {
   Play,
   QrCode,
   RotateCcw,
+  Star,
   Swords,
   X,
 } from 'lucide-react';
@@ -67,6 +68,7 @@ import {
   STANDARD_FEN,
   validateSetupPosition,
 } from '@xiangqix/core';
+import { findSavedGameMatch } from '@/store/appStore';
 import { ChessLibraryPanel } from './ChessLibraryPanel';
 import { DesktopHandoffPayload } from './DesktopHandoffModal';
 import { BoardActionDock, BoardStageHeader, BottomSheetModal, SegmentedTabs } from './ui';
@@ -318,6 +320,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
   const setupValidation = useMemo(() => validateSetupPosition(setupBoard, setupTurn), [setupBoard, setupTurn]);
   const setupFen = useMemo(() => serializeFen(setupBoard, setupTurn, 0, 1), [setupBoard, setupTurn]);
+  const matchedSetupSaved = useMemo(
+    () => findSavedGameMatch(progress.savedGames, { baseFen: setupFen, movesIccs: [] }),
+    [progress.savedGames, setupFen]
+  );
+  const isSetupStarred = Boolean(matchedSetupSaved?.starred);
 
   useEffect(() => {
     if (!setupRejectNotice) return;
@@ -1122,6 +1129,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   aria-disabled={!setupValidation.valid}
                   onClick={() => {
                     if (!guardValidSetup('收藏局面')) return;
+                    if (matchedSetupSaved?.starred && onToggleStarSavedGame) {
+                      onToggleStarSavedGame(matchedSetupSaved.id);
+                      setSetupHint('已取消收藏');
+                      return;
+                    }
                     onSaveToArchive({
                       title: `自摆局面 · ${setupTurn === 'red' ? '红先' : '黑先'}`,
                       source: 'studio',
@@ -1129,14 +1141,20 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       movesIccs: [],
                       redName: '自摆·红',
                       blackName: '自摆·黑',
+                      starred: true,
                     });
-                    setSetupHint('已存入收藏谱库');
+                    setSetupHint('已加入「我的收藏」');
                   }}
-                  className={`min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
                     !setupValidation.valid ? 'opacity-45' : ''
                   }`}
                 >
-                  收藏
+                  <Star
+                    className="w-3.5 h-3.5 shrink-0"
+                    fill={isSetupStarred ? 'currentColor' : 'none'}
+                    style={isSetupStarred ? { color: 'var(--xq-accent-gold)' } : undefined}
+                  />
+                  <span>{isSetupStarred ? '已收藏' : '收藏'}</span>
                 </button>
                 <button
                   type="button"
@@ -1449,7 +1467,12 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   type="button"
                   aria-disabled={!setupValidation.valid}
                   onClick={() => {
-                    if (!guardValidSetup('存入收藏')) return;
+                    if (!guardValidSetup('收藏局面')) return;
+                    if (matchedSetupSaved?.starred && onToggleStarSavedGame) {
+                      onToggleStarSavedGame(matchedSetupSaved.id);
+                      setSetupHint('已取消收藏');
+                      return;
+                    }
                     onSaveToArchive({
                       title: `自摆局面 · ${setupTurn === 'red' ? '红先' : '黑先'}`,
                       source: 'studio',
@@ -1457,15 +1480,20 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       movesIccs: [],
                       redName: '自摆·红',
                       blackName: '自摆·黑',
+                      starred: true,
                     });
-                    setSetupHint('已存入「收藏谱库」');
+                    setSetupHint('已加入「我的收藏」');
                   }}
                   className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                     !setupValidation.valid ? 'opacity-45' : ''
                   }`}
                 >
-                  <BookmarkPlus className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-                  <span>存入收藏</span>
+                  <Star
+                    className="w-4 h-4 shrink-0"
+                    fill={isSetupStarred ? 'currentColor' : 'none'}
+                    style={{ color: isSetupStarred ? 'var(--xq-accent-gold)' : 'var(--xq-accent-jade)' }}
+                  />
+                  <span>{isSetupStarred ? '已收藏' : '收藏局面'}</span>
                 </button>
               </div>
             </div>

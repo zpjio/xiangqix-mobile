@@ -5,7 +5,7 @@ import {
   AlertTriangle,
   ArrowUpDown,
   Award,
-  BookmarkPlus,
+  Star,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -125,6 +125,7 @@ import {
   TapConfirmBanner,
 } from './play/PlayStatusBanners';
 import { copyTextCrossPlatform, showWeappToast } from '@/adapters/taroAdapter';
+import { findSavedGameMatch, handleToggleStarSavedGame } from '@/store/appStore';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from '@/components/board/XiangqiBoard';
 
 export interface ExternalLoadPayload {
@@ -182,6 +183,7 @@ interface PlayWorkspaceProps {
     movesIccs: string[];
     redName: string;
     blackName: string;
+    starred?: boolean;
   }) => void;
   onTransferToStudy?: (payload: {
     baseFen: string;
@@ -228,6 +230,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   onOpenMistakeBook,
 }) => {
   const isLoggedIn = useAppStoreSelector((s) => s.accountSession.isLoggedIn);
+  const savedGames = useAppStoreSelector((s) => s.progress.savedGames);
   const currentRankInfo = useMemo(() => getRankForElo(rankProfile.elo), [rankProfile.elo]);
   const autoMatchEnabled = prefs.autoMatchAiDifficulty !== false;
   const matchedDifficulty = currentRankInfo.current.recommendedDifficulty;
@@ -2364,21 +2367,32 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     );
   };
 
-  const lastSavedArchiveSigRef = useRef<string | null>(null);
+  const matchedSavedGame = useMemo(
+    () =>
+      findSavedGameMatch(savedGames, {
+        baseFen,
+        movesIccs: moves.map((m) => m.iccs),
+      }),
+    [savedGames, baseFen, moves]
+  );
+  const isCurrentGameStarred = Boolean(matchedSavedGame?.starred);
 
   const handleSaveToArchive = () => {
+    if (matchedSavedGame?.starred) {
+      handleToggleStarSavedGame(matchedSavedGame.id);
+      showToast('已取消收藏');
+      return;
+    }
     const movesIccs = moves.map((m) => m.iccs);
-    const sig = `${baseFen.trim()}|${movesIccs.join(',')}`;
-    const alreadySaved = lastSavedArchiveSigRef.current === sig;
     onSaveGame({
       title: `${redName} 对 ${blackName}（${moves.length}手）`,
       baseFen,
       movesIccs,
       redName,
       blackName,
+      starred: true,
     });
-    lastSavedArchiveSigRef.current = sig;
-    showToast(alreadySaved ? '本局已在棋谱档案库中' : '已收藏至棋谱档案库');
+    showToast('已加入「我的收藏」');
   };
 
   // 错题本收集
@@ -3006,8 +3020,12 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 onClick={handleSaveToArchive}
                 className="min-h-[46px] rounded-xl xq-btn-secondary flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
               >
-                <BookmarkPlus className="w-4 h-4 shrink-0" />
-                <span>收藏本局</span>
+                <Star
+                  className="w-4 h-4 shrink-0"
+                  fill={isCurrentGameStarred ? 'currentColor' : 'none'}
+                  style={isCurrentGameStarred ? { color: 'var(--xq-accent-gold)' } : undefined}
+                />
+                <span>{isCurrentGameStarred ? '已收藏' : '收藏本局'}</span>
               </button>
             )}
 
@@ -3024,8 +3042,12 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               onClick={handleSaveToArchive}
               className="hidden lg:flex min-h-[46px] rounded-xl xq-btn-secondary items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
             >
-              <BookmarkPlus className="w-4 h-4 shrink-0" />
-              <span>收藏本局</span>
+              <Star
+                className="w-4 h-4 shrink-0"
+                fill={isCurrentGameStarred ? 'currentColor' : 'none'}
+                style={isCurrentGameStarred ? { color: 'var(--xq-accent-gold)' } : undefined}
+              />
+              <span>{isCurrentGameStarred ? '已收藏' : '收藏本局'}</span>
             </button>
 
             <button
@@ -3372,6 +3394,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         movesLength={moves.length}
         onOpenMoveSheet={() => setMobileSheetOpen(true)}
         onToggleFlip={() => setFlipped((f) => !f)}
+        isStarred={isCurrentGameStarred}
         onSaveToArchive={handleSaveToArchive}
         onCopyNotation={() => void handleCopyNotation()}
         isExportingReport={isExportingReport}
@@ -3415,6 +3438,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             autoRunReview: moves.length >= 2,
           });
         }}
+        isStarred={isCurrentGameStarred}
         onSaveToArchive={handleSaveToArchive}
         onStepPrev={() => {
           setPendingTapTarget(null);
