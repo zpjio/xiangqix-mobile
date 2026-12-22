@@ -1,5 +1,7 @@
 import React from 'react';
 import {
+  BarChart3,
+  BookMarked,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -10,11 +12,14 @@ import {
 
 const IS_WEAPP = process.env.TARO_ENV === 'weapp';
 
+export type OpeningPrimaryKind = 'library' | 'review' | 'report';
+
 export interface OpeningMobileStepBarProps {
   activePly: number;
   movesLength: number;
   isReviewing: boolean;
-  hasBestMove: boolean;
+  hasBestMove?: boolean;
+  primaryKind?: OpeningPrimaryKind;
   primaryLabel: string;
   primaryDisabled: boolean;
   onPrev: () => void;
@@ -26,13 +31,13 @@ export interface OpeningMobileStepBarProps {
 }
 
 /**
- * 移动端 4 键拇指栏（≥46px：上步 · 下步 · 失着即练/复盘 · 更多），支持长按连续步进。
+ * 移动端 4 键拇指栏（≥46px：上步 · 下步 · 棋谱库/全盘分析/复盘报告 · 更多），支持长按连续步进。
  */
 export const OpeningMobileStepBar: React.FC<OpeningMobileStepBarProps> = ({
   activePly,
   movesLength,
   isReviewing,
-  hasBestMove,
+  primaryKind = 'review',
   primaryLabel,
   primaryDisabled,
   onPrev,
@@ -58,6 +63,13 @@ export const OpeningMobileStepBar: React.FC<OpeningMobileStepBarProps> = ({
   const baseClass =
     'min-h-[46px] rounded-xl flex items-center justify-center gap-1 text-[12.5px] whitespace-nowrap cursor-pointer';
 
+  const PrimaryIcon =
+    primaryKind === 'library'
+      ? BookMarked
+      : primaryKind === 'report'
+      ? BarChart3
+      : Sparkles;
+
   return (
     <div className="lg:hidden xq-board-stage grid grid-cols-4 gap-1.5">
       <button
@@ -82,12 +94,12 @@ export const OpeningMobileStepBar: React.FC<OpeningMobileStepBarProps> = ({
       </button>
       <button
         type="button"
-        disabled={primaryDisabled || isReviewing || (movesLength === 0 && !hasBestMove)}
+        disabled={primaryDisabled || isReviewing}
         onClick={onPrimary}
         className={`${baseClass} xq-btn-primary font-bold disabled:opacity-40`}
       >
-        <Sparkles className="w-3.5 h-3.5 shrink-0" />
-        <span>{isReviewing ? '复盘中' : primaryLabel}</span>
+        <PrimaryIcon className="w-3.5 h-3.5 shrink-0" />
+        <span>{isReviewing ? '分析中' : primaryLabel}</span>
       </button>
       <button
         type="button"
@@ -154,7 +166,7 @@ export const OpeningDesktopStepBar: React.FC<OpeningDesktopStepBarProps> = ({
         className={`${baseClass} xq-btn-primary font-semibold disabled:opacity-40`}
       >
         <Sparkles className="w-4 h-4" />
-        <span>{isReviewing ? '扫描中' : '全盘复盘'}</span>
+        <span>{isReviewing ? '分析中' : '全盘分析'}</span>
       </button>
       <button type="button" onClick={onOpenMore} className={`${baseClass} xq-btn-secondary font-medium`}>
         <MoreHorizontal className="w-4 h-4" />

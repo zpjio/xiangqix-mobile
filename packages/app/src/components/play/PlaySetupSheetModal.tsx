@@ -221,7 +221,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                         >
                           <div className="text-[13px] leading-tight whitespace-nowrap">{profile.shortName}</div>
                           <div
-                            className={`text-[11px] mt-0.5 font-mono-tabular whitespace-nowrap ${
+                            className={`text-xs mt-0.5 font-mono-tabular whitespace-nowrap ${
                               active ? 'opacity-90' : 'xq-text-muted'
                             }`}
                           >
@@ -315,7 +315,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
         {/* 吸底主操作按钮 */}
         <div
           className="sticky bottom-0 pt-2 pb-0.5 -mx-1 px-1"
-          style={{ backgroundColor: 'var(--xq-bg-float, var(--xq-bg-panel))' }}
+          style={{ backgroundColor: 'var(--xq-bg-elevated)' }}
         >
           <button
             type="button"
