@@ -44,7 +44,7 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 30px "Noto Serif SC", "Songti SC", serif';
-  ctx.fillText('象棋X · 我的棋风 MBTI 人格卡', 128, 82);
+  ctx.fillText('我的象棋棋风名片', 128, 82);
 
   ctx.fillStyle = '#6C6254';
   ctx.font = 'normal 18px "JetBrains Mono", monospace';
@@ -218,7 +218,7 @@ export async function shareOrDownloadMbtiCard(params: {
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 25px "Noto Serif SC", serif';
   ctx.fillText(
-    usedSunCode ? '微信长按小程序码 · 测测你的棋风' : '扫码体验象棋X · 测测你的棋风',
+    usedSunCode ? '长按识别 · 测测你的棋风' : '扫码测测你的棋风',
     274,
     footY + 74,
     W - 320
@@ -235,6 +235,6 @@ export async function shareOrDownloadMbtiCard(params: {
   return exportCanvasCompat(
     canvas,
     `xiangqix-mbti-${params.code}.png`,
-    `我的象棋X棋风：${params.title} (${params.code})`
+    `我的象棋棋风：${params.title} (${params.code})`
   );
 }

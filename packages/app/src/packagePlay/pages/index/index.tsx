@@ -37,12 +37,12 @@ export default function PackagePlayPage() {
     const active = getActiveWeappSharePayload();
     if (active) return active;
     return {
-      title: '象棋X · 实战对弈与段位定级',
+      title: '来下一盘象棋切磋一下？',
       path: '/pages/index/index',
     };
   });
 
-  useShareTimeline(() => getActiveWeappTimelineShare('象棋X · 实战对弈与段位定级'));
+  useShareTimeline(() => getActiveWeappTimelineShare('来下一盘象棋切磋一下？'));
 
   return (
     <TabPageShell pageTab="play">

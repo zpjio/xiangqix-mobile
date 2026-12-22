@@ -50,6 +50,32 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
   roundRectPath(ctx, 24, 24, W - 48, H - 48, 24);
   ctx.stroke();
 
+  // 预计算复盘精准度与回合数，用于生成自然、有亮点的战报标题
+  const reviewed = payload.moves.filter((m) => m.quality !== undefined);
+  const calcOverall = (camp: 'red' | 'black') => {
+    const list = reviewed.filter((m) => m.camp === camp);
+    if (list.length === 0) return null;
+    const avgLoss = list.reduce((acc, m) => acc + Math.min(350, Math.max(0, -(m.deltaCp ?? 0))), 0) / list.length;
+    return Math.max(25, Math.min(99, Math.round(100 - avgLoss * 0.22)));
+  };
+  const redAcc = calcOverall('red');
+  const blackAcc = calcOverall('black');
+  const headlineRounds = Math.max(1, Math.ceil(payload.moves.length / 2));
+  const reportHeadline =
+    payload.endState?.winner === 'red'
+      ? redAcc !== null
+        ? `红方 ${redAcc}% 精准度获胜`
+        : '红方获胜 · 对局战报'
+      : payload.endState?.winner === 'black'
+      ? blackAcc !== null
+        ? `黑方 ${blackAcc}% 精准度获胜`
+        : '黑方获胜 · 对局战报'
+      : payload.endState?.winner === 'draw'
+      ? '握手言和 · 对局战报'
+      : payload.moves.length > 0
+      ? `${headlineRounds} 回合精彩对局`
+      : '对局战报';
+
   // 2. 顶部象棋X 玄黑描金官方徽标 + 标题
   drawXiangqiXLogo(ctx, 52, 50, 60);
 
@@ -57,7 +83,7 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 32px "Noto Serif SC", "Songti SC", serif';
-  ctx.fillText('象棋X · 对局战报', 124, 78, W - 176);
+  ctx.fillText(reportHeadline, 124, 78, W - 176);
 
   const dateText = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
   ctx.fillStyle = '#6C6254';
@@ -159,20 +185,11 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
     );
     ctx.fillStyle = '#756A5A';
     ctx.font = '500 16px "PingFang SC", sans-serif';
-    ctx.fillText('进入「复盘本局」完成全盘分析后，战报将自动绘入完整胜率曲线与三阶段精准度', gx + 18, gy + 72, gw - 36);
+    ctx.fillText('终局盘面已定格，扫码即可接手拆解变化', gx + 18, gy + 72, gw - 36);
   }
 
   // 5. 精准度三阶段统计卡片（无复盘数据时展示实战回合与交锋统计）
   const accY = 1048;
-  const reviewed = payload.moves.filter((m) => m.quality !== undefined);
-  const calcOverall = (camp: 'red' | 'black') => {
-    const list = reviewed.filter((m) => m.camp === camp);
-    if (list.length === 0) return null;
-    const avgLoss = list.reduce((acc, m) => acc + Math.min(350, Math.max(0, -(m.deltaCp ?? 0))), 0) / list.length;
-    return Math.max(25, Math.min(99, Math.round(100 - avgLoss * 0.22)));
-  };
-  const redAcc = calcOverall('red');
-  const blackAcc = calcOverall('black');
   const phases = computePhaseAccuracy(payload.moves);
 
   const boxW = (W - 104 - 24) / 2;
@@ -241,7 +258,7 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 25px "Noto Serif SC", serif';
   ctx.fillText(
-    usedSunCode ? '微信长按小程序码 · 复盘本局' : '扫码查看本局 · 立即复盘拆招',
+    usedSunCode ? '长按识别 · 接手这盘棋试试' : '扫码看盘 · 接手这盘棋试试',
     274,
     footY + 76,
     W - 320
@@ -250,7 +267,7 @@ export async function renderBattleReportCanvas(payload: ShareCardPayload): Promi
   ctx.fillStyle = '#584F42';
   ctx.font = '500 18px "PingFang SC", sans-serif';
   ctx.fillText(
-    payload.shareToken ? '免登录查看终局棋盘与复盘拆招' : '中国象棋对弈、复盘与专项训练',
+    payload.shareToken ? '打开即看终局棋盘，一起复盘拆招' : '中国象棋对弈、复盘与残局练习',
     274,
     footY + 118,
     W - 320
