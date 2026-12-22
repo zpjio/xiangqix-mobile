@@ -61,21 +61,26 @@ const handleContextualLoginSuccess = (
 };
 
 export const GlobalOverlays: React.FC = React.memo(() => {
-  const overlay = useAppStoreSelector((s) => ({
-    theme: s.prefs.theme,
-    suite: s.prefs.boardThemeId || s.prefs.themeId,
-    isOnline: s.isOnline,
-    settingsOpen: s.settingsOpen,
-    accountDrawerOpen: s.accountDrawerOpen,
-    accountInitialSection: s.accountInitialSection,
-    loginModalOpen: s.loginModalOpen,
-    handoffPayload: s.handoffPayload,
-    prefs: s.prefs,
-    progress: s.progress,
-    accountSession: s.accountSession,
-    cloudEntitlements: s.cloudEntitlements,
-    cloudSyncError: s.cloudSyncError,
-  }));
+  const overlay = useAppStoreSelector((s) => {
+    const needAccount = s.accountDrawerOpen;
+    const needSettings = s.settingsOpen;
+    const needLogin = s.loginModalOpen;
+    return {
+      theme: s.prefs.theme,
+      suite: s.prefs.boardThemeId || s.prefs.themeId,
+      isOnline: needAccount ? s.isOnline : true,
+      settingsOpen: needSettings,
+      accountDrawerOpen: needAccount,
+      accountInitialSection: needAccount ? s.accountInitialSection : ('card' as const),
+      loginModalOpen: needLogin,
+      handoffPayload: s.handoffPayload,
+      prefs: needAccount || needSettings ? s.prefs : null,
+      progress: needAccount || needLogin ? s.progress : null,
+      accountSession: needAccount ? s.accountSession : null,
+      cloudEntitlements: needAccount ? s.cloudEntitlements : null,
+      cloudSyncError: needAccount ? s.cloudSyncError : null,
+    };
+  });
 
   const insets = getTaroSystemSafeInsets();
   const safeStyle = {
@@ -86,11 +91,11 @@ export const GlobalOverlays: React.FC = React.memo(() => {
 
   return (
     <div
-      className={`xq-root xq-overlay-root ${getAppearanceClassName(overlay.theme, overlay.suite)}`}
+      className={`xq-root xq-overlay-root ${getAppearanceClassName(overlay.theme, overlay.suite)}${insets.isLowEndDevice ? ' xq-perf-low' : ''}`}
       style={safeStyle}
     >
       <Suspense fallback={null}>
-        {overlay.accountDrawerOpen && (
+        {overlay.accountDrawerOpen && overlay.accountSession && overlay.progress && overlay.prefs && (
           <PersonalCenterDrawer
             open
             isOnline={overlay.isOnline}
@@ -133,7 +138,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           />
         )}
 
-        {overlay.settingsOpen && (
+        {overlay.settingsOpen && overlay.prefs && (
           <SettingsModal
             open
             prefs={overlay.prefs}
@@ -142,7 +147,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           />
         )}
 
-        {overlay.loginModalOpen && (
+        {overlay.loginModalOpen && overlay.progress && (
           <LoginModal
             open
             progress={overlay.progress}

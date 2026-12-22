@@ -441,6 +441,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     if (!ctx) return;
     const physW = bundle.boardCanvas.width;
     const physH = bundle.boardCanvas.height;
+    if (physW <= 0 || physH <= 0) return;
     if (canvas.width !== physW || canvas.height !== physH) {
       canvas.width = physW;
       canvas.height = physH;

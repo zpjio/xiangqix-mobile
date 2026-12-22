@@ -54,6 +54,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   const dragStartTimeRef = useRef<number>(0);
   const dragOffsetYRef = useRef<number>(0);
   const dragRafRef = useRef<number | null>(null);
+  const lastWeappDragEmitRef = useRef<{ time: number; offset: number }>({ time: 0, offset: 0 });
 
   const cancelPendingDragFrame = () => {
     if (dragRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
@@ -119,6 +120,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       dragStartTimeRef.current = Date.now();
       dragOffsetYRef.current = 0;
       if (IS_WEAPP) {
+        lastWeappDragEmitRef.current = { time: Date.now(), offset: 0 };
         setWeappIsDragging(true);
       } else {
         applyH5DragStyles(0, true);
@@ -133,7 +135,12 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
     const delta = Math.max(0, y - dragStartYRef.current);
     dragOffsetYRef.current = delta;
     if (IS_WEAPP) {
-      setWeappDragOffsetY(delta);
+      const now = Date.now();
+      const prev = lastWeappDragEmitRef.current;
+      if (now - prev.time >= 16 && Math.abs(delta - prev.offset) >= 3) {
+        lastWeappDragEmitRef.current = { time: now, offset: delta };
+        setWeappDragOffsetY(delta);
+      }
       return;
     }
     if (typeof requestAnimationFrame === 'function') {
@@ -183,12 +190,6 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       } justify-center animate-backdrop-fade ${IS_WEAPP ? '' : 'backdrop-blur-[2px]'}`}
       style={{
         backgroundColor: 'var(--xq-bg-backdrop)',
-        boxSizing: 'border-box',
-        ...(IS_WEAPP
-          ? {
-              paddingTop: 'calc(var(--xq-status-bar-top, 0px) + 52px)',
-            }
-          : {}),
         opacity: IS_WEAPP && weappDragOffsetY > 0 ? Math.max(0.25, 1 - weappDragOffsetY / 320) : 1,
         transition: IS_WEAPP && weappIsDragging ? 'none' : 'opacity 200ms ease-out',
       }}
@@ -198,7 +199,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
         ref={sheetRef}
         className={`w-full ${maxWidthClass} ${
           alignMobileCenter ? 'rounded-2xl' : 'rounded-t-3xl sm:rounded-2xl'
-        } ${IS_WEAPP ? 'max-h-full' : 'max-h-[90dvh]'} flex flex-col xq-float animate-sheet-up overflow-hidden`}
+        } max-h-[90dvh] flex flex-col xq-float animate-sheet-up overflow-hidden`}
         style={
           !alignMobileCenter
             ? {

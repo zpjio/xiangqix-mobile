@@ -9,7 +9,7 @@ import {
   BOARD_VIEW_W,
   getBoardLogicalHeight,
   getBoardOffsetY,
-} from '@/xiangqi-kit/raster';
+} from '@/xiangqi-kit/raster/boardMetrics';
 import { XiangqiBoard as CraftXiangqiBoard } from '@/xiangqi-kit/components/XiangqiBoard';
 import '@/xiangqi-kit/styles/xiangqi-kit.css';
 import type { XiangqiBoardProps } from './XiangqiBoard.types';
