@@ -73,6 +73,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
   onStartPromotionTrial,
   onApplyAndStart,
 }) => {
+  const [showDifficultyList, setShowDifficultyList] = useState(false);
   const [showMoreRules, setShowMoreRules] = useState(false);
   const activeProfile = AI_PROFILE_MAP[difficulty] ?? AI_DIFFICULTY_PROFILES[2];
   const handicapLabel = HANDICAP_OPTIONS.find(([id]) => id === handicap)?.[1] ?? '分先';
@@ -147,9 +148,9 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
           )}
         </div>
 
-        {/* 对手棋力 */}
+        {/* 对手棋力（自定义折叠下拉，兼容 H5 与小程序） */}
         {opponentMode === 'ai' && (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="text-xs font-semibold xq-text-secondary">对手棋力</div>
               <div className="flex items-center gap-2">
@@ -161,37 +162,77 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                 />
               </div>
             </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              {AI_DIFFICULTY_PROFILES.map((profile) => {
-                const active = difficulty === profile.id;
-                return (
-                  <button
-                    key={profile.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onSelectDifficulty(profile.id)}
-                    className={`min-h-[40px] py-1 px-1 rounded-xl text-center cursor-pointer transition-[background-color,border-color,opacity] ${
-                      active
-                        ? 'xq-option-selected font-semibold'
-                        : `xq-btn-secondary ${autoMatchDifficulty ? 'opacity-65' : ''}`
-                    }`}
-                  >
-                    <div className="text-[13px] leading-tight whitespace-nowrap">{profile.shortName}</div>
-                    <div
-                      className={`text-[11px] mt-0.5 font-mono-tabular whitespace-nowrap ${
-                        active ? 'opacity-90' : 'xq-text-muted'
-                      }`}
+
+            <div
+              className="rounded-xl xq-surface border overflow-hidden"
+              style={{
+                borderColor: showDifficultyList ? 'var(--xq-gold-border)' : 'var(--xq-border-subtle)',
+              }}
+            >
+              <button
+                type="button"
+                aria-expanded={showDifficultyList}
+                onClick={() => setShowDifficultyList((v) => !v)}
+                className="w-full min-h-[48px] px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+              >
+                <div className="min-w-0 flex flex-col gap-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[13px] font-semibold xq-text-primary">
+                      {activeProfile.name}
+                    </span>
+                    <span
+                      className="text-xs font-mono-tabular font-medium"
+                      style={{ color: 'var(--xq-accent-gold)' }}
                     >
-                      {profile.elo}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="text-xs xq-text-muted leading-snug">
-              <span className="font-semibold xq-text-secondary">{activeProfile.name}</span>
-              <span className="mx-1 opacity-50">·</span>
-              <span>{activeProfile.persona}</span>
+                      {activeProfile.elo}
+                    </span>
+                  </div>
+                  <div className="text-xs xq-text-muted truncate">{activeProfile.persona}</div>
+                </div>
+                {showDifficultyList ? (
+                  <ChevronUp className="w-4 h-4 xq-text-muted shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 xq-text-muted shrink-0" />
+                )}
+              </button>
+
+              {showDifficultyList && (
+                <div
+                  className="p-2.5 border-t"
+                  style={{ borderColor: 'var(--xq-border-subtle)' }}
+                >
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {AI_DIFFICULTY_PROFILES.map((profile) => {
+                      const active = difficulty === profile.id;
+                      return (
+                        <button
+                          key={profile.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            onSelectDifficulty(profile.id);
+                            setShowDifficultyList(false);
+                          }}
+                          className={`min-h-[40px] py-1 px-1 rounded-xl text-center cursor-pointer transition-[background-color,border-color,opacity] ${
+                            active
+                              ? 'xq-option-selected font-semibold'
+                              : `xq-btn-secondary ${autoMatchDifficulty ? 'opacity-65' : ''}`
+                          }`}
+                        >
+                          <div className="text-[13px] leading-tight whitespace-nowrap">{profile.shortName}</div>
+                          <div
+                            className={`text-[11px] mt-0.5 font-mono-tabular whitespace-nowrap ${
+                              active ? 'opacity-90' : 'xq-text-muted'
+                            }`}
+                          >
+                            {profile.elo}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
