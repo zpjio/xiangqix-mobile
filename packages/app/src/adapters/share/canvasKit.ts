@@ -116,7 +116,7 @@ export async function resolvePosterShareCode(
   fallbackUrl?: string
 ): Promise<ResolvedPosterShareCode> {
   const isWeapp = process.env.TARO_ENV === 'weapp';
-  const safeFallback = (fallbackUrl || '').trim() || 'https://xiangqix.com';
+  const safeFallback = (fallbackUrl || '').trim() || 'https://app.xiangqix.com';
   let shortUrl: string | null = null;
   let sunCodeUrl: string | null = null;
 

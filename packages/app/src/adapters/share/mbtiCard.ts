@@ -202,7 +202,7 @@ export async function shareOrDownloadMbtiCard(params: {
     process.env.TARO_ENV === 'weapp'
       ? `XQX1_MBTI_${params.code.replace(/[^A-Za-z0-9_-]/g, '') || 'STYLE'}`
       : undefined;
-  const resolvedCode = await resolvePosterShareCode(mbtiShareToken, 'https://xiangqix.com');
+  const resolvedCode = await resolvePosterShareCode(mbtiShareToken, 'https://app.xiangqix.com');
   const usedSunCode = await drawPosterCodeBox(canvas, ctx, {
     qrUrl: resolvedCode.qrUrl,
     qrImageDataUrl: resolvedCode.sunCodeUrl,
@@ -213,24 +213,34 @@ export async function shareOrDownloadMbtiCard(params: {
     light: '#FAF6EE',
   });
 
+  const codePrefix = params.code.trim().toUpperCase().slice(0, 2);
+  const styleVerse =
+    codePrefix === 'AT'
+      ? '「其疾如风，侵略如火，落子惊雷」'
+      : codePrefix === 'AS'
+      ? '「大军压境，步步为营定河山」'
+      : codePrefix === 'DT'
+      ? '「静若处子，动如脱兔，后发制人」'
+      : '「不动如山，滴水不漏化千钧」';
+
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#2D2821';
   ctx.font = 'bold 25px "Noto Serif SC", serif';
   ctx.fillText(
-    usedSunCode ? '长按识别 · 测测你的棋风' : '扫码测测你的棋风',
+    usedSunCode ? '长按识别 · 识君棋风' : '扫码入局 · 识君棋风',
     274,
     footY + 74,
     W - 320
   );
 
   ctx.fillStyle = '#584F42';
-  ctx.font = 'normal 18px "PingFang SC", sans-serif';
-  ctx.fillText('对弈自动生成专属棋风画像与复盘报告', 274, footY + 116, W - 320);
+  ctx.font = '500 18px "Noto Serif SC", "PingFang SC", serif';
+  ctx.fillText(styleVerse, 274, footY + 116, W - 320);
 
   ctx.fillStyle = '#9A6316';
   ctx.font = 'bold 17px "Noto Serif SC", serif';
-  ctx.fillText('象棋X · 中国象棋', 274, footY + 160);
+  ctx.fillText('象棋X · 棋如其人', 274, footY + 160);
 
   return exportCanvasCompat(
     canvas,

@@ -85,8 +85,8 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.fillText(mainTitle, 118, 76, W - 168);
 
   ctx.fillStyle = params.mystery ? '#9E2623' : '#6C6254';
-  ctx.font = '600 18px "PingFang SC", sans-serif';
-  ctx.fillText(params.mystery ? '答案已隐藏 · 扫码独立推演破局' : params.subtitle, 118, 104, W - 168);
+  ctx.font = '600 18px "Noto Serif SC", "PingFang SC", serif';
+  ctx.fillText(params.mystery ? '藏招待解 · 扫码独立破局' : params.subtitle, 118, 104, W - 168);
 
   await drawMiniBoardForPoster(
     ctx,
@@ -124,31 +124,33 @@ export async function shareOrDownloadDuelPoster(params: {
   ctx.font = 'bold 26px "Noto Serif SC", serif';
   const duelCta = params.mystery
     ? usedSunCode
-      ? '长按识别 · 挑战这道残局'
-      : '扫码挑战这道残局'
+      ? '长按识别 · 请君破局'
+      : '扫码入局 · 请君破局'
     : usedSunCode
-    ? '长按识别 · 打开这盘棋'
-    : '扫码打开这盘棋';
+    ? '长按识别 · 移步纹枰'
+    : '扫码入局 · 移步纹枰';
   ctx.fillText(duelCta, 320, footY + 78, W - 360);
 
   ctx.fillStyle = '#584F42';
-  ctx.font = '500 18px "PingFang SC", sans-serif';
+  ctx.font = '500 18px "Noto Serif SC", "PingFang SC", serif';
   if (params.mystery) {
-    const teaser = params.hintIdea ? `提示：${params.hintIdea.slice(0, 34)}${params.hintIdea.length > 34 ? '…' : ''}` : '不露参考着法 · 独立破局自测';
+    const teaser = params.hintIdea
+      ? `破局锦囊：${params.hintIdea.slice(0, 30)}${params.hintIdea.length > 30 ? '…' : ''}`
+      : '「山重水复疑无路，一着惊天破迷津」';
     ctx.fillText(teaser, 320, footY + 122, W - 360);
   } else {
-    ctx.fillText('点开直接摆盘，一起研究这手棋', 320, footY + 122, W - 360);
+    ctx.fillText('「局中有局，邀君共参此着妙手」', 320, footY + 122, W - 360);
   }
 
   if (params.rankLabel) {
     ctx.fillStyle = '#9E681B';
     ctx.font = '600 20px "Noto Serif SC", serif';
-    ctx.fillText(`${params.mystery ? '出题棋友' : '分享棋友'}：${params.rankLabel}`, 320, footY + 174);
+    ctx.fillText(`${params.mystery ? '设局棋友' : '邀弈棋友'}：${params.rankLabel}`, 320, footY + 174);
   }
 
   ctx.fillStyle = '#756A5A';
-  ctx.font = '500 16px "PingFang SC", sans-serif';
-  ctx.fillText('象棋X · 中国象棋', 320, footY + 220);
+  ctx.font = '500 16px "Noto Serif SC", serif';
+  ctx.fillText(params.mystery ? '象棋X · 残局雅集' : '象棋X · 纹枰论道', 320, footY + 220);
 
   return exportCanvasCompat(
     canvas,
