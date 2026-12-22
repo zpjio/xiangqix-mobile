@@ -19,6 +19,7 @@ import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import type { BestMoveExplanation, EngineEvaluation, GameEndState, MoveRecord } from '@xiangqix/core';
 import { renderWeappShareBoardCover } from '@/adapters/share/shareCover';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
+import { tryPiggybackWeappSubscribe } from '@/adapters/weappSubscribe';
 import { useAppStoreSelector } from '@/store/appStore';
 
 export interface PendingBlunderGuard {
@@ -673,7 +674,7 @@ export const EndgameSummaryBanner: React.FC<{
               style={{ margin: 0, lineHeight: 'normal' }}
             >
               <Share2 className="w-3.5 h-3.5 shrink-0" />
-              <span>发给棋友</span>
+              <span>{isWin ? '晒局发群' : '发给棋友'}</span>
             </TaroButton>
           )}
           {movesLength > 0 && (
@@ -777,7 +778,10 @@ export const EndgameSummaryBanner: React.FC<{
           </span>
           <button
             type="button"
-            onClick={onOpenMistakeBook}
+            onClick={() => {
+              tryPiggybackWeappSubscribe('daily_train');
+              onOpenMistakeBook();
+            }}
             className="font-semibold shrink-0 cursor-pointer whitespace-nowrap"
             style={{ color: 'var(--xq-accent-gold)' }}
           >
