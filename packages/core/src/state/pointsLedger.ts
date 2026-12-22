@@ -8,23 +8,23 @@ import {
 export type QuotaFeatureId = 'ai_hint' | 'game_review' | 'puzzle_hint';
 
 export const POINTS_CONFIG = {
-  WELCOME_BONUS: 100,
-  DAILY_CHECKIN_REWARD: 10,
-  CHECKIN_CYCLE_REWARDS: [10, 10, 10, 10, 10, 10, 10] as const,
+  WELCOME_BONUS: 200,
+  DAILY_CHECKIN_REWARD: 15,
+  CHECKIN_CYCLE_REWARDS: [15, 20, 25, 30, 35, 40, 60] as const,
   DAILY_FREE_QUOTAS: {
-    ai_hint: 2,
-    game_review: 1,
-    puzzle_hint: 2,
-  },
-  FEATURE_COSTS: {
-    ai_hint: 10,
-    game_review: 20,
+    ai_hint: 5,
+    game_review: 3,
     puzzle_hint: 5,
   },
+  FEATURE_COSTS: {
+    ai_hint: 5,
+    game_review: 10,
+    puzzle_hint: 3,
+  },
   DAILY_TASK_REWARDS: {
-    daily_play: 15,
+    daily_play: 20,
     daily_puzzle: 25,
-    daily_mistake: 10,
+    daily_mistake: 15,
   },
   MILESTONE_REWARDS: {
     puzzle_star_1: 15,
@@ -258,9 +258,11 @@ export function getNextCheckInReward(wallet: PointsWalletState, dateKey = getLoc
 } {
   const already = isCheckedInToday(wallet, dateKey);
   const currentDays = getEffectiveConsecutiveDays(wallet, dateKey);
+  const nextCycleDay = already ? Math.max(1, currentDays) : currentDays + 1;
+  const cycleIdx = (nextCycleDay - 1) % POINTS_CONFIG.CHECKIN_CYCLE_REWARDS.length;
   return {
-    nextCycleDay: already ? Math.max(1, currentDays) : currentDays + 1,
-    rewardAmount: POINTS_CONFIG.DAILY_CHECKIN_REWARD,
+    nextCycleDay,
+    rewardAmount: POINTS_CONFIG.CHECKIN_CYCLE_REWARDS[cycleIdx],
     alreadyCheckedIn: already,
   };
 }
@@ -287,7 +289,8 @@ export function performDailyCheckIn(
 
   const prevEffective = getEffectiveConsecutiveDays(wallet, dateKey);
   const nextDay = prevEffective + 1;
-  const reward = POINTS_CONFIG.DAILY_CHECKIN_REWARD;
+  const cycleIdx = (nextDay - 1) % POINTS_CONFIG.CHECKIN_CYCLE_REWARDS.length;
+  const reward = POINTS_CONFIG.CHECKIN_CYCLE_REWARDS[cycleIdx];
   const nextBalance = wallet.balance + reward;
   const now = Date.now();
   const idemKey = `checkin:${dateKey}`;
@@ -520,6 +523,75 @@ export function getAiHintQuotaInfo(
   balance: number;
 } {
   return getFeatureQuotaInfo(rawWallet, 'ai_hint', dateKey);
+}
+
+export function canConsumeFeaturePoints(
+  rawWallet: Partial<PointsWalletState> | undefined | null,
+  params: {
+    feature: QuotaFeatureId;
+    gameFingerprint?: string;
+    isExemptFree?: boolean;
+  },
+  dateKey = getLocalDateKey()
+): {
+  allowed: boolean;
+  willSpendPoints: boolean;
+  usedFreeQuota: boolean;
+  alreadyUnlocked?: boolean;
+  cost: number;
+  balance: number;
+  remainingFreeQuota: number;
+} {
+  const wallet = normalizePointsWallet(rawWallet, false, dateKey);
+  const { feature, gameFingerprint } = params;
+  const quotaField = FEATURE_QUOTA_FIELD[feature];
+  const freeLimit = POINTS_CONFIG.DAILY_FREE_QUOTAS[feature];
+  const cost = POINTS_CONFIG.FEATURE_COSTS[feature];
+  const usedCount = wallet.dailyQuota[quotaField];
+  const freeRemaining = Math.max(0, freeLimit - usedCount);
+
+  if (params.isExemptFree) {
+    return {
+      allowed: true,
+      willSpendPoints: false,
+      usedFreeQuota: true,
+      cost: 0,
+      balance: wallet.balance,
+      remainingFreeQuota: freeRemaining,
+    };
+  }
+
+  if (feature === 'game_review' && gameFingerprint && wallet.reviewedGameKeys.includes(gameFingerprint)) {
+    return {
+      allowed: true,
+      willSpendPoints: false,
+      usedFreeQuota: true,
+      alreadyUnlocked: true,
+      cost: 0,
+      balance: wallet.balance,
+      remainingFreeQuota: freeRemaining,
+    };
+  }
+
+  if (usedCount < freeLimit) {
+    return {
+      allowed: true,
+      willSpendPoints: false,
+      usedFreeQuota: true,
+      cost: 0,
+      balance: wallet.balance,
+      remainingFreeQuota: Math.max(0, freeRemaining - 1),
+    };
+  }
+
+  return {
+    allowed: wallet.balance >= cost,
+    willSpendPoints: true,
+    usedFreeQuota: false,
+    cost,
+    balance: wallet.balance,
+    remainingFreeQuota: 0,
+  };
 }
 
 export function consumeFeaturePoints(

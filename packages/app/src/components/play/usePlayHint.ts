@@ -12,6 +12,7 @@ import {
   QuotaFeatureId,
 } from '@xiangqix/core';
 import { engineClient } from '@/adapters/engineClient';
+import { handleCanConsumeFeature, openPointsInsufficientPrompt } from '@/store/appStore';
 import type { ActiveHintState } from './PlayStatusBanners';
 
 export const MAX_HINTS_PER_GAME = 3;
@@ -94,25 +95,19 @@ export function usePlayHint({
       showToast(`本局支招已达上限（${MAX_HINTS_PER_GAME}/${MAX_HINTS_PER_GAME}），局后可一键转入拆棋复盘`);
       return;
     }
-    const willSpendPoints = !escortMode && hintQuota.freeRemaining === 0;
-    if (onConsumeFeature) {
-      const ok = onConsumeFeature({
+    const preCheck = handleCanConsumeFeature({
+      feature: 'ai_hint',
+      isExemptFree: escortMode,
+    });
+    if (onConsumeFeature && !preCheck.allowed) {
+      openPointsInsufficientPrompt({
         feature: 'ai_hint',
-        isExemptFree: escortMode,
-        exemptReason: '护航首战支招免扣积分',
+        featureLabel: '引擎支招',
+        cost: preCheck.cost,
+        balance: preCheck.balance,
+        onRetry: () => void handleHint(),
       });
-      if (!ok) {
-        showToast(
-          `积分不足（支招需 ${hintQuota.cost} 积分，当前 ${hintQuota.balance} 积分），可前往个人中心每日签到领取`
-        );
-        return;
-      }
-      if (willSpendPoints) {
-        showToast(`已消耗 ${hintQuota.cost} 积分，正在推演最佳着法…`);
-      }
-    }
-    if (!escortMode) {
-      setHintsUsedInGame((c) => c + 1);
+      return;
     }
     const targetFen = currentFen;
     onSetIsEvaluating(true);
@@ -160,6 +155,27 @@ export function usePlayHint({
 
       if (latestFenRef.current !== targetFen) return;
 
+      if (onConsumeFeature) {
+        const ok = onConsumeFeature({
+          feature: 'ai_hint',
+          isExemptFree: escortMode,
+          exemptReason: '护航首战支招免扣积分',
+        });
+        if (!ok) {
+          openPointsInsufficientPrompt({
+            feature: 'ai_hint',
+            featureLabel: '引擎支招',
+            cost: preCheck.cost,
+            balance: preCheck.balance,
+            onRetry: () => void handleHint(),
+          });
+          return;
+        }
+      }
+      if (!escortMode) {
+        setHintsUsedInGame((c) => c + 1);
+      }
+
       const explanation = explainBestMove({
         fen: targetFen,
         evaluation: res,
@@ -170,7 +186,13 @@ export function usePlayHint({
         onSetEvaluation(res);
       }
       setActiveHint({ fen: targetFen, evaluation: res, explanation });
-      if (res.bestMoveNotation && !explanation) {
+      if (preCheck.willSpendPoints && preCheck.cost > 0) {
+        showToast(
+          res.bestMoveNotation
+            ? `已消耗 ${preCheck.cost} 积分 · 推荐 ${res.bestMoveNotation}`
+            : `已消耗 ${preCheck.cost} 积分`
+        );
+      } else if (res.bestMoveNotation && !explanation) {
         showToast(`引擎推荐：${res.bestMoveNotation}`);
       }
     } catch {

@@ -1,5 +1,5 @@
 import { showWeappToast } from '@/adapters/taroAdapter';
-import { findSavedGameMatch, handleConsumeFeature } from '@/store/appStore';
+import { findSavedGameMatch, handleCanConsumeFeature, handleConsumeFeature, openPointsInsufficientPrompt } from '@/store/appStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
@@ -413,21 +413,25 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       const effectiveTitle = opts?.title || studyTitle;
       const effectiveCamp = opts?.focusCamp ?? reviewFocusCamp;
       const strategy = opts?.landingStrategy ?? 'first-mistake';
+      const gameFingerprint = opts?.chargeQuota
+        ? formatGameFingerprint(
+            targetBaseFen,
+            targetMoves.map((m) => m.iccs)
+          )
+        : undefined;
       if (opts?.chargeQuota) {
-        const gameFingerprint = formatGameFingerprint(
-          targetBaseFen,
-          targetMoves.map((m) => m.iccs)
-        );
-        const allowed = handleConsumeFeature({
+        const preCheck = handleCanConsumeFeature({
           feature: 'game_review',
           gameFingerprint,
-          customTitle: '复盘页 · 全盘分析',
         });
-        if (!allowed) {
-          const quota = getFeatureQuotaInfo(progress.pointsWallet, 'game_review');
-          showNotice(
-            `积分不足（全盘分析需 ${quota.cost} 积分，当前 ${quota.balance} 积分），可前往个人中心每日签到领取`
-          );
+        if (!preCheck.allowed) {
+          openPointsInsufficientPrompt({
+            feature: 'game_review',
+            featureLabel: '全盘分析',
+            cost: preCheck.cost,
+            balance: preCheck.balance,
+            onRetry: () => void runFullReview(targetBaseFen, targetMoves, targetBranchId, opts),
+          });
           return;
         }
       }
@@ -439,6 +443,13 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         const reviewed = await engineClient.reviewGame(targetBaseFen, targetMoves, (completed, total) => {
           setReviewProgress({ completed, total });
         });
+        if (opts?.chargeQuota) {
+          handleConsumeFeature({
+            feature: 'game_review',
+            gameFingerprint,
+            customTitle: '复盘页 · 全盘分析',
+          });
+        }
         setBranches((prev) =>
           prev.map((b) => {
             if (b.id !== targetBranchId) return b;
@@ -1375,18 +1386,19 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     () => moves.length >= 2 && moves.some((m) => m.quality !== undefined),
     [moves]
   );
-  const reviewCostHint = useMemo(() => {
-    if (moves.length < 2) return undefined;
+  const reviewCostState = useMemo(() => {
+    if (moves.length < 2) return { hint: undefined as string | undefined, paidCost: 0 };
     const fp = formatGameFingerprint(
       baseFen,
       moves.map((m) => m.iccs)
     );
     const alreadyUnlocked = progress.pointsWallet?.reviewedGameKeys?.includes(fp);
-    if (alreadyUnlocked || hasReviewed) return '本局已解锁';
+    if (alreadyUnlocked || hasReviewed) return { hint: '本局已解锁', paidCost: 0 };
     const quota = getFeatureQuotaInfo(progress.pointsWallet, 'game_review');
-    if (quota.freeRemaining > 0) return `今日免费剩余 ${quota.freeRemaining} 次`;
-    return `${quota.cost} 积分/次`;
+    if (quota.freeRemaining > 0) return { hint: `今日免费剩余 ${quota.freeRemaining} 次`, paidCost: 0 };
+    return { hint: `${quota.cost} 积分/次`, paidCost: quota.cost };
   }, [baseFen, moves, hasReviewed, progress.pointsWallet]);
+  const reviewCostHint = reviewCostState.hint;
 
   return (
     <div className="w-full min-w-0 flex flex-col gap-2.5 sm:gap-3.5 max-w-6xl mx-auto">
@@ -1942,6 +1954,8 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   ? mistakeList.length > 0
                     ? `报告(${mistakeList.length})`
                     : '分析报告'
+                  : reviewCostState.paidCost > 0
+                  ? `分析·-${reviewCostState.paidCost}分`
                   : '全盘分析'
               }
               primaryDisabled={isReviewing || moves.length < 2}

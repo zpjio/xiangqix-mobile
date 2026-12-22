@@ -1,9 +1,11 @@
 import React from 'react';
 import { getTaroSystemSafeInsets, showWeappToast } from '@/adapters/taroAdapter';
 import {
+  closePointsInsufficientPrompt,
   getAppStoreSnapshot,
   handleBindEmail,
   handleCheckIn,
+  handleOpenAccount,
   handleDeleteAccount,
   handleLoginSuccess,
   handleLogout,
@@ -31,6 +33,7 @@ import { LoginModal } from './LoginModal';
 import { PersonalCenterDrawer } from './PersonalCenterDrawer';
 import { SettingsModal } from './SettingsModal';
 import { PosterPreviewModal } from './ui/PosterPreviewModal';
+import { PointsInsufficientModal } from './account/PointsInsufficientModal';
 import { getAppearanceClassName } from '@/styles/appearance';
 
 const closeSettingsModal = () => setSettingsOpen(false);
@@ -56,6 +59,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
     const needAccount = s.accountDrawerOpen;
     const needSettings = s.settingsOpen;
     const needLogin = s.loginModalOpen;
+    const needPointsPrompt = s.pointsInsufficientPrompt != null;
     return {
       theme: s.prefs.theme,
       suite: s.prefs.boardThemeId || s.prefs.themeId,
@@ -65,8 +69,9 @@ export const GlobalOverlays: React.FC = React.memo(() => {
       accountInitialSection: needAccount ? s.accountInitialSection : ('card' as const),
       loginModalOpen: needLogin,
       handoffPayload: s.handoffPayload,
+      pointsInsufficientPrompt: s.pointsInsufficientPrompt,
       prefs: needAccount || needSettings ? s.prefs : null,
-      progress: needAccount || needLogin ? s.progress : null,
+      progress: needAccount || needLogin || needPointsPrompt ? s.progress : null,
       accountSession: needAccount ? s.accountSession : null,
       cloudEntitlements: needAccount ? s.cloudEntitlements : null,
       cloudSyncError: needAccount ? s.cloudSyncError : null,
@@ -151,6 +156,26 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           open
           payload={overlay.handoffPayload}
           onClose={closeHandoffModal}
+        />
+      )}
+
+      {overlay.pointsInsufficientPrompt != null && (
+        <PointsInsufficientModal
+          open
+          prompt={overlay.pointsInsufficientPrompt}
+          wallet={overlay.progress?.pointsWallet}
+          onClose={closePointsInsufficientPrompt}
+          onCheckIn={handleCheckIn}
+          onGoDailyTask={(target) => {
+            if (target === 'play') {
+              setActiveTab('play');
+            } else if (target === 'puzzle') {
+              handleOpenChallengeShortcut('path');
+            } else {
+              handleOpenChallengeShortcut('mistakes');
+            }
+          }}
+          onOpenPersonalCenter={() => handleOpenAccount('card')}
         />
       )}
 

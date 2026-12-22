@@ -62,8 +62,7 @@ import {
 import { engineClient, extractMistakeCandidates } from '@/adapters/engineClient';
 import { detectGameHighlights } from '@xiangqix/core';
 import {
-  formatGameFingerprint,
-  getFeatureQuotaInfo,
+
   QuotaFeatureId,
 } from '@xiangqix/core';
 import {
@@ -317,8 +316,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [radarEnabled, setRadarEnabled] = useState(false);
   const [evaluation, setEvaluation] = useState<EngineEvaluation | null>(null);
   const [isEvaluating, setIsEvaluating] = useState(false);
-  const [isReviewing, setIsReviewing] = useState(false);
-  const [reviewProgress, setReviewProgress] = useState<{ completed: number; total: number } | null>(null);
   const [isExportingReport, setIsExportingReport] = useState(false);
 
   // P0-A 带教复盘（错招原局重走）与 P1-B AI 拟人短语气泡
@@ -1973,131 +1970,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       clearTimeout(timer);
     };
   }, [analysisEnabled, currentPosition.fen, activePly, isExploringVariation, endState]);
-
-  // 一键全盘复盘
-  const handleRunReview = async () => {
-    if (moves.length === 0 || isReviewing) return;
-    const gameFingerprint = formatGameFingerprint(baseFen, moves.map((m) => m.iccs));
-    if (onConsumeFeature) {
-      const ok = onConsumeFeature({
-        feature: 'game_review',
-        gameFingerprint,
-        customTitle: '全盘深度复盘',
-      });
-      if (!ok) {
-        const reviewQuota = getFeatureQuotaInfo(pointsWallet, 'game_review');
-        showToast(
-          `积分不足（全盘复盘需 ${reviewQuota.cost} 积分，当前 ${reviewQuota.balance} 积分），可前往个人中心每日签到领取`
-        );
-        return;
-      }
-    }
-    setIsReviewing(true);
-    setReviewProgress({ completed: 0, total: moves.length + 1 });
-    try {
-      const reviewed = await engineClient.reviewGame(baseFen, moves, (completed, total) => {
-        setReviewProgress({ completed, total });
-      });
-      setMoves(reviewed);
-      showToast('全盘复盘已完成，可查看曲线与着法诊断');
-    } finally {
-      setIsReviewing(false);
-      setReviewProgress(null);
-    }
-  };
-
-  // P0-A 一键开启「带教复盘（错招原局重走）」
-  const handleStartGuidedReplay = async () => {
-    if (moves.length < 4 || isReviewing) return;
-    let sourceMoves = moves;
-    const alreadyReviewed = moves.every((m) => m.deltaCp !== undefined && m.bestMoveIccs !== undefined);
-    if (!alreadyReviewed) {
-      const gameFingerprint = formatGameFingerprint(baseFen, moves.map((m) => m.iccs));
-      if (onConsumeFeature) {
-        const ok = onConsumeFeature({
-          feature: 'game_review',
-          gameFingerprint,
-          customTitle: '带教复盘（AI 逐手算路）',
-        });
-        if (!ok) {
-          const reviewQuota = getFeatureQuotaInfo(pointsWallet, 'game_review');
-          showToast(
-            `积分不足（带教复盘需 ${reviewQuota.cost} 积分，当前 ${reviewQuota.balance} 积分），可前往个人中心每日签到领取`
-          );
-          return;
-        }
-      }
-      setIsReviewing(true);
-      setReviewProgress({ completed: 0, total: moves.length + 1 });
-      try {
-        sourceMoves = await engineClient.reviewGame(baseFen, moves, (completed, total) => {
-          setReviewProgress({ completed, total });
-        });
-        setMoves(sourceMoves);
-      } catch {
-        showToast('复盘分析遇到了小插曲，请稍后再试');
-        return;
-      } finally {
-        setIsReviewing(false);
-        setReviewProgress(null);
-      }
-    }
-
-    const focusMoves = opponentMode === 'ai' ? sourceMoves.filter((m) => m.camp === humanCamp) : sourceMoves;
-    const mistakeList = focusMoves
-      .filter((m) => (m.deltaCp ?? 0) <= -150 && m.bestMoveIccs && m.bestMoveIccs !== m.iccs)
-      .sort((a, b) => (a.deltaCp ?? 0) - (b.deltaCp ?? 0))
-      .slice(0, 3);
-
-    const selectedList =
-      mistakeList.length > 0
-        ? mistakeList
-        : focusMoves
-            .filter((m) => m.quality === 'brilliant' && m.bestMoveIccs)
-            .slice(0, 2);
-
-    if (selectedList.length === 0) {
-      showToast('本局着法十分稳健，暂无需重走纠偏的失着');
-      return;
-    }
-
-    const nodes = selectedList
-      .sort((a, b) => a.ply - b.ply)
-      .map((m) => {
-        const idxInAll = sourceMoves.findIndex((x) => x.ply === m.ply);
-        const fenBefore = idxInAll > 0 ? sourceMoves[idxInAll - 1].fenAfter : baseFen;
-        return {
-          ply: m.ply,
-          camp: m.camp,
-          fenBefore,
-          playedNotation: m.notation,
-          playedIccs: m.iccs,
-          bestMoveIccs: m.bestMoveIccs!,
-          bestMoveNotation: m.bestMoveNotation || m.bestMoveIccs!,
-          lossCp: Math.max(0, -(m.deltaCp ?? 0)),
-          coachComment: m.coachComment,
-          isTurningPoint: mistakeList.length === 0,
-        };
-      });
-
-    setSandboxBranch(null);
-    setSealDismissed(true);
-    setCoachComment(null);
-    setSelectedSquare(null);
-    setPendingTapTarget(null);
-    setActivePly(nodes[0].ply - 1);
-    setGuidedReplay({
-      active: true,
-      nodes,
-      currentIndex: 0,
-      attempts: 0,
-      status: 'prompt',
-      feedback: nodes[0].isTurningPoint
-        ? `请重现你在第 ${nodes[0].ply} 手走出的妙手「${nodes[0].bestMoveNotation}」`
-        : `第 ${nodes[0].ply} 手实战走出了「${nodes[0].playedNotation}」（约亏 ${(nodes[0].lossCp / 100).toFixed(1)} 兵），请直接走更好的应对`,
-      checking: false,
-    });
-  };
 
   // 悔棋（沙盒内先退沙盒步，主线退至己方上一步；300ms 防连点误触；常规局每局限 3 次，护航与沙盒不限）
   const MAX_UNDOS_PER_GAME = 3;

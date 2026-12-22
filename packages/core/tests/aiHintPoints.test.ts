@@ -24,22 +24,24 @@ describe('AI 支招积分与免费额度扣减', () => {
     expect(r1.allowed).toBe(true);
     expect(r1.usedFreeQuota).toBe(true);
     expect(r1.cost).toBe(0);
-    expect(r1.remainingFreeQuota).toBe(1);
+    expect(r1.remainingFreeQuota).toBe(POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint - 1);
     expect(r1.nextWallet.balance).toBe(wallet.balance);
 
     const r2 = consumeAiHintPoints(r1.nextWallet, {}, day);
     expect(r2.allowed).toBe(true);
     expect(r2.usedFreeQuota).toBe(true);
-    expect(r2.remainingFreeQuota).toBe(0);
+    expect(r2.remainingFreeQuota).toBe(POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint - 2);
     expect(r2.nextWallet.balance).toBe(wallet.balance);
   });
 
-  it('免费额度用尽后扣除 10 积分并写入消费流水', () => {
+  it('免费额度用尽后扣除积分并写入消费流水', () => {
     const wallet = createDefaultPointsWallet(true);
     const day = '2026-12-20';
-    const r1 = consumeAiHintPoints(wallet, {}, day);
-    const r2 = consumeAiHintPoints(r1.nextWallet, {}, day);
-    const r3 = consumeAiHintPoints(r2.nextWallet, { customTitle: '实战支招测试' }, day);
+    let cur = wallet;
+    for (let i = 0; i < POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint; i += 1) {
+      cur = consumeAiHintPoints(cur, {}, day).nextWallet;
+    }
+    const r3 = consumeAiHintPoints(cur, { customTitle: '实战支招测试' }, day);
 
     expect(r3.allowed).toBe(true);
     expect(r3.usedFreeQuota).toBe(false);
@@ -54,16 +56,21 @@ describe('AI 支招积分与免费额度扣减', () => {
   it('免费额度用尽且积分不足时拒绝扣减且不改动钱包', () => {
     const wallet = {
       ...createDefaultPointsWallet(false),
-      // 避免归一化时自动补发迎新礼包，确保余额固定为 5
+      // 避免归一化时自动补发迎新礼包，确保余额固定为低于单次成本
       welcomeClaimed: true,
-      balance: 5,
-      dailyQuota: { dateKey: '2026-12-20', hintUsed: 2, reviewUsed: 0, puzzleHintUsed: 0 },
+      balance: POINTS_CONFIG.FEATURE_COSTS.ai_hint - 1,
+      dailyQuota: {
+        dateKey: '2026-12-20',
+        hintUsed: POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint,
+        reviewUsed: 0,
+        puzzleHintUsed: 0,
+      },
     };
     const res = consumeAiHintPoints(wallet, {}, '2026-12-20');
     expect(res.allowed).toBe(false);
     expect(res.reason).toBe('insufficient_points');
-    expect(res.nextWallet.balance).toBe(5);
-    expect(res.nextWallet.dailyQuota.hintUsed).toBe(2);
+    expect(res.nextWallet.balance).toBe(POINTS_CONFIG.FEATURE_COSTS.ai_hint - 1);
+    expect(res.nextWallet.dailyQuota.hintUsed).toBe(POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint);
   });
 
   it('护航模式免扣不消耗免费额度也不扣积分', () => {
@@ -104,7 +111,7 @@ describe('通用积分消费（局后复盘 game_review 与残局提示 puzzle_h
     expect(r1.allowed).toBe(true);
     expect(r1.usedFreeQuota).toBe(true);
     expect(r1.cost).toBe(0);
-    expect(r1.remainingFreeQuota).toBe(0);
+    expect(r1.remainingFreeQuota).toBe(POINTS_CONFIG.DAILY_FREE_QUOTAS.game_review - 1);
     expect(r1.nextWallet.reviewedGameKeys).toContain(fp);
     expect(r1.nextWallet.balance).toBe(wallet.balance);
 
@@ -116,13 +123,16 @@ describe('通用积分消费（局后复盘 game_review 与残局提示 puzzle_h
     expect(r2.nextWallet.balance).toBe(wallet.balance);
   });
 
-  it('局后复盘免费额度用尽后新对局扣 20 积分，余额不足时拒绝', () => {
+  it('局后复盘免费额度用尽后新对局扣积分，余额不足时拒绝', () => {
     const wallet = createDefaultPointsWallet(true);
     const day = '2026-12-20';
-    const r1 = consumeFeaturePoints(wallet, { feature: 'game_review', gameFingerprint: 'fp-a' }, day);
+    let cur = wallet;
+    for (let i = 0; i < POINTS_CONFIG.DAILY_FREE_QUOTAS.game_review; i += 1) {
+      cur = consumeFeaturePoints(cur, { feature: 'game_review', gameFingerprint: `fp-free-${i}` }, day).nextWallet;
+    }
     const r2 = consumeFeaturePoints(
-      r1.nextWallet,
-      { feature: 'game_review', gameFingerprint: 'fp-b', customTitle: '全盘深度复盘' },
+      cur,
+      { feature: 'game_review', gameFingerprint: 'fp-paid', customTitle: '全盘深度复盘' },
       day
     );
 
@@ -133,26 +143,29 @@ describe('通用积分消费（局后复盘 game_review 与残局提示 puzzle_h
     expect(r2.nextWallet.ledger[0]?.action).toBe('game_review');
     expect(r2.nextWallet.ledger[0]?.amount).toBe(-POINTS_CONFIG.FEATURE_COSTS.game_review);
 
+    const poorBalance = POINTS_CONFIG.FEATURE_COSTS.game_review - 1;
     const poorWallet = {
       ...r2.nextWallet,
       welcomeClaimed: true,
-      balance: 10,
+      balance: poorBalance,
     };
     const r3 = consumeFeaturePoints(poorWallet, { feature: 'game_review', gameFingerprint: 'fp-c' }, day);
     expect(r3.allowed).toBe(false);
     expect(r3.reason).toBe('insufficient_points');
-    expect(r3.nextWallet.balance).toBe(10);
+    expect(r3.nextWallet.balance).toBe(poorBalance);
   });
 
-  it('残局提示每日 2 次免费，第 3 次扣除 5 积分并记入流水', () => {
+  it('残局提示免费额度用尽后扣除积分并记入流水', () => {
     const wallet = createDefaultPointsWallet(true);
     const day = '2026-12-20';
-    const r1 = consumeFeaturePoints(wallet, { feature: 'puzzle_hint' }, day);
-    const r2 = consumeFeaturePoints(r1.nextWallet, { feature: 'puzzle_hint' }, day);
-    const r3 = consumeFeaturePoints(r2.nextWallet, { feature: 'puzzle_hint' }, day);
+    let cur = wallet;
+    for (let i = 0; i < POINTS_CONFIG.DAILY_FREE_QUOTAS.puzzle_hint; i += 1) {
+      const free = consumeFeaturePoints(cur, { feature: 'puzzle_hint' }, day);
+      expect(free.usedFreeQuota).toBe(true);
+      cur = free.nextWallet;
+    }
+    const r3 = consumeFeaturePoints(cur, { feature: 'puzzle_hint' }, day);
 
-    expect(r1.usedFreeQuota).toBe(true);
-    expect(r2.usedFreeQuota).toBe(true);
     expect(r3.allowed).toBe(true);
     expect(r3.usedFreeQuota).toBe(false);
     expect(r3.cost).toBe(POINTS_CONFIG.FEATURE_COSTS.puzzle_hint);

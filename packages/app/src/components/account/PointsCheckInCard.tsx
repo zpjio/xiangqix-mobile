@@ -46,9 +46,6 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
   onDailyCheckIn,
   onGoDailyTask,
 }) => {
-  const [tasksExpanded, setTasksExpanded] = useState(false);
-  const [ledgerExpanded, setLedgerExpanded] = useState(false);
-
   const today = getLocalDateKey();
   const recentLedger = useMemo(() => wallet.ledger.slice(0, 5), [wallet.ledger]);
   const aiHintQuota = useMemo(() => getFeatureQuotaInfo(wallet, 'ai_hint'), [wallet]);
@@ -57,8 +54,8 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
 
   const quotaPills = [
     { key: 'ai_hint', label: '支招', info: aiHintQuota },
-    { key: 'game_review', label: '复盘', info: reviewQuota },
-    { key: 'puzzle_hint', label: '残局', info: puzzleQuota },
+    { key: 'game_review', label: '全盘分析', info: reviewQuota },
+    { key: 'puzzle_hint', label: '闯关提示', info: puzzleQuota },
   ];
 
   const dailyTasks = useMemo(() => {
@@ -95,6 +92,8 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
   }, [wallet.dailyTasksClaimed, wallet.ledger, today]);
 
   const completedTaskCount = dailyTasks.filter((t) => t.done).length;
+  const [tasksExpanded, setTasksExpanded] = useState(() => completedTaskCount < dailyTasks.length);
+  const [ledgerExpanded, setLedgerExpanded] = useState(false);
 
   return (
     <div

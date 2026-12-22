@@ -245,9 +245,9 @@ describe('@xiangqix/core handoff suites (0 DOM dependencies)', () => {
     const initial = normalizePointsWallet(undefined, false, '2026-11-26');
     const first = performDailyCheckIn(initial, '2026-11-26');
     expect(first.alreadyCheckedIn).toBe(false);
-    expect(first.awarded).toBe(POINTS_CONFIG.DAILY_CHECKIN_REWARD);
+    expect(first.awarded).toBe(POINTS_CONFIG.CHECKIN_CYCLE_REWARDS[0]);
     expect(first.consecutiveDays).toBe(1);
-    expect(first.nextWallet.balance).toBe(initial.balance + POINTS_CONFIG.DAILY_CHECKIN_REWARD);
+    expect(first.nextWallet.balance).toBe(initial.balance + POINTS_CONFIG.CHECKIN_CYCLE_REWARDS[0]);
 
     // 同一天重复签到幂等拦截
     const duplicate = performDailyCheckIn(first.nextWallet, '2026-11-26');
@@ -259,7 +259,7 @@ describe('@xiangqix/core handoff suites (0 DOM dependencies)', () => {
     const nextDay = performDailyCheckIn(first.nextWallet, '2026-11-27');
     expect(nextDay.alreadyCheckedIn).toBe(false);
     expect(nextDay.consecutiveDays).toBe(2);
-    expect(nextDay.nextWallet.balance).toBe(first.nextWallet.balance + POINTS_CONFIG.DAILY_CHECKIN_REWARD);
+    expect(nextDay.nextWallet.balance).toBe(first.nextWallet.balance + POINTS_CONFIG.CHECKIN_CYCLE_REWARDS[1]);
 
     // 里程碑/任务幂等积分入账
     const reward = grantIdempotentReward(nextDay.nextWallet, {

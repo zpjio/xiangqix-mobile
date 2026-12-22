@@ -47,8 +47,8 @@ import {
 } from '@xiangqix/core';
 import { AI_PROFILE_MAP, applyRankedMatchOutcome, getRankForElo } from '@xiangqix/core/data/rankSystem';
 import type { QuickAssessmentOutcome } from '@xiangqix/core/data/assessmentPack';
-import { consumeFeaturePoints, getLocalDateKey, grantIdempotentReward, normalizePointsWallet, performDailyCheckIn, POINTS_CONFIG } from '@xiangqix/core';
-import { initTaroPlatformAdapter } from '@/adapters/taroAdapter';
+import { canConsumeFeaturePoints, consumeFeaturePoints, getLocalDateKey, grantIdempotentReward, normalizePointsWallet, performDailyCheckIn, POINTS_CONFIG } from '@xiangqix/core';
+import { initTaroPlatformAdapter, showWeappToast } from '@/adapters/taroAdapter';
 import { getPaletteKey, getPaletteSwatch, resolveMode } from '@/styles/appearance';
 import {
   bindEmail,
@@ -90,6 +90,14 @@ const TAB_ROUTES: Record<MobileTab, string> = {
   studio: '/packageStudio/pages/index/index',
 };
 
+export interface PointsInsufficientPrompt {
+  feature: 'ai_hint' | 'game_review' | 'puzzle_hint';
+  featureLabel: string;
+  cost: number;
+  balance: number;
+  onRetry?: () => void;
+}
+
 export interface AppStoreState {
   isOnline: boolean;
   activeTab: MobileTab;
@@ -120,6 +128,8 @@ export interface AppStoreState {
     target: 'archive';
   } | null;
   handoffPayload: DesktopHandoffPayload | null;
+  pointsInsufficientPrompt: PointsInsufficientPrompt | null;
+  pointsToast: { id: number; text: string } | null;
 }
 
 const MOBILE_MAX_SYNCED_GAMES = 60;
@@ -224,6 +234,8 @@ let state: AppStoreState = {
   challengeShortcut: null,
   studioShortcut: null,
   handoffPayload: null,
+  pointsInsufficientPrompt: null,
+  pointsToast: null,
 };
 
 const listeners = new Set<() => void>();
@@ -525,6 +537,22 @@ export function handleJumpToRepertoire(payload: {
   if (originTab) setState({ returnTab: originTab });
 }
 
+export function handleCanConsumeFeature(params: {
+  feature: 'ai_hint' | 'game_review' | 'puzzle_hint';
+  gameFingerprint?: string;
+  isExemptFree?: boolean;
+}) {
+  return canConsumeFeaturePoints(
+    state.progress.pointsWallet,
+    {
+      feature: params.feature,
+      gameFingerprint: params.gameFingerprint,
+      isExemptFree: params.isExemptFree,
+    },
+    state.dayKey || getLocalDateKey()
+  );
+}
+
 export function handleConsumeFeature(params: {
   feature: 'ai_hint' | 'game_review' | 'puzzle_hint';
   gameFingerprint?: string;
@@ -573,6 +601,11 @@ export function handleCheckIn(): { awarded: number; consecutiveDays: number; alr
     const nextProgress: UserProgress = { ...state.progress, pointsWallet: result.nextWallet };
     setState({ progress: nextProgress });
     scheduleSaveProgress(nextProgress);
+    showPointsToast(
+      result.consecutiveDays > 1
+        ? `签到成功 · 积分 +${result.awarded}（已连签 ${result.consecutiveDays} 天）`
+        : `签到成功 · 积分 +${result.awarded}`
+    );
   }
   return {
     awarded: result.awarded,
@@ -1119,6 +1152,31 @@ export function handleSaveCustomRepertoire(tree: ProRepertoireTree): void {
   scheduleSaveProgress(nextProgress);
 }
 
+let pointsToastTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function showPointsToast(text: string): void {
+  if (!text) return;
+  showWeappToast(text, 2400);
+  const id = Date.now();
+  setState({ pointsToast: { id, text } });
+  if (pointsToastTimer) clearTimeout(pointsToastTimer);
+  pointsToastTimer = setTimeout(() => {
+    if (state.pointsToast?.id === id) {
+      setState({ pointsToast: null });
+    }
+    pointsToastTimer = null;
+  }, 2600);
+}
+
+export function openPointsInsufficientPrompt(prompt: PointsInsufficientPrompt): void {
+  setState({ pointsInsufficientPrompt: prompt });
+}
+
+export function closePointsInsufficientPrompt(): void {
+  if (!state.pointsInsufficientPrompt) return;
+  setState({ pointsInsufficientPrompt: null });
+}
+
 function awardProgressPoints(params: {
   action: Parameters<typeof grantIdempotentReward>[1]['action'];
   title: string;
@@ -1132,6 +1190,7 @@ function awardProgressPoints(params: {
   const nextProgress: UserProgress = { ...state.progress, pointsWallet: granted.nextWallet };
   setState({ progress: nextProgress });
   scheduleSaveProgress(nextProgress);
+  showPointsToast(`${params.title} · 积分 +${granted.amount}`);
 }
 
 function awardDailyPuzzleTask(): void {

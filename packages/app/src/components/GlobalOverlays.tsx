@@ -1,9 +1,12 @@
 import React, { Suspense, lazy } from 'react';
+import { Coins } from 'lucide-react';
 import { getTaroSystemSafeInsets, showWeappToast } from '@/adapters/taroAdapter';
 import {
+  closePointsInsufficientPrompt,
   getAppStoreSnapshot,
   handleBindEmail,
   handleCheckIn,
+  handleOpenAccount,
   handleDeleteAccount,
   handleLoginSuccess,
   handleLogout,
@@ -27,6 +30,7 @@ import {
   useAppStoreSelector,
 } from '@/store/appStore';
 import { PosterPreviewModal } from './ui/PosterPreviewModal';
+import { PointsInsufficientModal } from './account/PointsInsufficientModal';
 import { getAppearanceClassName } from '@/styles/appearance';
 
 const PersonalCenterDrawer = lazy(() =>
@@ -65,6 +69,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
     const needAccount = s.accountDrawerOpen;
     const needSettings = s.settingsOpen;
     const needLogin = s.loginModalOpen;
+    const needPointsPrompt = s.pointsInsufficientPrompt != null;
     return {
       theme: s.prefs.theme,
       suite: s.prefs.boardThemeId || s.prefs.themeId,
@@ -74,8 +79,10 @@ export const GlobalOverlays: React.FC = React.memo(() => {
       accountInitialSection: needAccount ? s.accountInitialSection : ('card' as const),
       loginModalOpen: needLogin,
       handoffPayload: s.handoffPayload,
+      pointsInsufficientPrompt: s.pointsInsufficientPrompt,
+      pointsToast: s.pointsToast,
       prefs: needAccount || needSettings ? s.prefs : null,
-      progress: needAccount || needLogin ? s.progress : null,
+      progress: needAccount || needLogin || needPointsPrompt ? s.progress : null,
       accountSession: needAccount ? s.accountSession : null,
       cloudEntitlements: needAccount ? s.cloudEntitlements : null,
       cloudSyncError: needAccount ? s.cloudSyncError : null,
@@ -164,6 +171,42 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           />
         )}
       </Suspense>
+
+      {overlay.pointsInsufficientPrompt != null && (
+        <PointsInsufficientModal
+          open
+          prompt={overlay.pointsInsufficientPrompt}
+          wallet={overlay.progress?.pointsWallet}
+          onClose={closePointsInsufficientPrompt}
+          onCheckIn={handleCheckIn}
+          onGoDailyTask={(target) => {
+            if (target === 'play') {
+              setActiveTab('play');
+            } else if (target === 'puzzle') {
+              handleOpenChallengeShortcut('path');
+            } else {
+              handleOpenChallengeShortcut('mistakes');
+            }
+          }}
+          onOpenPersonalCenter={() => handleOpenAccount('card')}
+        />
+      )}
+
+      {process.env.TARO_ENV !== 'weapp' && overlay.pointsToast && (
+        <div
+          className="fixed left-1/2 -translate-x-1/2 z-[120] pointer-events-none px-3.5 py-2 rounded-full border shadow-lg inline-flex items-center gap-1.5 text-xs font-semibold xq-elevated whitespace-nowrap"
+          style={{
+            top: 'calc(var(--xq-status-bar-top, 0px) + 56px)',
+            borderColor: 'color-mix(in srgb, var(--xq-accent-gold) 55%, var(--xq-border-subtle))',
+            color: 'var(--xq-text-primary)',
+          }}
+          role="status"
+          aria-live="polite"
+        >
+          <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+          <span>{overlay.pointsToast.text}</span>
+        </div>
+      )}
 
       <PosterPreviewModal />
     </div>

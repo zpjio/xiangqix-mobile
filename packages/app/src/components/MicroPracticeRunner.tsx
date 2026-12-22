@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, Eye, RotateCcw, Sparkles, Swords } from 'lucide-react';
 import { Camp, getFeatureQuotaInfo } from '@xiangqix/core';
 import { engineClient } from '@/adapters/engineClient';
+import { openPointsInsufficientPrompt } from '@/store/appStore';
 import {
   applyMoveOnBoard,
   coordsToIccs,
@@ -649,23 +650,30 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                     setUsedHintInRun(true);
                     return;
                   }
-                  const willSpendPoints = puzzleQuota.freeRemaining === 0;
-                  const ok = onConsumeFeature({
-                    feature: 'puzzle_hint',
-                    customTitle: `残局提示 · ${task.title}`,
-                  });
-                  if (!ok) {
-                    setStatusMessage(
-                      `积分不足（提示需 ${puzzleQuota.cost} 积分，当前 ${puzzleQuota.balance} 积分），可前往个人中心每日签到领取。`
-                    );
-                    return;
-                  }
-                  setUnlockedHintSteps((prev) => ({ ...prev, [solutionCursor]: true }));
-                  setShowHintArrow(true);
-                  setUsedHintInRun(true);
-                  if (willSpendPoints) {
-                    setStatusMessage(`已消耗 ${puzzleQuota.cost} 积分，已用绿色箭头标出本步正着。`);
-                  }
+                  const unlockHint = () => {
+                    const willSpendPoints = puzzleQuota.freeRemaining === 0;
+                    const ok = onConsumeFeature({
+                      feature: 'puzzle_hint',
+                      customTitle: `闯关提示 · ${task.title}`,
+                    });
+                    if (!ok) {
+                      openPointsInsufficientPrompt({
+                        feature: 'puzzle_hint',
+                        featureLabel: '闯关提示',
+                        cost: puzzleQuota.cost,
+                        balance: puzzleQuota.balance,
+                        onRetry: unlockHint,
+                      });
+                      return;
+                    }
+                    setUnlockedHintSteps((prev) => ({ ...prev, [solutionCursor]: true }));
+                    setShowHintArrow(true);
+                    setUsedHintInRun(true);
+                    if (willSpendPoints) {
+                      setStatusMessage(`已消耗 ${puzzleQuota.cost} 积分，已用绿色箭头标出本步正着。`);
+                    }
+                  };
+                  unlockHint();
                 }}
                 title={
                   isCurrentStepHintUnlocked
