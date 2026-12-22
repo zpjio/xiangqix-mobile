@@ -1,8 +1,9 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BellRing, Check } from 'lucide-react';
 import {
   getConfiguredWeappSubscribeScenes,
   requestWeappSubscribe,
+  useAcceptedWeappSubscribeCount,
   useHasAcceptedWeappSubscribe,
   type WeappSubscribeScene,
 } from '@/adapters/weappSubscribe';
@@ -19,7 +20,8 @@ export interface WeappSubscribeBannerProps {
 /**
  * 微信小程序服务通知订阅卡片：
  * - 未开启态：暖金描边 + 铃铛徽标 + 高对比主按钮「开启提醒」
- * - 已开启态：青玉描边 + 对勾徽标 +「已开启」状态标 + 次按钮「增加次数」，消除文案与按钮矛盾
+ * - 已开启态：青玉描边 + 对勾徽标 +「已开启」状态标 + 累计授权次数 + 次按钮「再添一次」
+ * - 点击后即时展示明确反馈（即使已勾选微信「总是保持」无弹窗也有清晰状态变化）
  * - 点击事件内同步直调 requestWeappSubscribe，严格遵守微信 TAP 手势要求
  */
 export const WeappSubscribeBanner: React.FC<WeappSubscribeBannerProps> = ({
@@ -30,18 +32,42 @@ export const WeappSubscribeBanner: React.FC<WeappSubscribeBannerProps> = ({
   className = '',
 }) => {
   const [subscribing, setSubscribing] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; ok: boolean } | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const accepted = useHasAcceptedWeappSubscribe(scenes);
+  const acceptedCount = useAcceptedWeappSubscribeCount(scenes);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleClick = useCallback(() => {
     if (subscribing) return;
     setSubscribing(true);
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
     const targetScenes =
       scenes && scenes.length > 0 ? scenes : getConfiguredWeappSubscribeScenes();
     void requestWeappSubscribe(targetScenes)
-      .then((res) => setFeedback(res.message))
+      .then((res) => {
+        setFeedback({ text: res.message, ok: res.ok });
+        if (res.ok) {
+          feedbackTimerRef.current = setTimeout(() => {
+            setFeedback(null);
+          }, 3500);
+        }
+      })
       .finally(() => setSubscribing(false));
   }, [scenes, subscribing]);
+
+  const defaultAcceptedText =
+    acceptedCount > 0 ? `已累计授权 ${acceptedCount} 次 · 可持续接收` : acceptedDescription;
 
   return (
     <div
@@ -78,8 +104,15 @@ export const WeappSubscribeBanner: React.FC<WeappSubscribeBannerProps> = ({
               </span>
             )}
           </div>
-          <div className="text-xs xq-text-muted mt-0.5 leading-snug">
-            {feedback || (accepted ? acceptedDescription : description)}
+          <div
+            className="text-xs mt-0.5 leading-snug"
+            style={
+              feedback
+                ? { color: feedback.ok ? 'var(--xq-accent-jade)' : 'var(--xq-text-secondary)' }
+                : { color: 'var(--xq-text-muted)' }
+            }
+          >
+            {feedback ? feedback.text : accepted ? defaultAcceptedText : description}
           </div>
         </div>
       </div>
@@ -91,7 +124,7 @@ export const WeappSubscribeBanner: React.FC<WeappSubscribeBannerProps> = ({
           accepted ? 'xq-btn-secondary font-medium' : 'xq-btn-primary font-semibold'
         }`}
       >
-        {subscribing ? '授权中…' : accepted ? '增加次数' : '开启提醒'}
+        {subscribing ? '授权中…' : accepted ? '再添一次' : '开启提醒'}
       </button>
     </div>
   );

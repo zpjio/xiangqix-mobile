@@ -70,6 +70,7 @@ const PIGGYBACK_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 interface SceneSubState {
   lastAcceptedAt?: number;
   lastPiggybackAt?: number;
+  acceptedCount?: number;
 }
 
 function readSceneSubState(): Partial<Record<WeappSubscribeScene, SceneSubState>> {
@@ -96,7 +97,13 @@ function markScenesAccepted(scenes: WeappSubscribeScene[]): void {
   const now = Date.now();
   const state = readSceneSubState();
   for (const scene of scenes) {
-    state[scene] = { ...state[scene], lastAcceptedAt: now };
+    const prev = state[scene];
+    const prevCount = typeof prev?.acceptedCount === 'number' && Number.isFinite(prev.acceptedCount)
+      ? prev.acceptedCount
+      : prev?.lastAcceptedAt
+      ? 1
+      : 0;
+    state[scene] = { ...prev, lastAcceptedAt: now, acceptedCount: prevCount + 1 };
   }
   writeSceneSubState(state);
   notifySubscribeListeners();
@@ -234,10 +241,34 @@ export function useHasAcceptedWeappSubscribe(scenes?: WeappSubscribeScene[]): bo
   return hasAcceptedWeappSubscribe(scenes);
 }
 
+export function getAcceptedWeappSubscribeCount(scenes?: WeappSubscribeScene[]): number {
+  if (process.env.TARO_ENV !== 'weapp') return 0;
+  const targetScenes =
+    scenes && scenes.length > 0 ? scenes : getConfiguredWeappSubscribeScenes();
+  if (targetScenes.length === 0) return 0;
+  const state = readSceneSubState();
+  let total = 0;
+  for (const scene of targetScenes) {
+    const entry = state[scene];
+    if (typeof entry?.acceptedCount === 'number' && Number.isFinite(entry.acceptedCount)) {
+      total += entry.acceptedCount;
+    } else if (entry?.lastAcceptedAt) {
+      total += 1;
+    }
+  }
+  return total;
+}
+
+export function useAcceptedWeappSubscribeCount(scenes?: WeappSubscribeScene[]): number {
+  useSyncExternalStore(subscribeWeappTemplateConfig, getRemoteCacheVersion, getRemoteCacheVersion);
+  return getAcceptedWeappSubscribeCount(scenes);
+}
+
 export interface WeappSubscribeResult {
   ok: boolean;
   acceptedScenes: WeappSubscribeScene[];
   message: string;
+  addedCount?: number;
 }
 
 /**
@@ -267,10 +298,13 @@ export async function requestWeappSubscribe(
     const res = await requestSub({ tmplIds });
     const accepted = pairs.filter((p) => res?.[p.templateId] === 'accept');
     if (accepted.length === 0) {
+      const hasBanned = pairs.some((p) => res?.[p.templateId] === 'ban');
       return {
         ok: false,
         acceptedScenes: [],
-        message: '未开启，可随时点击重新订阅',
+        message: hasBanned
+          ? '已在微信设置中关闭，请点右上角「··· → 设置 → 通知管理」开启'
+          : '未开启，可随时点击重新订阅',
       };
     }
     markScenesAccepted(accepted.map((a) => a.scene));
@@ -282,9 +316,10 @@ export async function requestWeappSubscribe(
     return {
       ok: true,
       acceptedScenes: accepted.map((a) => a.scene),
+      addedCount: accepted.length,
       message: loggedIn
-        ? '已开启 · 勾选「总是保持」可持续接收'
-        : '已记录授权，登录后自动生效',
+        ? `已补充 +${accepted.length} 次通知授权`
+        : `已记录 +${accepted.length} 次授权，登录后生效`,
     };
   } catch {
     return {

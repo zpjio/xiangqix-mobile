@@ -133,7 +133,11 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
           <div className="flex flex-col gap-1.5 xq-text-secondary">
             <div>• 云端保存的全部棋谱、错题档案、段位战绩及绑定微信/邮箱身份将被永久删除且无法恢复。</div>
             <div>• 当前已登录的所有手机、网页与桌面端设备会话会立即下线失效。</div>
-            <div>• 账号下剩余的会员时长、权益配额与站内消息将一并清除且不可退还或找回。</div>
+            <div>
+              {process.env.TARO_ENV === 'weapp'
+                ? '• 账号下剩余的积分与站内消息将一并清除且不可恢复。'
+                : '• 账号下剩余的会员时长、权益配额与站内消息将一并清除且不可退还或找回。'}
+            </div>
           </div>
         </div>
 

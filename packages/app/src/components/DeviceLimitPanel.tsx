@@ -239,7 +239,9 @@ export const DeviceLimitPanel: React.FC<DeviceLimitPanelProps> = ({
       )}
 
       <div className="text-xs xq-text-muted text-center">
-        提示：免费账号支持 3 台设备同时在线，象棋X Pro 会员可支持最多 5 台设备。
+        {process.env.TARO_ENV === 'weapp'
+          ? '提示：同一账号支持最多 3 台设备同时在线。'
+          : '提示：免费账号支持 3 台设备同时在线，象棋X Pro 会员可支持最多 5 台设备。'}
       </div>
     </div>
   );
