@@ -599,64 +599,6 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             />
           </div>
 
-              {/* 1.5 今日棋力成长卡：段位分 / 已练题数 / 待复习错题，一屏直达 */}
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActivePane('card')}
-                  className="rounded-2xl border xq-surface px-2.5 py-2.5 flex flex-col items-center justify-center gap-0.5 text-center cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <span
-                    className="text-base font-bold font-mono-tabular leading-tight"
-                    style={{ color: isCalibrated ? 'var(--xq-accent-gold)' : 'var(--xq-text-primary)' }}
-                  >
-                    {isCalibrated ? digest.elo : '待定级'}
-                  </span>
-                  <span className="text-xs xq-text-muted whitespace-nowrap">段位分</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    if (onOpenChallengeShortcut) onOpenChallengeShortcut('path');
-                    else onNavigateTab('challenge');
-                  }}
-                  className="rounded-2xl border xq-surface px-2.5 py-2.5 flex flex-col items-center justify-center gap-0.5 text-center cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <span className="text-base font-bold font-mono-tabular leading-tight xq-text-primary">
-                    {digest.solvedPuzzlesCount}
-                  </span>
-                  <span className="text-xs xq-text-muted whitespace-nowrap">已练题数</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    if (onOpenChallengeShortcut) onOpenChallengeShortcut('mistakes');
-                    else onNavigateTab('challenge');
-                  }}
-                  className="rounded-2xl border xq-surface px-2.5 py-2.5 flex flex-col items-center justify-center gap-0.5 text-center cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <span
-                    className="text-base font-bold font-mono-tabular leading-tight"
-                    style={{
-                      color:
-                        digest.mistakeCount > 0
-                          ? 'var(--xq-accent-crimson)'
-                          : 'var(--xq-accent-jade)',
-                    }}
-                  >
-                    {digest.mistakeCount}
-                  </span>
-                  <span className="text-xs xq-text-muted whitespace-nowrap">待复习错题</span>
-                </button>
-              </div>
-
               {/* 2. iOS 分组导航清单：我的棋艺 */}
               <GroupedCard title="我的棋艺">
                   <button
