@@ -19,7 +19,12 @@ import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import type { BestMoveExplanation, EngineEvaluation, GameEndState, MoveRecord } from '@xiangqix/core';
 import { renderWeappShareBoardCover } from '@/adapters/share/shareCover';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
-import { tryPiggybackWeappSubscribe } from '@/adapters/weappSubscribe';
+import {
+  requestWeappSubscribe,
+  tryPiggybackWeappSubscribe,
+  useHasAcceptedWeappSubscribe,
+  useWeappSubscribeSceneConfigured,
+} from '@/adapters/weappSubscribe';
 import { useAppStoreSelector } from '@/store/appStore';
 
 export interface PendingBlunderGuard {
@@ -537,6 +542,9 @@ export const EndgameSummaryBanner: React.FC<{
   const boardMaterial = useAppStoreSelector((s) => s.prefs.boardMaterial);
   const useTraditionalChar = useAppStoreSelector((s) => s.prefs.useTraditionalChar !== false);
   const [endgameCoverUrl, setEndgameCoverUrl] = useState<string | undefined>(undefined);
+  const showDailyTrainSubscribe = useWeappSubscribeSceneConfigured('daily_train');
+  const hasDailyTrainSubscribed = useHasAcceptedWeappSubscribe(['daily_train']);
+  const [dailyTrainRemindDone, setDailyTrainRemindDone] = useState(false);
   const finalFen = reviewedMoves && reviewedMoves.length > 0 ? reviewedMoves[reviewedMoves.length - 1]?.fenAfter : undefined;
 
   useEffect(() => {
@@ -776,17 +784,39 @@ export const EndgameSummaryBanner: React.FC<{
           <span className="xq-text-muted truncate">
             已自动收录 {postGameMistakeCount} 处本方失着至「错题档案」
           </span>
-          <button
-            type="button"
-            onClick={() => {
-              tryPiggybackWeappSubscribe('daily_train');
-              onOpenMistakeBook();
-            }}
-            className="font-semibold shrink-0 cursor-pointer whitespace-nowrap"
-            style={{ color: 'var(--xq-accent-gold)' }}
-          >
-            去练错题 →
-          </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            {showDailyTrainSubscribe && !hasDailyTrainSubscribed && !dailyTrainRemindDone && (
+              <button
+                type="button"
+                onClick={() => {
+                  void requestWeappSubscribe(['daily_train']).then((res) => {
+                    if (res.acceptedScenes.includes('daily_train')) {
+                      setDailyTrainRemindDone(true);
+                    }
+                  });
+                }}
+                className="xq-text-secondary hover:underline cursor-pointer whitespace-nowrap"
+              >
+                明日提醒复盘
+              </button>
+            )}
+            {dailyTrainRemindDone && (
+              <span className="whitespace-nowrap" style={{ color: 'var(--xq-accent-jade)' }}>
+                已设提醒
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                tryPiggybackWeappSubscribe('daily_train');
+                onOpenMistakeBook();
+              }}
+              className="font-semibold cursor-pointer whitespace-nowrap"
+              style={{ color: 'var(--xq-accent-gold)' }}
+            >
+              去练错题 →
+            </button>
+          </div>
         </div>
       )}
     </div>
