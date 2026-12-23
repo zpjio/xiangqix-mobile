@@ -98,10 +98,10 @@ function reportToWechatAnalytics(event: ShareFunnelEvent): void {
     }).wx;
     if (typeof wxGlobal?.reportEvent === 'function') {
       wxGlobal.reportEvent('xqx_share_funnel', {
-        share_direction: event.direction,
+        direction: event.direction,
         share_src: event.src,
-        share_channel: event.channel,
-        share_scene: typeof event.scene === 'number' ? event.scene : 0,
+        channel: event.channel,
+        scene: typeof event.scene === 'number' ? event.scene : 0,
       });
     }
   } catch {
