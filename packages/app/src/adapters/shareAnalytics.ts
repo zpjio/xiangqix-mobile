@@ -1,5 +1,4 @@
 import Taro from '@tarojs/taro';
-import { getCloudApiBase } from './api/client';
 
 export type ShareSourceTag =
   | 'duel_card'
@@ -110,38 +109,6 @@ function reportToWechatAnalytics(event: ShareFunnelEvent): void {
   }
 }
 
-function reportToServerAnalytics(event: ShareFunnelEvent): void {
-  try {
-    const apiBase = getCloudApiBase();
-    if (!apiBase) return;
-    const url = `${apiBase}/v1/share/events`;
-    const body = {
-      direction: event.direction,
-      src: event.src,
-      channel: event.channel,
-      platform: process.env.TARO_ENV === 'weapp' ? 'weapp' : 'h5',
-      scene: typeof event.scene === 'number' ? event.scene : undefined,
-    };
-    if (process.env.TARO_ENV === 'weapp' && typeof Taro.request === 'function') {
-      void Taro.request({
-        url,
-        method: 'POST',
-        header: { 'Content-Type': 'application/json' },
-        data: body,
-        timeout: 4000,
-      }).catch(() => {});
-    } else if (typeof fetch === 'function') {
-      void fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        keepalive: true,
-      }).catch(() => {});
-    }
-  } catch {
-    // 静默忽略上报异常，绝不阻塞分享主流程
-  }
-}
 
 /** 为小程序分享路径统一追加 src 来源标记，便于统计不同入口的回流打开量 */
 export function appendShareSourceToPath(path: string, source: ShareSourceTag): string {
@@ -161,7 +128,6 @@ export function trackShareOutbound(source: ShareSourceTag, channel: 'weapp_card'
   snap.recentEvents = [...snap.recentEvents, evt].slice(-MAX_RECENT_EVENTS);
   writeSnapshot(snap);
   reportToWechatAnalytics(evt);
-  reportToServerAnalytics(evt);
 }
 
 /** 记录一次分享回流打开（自动去重冷启动 useLaunch + 首页 useLoad 重复触发） */
@@ -209,7 +175,6 @@ export function trackShareInbound(
   snap.recentEvents = [...snap.recentEvents, evt].slice(-MAX_RECENT_EVENTS);
   writeSnapshot(snap);
   reportToWechatAnalytics(evt);
-  reportToServerAnalytics(evt);
   return resolved;
 }
 
