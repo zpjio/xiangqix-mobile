@@ -377,9 +377,14 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   const [isExportingReport, setIsExportingReport] = useState(false);
   const userTouchedPlyDuringReviewRef = useRef(false);
 
-  // 进入复盘/拆棋页即预热 Worker 与 WASM/NNUE 权重
+  // 进入复盘/拆棋页后延后 350ms 预热 Worker 与 WASM/NNUE 权重，避免与小程序首屏渲染及图集解码争抢主线程
   useEffect(() => {
-    engineClient.warmup();
+    const timer = window.setTimeout(() => {
+      engineClient.warmup();
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, []);
 
   // 整局复盘执行函数（写入指定分支，支持智能停靠至玩家首个关键失着）
@@ -643,7 +648,9 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     };
   }, [baseFen, moves, activePly]);
 
-  // 实时触发本地引擎分析当前盘面（带 75ms 步进防抖与后台 Tab 休眠保护，确保快速滑谱零卡顿）
+  const initialAnalysisSettledRef = useRef(false);
+
+  // 实时触发本地引擎分析当前盘面（首帧让出 320ms 给棋盘与图集渲染，后续滑谱保持 75ms 防抖）
   useEffect(() => {
     if (!isActive) return;
     if (!analysisEnabled) {
@@ -653,7 +660,9 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     }
     let cancelled = false;
     setIsEvaluating(true);
+    const delayMs = initialAnalysisSettledRef.current ? 75 : 320;
     const timer = window.setTimeout(() => {
+      initialAnalysisSettledRef.current = true;
       engineClient
         .analyze(currentPosition.fen, { maxDepth: 4, timeLimitMs: 360, multiPv: 3 })
         .then((res) => {
@@ -665,7 +674,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
         .catch(() => {
           if (!cancelled) setIsEvaluating(false);
         });
-    }, 75);
+    }, delayMs);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);

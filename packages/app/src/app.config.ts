@@ -21,7 +21,9 @@ export default defineAppConfig({
   preloadRule: {
     'pages/index/index': {
       network: 'all',
-      packages: ['play', 'opening'],
+      // 首页仅预下载最高频的「对弈」分包，避免低端 Android 冷启动同时解压两份含图集分包争抢 IO/CPU；
+      // 切入对弈页后由 packagePlay 继续静默预载 opening / studio
+      packages: ['play'],
     },
     'packagePlay/pages/index/index': {
       network: 'all',

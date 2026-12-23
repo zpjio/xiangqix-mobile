@@ -157,6 +157,7 @@ export const OpeningOverlays: React.FC<OpeningOverlaysProps> = ({
           />
         }
       >
+        {analysisSheetOpen && (
         <OpeningAnalysisDock
           variant="mobile"
           tab={studyDockTab === 'book' && analysisDockProps.bookLookup.continuations.length === 0 ? 'engine' : studyDockTab}
@@ -182,6 +183,7 @@ export const OpeningOverlays: React.FC<OpeningOverlaysProps> = ({
             onCloseAnalysisSheet();
           }}
         />
+        )}
       </BottomSheetModal>
 
       {/* 统一棋谱库抽屉（与桌面端同名同分类，同账号自动同步） */}
@@ -192,6 +194,7 @@ export const OpeningOverlays: React.FC<OpeningOverlaysProps> = ({
         closeLabel="关闭棋谱库"
         maxWidthClass="sm:max-w-3xl"
       >
+        {libraryModal.open && (
         <ChessLibraryPanel
           variant="drawer"
           initialTab={libraryModal.tab}
@@ -210,6 +213,7 @@ export const OpeningOverlays: React.FC<OpeningOverlaysProps> = ({
           onOpenLogin={onOpenLogin}
           onShareGame={onShareLibraryGame}
         />
+        )}
       </BottomSheetModal>
 
       {shareOpen && (
