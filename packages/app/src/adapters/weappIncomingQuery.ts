@@ -3,6 +3,7 @@ import { trackShareInbound } from '@/adapters/shareAnalytics';
 import {
   capturePendingReferralCode,
   handleIncomingDuelUrl,
+  handleOpenChallengeShortcut,
   openIncomingAssessmentInvite,
   openIncomingMbtiModal,
 } from '@/store/appStore';
@@ -36,9 +37,17 @@ export function handleIncomingWeappQuery(
   const assessRank = safeDecodeQueryValue(q.assess_rank) || undefined;
   const directToken = safeDecodeQueryValue(q.xqx || q.share || q.q);
   const rawScene = safeDecodeQueryValue(q.scene);
+  const shortcutRaw = safeDecodeQueryValue(q.shortcut);
+  const shortcut =
+    shortcutRaw === 'mistakes' ||
+    shortcutRaw === 'daily' ||
+    shortcutRaw === 'path' ||
+    shortcutRaw === 'repertoire'
+      ? shortcutRaw
+      : '';
 
-  const signature = [mbtiCode, assessEloRaw, assessRank || '', directToken, rawScene].join('|');
-  const hasActionableTarget = Boolean(mbtiCode || assessEloRaw || directToken || rawScene);
+  const signature = [mbtiCode, assessEloRaw, assessRank || '', directToken, rawScene, shortcut].join('|');
+  const hasActionableTarget = Boolean(mbtiCode || assessEloRaw || directToken || rawScene || shortcut);
 
   if (ref) {
     capturePendingReferralCode(ref);
@@ -76,5 +85,9 @@ export function handleIncomingWeappQuery(
         handleIncomingDuelUrl(resolvedToken);
       }
     });
+    return;
+  }
+  if (shortcut) {
+    handleOpenChallengeShortcut(shortcut);
   }
 }
