@@ -46,6 +46,8 @@ interface NativeJsTransport {
   shareText?: (reqId: string, title: string, text: string, url: string) => void;
   loadCachedFileBase64?: (reqId: string, remoteUrl: string, filename: string, expectedBytes: number) => void;
   removeCachedFile?: (filename: string) => void;
+  setSystemBarStyle?: (isLight: boolean, bgHex: string) => void;
+  speakText?: (text: string, interrupt: boolean) => void;
 }
 
 interface IosMessageHandler<T = unknown> {
@@ -95,6 +97,8 @@ declare global {
           text: string;
           url: string;
         }>;
+        xiangqiSystemBar?: IosMessageHandler<{ isLight: boolean; bgHex: string }>;
+        xiangqiSpeak?: IosMessageHandler<{ text: string; interrupt: boolean }>;
       };
     };
   }
@@ -492,4 +496,43 @@ export function subscribePosterPreviewModal(
   return () => {
     posterListeners.delete(handler);
   };
+}
+
+/**
+ * 同步原生 App 状态栏/导航栏明暗图标及底色，以及 PWA/浏览器 theme-color 元标签。
+ * 避免切换至「护眼浅色」模式时顶部状态栏与底部导航栏仍停留在深色硬编码。
+ */
+export function syncNativeSystemBars(mode: 'light' | 'dark', bgHex: string): void {
+  if (process.env.TARO_ENV === 'weapp' || typeof window === 'undefined') return;
+  const isLight = mode === 'light';
+  try {
+    window.__xiangqiAndroidBridge?.setSystemBarStyle?.(isLight, bgHex);
+  } catch {
+    // ignore
+  }
+  try {
+    window.webkit?.messageHandlers?.xiangqiSystemBar?.postMessage({ isLight, bgHex });
+  } catch {
+    // ignore
+  }
+  if (typeof document !== 'undefined') {
+    try {
+      let themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (!themeMeta) {
+        themeMeta = document.createElement('meta');
+        themeMeta.name = 'theme-color';
+        document.head.appendChild(themeMeta);
+      }
+      themeMeta.content = bgHex;
+
+      const appleBarMeta = document.querySelector<HTMLMetaElement>(
+        'meta[name="apple-mobile-web-app-status-bar-style"]'
+      );
+      if (appleBarMeta) {
+        appleBarMeta.content = isLight ? 'default' : 'black-translucent';
+      }
+    } catch {
+      // ignore
+    }
+  }
 }

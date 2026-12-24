@@ -17,6 +17,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.provider.MediaStore;
+import android.speech.tts.TextToSpeech;
 import android.util.Base64;
 import android.view.View;
 import android.webkit.JavascriptInterface;
@@ -29,6 +30,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import java.io.OutputStream;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
@@ -38,6 +40,10 @@ public class MainActivity extends BridgeActivity {
     private static final int DARK_CANVAS_COLOR = Color.parseColor("#15110E");
     private static final Pattern VALID_REQ_ID = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
+    private TextToSpeech textToSpeech;
+    private volatile boolean ttsReady = false;
+    private volatile String pendingTtsText = null;
+    private volatile boolean pendingTtsInterrupt = true;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,6 +97,16 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         ioExecutor.shutdownNow();
+        if (textToSpeech != null) {
+            try {
+                textToSpeech.stop();
+                textToSpeech.shutdown();
+            } catch (Exception ignored) {
+                // ignore
+            }
+            textToSpeech = null;
+            ttsReady = false;
+        }
         super.onDestroy();
     }
 
@@ -206,6 +222,65 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void applySystemBarStyle(final boolean isLight, final String bgHex) {
+        int bgColor = isLight ? Color.parseColor("#DDD3BF") : DARK_CANVAS_COLOR;
+        if (bgHex != null && bgHex.trim().startsWith("#")) {
+            try {
+                bgColor = Color.parseColor(bgHex.trim());
+            } catch (Exception ignored) {
+                // fallback to default theme color
+            }
+        }
+        getWindow().getDecorView().setBackgroundColor(bgColor);
+        getWindow().setStatusBarColor(bgColor);
+        getWindow().setNavigationBarColor(bgColor);
+        WindowInsetsControllerCompat insetsController =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (insetsController != null) {
+            insetsController.setAppearanceLightStatusBars(isLight);
+            insetsController.setAppearanceLightNavigationBars(isLight);
+        }
+    }
+
+    private void speakChineseText(final String text, final boolean interrupt) {
+        if (text == null || text.trim().isEmpty()) return;
+        final String clean = text.trim();
+        if (textToSpeech == null) {
+            pendingTtsText = clean;
+            pendingTtsInterrupt = interrupt;
+            textToSpeech = new TextToSpeech(getApplicationContext(), status -> {
+                if (status == TextToSpeech.SUCCESS && textToSpeech != null) {
+                    try {
+                        textToSpeech.setLanguage(Locale.SIMPLIFIED_CHINESE);
+                        textToSpeech.setSpeechRate(1.05f);
+                        ttsReady = true;
+                        if (pendingTtsText != null) {
+                            String queued = pendingTtsText;
+                            boolean qInterrupt = pendingTtsInterrupt;
+                            pendingTtsText = null;
+                            int mode = qInterrupt ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
+                            textToSpeech.speak(queued, mode, null, "xq_" + System.currentTimeMillis());
+                        }
+                    } catch (Exception ignored) {
+                        ttsReady = false;
+                    }
+                }
+            });
+            return;
+        }
+        if (!ttsReady) {
+            pendingTtsText = clean;
+            pendingTtsInterrupt = interrupt;
+            return;
+        }
+        try {
+            int mode = interrupt ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
+            textToSpeech.speak(clean, mode, null, "xq_" + System.currentTimeMillis());
+        } catch (Exception ignored) {
+            // ignore TTS runtime errors
+        }
+    }
+
     private final class XiangqiAndroidBridge {
         @JavascriptInterface
         public void saveImageBase64(final String reqId, final String base64, final String filename, final String title) {
@@ -213,6 +288,16 @@ public class MainActivity extends BridgeActivity {
                 boolean ok = savePngToGallery(base64, filename, title);
                 resolveJsBool(reqId, ok);
             });
+        }
+
+        @JavascriptInterface
+        public void setSystemBarStyle(final boolean isLight, final String bgHex) {
+            runOnUiThread(() -> applySystemBarStyle(isLight, bgHex));
+        }
+
+        @JavascriptInterface
+        public void speakText(final String text, final boolean interrupt) {
+            runOnUiThread(() -> speakChineseText(text, interrupt));
         }
 
         @JavascriptInterface

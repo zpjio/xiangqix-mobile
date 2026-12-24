@@ -2,6 +2,7 @@ import UIKit
 import WebKit
 import Photos
 import Capacitor
+import AVFoundation
 
 /// 弱引用代理，切断 WKUserContentController -> ViewController 的强引用循环。
 private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
@@ -30,6 +31,8 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
     private static let readClipboardHandlerName = "xiangqiReadClipboard"
     private static let openUrlHandlerName = "xiangqiOpenUrl"
     private static let shareTextHandlerName = "xiangqiShareText"
+    private static let speakHandlerName = "xiangqiSpeak"
+    private static let systemBarHandlerName = "xiangqiSystemBar"
 
     private static let allHandlerNames = [
         saveImageHandlerName,
@@ -37,10 +40,18 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         readClipboardHandlerName,
         openUrlHandlerName,
         shareTextHandlerName,
+        speakHandlerName,
+        systemBarHandlerName,
     ]
 
     private let darkBg = UIColor(red: 21.0 / 255.0, green: 17.0 / 255.0, blue: 14.0 / 255.0, alpha: 1.0)
     private var handlersRegistered = false
+    private let speechSynthesizer = AVSpeechSynthesizer()
+    private var prefersLightStatusBarContent = true
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        return prefersLightStatusBarContent ? .lightContent : .darkContent
+    }
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
@@ -88,6 +99,10 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
             handleOpenUrl(message.body)
         case Self.shareTextHandlerName:
             handleShareText(message.body)
+        case Self.speakHandlerName:
+            handleSpeak(message.body)
+        case Self.systemBarHandlerName:
+            handleSystemBar(message.body)
         default:
             break
         }
@@ -226,6 +241,58 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
             self.present(activityVC, animated: true) {
                 self.resolveJsBool(reqId: reqId, ok: true)
             }
+        }
+    }
+
+    private func handleSpeak(_ rawBody: Any) {
+        guard let body = rawBody as? [String: Any],
+              let rawText = body["text"] as? String else {
+            return
+        }
+        let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        let interrupt = (body["interrupt"] as? Bool) ?? true
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if interrupt && self.speechSynthesizer.isSpeaking {
+                self.speechSynthesizer.stopSpeaking(at: .immediate)
+            }
+            let utterance = AVSpeechUtterance(string: text)
+            utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+            utterance.rate = 0.52
+            utterance.pitchMultiplier = 1.02
+            self.speechSynthesizer.speak(utterance)
+        }
+    }
+
+    private func parseHexColor(_ hex: String) -> UIColor? {
+        var cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("#") {
+            cleaned.removeFirst()
+        }
+        guard cleaned.count == 6, let rgb = UInt64(cleaned, radix: 16) else {
+            return nil
+        }
+        let r = CGFloat((rgb >> 16) & 0xFF) / 255.0
+        let g = CGFloat((rgb >> 8) & 0xFF) / 255.0
+        let b = CGFloat(rgb & 0xFF) / 255.0
+        return UIColor(red: r, green: g, blue: b, alpha: 1.0)
+    }
+
+    private func handleSystemBar(_ rawBody: Any) {
+        guard let body = rawBody as? [String: Any] else { return }
+        let isLight = (body["isLight"] as? Bool) ?? false
+        let bgHex = (body["bgHex"] as? String) ?? (isLight ? "#DDD3BF" : "#15110E")
+        let targetBg = parseHexColor(bgHex) ?? darkBg
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.prefersLightStatusBarContent = !isLight
+            self.view.backgroundColor = targetBg
+            self.webView?.backgroundColor = targetBg
+            self.webView?.scrollView.backgroundColor = targetBg
+            self.setNeedsStatusBarAppearanceUpdate()
         }
     }
 
