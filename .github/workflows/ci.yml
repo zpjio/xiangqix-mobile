@@ -54,6 +54,12 @@ jobs:
       - name: install
         run: pnpm install --frozen-lockfile
 
+      - name: build shared core package
+        run: pnpm --filter @xiangqix/core build
+
+      - name: generate native icons and dark splash assets
+        run: pnpm --filter @xiangqix/app assets:native
+
       - name: build H5 web assets
         run: pnpm --filter @xiangqix/app build:h5
 

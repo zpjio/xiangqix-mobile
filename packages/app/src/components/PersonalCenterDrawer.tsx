@@ -173,12 +173,13 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     [progress.mistakeBook]
   );
   const platformEnv = useMemo(() => detectPlatformEnvironment(), []);
-  // Strict compliance guard: WeChat Mini Program (`weapp`) and iOS native App (App Store 3.1.1)
-  // never render external H5 QR payment UI.
+  // Strict compliance guard: WeChat Mini Program (`weapp`) and native App shells
+  // (iOS App Store 3.1.1 / Google Play / Huawei AppGallery & domestic Android stores)
+  // never render external personal QR transfer / H5 cashier UI.
   const canShowH5Billing =
     process.env.TARO_ENV !== 'weapp' &&
     !platformEnv.isMiniProgram &&
-    !platformEnv.isIosNative &&
+    !platformEnv.isNativeApp &&
     billingEnabled;
 
   const wallet = useMemo(() => normalizePointsWallet(progress.pointsWallet), [progress.pointsWallet]);
