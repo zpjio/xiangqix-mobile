@@ -51,6 +51,7 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
     private let speechSynthesizer = AVSpeechSynthesizer()
     private weak var activeUtterance: AVSpeechUtterance?
     private var audioInterruptionObserver: NSObjectProtocol?
+    private var willResignActiveObserver: NSObjectProtocol?
     private var prefersLightStatusBarContent = true
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -100,6 +101,18 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
                 self.configureAudioSessionForBackgroundMix()
             }
         }
+        guard willResignActiveObserver == nil else { return }
+        willResignActiveObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.activeUtterance = nil
+            if self.speechSynthesizer.isSpeaking || self.speechSynthesizer.isPaused {
+                self.speechSynthesizer.stopSpeaking(at: .immediate)
+            }
+        }
     }
 
     private func registerBridgeHandlersIfNeeded() {
@@ -118,6 +131,10 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         if let observer = audioInterruptionObserver {
             NotificationCenter.default.removeObserver(observer)
             audioInterruptionObserver = nil
+        }
+        if let observer = willResignActiveObserver {
+            NotificationCenter.default.removeObserver(observer)
+            willResignActiveObserver = nil
         }
         DispatchQueue.main.async {
             UIApplication.shared.isIdleTimerDisabled = false

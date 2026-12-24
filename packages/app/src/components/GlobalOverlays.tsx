@@ -33,6 +33,7 @@ import {
 import { PosterPreviewModal } from './ui/PosterPreviewModal';
 import { PointsInsufficientModal } from './account/PointsInsufficientModal';
 import { getAppearanceClassName } from '@/styles/appearance';
+import { hasNativePrivacyConsent, shouldRequireNativePrivacyConsent } from './NativePrivacyConsentModal';
 
 const PersonalCenterDrawer = lazy(() =>
   import('./PersonalCenterDrawer').then((m) => ({ default: m.PersonalCenterDrawer }))
@@ -48,6 +49,9 @@ const DesktopHandoffModal = lazy(() =>
 );
 const ChessStyleModal = lazy(() =>
   import('./ChessStyleModal').then((m) => ({ default: m.ChessStyleModal }))
+);
+const NativePrivacyConsentModal = lazy(() =>
+  import('./NativePrivacyConsentModal').then((m) => ({ default: m.NativePrivacyConsentModal }))
 );
 
 const closeSettingsModal = () => setSettingsOpen(false);
@@ -223,6 +227,12 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           <Coins className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
           <span>{overlay.pointsToast.text}</span>
         </div>
+      )}
+
+      {process.env.TARO_ENV !== 'weapp' && shouldRequireNativePrivacyConsent() && !hasNativePrivacyConsent() && (
+        <Suspense fallback={null}>
+          <NativePrivacyConsentModal />
+        </Suspense>
       )}
 
       <PosterPreviewModal />

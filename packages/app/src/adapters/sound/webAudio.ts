@@ -3,6 +3,27 @@ import { getTouchdownDelayMs } from './moveTempo';
 
 let sharedAudioCtx: AudioContext | null = null;
 let pendingWeappClackTimer: ReturnType<typeof setTimeout> | null = null;
+let audioVisibilityBound = false;
+
+function resumeAudioContextIfNeeded(ctx: AudioContext | null): void {
+  if (!ctx) return;
+  // iOS Safari / WKWebView 在锁屏、切后台、来电或 Siri 打断后会置为非标准状态 'interrupted'
+  const state = ctx.state as string;
+  if (state === 'suspended' || state === 'interrupted') {
+    ctx.resume().catch(() => {});
+  }
+}
+
+function bindAudioVisibilityRecovery(): void {
+  if (audioVisibilityBound || process.env.TARO_ENV === 'weapp') return;
+  if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+  audioVisibilityBound = true;
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && sharedAudioCtx) {
+      resumeAudioContextIfNeeded(sharedAudioCtx);
+    }
+  });
+}
 
 export function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -11,9 +32,8 @@ export function getAudioContext(): AudioContext | null {
   if (!sharedAudioCtx) {
     sharedAudioCtx = new Ctx();
   }
-  if (sharedAudioCtx.state === 'suspended') {
-    sharedAudioCtx.resume().catch(() => {});
-  }
+  bindAudioVisibilityRecovery();
+  resumeAudioContextIfNeeded(sharedAudioCtx);
   return sharedAudioCtx;
 }
 

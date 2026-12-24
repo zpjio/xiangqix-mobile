@@ -1,3 +1,4 @@
+import Taro from '@tarojs/taro';
 import { showWeappToast } from '@/adapters/taroAdapter';
 import { findSavedGameMatch, handleCanConsumeFeature, handleConsumeFeatureDetailed, openPointsInsufficientPrompt } from '@/store/appStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -319,17 +320,25 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     }
   }, [activePly, moves.length]);
   useEffect(() => {
+    const handleEnterBackground = () => {
+      stopSpeech();
+    };
     const onVis = () => {
       if (typeof document !== 'undefined' && document.hidden) {
-        stopSpeech();
+        handleEnterBackground();
       }
     };
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', onVis);
     }
+    const hasAppHide = typeof Taro.onAppHide === 'function';
+    if (hasAppHide) Taro.onAppHide(handleEnterBackground);
     return () => {
       if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
         document.removeEventListener('visibilitychange', onVis);
+      }
+      if (hasAppHide && typeof Taro.offAppHide === 'function') {
+        Taro.offAppHide(handleEnterBackground);
       }
       stopStepHold();
       stopSpeech();
@@ -337,11 +346,31 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
     };
   }, []);
 
-  // 全盘引擎复盘期间保持屏幕常亮，避免手机息屏挂起 WASM Worker 导致复盘中断
+  // 全盘引擎复盘期间保持屏幕常亮，避免手机息屏挂起 WASM Worker 导致复盘中断；
+  // 切后台回前台后重新申请 Wake Lock（H5 浏览器切后台会自动释放）。
   useEffect(() => {
     setKeepScreenOnCrossPlatform(isReviewing);
+    if (!isReviewing) return;
+    const onVis = () => {
+      if (typeof document === 'undefined') return;
+      setKeepScreenOnCrossPlatform(!document.hidden && isReviewing);
+    };
+    const handleAppShow = () => {
+      setKeepScreenOnCrossPlatform(true);
+    };
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onVis);
+    }
+    const hasAppShow = typeof Taro.onAppShow === 'function';
+    if (hasAppShow) Taro.onAppShow(handleAppShow);
     return () => {
-      if (isReviewing) setKeepScreenOnCrossPlatform(false);
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', onVis);
+      }
+      if (hasAppShow && typeof Taro.offAppShow === 'function') {
+        Taro.offAppShow(handleAppShow);
+      }
+      setKeepScreenOnCrossPlatform(false);
     };
   }, [isReviewing]);
 

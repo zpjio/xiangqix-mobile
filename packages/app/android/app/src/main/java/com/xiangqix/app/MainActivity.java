@@ -101,6 +101,13 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onPause() {
+        // 锁屏/切后台时原生层直接止音，避免依赖已被冻结的 WebView JS 回调
+        stopChineseSpeech();
+        super.onPause();
+    }
+
+    @Override
     public void onDestroy() {
         ioExecutor.shutdownNow();
         pendingTtsText = null;
