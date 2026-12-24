@@ -32,11 +32,11 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>象棋X需要使用相机拍摄棋盘局面，用于拍照识谱与局面复盘。</string>
+	<string>象棋X练棋需要使用相机拍摄棋盘局面，用于拍照识谱与局面复盘。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>象棋X需要相册写入权限，用于保存对局战报与棋局分享海报。</string>
+	<string>象棋X练棋需要相册写入权限，用于保存对局战报与棋局分享海报。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>象棋X需要访问相册选取棋盘截图，用于图片识谱与导入局面。</string>
+	<string>象棋X练棋需要访问相册选取棋盘截图，用于图片识谱与导入局面。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

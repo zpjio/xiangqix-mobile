@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { Button as TaroButton } from '@tarojs/components';
 import { Check, ChevronRight, MessageSquarePlus } from 'lucide-react';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
-import { openExternalUrlCrossPlatform } from '@/adapters/platformBridge';
+import { detectPlatformEnvironment, openExternalUrlCrossPlatform } from '@/adapters/platformBridge';
 
 export const OFFICIAL_WEBSITE_URL = 'https://xiangqix.com';
+export const NATIVE_SUPPORT_URL = 'https://xiangqix.com/support';
 
 interface WeappContactButtonProps {
   className?: string;
@@ -59,17 +60,20 @@ export const WeappContactButton: React.FC<WeappContactButtonProps> = ({
     );
   }
 
+  const isNativeApp = detectPlatformEnvironment().isNativeApp;
+  const targetSupportUrl = isNativeApp ? NATIVE_SUPPORT_URL : OFFICIAL_WEBSITE_URL;
+
   return (
     <button
       type="button"
       onClick={() => {
-        void copyTextCrossPlatform(OFFICIAL_WEBSITE_URL).then((ok) => {
+        void copyTextCrossPlatform(targetSupportUrl).then((ok) => {
           if (ok) {
             setCopiedHelp(true);
             setTimeout(() => setCopiedHelp(false), 2200);
           }
         });
-        openExternalUrlCrossPlatform(OFFICIAL_WEBSITE_URL);
+        openExternalUrlCrossPlatform(targetSupportUrl);
       }}
       className={
         isRow
@@ -87,7 +91,7 @@ export const WeappContactButton: React.FC<WeappContactButtonProps> = ({
           <span className="text-[13px] font-medium xq-text-primary truncate">
             {copiedHelp ? '已复制官网帮助地址' : '帮助与意见反馈'}
           </span>
-          <span className="text-xs xq-text-muted mt-0.5 truncate">xiangqix.com · 使用咨询与问题反馈</span>
+          <span className="text-xs xq-text-muted mt-0.5 truncate">{isNativeApp ? '支持与隐私帮助 · 使用咨询与问题反馈' : 'xiangqix.com · 使用咨询与问题反馈'}</span>
         </span>
       </span>
       <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />

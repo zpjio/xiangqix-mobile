@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   Check,
+  ChevronRight,
   Copy,
+  FileText,
   LogOut,
   Monitor,
   ShieldCheck,
@@ -13,6 +15,7 @@ import {
   mapEmailAuthErrorCode,
 } from '@xiangqix/core';
 import { ApiProblemError } from '@/adapters/backendApi';
+import { detectPlatformEnvironment, openExternalUrlCrossPlatform } from '@/adapters/platformBridge';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { Button } from '../ui';
 import { OFFICIAL_WEBSITE_URL, WeappContactButton } from '../WeappContactButton';
@@ -124,6 +127,9 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
   const [bindSuccess, setBindSuccess] = useState<string | null>(null);
   const [copiedDesktopUrl, setCopiedDesktopUrl] = useState(false);
 
+  const isNativeApp = detectPlatformEnvironment().isNativeApp;
+  const effectiveRedeemUiEnabled = redeemUiEnabled && !isNativeApp;
+  const icpFilingNo = (process.env.TARO_APP_ICP_FILING_NO || '').trim();
   const profile = session.profile;
   const emailBound = Boolean(profile?.providers?.includes('email'));
   const boundEmailMask =
@@ -202,7 +208,7 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
           <div className="min-w-0">
             <div className="text-[13px] font-semibold xq-text-primary">当前为本机游客模式</div>
             <div className="text-xs xq-text-muted mt-0.5 leading-relaxed">
-              {onRedeemCode
+              {onRedeemCode && effectiveRedeemUiEnabled
                 ? '登录账号后可管理找回邮箱、激活码兑换与云端账号安全设置。'
                 : '登录账号后可管理找回邮箱与云端账号安全设置。'}
             </div>
@@ -211,7 +217,7 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
       )}
 
       {/* 找回邮箱绑定 & 激活码兑换 */}
-      {session.isLoggedIn && ((onBindEmail && showEmailBind) || onRedeemCode) && (
+      {session.isLoggedIn && ((onBindEmail && showEmailBind) || (onRedeemCode && effectiveRedeemUiEnabled)) && (
         <div
           className="rounded-2xl xq-surface border overflow-hidden"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
@@ -296,7 +302,7 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
             </div>
           )}
 
-          {onRedeemCode && redeemUiEnabled && (
+          {onRedeemCode && effectiveRedeemUiEnabled && (
             <div
               className={`px-4 py-3 flex flex-col gap-2 ${onBindEmail && showEmailBind ? 'border-t' : ''}`}
               style={{ borderColor: 'var(--xq-border-subtle)' }}
@@ -475,6 +481,59 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
             </>
           )}
         </Button>
+      </div>
+
+      {/* 隐私合规与备案信息卡片（全端常驻可达，满足应用商店与工信部合规要求） */}
+      <div
+        className="rounded-2xl border xq-surface overflow-hidden"
+        style={{ borderColor: 'var(--xq-border-subtle)' }}
+      >
+        <button
+          type="button"
+          onClick={() => openExternalUrlCrossPlatform('https://xiangqix.com/privacy')}
+          className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <FileText className="w-4 h-4 shrink-0 xq-text-muted" />
+            <span className="text-xs font-medium xq-text-primary truncate">《隐私政策》</span>
+          </span>
+          <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
+        </button>
+        <button
+          type="button"
+          onClick={() => openExternalUrlCrossPlatform('https://xiangqix.com/terms')}
+          className="w-full min-h-[48px] px-4 py-2.5 border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <FileText className="w-4 h-4 shrink-0 xq-text-muted" />
+            <span className="text-xs font-medium xq-text-primary truncate">《用户协议》</span>
+          </span>
+          <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
+        </button>
+        <button
+          type="button"
+          onClick={() => openExternalUrlCrossPlatform('https://xiangqix.com/privacy#sdk')}
+          className="w-full min-h-[48px] px-4 py-2.5 border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+          style={{ borderColor: 'var(--xq-border-subtle)' }}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <ShieldCheck className="w-4 h-4 shrink-0 xq-text-muted" />
+            <span className="text-xs font-medium xq-text-primary truncate">《第三方 SDK 清单》</span>
+          </span>
+          <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
+        </button>
+        {icpFilingNo && (
+          <button
+            type="button"
+            onClick={() => openExternalUrlCrossPlatform('https://beian.miit.gov.cn')}
+            className="w-full min-h-[44px] px-4 py-2.5 border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            <span className="text-xs xq-text-muted truncate">APP 备案号：{icpFilingNo}</span>
+            <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
+          </button>
+        )}
       </div>
 
       {/* 官方客服与帮助反馈独立卡片（整行无框列表项，消除双层边框叠罗汉） */}
