@@ -38,32 +38,32 @@
   }
 }
 
-/* 三段式拟真行棋：起手微抬 -> 弧线滑行（带立体缩放投影）-> 压盘落木 */
+/* 三段式拟真行棋：起手微抬 -> 丝滑弧线滑行 -> 轻稳压盘落木（全程保持同一合成层，消除结束帧闪烁） */
 @keyframes xiangqi-piece-glide {
   0% {
-    transform: translate3d(var(--fly-dx, 0%), var(--fly-dy, 0%), 0) scale(1.03);
-    filter: drop-shadow(0 6px 8px rgba(8, 4, 2, 0.35));
+    transform: translate3d(var(--fly-dx, 0%), var(--fly-dy, 0%), 0) scale(1.02);
+    filter: drop-shadow(0 4px 6px rgba(8, 4, 2, 0.28));
   }
-  14% {
+  16% {
     transform: translate3d(
-        calc(var(--fly-dx, 0%) * 0.92),
-        calc(var(--fly-dy, 0%) * 0.92 + var(--fly-lift, -7px)),
+        calc(var(--fly-dx, 0%) * 0.88),
+        calc(var(--fly-dy, 0%) * 0.88 + var(--fly-lift, -6px)),
         0
       )
-      scale(var(--fly-peak-scale, 1.12));
-    filter: drop-shadow(0 14px 16px rgba(8, 4, 2, 0.52));
+      scale(var(--fly-peak-scale, 1.1));
+    filter: drop-shadow(0 12px 14px rgba(8, 4, 2, 0.44));
   }
-  84% {
-    transform: translate3d(0%, -2px, 0) scale(1.04);
-    filter: drop-shadow(0 6px 9px rgba(8, 4, 2, 0.32));
+  82% {
+    transform: translate3d(0%, -1.5px, 0) scale(1.03);
+    filter: drop-shadow(0 4px 7px rgba(8, 4, 2, 0.22));
   }
   93% {
-    transform: translate3d(0%, 1.2px, 0) scale(0.972);
-    filter: drop-shadow(0 1px 2px rgba(8, 4, 2, 0.18));
+    transform: translate3d(0%, 0.8px, 0) scale(0.985);
+    filter: drop-shadow(0 1px 2px rgba(8, 4, 2, 0.12));
   }
   100% {
     transform: translate3d(0%, 0%, 0) scale(1);
-    filter: none;
+    filter: drop-shadow(0 0 0 rgba(8, 4, 2, 0));
   }
 }
 
@@ -96,8 +96,8 @@
 }
 
 .xq-animate-glide {
-  animation: xiangqi-piece-glide var(--fly-dur, 220ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform;
+  animation: xiangqi-piece-glide var(--fly-dur, 220ms) cubic-bezier(0.2, 0.85, 0.25, 1) both;
+  will-change: transform, filter;
 }
 
 .xq-animate-captured-vanish {
