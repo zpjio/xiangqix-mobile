@@ -1,6 +1,7 @@
 // 原生壳（Capacitor Android/iOS 与鸿蒙 ArkWeb）主线程：通过原生文件系统缓存权重，绕开 WebView 的 CORS/Cache 限制。
 // 不 import @capacitor/*：使用运行时全局 `Capacitor.Plugins` 与 `XiangqiNativeBridge`，避免影响小程序/H5 包体与构建。
 import { NNUE_NET_MANIFEST, resolveNnueUrl } from '@xiangqix/core/engine';
+import { ensureNativeBridge } from '../adapters/platformBridge';
 
 interface FsPlugin {
   stat(o: { path: string; directory: string }): Promise<{ size: number }>;
@@ -27,11 +28,14 @@ function cap(): CapacitorGlobal | undefined {
 }
 
 function nativeFileBridge(): NativeFileBridge | null {
+  if (process.env.TARO_ENV === 'weapp') return null;
+  ensureNativeBridge();
   const b = (globalThis as unknown as { XiangqiNativeBridge?: NativeFileBridge }).XiangqiNativeBridge;
   return b?.loadCachedFileBase64 ? b : null;
 }
 
 export function isCapacitorNative(): boolean {
+  if (process.env.TARO_ENV === 'weapp') return false;
   try {
     return Boolean(cap()?.isNativePlatform?.() || nativeFileBridge());
   } catch {
@@ -44,6 +48,7 @@ function fsPlugin(): FsPlugin | null {
 }
 
 export async function removeNativeWeights(): Promise<void> {
+  if (process.env.TARO_ENV === 'weapp') return;
   try {
     await fsPlugin()?.deleteFile({ path: REL, directory: DIR });
   } catch {
@@ -65,6 +70,7 @@ function base64ToBytes(b64: string): Uint8Array {
 
 /** 取得权重字节（缓存命中读本地，否则原生下载）；失败返回 null（保留 TS 引擎） */
 export async function loadNativeWeights(): Promise<Uint8Array | null> {
+  if (process.env.TARO_ENV === 'weapp') return null;
   const url = resolveNnueUrl(process.env.TARO_APP_NNUE_URL);
   const fs = fsPlugin();
   if (fs) {
