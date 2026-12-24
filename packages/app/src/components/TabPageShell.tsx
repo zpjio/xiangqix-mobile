@@ -1,15 +1,17 @@
 import React, { useMemo } from 'react';
 import { Coins, Monitor } from 'lucide-react';
-import { getLocalDateKey, getNextCheckInReward, isCheckedInToday, MobileTab, normalizePointsWallet } from '@xiangqix/core';
+import { getLocalDateKey, getNextCheckInReward, isCheckedInToday, loadActiveMatchDraft, MobileTab, normalizePointsWallet } from '@xiangqix/core';
 import { getRankForElo } from '@xiangqix/core/data/rankSystem';
 import {
   handleCheckIn,
   handleReturnFromImmersive,
   handleTriggerTopDesktopHandoff,
   setActiveTab,
+  showPointsToast,
   useAppStoreSelector,
 } from '@/store/appStore';
 import { setMineTabActive, setStudioReturnTab, useNavUiState } from '@/store/navUiStore';
+import { triggerHapticFeedback } from '@/adapters/sound/haptics';
 import { GlobalOverlays } from './GlobalOverlays';
 import { NavigationShell, ShellNavTab } from './NavigationShell';
 import { WorkspaceErrorBoundary } from './ui';
@@ -35,6 +37,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
     returnTab: s.returnTab,
     challengeImmersive: s.challengeImmersive,
     theme: s.prefs.theme,
+    hapticsEnabled: s.prefs.hapticsEnabled,
     suite: s.prefs.boardThemeId || s.prefs.themeId,
     isOnline: s.isOnline,
     isLoggedIn: s.accountSession.isLoggedIn,
@@ -88,7 +91,16 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
     setActiveTab(next);
   };
 
+  const notifyMidGameDraftIfLeavingPlay = () => {
+    if (effectiveTab !== 'play') return;
+    const draft = loadActiveMatchDraft();
+    if (draft && draft.movesIccs.length >= 2) {
+      showPointsToast('对局已自动暂存，随时回来续下');
+    }
+  };
+
   const handleShellReturnBack = () => {
+    notifyMidGameDraftIfLeavingPlay();
     if (effectiveTab === 'studio' && navUi.studioReturnTab) {
       const target = navUi.studioReturnTab;
       setStudioReturnTab(null);
@@ -104,6 +116,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         <button
           type="button"
           onClick={() => {
+            triggerHapticFeedback('select', shell.hapticsEnabled);
             handleCheckIn();
           }}
           title="每日签到领取积分"
@@ -131,7 +144,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         <span>电脑续拆</span>
       </button>
     );
-  }, [effectiveTab, showCheckInDot, shell.challengeImmersive, checkInMeta.rewardAmount]);
+  }, [effectiveTab, showCheckInDot, shell.challengeImmersive, shell.hapticsEnabled, checkInMeta.rewardAmount]);
 
   return (
     <>
@@ -148,6 +161,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
         rankShortName={shell.isCalibrated ? getRankForElo(shell.elo).current.shortName : '待定级'}
         syncStatus={shell.syncStatus}
         showCheckInDot={showCheckInDot}
+        hapticsEnabled={shell.hapticsEnabled}
         topContextLabel={TAB_LABEL[effectiveTab]}
         topActionSlot={topActionSlot}
         returnTab={effectiveReturnTab}

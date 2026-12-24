@@ -22,6 +22,16 @@
   page,
   .xq-root {
     min-height: 100vh;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable="true"],
+  [data-selectable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   /* 全局弹层容器只作为主题变量挂载点；内部弹层全部 fixed 脱离文档流，避免把短页面撑高。 */
@@ -380,4 +390,9 @@ html[data-perf-tier="low"] .xq-piece-selected-halo,
 
 .animate-drawer-right {
   animation: drawerSlideRight 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* 零进度专项训练卡片隐藏空进度轨道，有进度再显示 */
+.h-\[3px\]:has(> [style*="width: 0%"]) {
+  display: none;
 }

@@ -62,12 +62,14 @@ const LazyStudioWorkspace = lazy(loadStudioWorkspace);
 const LazyMineWorkspace = lazy(loadMineWorkspace);
 
 const TabChunkFallback: React.FC<{ label: string }> = ({ label }) => (
-  <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 px-4 text-center">
-    <div
-      className="w-9 h-9 rounded-full border-2 border-t-transparent animate-spin"
-      style={{ borderColor: 'var(--xq-accent-gold)', borderTopColor: 'transparent' }}
-    />
-    <div className="text-xs xq-text-secondary font-medium">正在加载{label}模块…</div>
+  <div className="flex-1 min-h-[60vh] w-full max-w-lg mx-auto flex flex-col gap-3 px-3 py-4 animate-pulse" aria-label={`正在加载${label}`}>
+    <div className="h-11 rounded-xl" style={{ backgroundColor: 'var(--xq-bg-surface)' }} />
+    <div className="aspect-[9/10] w-full rounded-2xl" style={{ backgroundColor: 'var(--xq-bg-surface)' }} />
+    <div className="grid grid-cols-3 gap-2">
+      <div className="h-10 rounded-xl" style={{ backgroundColor: 'var(--xq-bg-surface)' }} />
+      <div className="h-10 rounded-xl" style={{ backgroundColor: 'var(--xq-bg-surface)' }} />
+      <div className="h-10 rounded-xl" style={{ backgroundColor: 'var(--xq-bg-surface)' }} />
+    </div>
   </div>
 );
 
@@ -177,6 +179,25 @@ export const H5WorkspaceSwitcher: React.FC = () => {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
     return () => window.removeEventListener('hashchange', processUrl);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const warmChunks = () => {
+      void loadPlayWorkspace();
+      void loadOpeningWorkspace();
+      void loadMineWorkspace();
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const idleId = w.requestIdleCallback(warmChunks, { timeout: 1500 });
+      return () => w.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(warmChunks, 1200);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const handlePrefetchTab = useCallback((tab: MobileTab) => {

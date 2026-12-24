@@ -10,6 +10,7 @@ import {
 import { AppTheme, MobileTab, SyncStatus, XiangqiThemeId } from '@xiangqix/core';
 import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
 import { getAppearanceClassName } from '@/styles/appearance';
+import { triggerHapticFeedback } from '@/adapters/sound/haptics';
 
 export type ShellNavTab = MobileTab | 'mine';
 
@@ -24,6 +25,7 @@ interface NavigationShellProps {
   rankShortName?: string;
   syncStatus?: SyncStatus;
   showCheckInDot?: boolean;
+  hapticsEnabled?: boolean;
   topContextLabel?: string;
   topActionSlot?: React.ReactNode;
   /** 移动端沉浸式棋盘舞台模式：隐藏 52px 全局底栏、移除主区左右留白并切换顶栏左侧为返回来源页/首页 */
@@ -71,6 +73,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   rankShortName,
   syncStatus = 'idle',
   showCheckInDot = false,
+  hapticsEnabled = true,
   topContextLabel,
   topActionSlot,
   immersive = false,
@@ -131,6 +134,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => {
+                  triggerHapticFeedback('select', hapticsEnabled);
                   if (hasReturnTab && onReturnBack) {
                     onReturnBack();
                   } else {
@@ -285,7 +289,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
         </div>
       </header>
 
-      {/* 主内容区（沉浸式棋盘页移动端采用 100vw 全宽无侧边距，并释放底部 TabBar 52px 空间） */}
+      {/* 主内容区（沉浸式棋盘页移动端采用 100vw 全宽无侧边距，并释放底部 TabBar 54px 空间） */}
       <main
         className={`flex-1 w-full max-w-6xl mx-auto flex flex-col ${
           immersive
@@ -324,7 +328,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
           }}
           aria-label="移动端底部导航"
         >
-          <div className="grid grid-cols-4 h-[52px] items-stretch max-w-lg mx-auto px-1">
+          <div className="grid grid-cols-4 h-[54px] items-stretch max-w-lg mx-auto px-1">
             {TABS.map((t) => {
               const Icon = t.icon;
               const active = activeTab === t.id;
@@ -339,13 +343,22 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
                   onTouchStart={() => {
                     if (t.id !== 'mine') onPrefetchTab?.(t.id);
                   }}
-                  onClick={() => onChangeTab(t.id)}
+                  onClick={() => {
+                    triggerHapticFeedback('select', hapticsEnabled);
+                    if (active) {
+                      if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }
+                      return;
+                    }
+                    onChangeTab(t.id);
+                  }}
                   aria-current={active ? 'page' : undefined}
-                  className="relative flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-[color,transform] duration-150 active:scale-[0.95]"
+                  className="relative flex flex-col items-center justify-center gap-1 cursor-pointer transition-[color,transform] duration-150 active:scale-[0.95]"
                   style={{ color: active ? 'var(--xq-accent-gold)' : 'var(--xq-text-muted)' }}
                 >
                   <span className="relative inline-flex items-center justify-center">
-                    <Icon className="w-[19px] h-[19px]" strokeWidth={active ? 2.2 : 1.75} />
+                    <Icon className="w-[22px] h-[22px]" strokeWidth={active ? 2.15 : 1.75} />
                     {showMineDot && (
                       <span
                         aria-hidden="true"
