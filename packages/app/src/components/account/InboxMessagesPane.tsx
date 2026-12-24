@@ -16,6 +16,7 @@ import {
   fetchInboxMessages,
   markInboxMessagesRead,
 } from '@/adapters/backendApi';
+import { openExternalUrlCrossPlatform } from '@/adapters/platformBridge';
 import { isSafeTrustedExternalUrl } from '@/adapters/safeUrl';
 import { useHasConfiguredWeappSubscribeTemplates } from '@/adapters/weappSubscribe';
 import { Button, WeappSubscribeBanner } from '../ui';
@@ -456,7 +457,7 @@ export const InboxMessagesPane: React.FC<InboxMessagesPaneProps> = React.memo(
                             isSafeTrustedExternalUrl(msg.actionTarget) &&
                             typeof window !== 'undefined'
                           ) {
-                            window.open(msg.actionTarget, '_blank', 'noopener,noreferrer');
+                            openExternalUrlCrossPlatform(msg.actionTarget);
                           }
                         }}
                       >

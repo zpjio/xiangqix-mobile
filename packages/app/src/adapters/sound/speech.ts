@@ -384,6 +384,32 @@ export function stopSpeech() {
   }
 }
 
+const H5_VOICE_CLIP_URLS: Record<'jiangjun' | 'juesha', string> = {
+  jiangjun: '/assets/audio/jiangjun.m4a',
+  juesha: '/assets/audio/juesha.m4a',
+};
+const h5VoiceAudioCache = new Map<'jiangjun' | 'juesha', HTMLAudioElement>();
+
+function playH5BundledVoiceClip(key: 'jiangjun' | 'juesha'): boolean {
+  if (typeof Audio === 'undefined') return false;
+  try {
+    let el = h5VoiceAudioCache.get(key);
+    if (!el) {
+      el = new Audio(H5_VOICE_CLIP_URLS[key]);
+      el.preload = 'auto';
+      h5VoiceAudioCache.set(key, el);
+    }
+    el.currentTime = 0;
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function getSpeechSupportStatus(): {
   supported: boolean;
   hasChineseVoice: boolean;
@@ -399,13 +425,24 @@ export function getSpeechSupportStatus(): {
       voiceName: ready ? '内置中文语音包' : undefined,
     };
   }
+  const hasBundledFallback = typeof Audio !== 'undefined';
   const synth = getSpeechSynthesisSafe();
   if (!synth) {
-    return { supported: false, hasChineseVoice: false, voiceCount: 0 };
+    return hasBundledFallback
+      ? { supported: true, hasChineseVoice: true, voiceCount: 2, voiceName: '内置中文语音包' }
+      : { supported: false, hasChineseVoice: false, voiceCount: 0 };
   }
   ensureVoicesListenerBound();
   const voices = refreshSpeechVoices();
   const preferred = selectPreferredMandarinVoice();
+  if (!preferred && hasBundledFallback) {
+    return {
+      supported: true,
+      hasChineseVoice: true,
+      voiceCount: Math.max(voices.length, 2),
+      voiceName: '内置中文语音包',
+    };
+  }
   return {
     supported: true,
     hasChineseVoice: Boolean(preferred),
@@ -484,6 +521,15 @@ export function speakXiangqiMove(
     return;
   }
 
+  const synth = getSpeechSynthesisSafe();
+  const preferred = synth ? selectPreferredMandarinVoice() : null;
+  if (!preferred) {
+    const clipKey: 'jiangjun' | 'juesha' = options.isMate ? 'juesha' : 'jiangjun';
+    if (playH5BundledVoiceClip(clipKey)) {
+      return;
+    }
+  }
+
   const spoken = options.isMate ? '绝杀！' : '将军！';
   enqueueSpeech(spoken, {
     rate: 1.08,
@@ -528,6 +574,11 @@ export function testVoiceAnnouncement(): { ok: boolean; status: ReturnType<typeo
   const status = getSpeechSupportStatus();
   if (!status.supported) {
     return { ok: false, status };
+  }
+  const synth = getSpeechSynthesisSafe();
+  const preferred = synth ? selectPreferredMandarinVoice() : null;
+  if (!preferred && playH5BundledVoiceClip('jiangjun')) {
+    return { ok: true, status };
   }
   const ok = enqueueSpeech('将军！绝杀！', {
     rate: 1.06,
