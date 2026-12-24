@@ -391,8 +391,3 @@ html[data-perf-tier="low"] .xq-piece-selected-halo,
 .animate-drawer-right {
   animation: drawerSlideRight 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-
-/* 零进度专项训练卡片隐藏空进度轨道，有进度再显示 */
-.h-\[3px\]:has(> [style*="width: 0%"]) {
-  display: none;
-}

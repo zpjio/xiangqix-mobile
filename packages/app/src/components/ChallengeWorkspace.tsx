@@ -1780,7 +1780,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                     {tile.meta}
                   </span>
                 </div>
-                <div className="w-full h-[3px] rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-border-subtle)' }}>
+                <div
+                  className="w-full h-[3px] rounded-full overflow-hidden"
+                  style={{ display: tile.pct > 0 ? undefined : 'none', backgroundColor: 'var(--xq-border-subtle)' }}
+                >
                   <div
                     className="h-full rounded-full transition-[width] duration-300"
                     style={{ width: `${tile.pct}%`, backgroundColor: 'var(--xq-accent-jade)' }}
