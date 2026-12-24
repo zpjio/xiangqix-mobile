@@ -10,6 +10,10 @@ on:
         description: "上传签名包到 TestFlight（取消勾选则只产出 IPA artifact）"
         type: boolean
         default: true
+      build_number:
+        description: "自定义 CFBundleVersion（留空则使用 GitHub run number）"
+        type: string
+        default: ""
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -76,7 +80,9 @@ jobs:
       # number per run so TestFlight never rejects a duplicate build.
       - name: set build number
         working-directory: packages/app/ios/App
-        run: xcrun agvtool new-version -all "$GITHUB_RUN_NUMBER"
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number || github.run_number }}
+        run: xcrun agvtool new-version -all "$BUILD_NUMBER"
 
       - name: configure iOS signing
         id: signing
