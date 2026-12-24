@@ -36,6 +36,9 @@ const retainedUtterances = new Set<SpeechSynthesisUtterance>();
 let speechWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
 let speechDispatchTimer: ReturnType<typeof setTimeout> | null = null;
 let iosSpeechPrimed = false;
+let externalSpeechBusyUntil = 0;
+let externalSpeechTimer: ReturnType<typeof setTimeout> | null = null;
+const speechIdleWaiters = new Set<() => void>();
 
 export function getSpeechSynthesisSafe(): SpeechSynthesis | null {
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
@@ -159,6 +162,60 @@ function clearSpeechTimers() {
   }
 }
 
+function isSpeechCurrentlyBusy(): boolean {
+  return (
+    pendingVoiceTimer !== null ||
+    speechDispatchTimer !== null ||
+    activeUtterance !== null ||
+    speechQueue.length > 0 ||
+    Date.now() < externalSpeechBusyUntil
+  );
+}
+
+function notifySpeechIdleIfReady() {
+  if (isSpeechCurrentlyBusy() || speechIdleWaiters.size === 0) return;
+  const waiters = Array.from(speechIdleWaiters);
+  speechIdleWaiters.clear();
+  for (const resolve of waiters) {
+    resolve();
+  }
+}
+
+function markExternalSpeechBusy(durationMs: number) {
+  const safeMs = Math.max(0, Math.round(durationMs));
+  externalSpeechBusyUntil = Math.max(externalSpeechBusyUntil, Date.now() + safeMs);
+  if (externalSpeechTimer !== null) {
+    clearTimeout(externalSpeechTimer);
+  }
+  externalSpeechTimer = setTimeout(() => {
+    externalSpeechTimer = null;
+    externalSpeechBusyUntil = 0;
+    notifySpeechIdleIfReady();
+  }, safeMs);
+}
+
+export function waitForSpeechIdle(maxWaitMs = 1800): Promise<void> {
+  if (process.env.TARO_ENV === 'weapp' || !isSpeechCurrentlyBusy()) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      speechIdleWaiters.delete(done);
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      resolve();
+    };
+    speechIdleWaiters.add(done);
+    timer = setTimeout(done, Math.max(100, maxWaitMs));
+  });
+}
+
 function finishActiveUtterance(utter: SpeechSynthesisUtterance, shouldContinueQueue: boolean) {
   if (activeUtterance !== utter) {
     retainedUtterances.delete(utter);
@@ -175,6 +232,8 @@ function finishActiveUtterance(utter: SpeechSynthesisUtterance, shouldContinueQu
       speechDispatchTimer = null;
       dispatchNextSpeech();
     }, INTER_MOVE_GAP_MS);
+  } else {
+    notifySpeechIdleIfReady();
   }
 }
 
@@ -373,6 +432,16 @@ export function stopSpeech() {
     stopWeappVoiceSequence();
     return;
   }
+  if (pendingVoiceTimer !== null) {
+    clearTimeout(pendingVoiceTimer);
+    pendingVoiceTimer = null;
+    pendingVoicePriority = 1;
+  }
+  if (externalSpeechTimer !== null) {
+    clearTimeout(externalSpeechTimer);
+    externalSpeechTimer = null;
+  }
+  externalSpeechBusyUntil = 0;
   clearSpeechTimers();
   speechQueue = [];
   if (activeUtterance) {
@@ -397,6 +466,7 @@ export function stopSpeech() {
       // ignore
     }
   }
+  notifySpeechIdleIfReady();
 }
 
 const H5_VOICE_CLIP_URLS: Record<'jiangjun' | 'juesha', string> = {
@@ -595,6 +665,7 @@ export function speakXiangqiMove(
     if (options.isMate || options.isCheck) {
       const clipKey: 'jiangjun' | 'juesha' = options.isMate ? 'juesha' : 'jiangjun';
       if (playH5BundledVoiceClip(clipKey)) {
+        markExternalSpeechBusy(920);
         return;
       }
     }
@@ -611,19 +682,26 @@ export function speakXiangqiMove(
     } else if (mode === 'full' && spokenNotation) {
       spoken = spokenNotation;
     }
-    if (!spoken) return;
-
-    // 3. 优先原生 TTS 桥接（Android TextToSpeech / iOS AVSpeechSynthesizer），否则回退 Web speechSynthesis
-    if (speakViaNativeBridge(spoken, shouldInterrupt)) {
+    if (!spoken) {
+      notifySpeechIdleIfReady();
       return;
     }
 
-    enqueueSpeech(spoken, {
+    // 3. 优先原生 TTS 桥接（Android TextToSpeech / iOS AVSpeechSynthesizer），否则回退 Web speechSynthesis
+    if (speakViaNativeBridge(spoken, shouldInterrupt)) {
+      markExternalSpeechBusy(Math.min(2000, Math.max(700, spoken.length * 260 + 280)));
+      return;
+    }
+
+    const queued = enqueueSpeech(spoken, {
       rate: priority >= 3 ? 1.08 : 1.04,
       pitch: priority >= 3 ? 1.02 : 1.0,
       volume: 0.95,
       interrupt: shouldInterrupt,
     });
+    if (!queued) {
+      notifySpeechIdleIfReady();
+    }
   };
 
   if (typeof setTimeout === 'undefined' || voiceDelayMs <= 0) {

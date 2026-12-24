@@ -1,34 +1,6 @@
-export type MoveTempoMode = 'immersive' | 'standard' | 'fast';
+const IMMERSIVE_TEMPO_MULT = 1.5;
 
-const TEMPO_STORAGE_KEY = 'xq_move_tempo';
-
-const TEMPO_MULTIPLIER: Record<MoveTempoMode, number> = {
-  immersive: 1.32,
-  standard: 1.0,
-  fast: 0.52,
-};
-
-let lastFlightMs = 250;
-
-export function getMoveTempoMode(): MoveTempoMode {
-  if (typeof window === 'undefined') return 'standard';
-  try {
-    const raw = window.localStorage.getItem(TEMPO_STORAGE_KEY);
-    if (raw === 'immersive' || raw === 'standard' || raw === 'fast') return raw;
-  } catch {
-    // ignore storage errors
-  }
-  return 'standard';
-}
-
-export function setMoveTempoMode(mode: MoveTempoMode): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(TEMPO_STORAGE_KEY, mode);
-  } catch {
-    // ignore storage errors
-  }
-}
+let lastFlightMs = 360;
 
 export function isReducedMotionPreferred(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
@@ -41,9 +13,8 @@ export function isReducedMotionPreferred(): boolean {
 
 export function computeMoveFlightMs(gridDist: number, isCapture = false): number {
   if (process.env.TARO_ENV === 'weapp' || isReducedMotionPreferred()) return 0;
-  const mult = TEMPO_MULTIPLIER[getMoveTempoMode()];
   const base = Math.min(340, Math.max(225, 210 + gridDist * 22));
-  return Math.round((base + (isCapture ? 16 : 0)) * mult);
+  return Math.round((base + (isCapture ? 16 : 0)) * IMMERSIVE_TEMPO_MULT);
 }
 
 export function setLastMoveFlightMs(ms: number): void {
@@ -52,8 +23,7 @@ export function setLastMoveFlightMs(ms: number): void {
 
 export function getTouchdownDelayMs(): number {
   if (process.env.TARO_ENV === 'weapp' || isReducedMotionPreferred()) return 0;
-  const mult = TEMPO_MULTIPLIER[getMoveTempoMode()];
-  const fallback = Math.round(220 * mult);
+  const fallback = Math.round(220 * IMMERSIVE_TEMPO_MULT);
   const aligned = lastFlightMs > 0 ? Math.max(0, lastFlightMs - 26) : fallback;
-  return Math.min(420, Math.max(0, aligned));
+  return Math.min(520, Math.max(0, aligned));
 }

@@ -378,16 +378,9 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
   } | null>(null);
 
   const readMotionPrefs = React.useCallback(() => {
-    let tempoMult = 1.0;
+    const tempoMult = 1.5;
     let reduced = false;
     if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem('xq_move_tempo');
-        if (raw === 'immersive') tempoMult = 1.32;
-        else if (raw === 'fast') tempoMult = 0.52;
-      } catch {
-        // ignore
-      }
       try {
         reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
       } catch {

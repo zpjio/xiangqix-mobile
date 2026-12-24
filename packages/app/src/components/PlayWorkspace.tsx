@@ -74,7 +74,9 @@ import {
   speakCustomPhrase,
   speakXiangqiMove,
   triggerHapticFeedback,
+  waitForSpeechIdle,
 } from '@/adapters/soundEffects';
+import { getVoiceAnnounceMode } from '@/adapters/sound/voiceConfig';
 import {
   applyMoveOnBoard,
   BoardMatrix,
@@ -1751,9 +1753,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           }
         }
 
-        // 若上一手（玩家刚走的棋）是吃子/将军，或处于开局库秒回阶段，预留自然的语音播报与视觉呼吸窗口，
-        // 避免 AI 秒回导致玩家的「吃 / 将军」语音拖到黑方落子后才播出
+        // 若上一手（玩家刚走的棋）是吃子/将军、处于开局库秒回阶段，或开启了「完整报谱」，
+        // 预留自然的语音播报与视觉呼吸窗口，避免 AI 在玩家还没播完前抢先落子打断语音
         const prevHumanMove = moves[moves.length - 1];
+        const voiceMode =
+          process.env.TARO_ENV !== 'weapp' && prefs.voiceEnabled !== false
+            ? getVoiceAnnounceMode()
+            : 'off';
+        const isFullVoiceActive = voiceMode === 'full';
         const minReplyFloorMs = prevHumanMove?.isCheck
           ? isLowClock
             ? 580
@@ -1764,6 +1771,8 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             : 950
           : isLowClock
           ? 420
+          : isFullVoiceActive
+          ? 1100
           : 560;
         const effectiveThinkMs = Math.max(targetThinkMs, minReplyFloorMs);
 
@@ -1772,6 +1781,20 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           await new Promise((r) => setTimeout(r, remainingDelay));
         }
         if (cancelled) return;
+
+        const shouldWaitForVoice =
+          !isLowClock &&
+          (isFullVoiceActive ||
+            (voiceMode === 'events' && Boolean(prevHumanMove?.captured || prevHumanMove?.isCheck)));
+        if (shouldWaitForVoice) {
+          const waitStartAt = Date.now();
+          await waitForSpeechIdle(1800);
+          if (cancelled) return;
+          if (Date.now() - waitStartAt > 30) {
+            await new Promise((r) => setTimeout(r, 150));
+            if (cancelled) return;
+          }
+        }
         setIsBotThinking(false);
         if (res.iccs) {
           const coords = iccsToCoords(res.iccs);

@@ -14,5 +14,6 @@ export {
   stopSpeech,
   testVoiceAnnouncement,
   unlockAudioContext,
+  waitForSpeechIdle,
 } from './sound/speech';
 export * from './sound/haptics';
