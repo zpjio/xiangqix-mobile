@@ -26,11 +26,12 @@ export function shouldRequireNativePrivacyConsent(): boolean {
   if (process.env.TARO_ENV === 'weapp') return false;
   const env = detectPlatformEnvironment();
   if (!env.isNativeApp) return false;
-  return env.nativeOs === 'android' || env.nativeOs === 'harmonyos';
+  // 鸿蒙端已在 ArkTS 原生入口 Index.ets 挂载 <Web> 前完成首启隐私同意拦截，避免二次弹窗
+  return env.nativeOs === 'android' || env.nativeOs === 'ios';
 }
 
 /**
- * 国内 Android 与鸿蒙首启隐私政策同意弹窗：
+ * Android 与 iOS 原生壳首启隐私政策同意弹窗（鸿蒙端由 ArkTS 原生侧首启拦截）：
  * - 首次启动在未同意前展示《隐私政策》与《用户协议》摘要与直达链接；
  * - 提供「同意并继续」与「仅离线单机体验」两个对等选项，不强制索权；
  * - 仅在用户点击同意后写入本地标记并触发 onAgreed。
