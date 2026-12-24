@@ -275,8 +275,8 @@ export function compositeXiangqiFrame(
 
   // Layer 4: 落子物理碰撞震波与确定性飞屑粒子
   if (impactEffect && !reducedMotion) {
-    const elapsedMs = Math.max(0, nowMs - impactStartMs);
-    if (elapsedMs < 680) {
+    const elapsedMs = nowMs - impactStartMs;
+    if (elapsedMs >= 0 && elapsedMs < 680) {
       const pt = coordOf(impactEffect.row, impactEffect.col);
       const ringSprite =
         impactEffect.isCapture || impactEffect.camp === 'red'
@@ -323,7 +323,11 @@ export function compositeXiangqiFrame(
     }
   }
 
-  const MOVE_GLIDE_MS = 145;
+  const moveGridDist = lastMove
+    ? Math.hypot(lastMove.from.col - lastMove.to.col, lastMove.from.row - lastMove.to.row)
+    : 0;
+  const moveBaseMs = Math.min(340, Math.max(225, 210 + moveGridDist * 22));
+  const MOVE_GLIDE_MS = Math.round((moveBaseMs + (impactEffect?.isCapture ? 16 : 0)) * 1.5);
   const glideElapsed =
     !reducedMotion && lastMove && moveStartMs > 0 ? nowMs - moveStartMs : -1;
   const isGlideActive = glideElapsed >= 0 && glideElapsed < MOVE_GLIDE_MS;
@@ -349,12 +353,14 @@ export function compositeXiangqiFrame(
     const isSelected = piece.id === selectedPieceId;
     const isChecked = Boolean(checkedCamp) && piece.type === 'general' && piece.camp === checkedCamp;
     const isCaptureTarget = legalSet.has(`${piece.row}-${piece.col}`);
+    const landingElapsed = nowMs - impactStartMs;
     const isLanding =
       !reducedMotion &&
       impactEffect &&
       impactEffect.row === piece.row &&
       impactEffect.col === piece.col &&
-      nowMs - impactStartMs < 180;
+      landingElapsed >= 0 &&
+      landingElapsed < 180;
 
     // 1. 被将军统帅朱砂呼吸警示环
     if (isChecked && !isSelected && manifest.markerSprites.check_ring) {
@@ -416,8 +422,9 @@ export function compositeXiangqiFrame(
       const gx = fromPt.x + (pt.x - fromPt.x) * ease;
       const gy = fromPt.y + (pt.y - fromPt.y) * ease;
       const arc = Math.sin(t * Math.PI);
-      const liftY = -7 * arc * scale;
-      const glideScale = 1 + 0.07 * arc;
+      const pressT = t > 0.88 ? Math.sin(((t - 0.88) / 0.12) * Math.PI) : 0;
+      const liftY = (-9.5 * arc + 1.5 * pressT) * scale;
+      const glideScale = 1 + 0.1 * arc - 0.018 * pressT;
       if (manifest.markerSprites.selected_shadow && arc > 0.05) {
         drawSpriteCentered(
           ctx,
@@ -453,7 +460,7 @@ export function compositeXiangqiFrame(
     // 2.5 上一手落子棋子微弱鎏金内衬环（与 XiangqiPiece isLastMove 一致）
     const isLastMovePiece =
       Boolean(lastMove) && lastMove?.to.row === piece.row && lastMove?.to.col === piece.col;
-    if (isLastMovePiece && !isSelected && !isChecked) {
+    if (isLastMovePiece && !isGlideActive && !isSelected && !isChecked) {
       ctx.save();
       ctx.strokeStyle = 'rgba(212, 175, 55, 0.45)';
       ctx.lineWidth = Math.max(1, 1.3 * scale);

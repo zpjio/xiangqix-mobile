@@ -429,6 +429,10 @@ export function enqueueSpeech(
 
 export function stopSpeech() {
   if (process.env.TARO_ENV === 'weapp') {
+    if (pendingVoiceTimer !== null) {
+      clearTimeout(pendingVoiceTimer);
+      pendingVoiceTimer = null;
+    }
     stopWeappVoiceSequence();
     return;
   }
@@ -629,7 +633,19 @@ export function speakXiangqiMove(
   if (process.env.TARO_ENV === 'weapp') {
     const clips = notationToAudioClips(notation, options);
     if (clips.length === 0) return;
-    playWeappClipSequence(clips);
+    if (pendingVoiceTimer !== null) {
+      clearTimeout(pendingVoiceTimer);
+      pendingVoiceTimer = null;
+    }
+    const weappVoiceDelayMs = Math.min(200, Math.max(0, getTouchdownDelayMs() - 20));
+    if (weappVoiceDelayMs <= 0 || typeof setTimeout === 'undefined') {
+      playWeappClipSequence(clips);
+      return;
+    }
+    pendingVoiceTimer = setTimeout(() => {
+      pendingVoiceTimer = null;
+      playWeappClipSequence(clips);
+    }, weappVoiceDelayMs);
     return;
   }
 

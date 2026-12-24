@@ -2,6 +2,7 @@ import { playWeappClip } from './weappAudio';
 import { getTouchdownDelayMs } from './moveTempo';
 
 let sharedAudioCtx: AudioContext | null = null;
+let pendingWeappClackTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -42,9 +43,21 @@ export function playWoodClackSound(
 ) {
   if (options.enabled === false) return;
   if (process.env.TARO_ENV === 'weapp') {
-    playWeappClip(
-      options.isCheck || options.isMate ? 'clack_check' : options.isCapture ? 'clack_capture' : 'clack_normal'
-    );
+    const clipKey =
+      options.isCheck || options.isMate ? 'clack_check' : options.isCapture ? 'clack_capture' : 'clack_normal';
+    const weappDelayMs = Math.max(0, options.delayMs ?? getTouchdownDelayMs());
+    if (pendingWeappClackTimer !== null) {
+      clearTimeout(pendingWeappClackTimer);
+      pendingWeappClackTimer = null;
+    }
+    if (weappDelayMs <= 0 || typeof setTimeout === 'undefined') {
+      playWeappClip(clipKey);
+      return;
+    }
+    pendingWeappClackTimer = setTimeout(() => {
+      pendingWeappClackTimer = null;
+      playWeappClip(clipKey);
+    }, weappDelayMs);
     return;
   }
   const ctx = getAudioContext();

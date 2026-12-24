@@ -3,6 +3,7 @@ import Taro from '@tarojs/taro';
 import { Canvas, Image, Text, View } from '@tarojs/components';
 import { FontScheme, iccsToCoords, XiangqiThemeId } from '@xiangqix/core';
 import { preloadWeappBoardSfx } from '@/adapters/soundEffects';
+import { setLastMoveFlightMs } from '@/adapters/sound/moveTempo';
 import { getTaroSystemSafeInsets, invalidateSystemSafeInsets } from '@/adapters/taroAdapter';
 import { useAppStoreSelector } from '@/store/appStore';
 import { compositeXiangqiFrame } from '@/xiangqi-kit/raster/atlasCompositor';
@@ -370,6 +371,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
   const impactStartRef = useRef(0);
   const combatStartRef = useRef(0);
   const moveStartRef = useRef(0);
+  const moveDurationRef = useRef(360);
   const prevMoveKeyRef = useRef<string | null>(null);
   const prevFlippedRef = useRef<boolean | undefined>(flipped);
 
@@ -409,7 +411,19 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       : Date.now();
 
   useEffect(() => {
-    if (impactEffect) impactStartRef.current = nowMonotonicMs();
+    if (!impactEffect) return;
+    const now = nowMonotonicMs();
+    const matchesGlide =
+      ready &&
+      Boolean(lastMove) &&
+      lastMove?.to.row === impactEffect.row &&
+      lastMove?.to.col === impactEffect.col;
+    const gridDist = lastMove
+      ? Math.hypot(lastMove.from.col - lastMove.to.col, lastMove.from.row - lastMove.to.row)
+      : 0;
+    const baseMs = Math.min(340, Math.max(225, 210 + gridDist * 22));
+    const glideMs = Math.round((baseMs + (impactEffect.isCapture ? 16 : 0)) * 1.5);
+    impactStartRef.current = matchesGlide ? now + Math.max(0, glideMs - 28) : now;
   }, [impactEffect?.id]);
   useEffect(() => {
     if (combatEffect) combatStartRef.current = nowMonotonicMs();
@@ -425,10 +439,15 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       moveStartRef.current = 0;
       return;
     }
-    if (!flipChanged && prevMoveKeyRef.current !== null && prevMoveKeyRef.current !== moveKey) {
+    if ((!flipChanged && prevMoveKeyRef.current !== null && prevMoveKeyRef.current !== moveKey) || (!flipChanged && prevMoveKeyRef.current === null && ready)) {
+      const gridDist = lastMove
+        ? Math.hypot(lastMove.from.col - lastMove.to.col, lastMove.from.row - lastMove.to.row)
+        : 0;
+      const baseMs = Math.min(340, Math.max(225, 210 + gridDist * 22));
+      const glideMs = Math.round((baseMs + (impactEffect?.isCapture ? 16 : 0)) * 1.5);
+      moveDurationRef.current = glideMs;
       moveStartRef.current = nowMonotonicMs();
-    } else if (!flipChanged && prevMoveKeyRef.current === null && ready) {
-      moveStartRef.current = nowMonotonicMs();
+      setLastMoveFlightMs(glideMs);
     }
     prevMoveKeyRef.current = moveKey;
   }, [lastMove?.from.row, lastMove?.from.col, lastMove?.to.row, lastMove?.to.col, flipped, ready]);
@@ -705,7 +724,9 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     draw();
     const hasContinuousAnim = Boolean(selectedPieceId || checkedCamp);
     const hasMoveGlide =
-      Boolean(lastMove) && moveStartRef.current > 0 && nowMonotonicMs() - moveStartRef.current < 165;
+      Boolean(lastMove) &&
+      moveStartRef.current > 0 &&
+      nowMonotonicMs() - moveStartRef.current < moveDurationRef.current + 30;
     const hasOneShotAnim = Boolean(combatEffect || impactEffect || hasMoveGlide);
     if (!hasContinuousAnim && !hasOneShotAnim) return;
 
@@ -746,9 +767,13 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       const now = nowMonotonicMs();
       const snap = latestRef.current;
       const moveStillRunning =
-        Boolean(snap.lastMove) && moveStartRef.current > 0 && now - moveStartRef.current < 190;
+        Boolean(snap.lastMove) &&
+        moveStartRef.current > 0 &&
+        now - moveStartRef.current < moveDurationRef.current + 40;
       const impactStillRunning =
-        Boolean(snap.impactEffect) && impactStartRef.current > 0 && now - impactStartRef.current < 480;
+        Boolean(snap.impactEffect) &&
+        impactStartRef.current > 0 &&
+        now < impactStartRef.current + 520;
       const combatStillRunning =
         Boolean(snap.combatEffect) && combatStartRef.current > 0 && now - combatStartRef.current < 950;
       if (moveStillRunning || impactStillRunning || combatStillRunning) {
