@@ -1,4 +1,5 @@
 import { playWeappClip } from './weappAudio';
+import { getTouchdownDelayMs } from './moveTempo';
 
 let sharedAudioCtx: AudioContext | null = null;
 
@@ -37,7 +38,7 @@ function getWoodNoiseBuffer(ctx: AudioContext): AudioBuffer | null {
 export function playWoodClackSound(
   row: number,
   col: number,
-  options: { isCapture?: boolean; isCheck?: boolean; isMate?: boolean; enabled?: boolean } = {}
+  options: { isCapture?: boolean; isCheck?: boolean; isMate?: boolean; enabled?: boolean; delayMs?: number } = {}
 ) {
   if (options.enabled === false) return;
   if (process.env.TARO_ENV === 'weapp') {
@@ -49,7 +50,8 @@ export function playWoodClackSound(
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  const now = ctx.currentTime;
+  const delaySec = Math.max(0, (options.delayMs ?? getTouchdownDelayMs()) / 1000);
+  const now = ctx.currentTime + delaySec;
   // 计算距盘心 (4.5, 4) 的归一化径向距离
   const dist = Math.hypot(row - 4.5, col - 4) / 6.02;
   const baseFreq = 166 + dist * 96; // 盘心 ~166Hz 温润空腔共鸣 -> 边廓 ~262Hz 实木刚音
