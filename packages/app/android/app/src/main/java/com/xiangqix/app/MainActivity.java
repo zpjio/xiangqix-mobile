@@ -36,6 +36,7 @@ import java.io.OutputStream;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 import org.json.JSONObject;
 
@@ -47,6 +48,8 @@ public class MainActivity extends BridgeActivity {
     private volatile boolean ttsReady = false;
     private volatile String pendingTtsText = null;
     private volatile boolean pendingTtsInterrupt = true;
+    private volatile String activeUtteranceId = null;
+    private final AtomicLong utteranceSeq = new AtomicLong(0);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -100,6 +103,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         ioExecutor.shutdownNow();
+        pendingTtsText = null;
+        activeUtteranceId = null;
         if (textToSpeech != null) {
             try {
                 textToSpeech.stop();
@@ -259,8 +264,35 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    private String nextUtteranceId() {
+        return "xq_" + System.currentTimeMillis() + "_" + utteranceSeq.incrementAndGet();
+    }
+
+    private void onUtteranceFinished(final String utteranceId) {
+        if (utteranceId != null && utteranceId.equals(activeUtteranceId)) {
+            activeUtteranceId = null;
+            notifyNativeSpeechDone();
+        }
+    }
+
+    private void dispatchSpeakNow(final String clean, final boolean interrupt) {
+        if (textToSpeech == null) return;
+        final String uid = nextUtteranceId();
+        activeUtteranceId = uid;
+        try {
+            int mode = interrupt ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
+            int rc = textToSpeech.speak(clean, mode, null, uid);
+            if (rc != TextToSpeech.SUCCESS) {
+                onUtteranceFinished(uid);
+            }
+        } catch (Exception ignored) {
+            onUtteranceFinished(uid);
+        }
+    }
+
     private void stopChineseSpeech() {
         pendingTtsText = null;
+        activeUtteranceId = null;
         if (textToSpeech != null) {
             try {
                 textToSpeech.stop();
@@ -295,12 +327,23 @@ public class MainActivity extends BridgeActivity {
 
                             @Override
                             public void onDone(String utteranceId) {
-                                notifyNativeSpeechDone();
+                                onUtteranceFinished(utteranceId);
                             }
 
                             @Override
+                            @SuppressWarnings("deprecation")
                             public void onError(String utteranceId) {
-                                notifyNativeSpeechDone();
+                                onUtteranceFinished(utteranceId);
+                            }
+
+                            @Override
+                            public void onError(String utteranceId, int errorCode) {
+                                onUtteranceFinished(utteranceId);
+                            }
+
+                            @Override
+                            public void onStop(String utteranceId, boolean interrupted) {
+                                onUtteranceFinished(utteranceId);
                             }
                         });
                         ttsReady = true;
@@ -308,8 +351,7 @@ public class MainActivity extends BridgeActivity {
                             String queued = pendingTtsText;
                             boolean qInterrupt = pendingTtsInterrupt;
                             pendingTtsText = null;
-                            int mode = qInterrupt ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
-                            textToSpeech.speak(queued, mode, null, "xq_" + System.currentTimeMillis());
+                            dispatchSpeakNow(queued, qInterrupt);
                         }
                     } catch (Exception ignored) {
                         ttsReady = false;
@@ -323,12 +365,7 @@ public class MainActivity extends BridgeActivity {
             pendingTtsInterrupt = interrupt;
             return;
         }
-        try {
-            int mode = interrupt ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
-            textToSpeech.speak(clean, mode, null, "xq_" + System.currentTimeMillis());
-        } catch (Exception ignored) {
-            // ignore TTS runtime errors
-        }
+        dispatchSpeakNow(clean, interrupt);
     }
 
     private final class XiangqiAndroidBridge {
