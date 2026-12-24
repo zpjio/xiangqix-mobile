@@ -103,7 +103,7 @@ export const MembershipSheet: React.FC<MembershipSheetProps> = ({
   if (
     process.env.TARO_ENV === 'weapp' ||
     !open ||
-    detectPlatformEnvironment().isIosNative
+    detectPlatformEnvironment().isNativeApp
   ) {
     return null;
   }

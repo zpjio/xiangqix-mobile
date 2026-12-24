@@ -47,6 +47,7 @@ import {
   setLoginModalOpen,
   useAppStoreSelector,
 } from '@/store/appStore';
+import { detectPlatformEnvironment } from '@/adapters/platformBridge';
 import { setMineTabActive, useNavUiState } from '@/store/navUiStore';
 import { ChallengeWorkspace } from './ChallengeWorkspace';
 import { TabPageShell } from './TabPageShell';
@@ -161,7 +162,11 @@ export const H5WorkspaceSwitcher: React.FC = () => {
     };
     processUrl();
     window.addEventListener('hashchange', processUrl);
+    // 原生 App 壳（Capacitor iOS/Android 与鸿蒙 ArkWeb）自带本地包资源，
+    // 禁止注册 PWA Service Worker，防止硬编码缓存名在覆盖升级后锁死旧版前端资源。
+    const isNativeShell = detectPlatformEnvironment().isNativeApp;
     if (
+      !isNativeShell &&
       process.env.NODE_ENV === 'production' &&
       typeof navigator !== 'undefined' &&
       'serviceWorker' in navigator
