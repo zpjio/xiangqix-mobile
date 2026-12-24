@@ -105,8 +105,8 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
         className={
           `${hideMobileHeader ? 'hidden lg:block ' : ''}${
             IS_WEAPP
-              ? 'fixed top-0 left-0 right-0 z-40 pt-safe border-b select-none xq-shell-header xq-weapp-glass'
-              : 'sticky top-0 z-40 pt-safe border-b backdrop-blur-md select-none shrink-0 xq-shell-header'
+              ? `fixed top-0 left-0 right-0 z-40 pt-safe ${immersive ? 'border-b' : 'lg:border-b'} select-none xq-shell-header xq-weapp-glass`
+              : `sticky top-0 z-40 pt-safe ${immersive ? 'border-b' : 'lg:border-b'} backdrop-blur-md select-none shrink-0 xq-shell-header`
           }`
         }
         style={{
@@ -213,16 +213,22 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
             )}
           </button>
 
-          {/* 中：移动端当前页纯标题（H5/iOS 绝对居中；小程序左对齐避让右上胶囊） */}
+          {/* 中/左：一级非沉浸页（练棋/我的）左对齐大标题更贴合原生 iOS/Android 观感；沉浸页居中避让左侧返回键；小程序始终左对齐避让胶囊 */}
           <div
             className={`lg:hidden min-w-0 flex items-center ${
-              IS_WEAPP
+              IS_WEAPP || !immersive
                 ? 'flex-1 justify-start px-1'
                 : 'absolute left-1/2 -translate-x-1/2 max-w-[46vw] justify-center'
             }`}
           >
             {topContextLabel && (
-              <span className="block truncate text-[15px] font-semibold tracking-tight xq-text-primary">
+              <span
+                className={`block truncate tracking-tight xq-text-primary ${
+                  !immersive && !IS_WEAPP
+                    ? 'text-[19px] font-bold'
+                    : 'text-[15px] font-semibold'
+                }`}
+              >
                 {topContextLabel}
               </span>
             )}
