@@ -12,6 +12,9 @@
    （自动生成图标、构建 `dist/h5` 并同步至 `entry/src/main/resources/rawfile/h5`）
 2. 使用 **DevEco Studio 5.0+** 打开 `packages/app/ohos`。
 3. 在 `File -> Project Structure -> Signing Configs` 配置自动/正式签名后运行或构建 `.hap` / `.app`。
+   也可在取得 AGC 发布的 `.p7b` Profile 后执行 `./scripts/setup-ohos-signing.sh <profile.p7b>` 自动写入本地 `build-profile.json5`（含密钥口令，切勿提交）。
+   正式发布证书与 EC 私钥库位于 `~/Documents/苹果开发者/XiangqiX-Harmony-Release-leaf.cer`、`XiangqiX-Harmony.p12`，
+   证书 SHA-1 `0292fe240f798a7d57df83357ca5926ca48b254b`（对应 App 备案号 `津ICP备2026018515号-4A`，备案名称「象棋X练棋」）。
 
 ## 实现说明
 
