@@ -580,8 +580,11 @@ export function speakXiangqiMove(
   }
   pendingVoicePriority = priority;
 
-  // 「先木声、后人声」：接在落木帧后 ~75ms 播报，听感更自然
-  const voiceDelayMs = getTouchdownDelayMs() + 75;
+  // 紧贴落木帧触发播报（去除额外 +75ms 滞后并设置上限），避免 H5 引擎启动耗时导致语音拖到对手落子后才响
+  const baseTouchdown = getTouchdownDelayMs();
+  const voiceDelayMs = isEvent
+    ? Math.min(180, Math.max(0, baseTouchdown - 20))
+    : Math.min(200, Math.max(0, baseTouchdown));
   const shouldInterrupt = Boolean(options.interrupt || priority >= 3 || priority === 1);
 
   const dispatch = () => {

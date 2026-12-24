@@ -1751,7 +1751,23 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           }
         }
 
-        const remainingDelay = Math.max(0, targetThinkMs - (Date.now() - thinkStartAt));
+        // 若上一手（玩家刚走的棋）是吃子/将军，或处于开局库秒回阶段，预留自然的语音播报与视觉呼吸窗口，
+        // 避免 AI 秒回导致玩家的「吃 / 将军」语音拖到黑方落子后才播出
+        const prevHumanMove = moves[moves.length - 1];
+        const minReplyFloorMs = prevHumanMove?.isCheck
+          ? isLowClock
+            ? 580
+            : 1050
+          : prevHumanMove?.captured
+          ? isLowClock
+            ? 520
+            : 950
+          : isLowClock
+          ? 420
+          : 560;
+        const effectiveThinkMs = Math.max(targetThinkMs, minReplyFloorMs);
+
+        const remainingDelay = Math.max(0, effectiveThinkMs - (Date.now() - thinkStartAt));
         if (remainingDelay > 0) {
           await new Promise((r) => setTimeout(r, remainingDelay));
         }
