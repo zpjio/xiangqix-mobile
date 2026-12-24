@@ -23,7 +23,7 @@ export interface SecurityHelpPaneProps {
   redeemUiEnabled: boolean;
   onBindEmail?: (email: string, code: string) => Promise<void>;
   onSendBindCode?: (email: string) => Promise<number>;
-  onRedeemCode?: (code: string) => Promise<{ planCode: string }>;
+  onRedeemCode?: (code: string) => Promise<{ planCode: string; expiresAt?: number | null }>;
   onRedeemSuccessNotice: (notice: string) => void;
   onLogout: () => void;
   canDeleteAccount: boolean;
@@ -38,6 +38,63 @@ function formatBindEmailError(err: unknown, fallback: string): string {
     return err.message || fallback;
   }
   return fallback;
+}
+
+function formatPlanLabel(planCode?: string | null): string {
+  switch (planCode) {
+    case 'member_yearly':
+      return '象棋X Pro 年卡/终身';
+    case 'member':
+      return '象棋X Pro';
+    case 'free':
+      return '免费账号';
+    default:
+      return planCode || '象棋X Pro';
+  }
+}
+
+function formatExpiryDate(ms?: number | null): string | null {
+  if (!ms) return null;
+  try {
+    return new Date(ms).toLocaleDateString('zh-CN', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+  } catch {
+    return null;
+  }
+}
+
+function formatRedeemError(err: unknown, fallback = '兑换失败，请稍后重试'): string {
+  if (err instanceof ApiProblemError) {
+    if (err.detail?.trim()) return err.detail.trim();
+  }
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  const codeMatch = trimmed.match(/^\[([a-z0-9_]+)\]\s*(.*)$/i);
+  const code = codeMatch?.[1]?.toLowerCase() ?? '';
+  const detail = codeMatch?.[2]?.trim() ?? '';
+  if (detail) return detail;
+  switch (code) {
+    case 'redeem_code_revoked':
+      return '该兑换码已作废';
+    case 'already_lifetime_member':
+      return '您已是终身版会员，永久享有全部权益，无需重复兑换';
+    case 'redeem_code_expired':
+      return '该兑换码已过期';
+    case 'redeem_code_exhausted':
+      return '该兑换码已被领完或已达使用次数上限';
+    case 'already_redeemed':
+      return '您的账号已使用过该兑换码';
+    case 'redeem_rate_limited':
+      return '兑换操作过于频繁，请稍后再试';
+    case 'invalid_redeem_code':
+      return '兑换码不存在或输入有误';
+    default:
+      return trimmed;
+  }
 }
 
 export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
@@ -266,7 +323,7 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
                     type="text"
                     value={redeemInput}
                     onChange={(e) => setRedeemInput(e.target.value)}
-                    placeholder="输入激活码"
+                    placeholder="输入激活码 / 早鸟码 / 棋友邀请码 (REF-...)"
                     className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-xs xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
                     style={{ borderColor: 'var(--xq-border-strong)' }}
                   />
@@ -274,17 +331,23 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
                     variant="primary"
                     disabled={redeeming || !redeemInput.trim()}
                     onClick={() => {
-                      if (!redeemInput.trim() || redeeming) return;
+                      const submitted = redeemInput.trim();
+                      if (!submitted || redeeming) return;
                       setRedeeming(true);
                       setRedeemError(null);
-                      void onRedeemCode(redeemInput.trim())
+                      void onRedeemCode(submitted)
                         .then((res) => {
                           setRedeemInput('');
                           setShowRedeem(false);
-                          onRedeemSuccessNotice(`兑换成功：当前方案 ${res.planCode}`);
+                          const expiryText = formatExpiryDate(res.expiresAt);
+                          onRedeemSuccessNotice(
+                            submitted.toUpperCase().startsWith('REF')
+                              ? '邀请码绑定成功，双方已各获赠 7 天 Pro 体验与 20 AI 算力积分'
+                              : `兑换成功：已开通${formatPlanLabel(res.planCode)}${expiryText ? `，有效期至 ${expiryText}` : ''}`,
+                          );
                         })
                         .catch((err) => {
-                          setRedeemError(err instanceof Error ? err.message : '兑换失败');
+                          setRedeemError(formatRedeemError(err));
                         })
                         .finally(() => setRedeeming(false));
                     }}

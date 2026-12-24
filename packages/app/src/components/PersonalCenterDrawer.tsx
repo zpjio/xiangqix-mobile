@@ -82,7 +82,7 @@ interface PersonalCenterDrawerProps {
   onUpdatePrefs?: (patch: Partial<UserPreferences>) => void;
   onTriggerSync: () => void;
   onRefreshCloud?: () => void;
-  onRedeemCode?: (code: string) => Promise<{ redeemed: boolean; planCode: string }>;
+  onRedeemCode?: (code: string) => Promise<{ redeemed: boolean; planCode: string; expiresAt?: number | null }>;
   onToggleSyncPrefs: (enabled: boolean) => void;
   onResolveConflict: (strategy: 'merge' | 'cloud-override') => void;
   onRemoveDevice: (deviceId: string) => void;
