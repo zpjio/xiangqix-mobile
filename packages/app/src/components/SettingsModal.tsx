@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
-  Download,
   RotateCcw,
   Settings,
   Volume2,
@@ -14,7 +13,6 @@ import {
   XIANGQI_THEME_LIST,
 } from '@xiangqix/core/data/xiangqiThemes';
 import { APPEARANCE_MODES, getPaletteSwatch, resolveMode } from '@/styles/appearance';
-import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   DEFAULT_PREFS,
   PIECE_LABELS,
@@ -45,9 +43,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdatePrefs,
   onClose,
 }) => {
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [subview, setSubview] = useState<'main' | 'appearance'>('main');
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [voiceFeedback, setVoiceFeedback] = useState<{ type: 'ok' | 'warn'; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [voiceMode, setVoiceMode] = useState<VoiceAnnounceMode>(() => getVoiceAnnounceMode());
@@ -56,7 +52,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (!open) {
       setSubview('main');
       setVoiceFeedback(null);
-      setShowIOSGuide(false);
       setConfirmReset(false);
     }
   }, [open]);
@@ -505,34 +500,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
             </GroupedCard>
 
-            {!isInstalled && (isInstallable || isIOS) && (
-              <div>
-                {isInstallable ? (
-                  <Button variant="primary" fullWidth onClick={install} className="min-h-[46px] text-sm">
-                    <Download className="w-4 h-4" />
-                    <span>安装「象棋X」至手机桌面</span>
-                  </Button>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    <Button
-                      variant="secondary"
-                      fullWidth
-                      onClick={() => setShowIOSGuide((v) => !v)}
-                      className="min-h-[46px] text-sm font-semibold"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>添加到 iPhone / iPad 主屏幕</span>
-                    </Button>
-                    {showIOSGuide && (
-                      <div className="p-3 rounded-xl text-xs xq-text-secondary xq-surface leading-relaxed">
-                        1. 点击 Safari 底部工具栏的「分享」按钮。<br />
-                        2. 选择「添加到主屏幕」，即可全屏使用。
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
           </section>
 
           {/* 底部恢复默认设置 */}
