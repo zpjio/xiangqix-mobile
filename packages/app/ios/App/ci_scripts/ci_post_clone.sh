@@ -4,7 +4,7 @@ set -e
 echo "Xcode: $(xcodebuild -version | tr '\n' ' ')"
 echo "iOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
 
-REPO_ROOT="${CI_PRIMARY_REPOSITORY_PATH:-$(cd "$(dirname "$0")/.." && pwd)}"
+REPO_ROOT="${CI_PRIMARY_REPOSITORY_PATH:-$(cd "$(dirname "$0")/../../../../.." && pwd)}"
 cd "$REPO_ROOT"
 
 export HOMEBREW_NO_AUTO_UPDATE=1
@@ -27,7 +27,9 @@ pnpm --version
 pnpm install --frozen-lockfile
 
 # dist/h5 和 ios/App/App/public 都在 .gitignore 里，云端是干净 checkout，
-# 必须在归档前现构建 H5，再 cap sync 把产物拷进 iOS 壳，否则 App 白屏。
+# 必须在归档前先构建 @xiangqix/core、生成品牌原生图标与深色启动图、再构建 H5 并 cap sync，否则构建失败或白屏。
+pnpm --filter @xiangqix/core build
+pnpm --filter @xiangqix/app assets:native
 pnpm --filter @xiangqix/app build:h5
 cd "$REPO_ROOT/packages/app"
 pnpm exec cap sync ios

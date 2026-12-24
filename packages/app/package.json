@@ -4,11 +4,14 @@
   "private": true,
   "description": "象棋X (XiangqiX) 移动端跨端客户端 — Taro 4 (微信小程序 + H5/PWA)",
   "scripts": {
+    "assets:native": "node scripts/generate-native-assets.mjs",
     "bake:atlas": "node scripts/bake-atlas-from-craft.mjs && node scripts/optimize-atlases.mjs",
     "build:audio": "node scripts/generate-audio.mjs && node scripts/optimize-audio.mjs",
-    "build:h5": "pnpm build:worker && pnpm prepare:h5 && taro build --type h5",
+    "build:h5": "pnpm build:worker && pnpm prepare:h5 && NODE_ENV=production taro build --type h5",
     "build:weapp": "pnpm build:audio && pnpm build:worker && pnpm optimize:atlases && pnpm prepare:weapp && NODE_ENV=production taro build --type weapp && node scripts/verify-weapp-wasm-layout.mjs",
     "build:worker": "node scripts/build-worker.mjs",
+    "cap:sync:android": "pnpm assets:native && pnpm build:h5 && cap sync android",
+    "cap:sync:ios": "pnpm assets:native && pnpm build:h5 && cap sync ios",
     "dev:h5": "pnpm build:worker && pnpm prepare:h5 && taro build --type h5 --watch",
     "dev:weapp": "pnpm build:audio && pnpm build:worker && pnpm prepare:weapp && NODE_ENV=production taro build --type weapp --watch",
     "engine:sync": "node scripts/sync-engine-wasm.mjs",
@@ -16,6 +19,7 @@
     "optimize:atlases": "node scripts/optimize-atlases.mjs",
     "prepare:h5": "node scripts/prepare-output.mjs h5",
     "prepare:weapp": "node scripts/prepare-output.mjs weapp",
+    "sync:ohos": "pnpm assets:native && pnpm build:h5 && node scripts/sync-ohos.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
