@@ -38,6 +38,10 @@ export interface PosterPreviewEventDetail {
   title: string;
 }
 
+interface NativePhotoTransport {
+  saveImageBase64?: (reqId: string, base64: string, filename: string, title: string) => void;
+}
+
 declare global {
   interface Window {
     XiangqiNativeBridge?: {
@@ -47,7 +51,88 @@ declare global {
         title?: string;
       }) => Promise<boolean> | boolean;
     };
+    __xiangqiAndroidBridge?: NativePhotoTransport;
+    __xiangqiOhosBridge?: NativePhotoTransport;
+    __xqNativeResolve?: (reqId: string, ok: boolean) => void;
+    webkit?: {
+      messageHandlers?: {
+        xiangqiSaveImage?: {
+          postMessage: (payload: {
+            reqId: string;
+            base64: string;
+            filename: string;
+            title: string;
+          }) => void;
+        };
+      };
+    };
   }
+}
+
+const pendingNativeSaveMap = new Map<string, (ok: boolean) => void>();
+let nativeSaveSeq = 0;
+
+/**
+ * 统一挂载 iOS (WKScriptMessageHandler) / Android (JavascriptInterface) / 鸿蒙 (javaScriptProxy)
+ * 的原生相册保存桥接至 window.XiangqiNativeBridge.saveImageBase64，消除脚本注入时序竞态。
+ */
+export function ensureNativePhotoBridge(): void {
+  if (typeof window === 'undefined') return;
+  if (window.XiangqiNativeBridge?.saveImageBase64) return;
+
+  const iosHandler = window.webkit?.messageHandlers?.xiangqiSaveImage;
+  const androidBridge = window.__xiangqiAndroidBridge;
+  const ohosBridge = window.__xiangqiOhosBridge;
+  if (!iosHandler && !androidBridge?.saveImageBase64 && !ohosBridge?.saveImageBase64) {
+    return;
+  }
+
+  window.__xqNativeResolve = (reqId: string, ok: boolean) => {
+    const resolver = pendingNativeSaveMap.get(reqId);
+    if (!resolver) return;
+    pendingNativeSaveMap.delete(reqId);
+    resolver(Boolean(ok));
+  };
+
+  window.XiangqiNativeBridge = {
+    ...(window.XiangqiNativeBridge || {}),
+    saveImageBase64: (payload) =>
+      new Promise<boolean>((resolve) => {
+        const reqId = `xq_save_${Date.now()}_${++nativeSaveSeq}`;
+        const timer = window.setTimeout(() => {
+          if (pendingNativeSaveMap.delete(reqId)) {
+            resolve(false);
+          }
+        }, 20000);
+
+        pendingNativeSaveMap.set(reqId, (ok) => {
+          window.clearTimeout(timer);
+          resolve(ok);
+        });
+
+        const base64 = String(payload?.base64 || '');
+        const filename = String(payload?.filename || 'xiangqix-poster.png');
+        const title = String(payload?.title || '象棋X分享海报');
+
+        try {
+          if (iosHandler) {
+            iosHandler.postMessage({ reqId, base64, filename, title });
+          } else if (androidBridge?.saveImageBase64) {
+            androidBridge.saveImageBase64(reqId, base64, filename, title);
+          } else if (ohosBridge?.saveImageBase64) {
+            ohosBridge.saveImageBase64(reqId, base64, filename, title);
+          } else {
+            pendingNativeSaveMap.delete(reqId);
+            window.clearTimeout(timer);
+            resolve(false);
+          }
+        } catch {
+          pendingNativeSaveMap.delete(reqId);
+          window.clearTimeout(timer);
+          resolve(false);
+        }
+      }),
+  };
 }
 
 let cachedEnvInfo: PlatformEnvironmentInfo | null = null;
@@ -98,6 +183,7 @@ export function detectPlatformEnvironment(): PlatformEnvironmentInfo {
     };
   }
 
+  ensureNativePhotoBridge();
   const ua = navigator.userAgent || '';
   const searchParams = new URLSearchParams(window.location.search);
   const w = window as unknown as {
