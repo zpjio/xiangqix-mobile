@@ -1,14 +1,21 @@
 apply plugin: 'com.android.application'
 
-// Release signing credentials come from local.properties (gitignored), so the
-// keystore and its passwords never enter version control. When absent, the
-// release build falls back to unsigned — useful for local build checks.
+// Release signing credentials come from CI environment variables first, falling
+// back to gitignored local.properties. When absent, release builds remain unsigned.
 def keystorePropertiesFile = rootProject.file('local.properties')
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
-def hasReleaseSigning = keystoreProperties['xiangqix.keystore.file'] != null
+
+def releaseStoreFile = System.getenv('ANDROID_KEYSTORE_PATH') ?: keystoreProperties['xiangqix.keystore.file']
+def releaseStorePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: keystoreProperties['xiangqix.keystore.password']
+def releaseKeyAlias = System.getenv('ANDROID_KEY_ALIAS') ?: keystoreProperties['xiangqix.keystore.alias']
+def releaseKeyPassword = System.getenv('ANDROID_KEY_PASSWORD') ?: keystoreProperties['xiangqix.keystore.aliasPassword']
+def hasReleaseSigning = releaseStoreFile != null && !releaseStoreFile.trim().isEmpty()
+
+def resolvedVersionCode = (System.getenv('ANDROID_VERSION_CODE') ?: '1').toInteger()
+def resolvedVersionName = System.getenv('ANDROID_VERSION_NAME') ?: '1.0.0'
 
 android {
     namespace = "com.xiangqix.app"
@@ -17,8 +24,8 @@ android {
         applicationId "com.xiangqix.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode resolvedVersionCode
+        versionName resolvedVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -29,17 +36,18 @@ android {
     if (hasReleaseSigning) {
         signingConfigs {
             release {
-                storeFile file(keystoreProperties['xiangqix.keystore.file'])
-                storePassword keystoreProperties['xiangqix.keystore.password']
-                keyAlias keystoreProperties['xiangqix.keystore.alias']
-                keyPassword keystoreProperties['xiangqix.keystore.aliasPassword']
+                storeFile file(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
             }
         }
     }
     buildTypes {
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }
@@ -60,7 +68,7 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
-    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.ext.junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
 }
