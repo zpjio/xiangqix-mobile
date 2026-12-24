@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import { AppTheme, MobileTab, SyncStatus, XiangqiThemeId } from '@xiangqix/core';
 import { getTaroSystemSafeInsets } from '@/adapters/taroAdapter';
-import { getAppearanceClassName } from '@/styles/appearance';
+import { getAppearanceClassName, getPaletteSwatch, resolveMode } from '@/styles/appearance';
+import { syncNativeSystemBars } from '@/adapters/platformBridge';
 import { triggerHapticFeedback } from '@/adapters/sound/haptics';
 
 export type ShellNavTab = MobileTab | 'mine';
@@ -86,6 +87,13 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   children,
 }) => {
   const insets = getTaroSystemSafeInsets();
+
+  React.useEffect(() => {
+    if (IS_WEAPP) return;
+    const mode = resolveMode(theme);
+    const swatch = getPaletteSwatch(mode, suite);
+    syncNativeSystemBars(mode, swatch.canvas);
+  }, [theme, suite]);
 
   const hasReturnTab = Boolean(returnTab && returnTab !== activeTab);
   const showMobileBackButton = immersive && (activeTab !== 'challenge' || hasReturnTab);
