@@ -25,7 +25,7 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
 ///    - xiangqiReadClipboard: 读取系统剪贴板文本 (UIPasteboard)
 ///    - xiangqiOpenUrl: 校验协议后拉起系统浏览器
 ///    - xiangqiShareText: 调起系统分享面板 (UIActivityViewController)
-class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandler {
+class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpeechSynthesizerDelegate {
     private static let saveImageHandlerName = "xiangqiSaveImage"
     private static let vibrateHandlerName = "xiangqiVibrate"
     private static let readClipboardHandlerName = "xiangqiReadClipboard"
@@ -64,6 +64,7 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         webView?.isOpaque = false
         webView?.backgroundColor = darkBg
         webView?.scrollView.backgroundColor = darkBg
+        speechSynthesizer.delegate = self
         registerBridgeHandlersIfNeeded()
     }
 
@@ -263,6 +264,25 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
             utterance.rate = 0.52
             utterance.pitchMultiplier = 1.02
             self.speechSynthesizer.speak(utterance)
+        }
+    }
+
+    private func notifyNativeSpeechDone() {
+        let js = "window.__xiangqiNativeSpeechDone && window.__xiangqiNativeSpeechDone();"
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        if !synthesizer.isSpeaking {
+            notifyNativeSpeechDone()
+        }
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        if !synthesizer.isSpeaking {
+            notifyNativeSpeechDone()
         }
     }
 

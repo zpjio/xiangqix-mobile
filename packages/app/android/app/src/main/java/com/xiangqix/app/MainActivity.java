@@ -18,6 +18,7 @@ import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.view.View;
 import android.webkit.JavascriptInterface;
@@ -242,6 +243,15 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void notifyNativeSpeechDone() {
+        runOnUiThread(() -> {
+            WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+            if (wv != null) {
+                wv.evaluateJavascript("window.__xiangqiNativeSpeechDone && window.__xiangqiNativeSpeechDone();", null);
+            }
+        });
+    }
+
     private void speakChineseText(final String text, final boolean interrupt) {
         if (text == null || text.trim().isEmpty()) return;
         final String clean = text.trim();
@@ -253,6 +263,20 @@ public class MainActivity extends BridgeActivity {
                     try {
                         textToSpeech.setLanguage(Locale.SIMPLIFIED_CHINESE);
                         textToSpeech.setSpeechRate(1.05f);
+                        textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                            @Override
+                            public void onStart(String utteranceId) {}
+
+                            @Override
+                            public void onDone(String utteranceId) {
+                                notifyNativeSpeechDone();
+                            }
+
+                            @Override
+                            public void onError(String utteranceId) {
+                                notifyNativeSpeechDone();
+                            }
+                        });
                         ttsReady = true;
                         if (pendingTtsText != null) {
                             String queued = pendingTtsText;

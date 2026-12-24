@@ -181,6 +181,15 @@ function notifySpeechIdleIfReady() {
   }
 }
 
+function clearExternalSpeechBusy() {
+  if (externalSpeechTimer !== null) {
+    clearTimeout(externalSpeechTimer);
+    externalSpeechTimer = null;
+  }
+  externalSpeechBusyUntil = 0;
+  notifySpeechIdleIfReady();
+}
+
 function markExternalSpeechBusy(durationMs: number) {
   const safeMs = Math.max(0, Math.round(durationMs));
   externalSpeechBusyUntil = Math.max(externalSpeechBusyUntil, Date.now() + safeMs);
@@ -188,9 +197,7 @@ function markExternalSpeechBusy(durationMs: number) {
     clearTimeout(externalSpeechTimer);
   }
   externalSpeechTimer = setTimeout(() => {
-    externalSpeechTimer = null;
-    externalSpeechBusyUntil = 0;
-    notifySpeechIdleIfReady();
+    clearExternalSpeechBusy();
   }, safeMs);
 }
 
@@ -368,6 +375,10 @@ function dispatchNextSpeech() {
 
 if (typeof window !== 'undefined') {
   ensureVoicesListenerBound();
+  if (process.env.TARO_ENV !== 'weapp') {
+    (window as unknown as { __xiangqiNativeSpeechDone?: () => void }).__xiangqiNativeSpeechDone =
+      clearExternalSpeechBusy;
+  }
 }
 
 export function enqueueSpeech(

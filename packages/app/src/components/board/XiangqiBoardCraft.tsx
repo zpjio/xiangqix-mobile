@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { View, Text } from '@tarojs/components';
 import { FontScheme, iccsToCoords, XiangqiThemeId } from '@xiangqix/core';
 import { useAppStoreSelector } from '@/store/appStore';
+import { computeMoveFlightMs, setLastMoveFlightMs } from '@/adapters/sound/moveTempo';
 import {
   BOARD_OFFSET_X,
   BOARD_PIECE_DIAMETER,
@@ -81,6 +82,23 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
     () => resolveCombatEffect(sealStamp, moveEffect, inkEffectsEnabled, board, flipped),
     [sealStamp, moveEffect, inkEffectsEnabled, board, flipped],
   );
+
+  // 将本步真实滑行时长同步给落木声/震动/语音对齐器，消除长距离跨盘吃子时声画早响 150-200ms 的偏差
+  useEffect(() => {
+    if (!lastMove) return;
+    const gridDist = Math.hypot(
+      lastMove.fromCol - lastMove.toCol,
+      lastMove.fromRow - lastMove.toRow,
+    );
+    if (gridDist < 0.1) return;
+    setLastMoveFlightMs(computeMoveFlightMs(gridDist, moveEffect?.isCapture === true));
+  }, [
+    lastMove?.fromRow,
+    lastMove?.fromCol,
+    lastMove?.toRow,
+    lastMove?.toCol,
+    moveEffect?.isCapture,
+  ]);
 
   const handleSelect = (row: number, col: number) => {
     const logical = flipCoord(row, col, flipped);

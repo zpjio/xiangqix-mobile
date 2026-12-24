@@ -186,6 +186,28 @@ function walkFormTags(dir) {
 }
 walkFormTags(APP_SRC);
 
+// 规则 11：weapp-no-has-selector（微信小程序基础库 WXSS 解析器不支持 :has()，会导致 app.wxss 解析失败白屏）
+function walkStylesForWeappUnsupportedSelectors(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walkStylesForWeappUnsupportedSelectors(full);
+    } else if (entry.isFile() && /\.css$/.test(entry.name)) {
+      const content = fs.readFileSync(full, 'utf8');
+      const stripped = content.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
+      const rel = path.relative(process.cwd(), full);
+      for (const m of stripped.matchAll(/:has\s*\(/g)) {
+        const lineNo = stripped.slice(0, m.index).split(/\r?\n/).length;
+        violations.push(
+          `${rel}:${lineNo} [weapp-no-has-selector] 禁止在共享样式中使用 :has() 选择器（微信小程序 WXSS 解析失败会引发白屏）`
+        );
+      }
+    }
+  }
+}
+walkStylesForWeappUnsupportedSelectors(path.join(APP_SRC, 'styles'));
+
 if (violations.length > 0) {
   console.error(`\n[guard:mobile] 检测到 ${violations.length} 处移动端规范违规：\n`);
   for (const v of violations) {
