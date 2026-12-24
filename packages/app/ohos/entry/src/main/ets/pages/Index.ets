@@ -1,10 +1,11 @@
 import { common, Want } from '@kit.AbilityKit';
-import { url } from '@kit.ArkTS';
+import { url, util } from '@kit.ArkTS';
 import { webview } from '@kit.ArkWeb';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
-import { picker } from '@kit.CoreFileKit';
+import { fileIo, fileUri, picker } from '@kit.CoreFileKit';
 
 const ORIGIN = 'https://appassets.xiangqix.local';
+const VALID_REQ_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 const MIME: Record<string, string> = {
   html: 'text/html',
@@ -28,10 +29,25 @@ const MIME: Record<string, string> = {
 
 const TEXT_EXTS = new Set(['html', 'js', 'mjs', 'css', 'json', 'webmanifest', 'svg']);
 
+class XiangqiOhosBridge {
+  private readonly saveHandler: (reqId: string, base64: string, filename: string, title: string) => void;
+
+  constructor(saveHandler: (reqId: string, base64: string, filename: string, title: string) => void) {
+    this.saveHandler = saveHandler;
+  }
+
+  saveImageBase64(reqId: string, base64: string, filename: string, title: string): void {
+    this.saveHandler(reqId, base64, filename, title);
+  }
+}
+
 @Entry
 @Component
 struct Index {
   controller: webview.WebviewController = new webview.WebviewController();
+  private nativeBridge: XiangqiOhosBridge = new XiangqiOhosBridge((reqId, base64, filename, title) => {
+    void this.handleSaveImageBase64(reqId, base64, filename, title);
+  });
 
   onBackPress(): boolean {
     try {
@@ -43,6 +59,89 @@ struct Index {
       // ignore controller state error
     }
     return false;
+  }
+
+  private resolveJs(reqId: string, ok: boolean): void {
+    if (!VALID_REQ_ID.test(reqId)) return;
+    const js = `window.__xqNativeResolve && window.__xqNativeResolve('${reqId}', ${ok ? 'true' : 'false'});`;
+    try {
+      this.controller.runJavaScript(js);
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
+   * 通过 HarmonyOS NEXT 官方免受限权限接口 showAssetsCreationDialog 将海报保存至系统相册。
+   */
+  private async handleSaveImageBase64(
+    reqId: string,
+    rawBase64: string,
+    filename: string,
+    _title: string
+  ): Promise<void> {
+    let tempPath = '';
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+      if (!ctx || !rawBase64) {
+        this.resolveJs(reqId, false);
+        return;
+      }
+
+      const commaIdx = rawBase64.indexOf(',');
+      const cleanBase64 = commaIdx >= 0 ? rawBase64.substring(commaIdx + 1) : rawBase64;
+      const base64Helper = new util.Base64Helper();
+      const bytes = base64Helper.decodeSync(cleanBase64);
+      if (!bytes || bytes.byteLength === 0) {
+        this.resolveJs(reqId, false);
+        return;
+      }
+
+      const safeBase = (filename || `xiangqix_${Date.now()}`)
+        .replace(/\.png$/i, '')
+        .replace(/[^A-Za-z0-9_-]/g, '_');
+      tempPath = `${ctx.cacheDir}/${safeBase}_${Date.now()}.png`;
+      const tempFile = fileIo.openSync(
+        tempPath,
+        fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
+      );
+      try {
+        fileIo.writeSync(tempFile.fd, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+      } finally {
+        fileIo.closeSync(tempFile);
+      }
+
+      const srcUri = fileUri.getUriFromPath(tempPath);
+      const helper = photoAccessHelper.getPhotoAccessHelper(ctx);
+      const config: photoAccessHelper.PhotoCreationConfig = {
+        title: safeBase,
+        fileNameExtension: 'png',
+        photoType: photoAccessHelper.PhotoType.IMAGE,
+      };
+      const desUris = await helper.showAssetsCreationDialog([srcUri], [config]);
+      if (!desUris || desUris.length === 0) {
+        this.resolveJs(reqId, false);
+        return;
+      }
+
+      const destFile = fileIo.openSync(desUris[0], fileIo.OpenMode.READ_WRITE);
+      try {
+        fileIo.writeSync(destFile.fd, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+      } finally {
+        fileIo.closeSync(destFile);
+      }
+      this.resolveJs(reqId, true);
+    } catch {
+      this.resolveJs(reqId, false);
+    } finally {
+      if (tempPath) {
+        try {
+          fileIo.unlinkSync(tempPath);
+        } catch {
+          // ignore cleanup error
+        }
+      }
+    }
   }
 
   private openExternalUrl(targetUrl: string): void {
@@ -101,6 +200,12 @@ struct Index {
       Web({ src: `${ORIGIN}/index.html`, controller: this.controller })
         .backgroundColor('#15110E')
         .javaScriptAccess(true)
+        .javaScriptProxy({
+          object: this.nativeBridge,
+          name: '__xiangqiOhosBridge',
+          methodList: ['saveImageBase64'],
+          controller: this.controller,
+        })
         .domStorageAccess(true)
         .databaseAccess(true)
         .imageAccess(true)

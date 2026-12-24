@@ -1,8 +1,18 @@
 package com.xiangqix.app;
 
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.View;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
@@ -11,9 +21,16 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import java.io.OutputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private static final int DARK_CANVAS_COLOR = Color.parseColor("#15110E");
+    private static final Pattern VALID_REQ_ID = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
+    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,18 +60,114 @@ public class MainActivity extends BridgeActivity {
             ViewCompat.requestApplyInsets(content);
         }
 
+        // 挂载原生保存相册 JS 接口（与 platformBridge.ts ensureNativePhotoBridge 配合）
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView != null) {
+            webView.addJavascriptInterface(new XiangqiAndroidBridge(), "__xiangqiAndroidBridge");
+        }
+
         // 拦截 Android 系统返回键：优先通知 WebView 历史栈回退（与 H5WorkspaceSwitcher 联动）
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                if (webView != null && webView.canGoBack()) {
-                    webView.goBack();
+                WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                if (wv != null && wv.canGoBack()) {
+                    wv.goBack();
                     return;
                 }
                 setEnabled(false);
                 getOnBackPressedDispatcher().onBackPressed();
             }
         });
+    }
+
+    @Override
+    public void onDestroy() {
+        ioExecutor.shutdownNow();
+        super.onDestroy();
+    }
+
+    private void resolveJs(final String reqId, final boolean ok) {
+        if (reqId == null || !VALID_REQ_ID.matcher(reqId).matches()) {
+            return;
+        }
+        final String js = "window.__xqNativeResolve && window.__xqNativeResolve("
+                + JSONObject.quote(reqId) + ", " + (ok ? "true" : "false") + ");";
+        runOnUiThread(() -> {
+            WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+            if (wv != null) {
+                wv.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private boolean savePngToGallery(String rawBase64, String filename, String title) {
+        try {
+            if (rawBase64 == null || rawBase64.isEmpty()) return false;
+            int comma = rawBase64.indexOf(',');
+            String clean = comma >= 0 ? rawBase64.substring(comma + 1) : rawBase64;
+            byte[] bytes = Base64.decode(clean, Base64.DEFAULT);
+            if (bytes == null || bytes.length == 0) return false;
+
+            String safeName = (filename != null && !filename.trim().isEmpty())
+                    ? filename.replaceAll("[^A-Za-z0-9._-]", "_")
+                    : ("xiangqix_" + System.currentTimeMillis() + ".png");
+            if (!safeName.toLowerCase().endsWith(".png")) {
+                safeName = safeName + ".png";
+            }
+
+            ContentResolver resolver = getContentResolver();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, safeName);
+                values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/XiangqiX");
+                values.put(MediaStore.Images.Media.IS_PENDING, 1);
+
+                Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) return false;
+                try (OutputStream out = resolver.openOutputStream(uri)) {
+                    if (out == null) {
+                        resolver.delete(uri, null, null);
+                        return false;
+                    }
+                    out.write(bytes);
+                    out.flush();
+                } catch (Exception writeErr) {
+                    resolver.delete(uri, null, null);
+                    return false;
+                }
+                ContentValues done = new ContentValues();
+                done.put(MediaStore.Images.Media.IS_PENDING, 0);
+                resolver.update(uri, done, null, null);
+                return true;
+            } else {
+                Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                if (bitmap == null) return false;
+                try {
+                    String inserted = MediaStore.Images.Media.insertImage(
+                            resolver,
+                            bitmap,
+                            safeName,
+                            title != null ? title : "象棋X分享海报"
+                    );
+                    return inserted != null;
+                } finally {
+                    bitmap.recycle();
+                }
+            }
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private final class XiangqiAndroidBridge {
+        @JavascriptInterface
+        public void saveImageBase64(final String reqId, final String base64, final String filename, final String title) {
+            ioExecutor.execute(() -> {
+                boolean ok = savePngToGallery(base64, filename, title);
+                resolveJs(reqId, ok);
+            });
+        }
     }
 }
