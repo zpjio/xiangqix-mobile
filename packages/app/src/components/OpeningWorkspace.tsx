@@ -58,8 +58,10 @@ import {
   playInvalidTapSound,
   playWoodClackSound,
   speakXiangqiMove,
+  stopSpeech,
   triggerHapticFeedback,
 } from '@/adapters/soundEffects';
+import { setKeepScreenOnCrossPlatform } from '@/adapters/platformBridge';
 import {
   applyMoveOnBoard,
   BoardMatrix,
@@ -295,6 +297,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
   };
   const startStepHold = (delta: -1 | 1) => {
     stopStepHold();
+    stopSpeech();
     stepHoldFiredRef.current = false;
     stepHoldDelayRef.current = setTimeout(() => {
       stepHoldIntervalRef.current = setInterval(() => {
@@ -315,7 +318,37 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       stopStepHold();
     }
   }, [activePly, moves.length]);
-  useEffect(() => () => stopStepHold(), []);
+  useEffect(() => {
+    const onVis = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        stopSpeech();
+      }
+    };
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onVis);
+    }
+    return () => {
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', onVis);
+      }
+      stopStepHold();
+      stopSpeech();
+      setKeepScreenOnCrossPlatform(false);
+    };
+  }, []);
+
+  // 全盘引擎复盘期间保持屏幕常亮，避免手机息屏挂起 WASM Worker 导致复盘中断
+  useEffect(() => {
+    setKeepScreenOnCrossPlatform(isReviewing);
+    return () => {
+      if (isReviewing) setKeepScreenOnCrossPlatform(false);
+    };
+  }, [isReviewing]);
+
+  // 切换棋局分支时清空上一分支残留播报
+  useEffect(() => {
+    stopSpeech();
+  }, [activeBranchId]);
 
   const activeMove = activePly > 0 && activePly <= moves.length ? moves[activePly - 1] : null;
 

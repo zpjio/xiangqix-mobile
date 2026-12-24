@@ -387,7 +387,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         next[row][col] = null;
         setSetupBoard(next);
         setSetupHint(`已移除 ${PIECE_LABELS[existing.camp][existing.type]}`);
-        playWoodClackSound(row, col, { isCapture: false, isCheck: false, enabled: prefs.soundEnabled });
+        playWoodClackSound(row, col, { isCapture: false, isCheck: false, enabled: prefs.soundEnabled, delayMs: 0 });
         return;
       }
 
@@ -437,8 +437,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       next[row][col] = newPiece;
       setSetupBoard(next);
       setSetupHint(null);
-      playWoodClackSound(row, col, { isCapture: false, isCheck: false, enabled: prefs.soundEnabled });
-      triggerHapticFeedback('move', prefs.hapticsEnabled);
+      playWoodClackSound(row, col, { isCapture: false, isCheck: false, enabled: prefs.soundEnabled, delayMs: 0 });
+      triggerHapticFeedback('move', prefs.hapticsEnabled, 0);
     },
     [setupBoard, selectedTool, pieceCounts, prefs.soundEnabled, prefs.hapticsEnabled]
   );
@@ -592,8 +592,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           }`,
           fen: res.fen,
         });
-        playWoodClackSound(4, 4, { isCapture: false, isCheck: false, enabled: prefs.soundEnabled });
-        triggerHapticFeedback('move', prefs.hapticsEnabled);
+        playWoodClackSound(4, 4, { isCapture: false, isCheck: false, enabled: prefs.soundEnabled, delayMs: 0 });
+        triggerHapticFeedback('move', prefs.hapticsEnabled, 0);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : '识谱请求异常';
         setVisionStatus({
