@@ -40,7 +40,7 @@ jobs:
   # the Actions tab with the "upload_testflight" switch.
   ios-testflight:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -66,6 +66,11 @@ jobs:
       - name: sync web assets into iOS shell
         working-directory: packages/app
         run: pnpm exec cap sync ios
+
+      - name: log Xcode and iOS SDK version
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
 
       # Keep the archive version stable in source; CI overrides only the build
       # number per run so TestFlight never rejects a duplicate build.
