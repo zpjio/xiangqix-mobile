@@ -17,10 +17,12 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.provider.MediaStore;
+import android.media.AudioAttributes;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.view.View;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
@@ -107,6 +109,11 @@ public class MainActivity extends BridgeActivity {
             }
             textToSpeech = null;
             ttsReady = false;
+        }
+        try {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } catch (Exception ignored) {
+            // ignore
         }
         super.onDestroy();
     }
@@ -274,6 +281,14 @@ public class MainActivity extends BridgeActivity {
                     try {
                         textToSpeech.setLanguage(Locale.SIMPLIFIED_CHINESE);
                         textToSpeech.setSpeechRate(1.05f);
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                            textToSpeech.setAudioAttributes(
+                                    new AudioAttributes.Builder()
+                                            .setUsage(AudioAttributes.USAGE_GAME)
+                                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                            .build()
+                            );
+                        }
                         textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                             @Override
                             public void onStart(String utteranceId) {}
@@ -338,6 +353,21 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void stopSpeak() {
             runOnUiThread(MainActivity.this::stopChineseSpeech);
+        }
+
+        @JavascriptInterface
+        public void setKeepScreenOn(final boolean enabled) {
+            runOnUiThread(() -> {
+                try {
+                    if (enabled) {
+                        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    } else {
+                        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    }
+                } catch (Exception ignored) {
+                    // ignore
+                }
+            });
         }
 
         @JavascriptInterface

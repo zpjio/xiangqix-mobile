@@ -75,8 +75,14 @@ import {
   subscribeAuthInvalidated,
   updateRemoteProfile,
 } from '@/adapters/backendApi';
-import { flushPendingWeappSubscriptions } from '@/adapters/weappSubscribe';
 import type { ExternalLoadPayload } from '@/components/PlayWorkspace';
+
+function flushPendingWeappSubscriptionsIfWeapp(): void {
+  if (process.env.TARO_ENV !== 'weapp') return;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { flushPendingWeappSubscriptions } = require('@/adapters/weappSubscribe') as typeof import('@/adapters/weappSubscribe');
+  void flushPendingWeappSubscriptions();
+}
 import type { StudyLoadPayload } from '@/components/OpeningWorkspace';
 import type { PersonalCenterSection } from '@/components/PersonalCenterDrawer';
 import type { DesktopHandoffPayload } from '@/components/DesktopHandoffModal';
@@ -265,7 +271,7 @@ export function setStoreOnlineState(online: boolean): void {
   setState({ isOnline: online });
   if (online && wasOffline && state.accountSession.isLoggedIn && getStoredAccessToken()) {
     scheduleAutoCloudSync(800);
-    void flushPendingWeappSubscriptions();
+    flushPendingWeappSubscriptionsIfWeapp();
   }
 }
 
@@ -1580,7 +1586,7 @@ export async function attemptSilentWeappLogin(): Promise<boolean> {
   scheduleSaveSession(nextSession);
 
   void handleRefreshCloudState();
-  void flushPendingWeappSubscriptions();
+  flushPendingWeappSubscriptionsIfWeapp();
   void flushPendingReferralCode();
   handleTriggerSync();
   return true;
@@ -1621,7 +1627,7 @@ export function handleLoginSuccess(payload: {
   scheduleSaveSession(nextSession);
 
   void handleRefreshCloudState();
-  void flushPendingWeappSubscriptions();
+  flushPendingWeappSubscriptionsIfWeapp();
   void flushPendingReferralCode();
   handleTriggerSync();
 }

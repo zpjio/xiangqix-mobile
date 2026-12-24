@@ -48,6 +48,7 @@ interface NativeJsTransport {
   removeCachedFile?: (filename: string) => void;
   setSystemBarStyle?: (isLight: boolean, bgHex: string) => void;
   speakText?: (text: string, interrupt: boolean) => void;
+  setKeepScreenOn?: (enabled: boolean) => void;
 }
 
 interface IosMessageHandler<T = unknown> {
@@ -98,6 +99,7 @@ declare global {
           url: string;
         }>;
         xiangqiSystemBar?: IosMessageHandler<{ isLight: boolean; bgHex: string }>;
+        xiangqiKeepScreenOn?: IosMessageHandler<{ enabled: boolean }>;
         xiangqiSpeak?: IosMessageHandler<{ text: string; interrupt: boolean }>;
       };
     };
@@ -534,5 +536,67 @@ export function syncNativeSystemBars(mode: 'light' | 'dark', bgHex: string): voi
     } catch {
       // ignore
     }
+  }
+}
+
+interface WebWakeLockSentinel {
+  released?: boolean;
+  release: () => Promise<void>;
+}
+
+let activeWebWakeLock: WebWakeLockSentinel | null = null;
+
+/**
+ * 跨端屏幕常亮控制（对局进行中防思考息屏，终局/切后台/离页自动释放）：
+ * - 微信小程序：Taro.setKeepScreenOn
+ * - iOS / Android / 鸿蒙原生壳：Native Bridge（isIdleTimerDisabled / FLAG_KEEP_SCREEN_ON）
+ * - H5 / PWA：Screen Wake Lock API（不支持时静默忽略）
+ */
+export function setKeepScreenOnCrossPlatform(enabled: boolean): void {
+  if (process.env.TARO_ENV === 'weapp') {
+    try {
+      if (typeof Taro.setKeepScreenOn === 'function') {
+        const res = Taro.setKeepScreenOn({ keepScreenOn: enabled }) as unknown as Promise<unknown> | void;
+        if (res && typeof (res as Promise<unknown>).catch === 'function') {
+          (res as Promise<unknown>).catch(() => {});
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  if (typeof window === 'undefined') return;
+  try {
+    window.__xiangqiAndroidBridge?.setKeepScreenOn?.(enabled);
+  } catch {
+    // ignore
+  }
+  try {
+    window.__xiangqiOhosBridge?.setKeepScreenOn?.(enabled);
+  } catch {
+    // ignore
+  }
+  try {
+    window.webkit?.messageHandlers?.xiangqiKeepScreenOn?.postMessage({ enabled });
+  } catch {
+    // ignore
+  }
+  const nav = typeof navigator !== 'undefined'
+    ? (navigator as unknown as { wakeLock?: { request?: (type: 'screen') => Promise<WebWakeLockSentinel> } })
+    : null;
+  if (!nav?.wakeLock?.request) return;
+  if (enabled) {
+    if (activeWebWakeLock && !activeWebWakeLock.released) return;
+    nav.wakeLock
+      .request('screen')
+      .then((sentinel) => {
+        activeWebWakeLock = sentinel;
+      })
+      .catch(() => {});
+  } else if (activeWebWakeLock) {
+    const prev = activeWebWakeLock;
+    activeWebWakeLock = null;
+    prev.release().catch(() => {});
   }
 }

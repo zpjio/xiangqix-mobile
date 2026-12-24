@@ -128,6 +128,7 @@ import {
   TapConfirmBanner,
 } from './play/PlayStatusBanners';
 import { copyTextCrossPlatform, showWeappToast } from '@/adapters/taroAdapter';
+import { setKeepScreenOnCrossPlatform } from '@/adapters/platformBridge';
 import { findSavedGameMatch, handleToggleStarSavedGame } from '@/store/appStore';
 import { BoardArrow, BoardMoveEffect, SealStampInfo, XiangqiBoard } from '@/components/board/XiangqiBoard';
 
@@ -786,6 +787,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       const concededBy: Camp = nextMode === 'ai' && nextHumanCamp === 'black' ? 'red' : 'black';
       const { board, turn } = createInitialBoardForHandicap(nextHandicap, concededBy);
       const nextFen = serializeFen(board, turn, 0, 1);
+      stopSpeech();
       clearActiveMatchDraft();
       setResumeDraft(null);
       resetHintsUsed();
@@ -1995,8 +1997,28 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       }
       if (hasAppHide && typeof Taro.offAppHide === 'function') Taro.offAppHide(handleEnterBackground);
       if (hasAppShow && typeof Taro.offAppShow === 'function') Taro.offAppShow(handleEnterForeground);
+      stopSpeech();
     };
   }, []);
+
+  // 对局进行中保持屏幕常亮防思考息屏；终局、暂停、打开设置抽屉、切后台或离开对弈页时立即释放
+  const shouldKeepScreenOn = !endState && !setupSheetOpen && !clockPaused;
+  useEffect(() => {
+    setKeepScreenOnCrossPlatform(shouldKeepScreenOn);
+    const onVis = () => {
+      if (typeof document === 'undefined') return;
+      setKeepScreenOnCrossPlatform(!document.hidden && shouldKeepScreenOn);
+    };
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onVis);
+    }
+    return () => {
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', onVis);
+      }
+      setKeepScreenOnCrossPlatform(false);
+    };
+  }, [shouldKeepScreenOn]);
 
   // 实时本地引擎分析（顺便为白话教练提供局面胜率波动 deltaCp）
   const coachPersonaRef = useRef(prefs.coachPersona);
@@ -2073,6 +2095,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     const now = Date.now();
     if (now - lastUndoAtRef.current < 300) return;
     lastUndoAtRef.current = now;
+    stopSpeech();
     if (isBotThinking) {
       setIsBotThinking(false);
     }

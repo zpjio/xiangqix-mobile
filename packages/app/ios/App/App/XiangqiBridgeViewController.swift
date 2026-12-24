@@ -33,6 +33,7 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
     private static let shareTextHandlerName = "xiangqiShareText"
     private static let speakHandlerName = "xiangqiSpeak"
     private static let systemBarHandlerName = "xiangqiSystemBar"
+    private static let keepScreenOnHandlerName = "xiangqiKeepScreenOn"
 
     private static let allHandlerNames = [
         saveImageHandlerName,
@@ -42,6 +43,7 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         shareTextHandlerName,
         speakHandlerName,
         systemBarHandlerName,
+        keepScreenOnHandlerName,
     ]
 
     private let darkBg = UIColor(red: 21.0 / 255.0, green: 17.0 / 255.0, blue: 14.0 / 255.0, alpha: 1.0)
@@ -92,6 +94,9 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
     }
 
     deinit {
+        DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
         if let controller = webView?.configuration.userContentController {
             for name in Self.allHandlerNames {
                 controller.removeScriptMessageHandler(forName: name)
@@ -115,6 +120,8 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
             handleSpeak(message.body)
         case Self.systemBarHandlerName:
             handleSystemBar(message.body)
+        case Self.keepScreenOnHandlerName:
+            handleKeepScreenOn(message.body)
         default:
             break
         }
@@ -335,6 +342,14 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
             self.webView?.backgroundColor = targetBg
             self.webView?.scrollView.backgroundColor = targetBg
             self.setNeedsStatusBarAppearanceUpdate()
+        }
+    }
+
+    private func handleKeepScreenOn(_ rawBody: Any) {
+        guard let body = rawBody as? [String: Any] else { return }
+        let enabled = (body["enabled"] as? Bool) ?? false
+        DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = enabled
         }
     }
 
