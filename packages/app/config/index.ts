@@ -109,6 +109,8 @@ export default defineConfig<'webpack5'>(async (merge) => {
               { from: 'public/', to: 'dist/h5/' },
               { from: 'engine-assets/xiangqix_engine.wasm', to: 'dist/h5/engine/xiangqix_engine.wasm' },
               { from: 'src/board-skins/atlases/', to: 'dist/h5/atlases/' },
+              { from: 'src/assets/audio/jiangjun.m4a', to: 'dist/h5/assets/audio/jiangjun.m4a' },
+              { from: 'src/assets/audio/juesha.m4a', to: 'dist/h5/assets/audio/juesha.m4a' },
             ]
           : []),
       ],

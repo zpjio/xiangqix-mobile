@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Button as TaroButton } from '@tarojs/components';
 import { Check, ChevronRight, MessageSquarePlus } from 'lucide-react';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
+import { openExternalUrlCrossPlatform } from '@/adapters/platformBridge';
 
 export const OFFICIAL_WEBSITE_URL = 'https://xiangqix.com';
 
@@ -68,9 +69,7 @@ export const WeappContactButton: React.FC<WeappContactButtonProps> = ({
             setTimeout(() => setCopiedHelp(false), 2200);
           }
         });
-        if (typeof window !== 'undefined') {
-          window.open(OFFICIAL_WEBSITE_URL, '_blank', 'noopener,noreferrer');
-        }
+        openExternalUrlCrossPlatform(OFFICIAL_WEBSITE_URL);
       }}
       className={
         isRow
