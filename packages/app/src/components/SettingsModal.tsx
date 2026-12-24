@@ -22,7 +22,9 @@ import {
   UserPreferences,
   XiangqiThemeId,
 } from '@xiangqix/core';
-import { stopSpeech, testVoiceAnnouncement, unlockAudioContext } from '@/adapters/soundEffects';
+import { stopSpeech, testVoiceAnnouncement, triggerHapticFeedback, unlockAudioContext } from '@/adapters/soundEffects';
+import { getMoveTempoMode, MoveTempoMode, setMoveTempoMode } from '@/adapters/sound/moveTempo';
+import { getVoiceAnnounceMode, setVoiceAnnounceMode, VoiceAnnounceMode } from '@/adapters/sound/voiceConfig';
 import { BottomSheetModal, Button, GroupedCard, SwitchRow } from './ui';
 
 interface SettingsModalProps {
@@ -49,6 +51,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [voiceFeedback, setVoiceFeedback] = useState<{ type: 'ok' | 'warn'; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [moveTempo, setMoveTempo] = useState<MoveTempoMode>(() => getMoveTempoMode());
+  const [voiceMode, setVoiceMode] = useState<VoiceAnnounceMode>(() => getVoiceAnnounceMode());
 
   useEffect(() => {
     if (!open) {
@@ -448,6 +452,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ) : null
                 }
               />
+              {process.env.TARO_ENV !== 'weapp' && prefs.voiceEnabled && (
+                <div className="px-3.5 py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-medium xq-text-primary">播报范围</div>
+                    <div className="text-xs xq-text-muted mt-0.5">先落木后人声，吃子/将军自动抢占</div>
+                  </div>
+                  <div className="inline-flex rounded-xl p-0.5 xq-surface border shrink-0" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                    {(
+                      [
+                        { id: 'events', label: '关键事件' },
+                        { id: 'full', label: '完整报谱' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = voiceMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            triggerHapticFeedback('select', prefs.hapticsEnabled);
+                            setVoiceMode(opt.id);
+                            setVoiceAnnounceMode(opt.id);
+                          }}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                            active ? 'xq-option-selected font-semibold' : 'xq-text-muted'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <SwitchRow
                 label="震动反馈"
                 description="走子、吃子与将军轻震"
@@ -467,6 +505,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 checked={prefs.showCoordinates}
                 onChange={(next) => onUpdatePrefs({ showCoordinates: next })}
               />
+              {process.env.TARO_ENV !== 'weapp' && (
+                <div className="px-3.5 py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-medium xq-text-primary">走子节奏</div>
+                    <div className="text-xs xq-text-muted mt-0.5">调节棋子滑行与落木声震节律</div>
+                  </div>
+                  <div className="inline-flex rounded-xl p-0.5 xq-surface border shrink-0" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                    {(
+                      [
+                        { id: 'immersive', label: '沉浸' },
+                        { id: 'standard', label: '标准' },
+                        { id: 'fast', label: '极速' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = moveTempo === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            triggerHapticFeedback('select', prefs.hapticsEnabled);
+                            setMoveTempo(opt.id);
+                            setMoveTempoMode(opt.id);
+                          }}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                            active ? 'xq-option-selected font-semibold' : 'xq-text-muted'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </GroupedCard>
 
             {!isInstalled && (isInstallable || isIOS) && (

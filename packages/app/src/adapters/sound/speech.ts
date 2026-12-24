@@ -7,6 +7,13 @@ import {
   stopWeappVoiceSequence,
 } from './weappAudio';
 import { notationToAudioClips } from './clips';
+import { getTouchdownDelayMs } from './moveTempo';
+import {
+  getVoiceAnnounceMode,
+  normalizeXiangqiSpokenNotation,
+  resolveMoveVoicePriority,
+  VoiceEventPriority,
+} from './voiceConfig';
 
 // --- 中文象棋着法语音播报引擎（抗截断、防吞音、防 GC 回收与队列自愈） ---
 interface QueuedSpeechItem {
@@ -509,6 +516,34 @@ export function unlockAudioContext() {
   }
 }
 
+let pendingVoiceTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingVoicePriority: VoiceEventPriority = 1;
+
+function speakViaNativeBridge(text: string, interrupt: boolean): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const w = window as unknown as {
+      __xiangqiAndroidBridge?: { speakText?: (t: string, interrupt: boolean) => void };
+      webkit?: {
+        messageHandlers?: {
+          xiangqiSpeak?: { postMessage?: (payload: { text: string; interrupt: boolean }) => void };
+        };
+      };
+    };
+    if (typeof w.__xiangqiAndroidBridge?.speakText === 'function') {
+      w.__xiangqiAndroidBridge.speakText(text, interrupt);
+      return true;
+    }
+    if (typeof w.webkit?.messageHandlers?.xiangqiSpeak?.postMessage === 'function') {
+      w.webkit.messageHandlers.xiangqiSpeak.postMessage({ text, interrupt });
+      return true;
+    }
+  } catch {
+    // ignore native bridge errors and fallback to web speech
+  }
+  return false;
+}
+
 export function speakXiangqiMove(
   notation: string,
   options: {
@@ -520,31 +555,79 @@ export function speakXiangqiMove(
   } = {}
 ) {
   if (options.enabled === false) return;
-  // 对齐 craft-pro：只播「将军 / 绝杀」，不再人工唱完整着法。
-  const clips = notationToAudioClips(notation, options);
-  if (clips.length === 0) return;
 
   if (process.env.TARO_ENV === 'weapp') {
+    const clips = notationToAudioClips(notation, options);
+    if (clips.length === 0) return;
     playWeappClipSequence(clips);
     return;
   }
 
-  const synth = getSpeechSynthesisSafe();
-  const preferred = synth ? selectPreferredMandarinVoice() : null;
-  if (!preferred) {
-    const clipKey: 'jiangjun' | 'juesha' = options.isMate ? 'juesha' : 'jiangjun';
-    if (playH5BundledVoiceClip(clipKey)) {
+  const mode = getVoiceAnnounceMode();
+  if (mode === 'off') return;
+
+  const priority = resolveMoveVoicePriority(options);
+  const isEvent = Boolean(options.isMate || options.isCheck || options.isCapture);
+  if (mode === 'events' && !isEvent) return;
+
+  // 若已有更高优先级的待播报事件，低优先级普通走子不抢占
+  if (pendingVoiceTimer !== null && priority < pendingVoicePriority) {
+    return;
+  }
+  if (pendingVoiceTimer !== null) {
+    clearTimeout(pendingVoiceTimer);
+    pendingVoiceTimer = null;
+  }
+  pendingVoicePriority = priority;
+
+  // 「先木声、后人声」：接在落木帧后 ~75ms 播报，听感更自然
+  const voiceDelayMs = getTouchdownDelayMs() + 75;
+  const shouldInterrupt = Boolean(options.interrupt || priority >= 3 || priority === 1);
+
+  const dispatch = () => {
+    pendingVoiceTimer = null;
+    pendingVoicePriority = 1;
+
+    // 1. 绝杀 / 将军优先尝试离线精品短音频（零延迟、音色统一）
+    if (options.isMate || options.isCheck) {
+      const clipKey: 'jiangjun' | 'juesha' = options.isMate ? 'juesha' : 'jiangjun';
+      if (playH5BundledVoiceClip(clipKey)) {
+        return;
+      }
+    }
+
+    // 2. 组装口语化文本（修正多音字「車 -> 居」）
+    const spokenNotation = normalizeXiangqiSpokenNotation(notation);
+    let spoken = '';
+    if (options.isMate) {
+      spoken = '绝杀！';
+    } else if (options.isCheck) {
+      spoken = '将军！';
+    } else if (options.isCapture) {
+      spoken = mode === 'full' && spokenNotation ? `${spokenNotation}，吃！` : '吃！';
+    } else if (mode === 'full' && spokenNotation) {
+      spoken = spokenNotation;
+    }
+    if (!spoken) return;
+
+    // 3. 优先原生 TTS 桥接（Android TextToSpeech / iOS AVSpeechSynthesizer），否则回退 Web speechSynthesis
+    if (speakViaNativeBridge(spoken, shouldInterrupt)) {
       return;
     }
-  }
 
-  const spoken = options.isMate ? '绝杀！' : '将军！';
-  enqueueSpeech(spoken, {
-    rate: 1.08,
-    pitch: 1.02,
-    volume: 0.95,
-    interrupt: Boolean(options.interrupt),
-  });
+    enqueueSpeech(spoken, {
+      rate: priority >= 3 ? 1.08 : 1.04,
+      pitch: priority >= 3 ? 1.02 : 1.0,
+      volume: 0.95,
+      interrupt: shouldInterrupt,
+    });
+  };
+
+  if (typeof setTimeout === 'undefined' || voiceDelayMs <= 0) {
+    dispatch();
+    return;
+  }
+  pendingVoiceTimer = setTimeout(dispatch, voiceDelayMs);
 }
 
 export function speakCustomPhrase(
