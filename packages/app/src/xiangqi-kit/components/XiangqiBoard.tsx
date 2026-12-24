@@ -351,13 +351,17 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
   const pieceHeightPct = (PIECE_DIAMETER / viewH) * 100;
 
   // 持久 DOM 棋子层 + 绘制前 FLIP Web Animations API 驱动：
-  // 每个棋子以永久稳定的 key={piece.id} 挂载在扁平层中，走子时永不卸载重挂载、零首帧闪烁、零重复跳动
+  // 通过 lastMove 起止几何 + 单步盘面差分定位落子 DOM，彻底免疫 parseFen 重编 piece.id 导致的漏播，
+  // 且在 useLayoutEffect（首帧绘制前）直接触发纯 transform 合成层动画，零闪现、零重挂载、零二次跳动
+  const lastMoveKey = lastMove
+    ? `${lastMove.from.row}-${lastMove.from.col}-${lastMove.to.row}-${lastMove.to.col}`
+    : '';
   const pieceElsRef = React.useRef<Map<string, HTMLDivElement>>(new Map());
   const activeAnimationsRef = React.useRef<Map<string, Animation>>(new Map());
   const prevPiecesRef = React.useRef<Piece[]>(pieces);
-  const prevSelectedPieceIdRef = React.useRef<string | null>(selectedPieceId);
+  const prevMoveKeyRef = React.useRef<string>(lastMoveKey);
+  const prevSelectedPosRef = React.useRef<{ row: number; col: number } | null>(null);
   const recentDragDropRef = React.useRef<{
-    pieceId: string;
     toRow: number;
     toCol: number;
     ts: number;
@@ -380,7 +384,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
       try {
         const raw = window.localStorage.getItem('xq_move_tempo');
         if (raw === 'immersive') tempoMult = 1.32;
-        else if (raw === 'fast') tempoMult = 0.48;
+        else if (raw === 'fast') tempoMult = 0.52;
       } catch {
         // ignore
       }
@@ -403,57 +407,70 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
       lastMove.from.row - lastMove.to.row
     );
     if (gridDist < 0.1) return 0;
-    const baseMs = Math.min(280, Math.max(170, 160 + gridDist * 18));
-    return Math.max(0, Math.round(baseMs * tempoMult) - 24);
+    const baseMs = Math.min(340, Math.max(225, 210 + gridDist * 22));
+    return Math.max(0, Math.round(baseMs * tempoMult) - 28);
   }, [lastMove, readMotionPrefs]);
 
   React.useLayoutEffect(() => {
     const prevPieces = prevPiecesRef.current;
-    const prevSelectedId = prevSelectedPieceIdRef.current;
+    const prevSelectedPos = prevSelectedPosRef.current;
+    const prevMoveKey = prevMoveKeyRef.current;
 
-    if (prevPieces !== pieces && prevPieces.length > 0) {
-      const prevById = new Map<string, Piece>();
-      for (const p of prevPieces) prevById.set(p.id, p);
+    if (lastMoveKey !== prevMoveKey) {
+      prevMoveKeyRef.current = lastMoveKey;
 
-      const moved: Array<{ piece: Piece; prev: Piece }> = [];
-      for (const piece of pieces) {
-        const prev = prevById.get(piece.id);
-        if (prev && (prev.row !== piece.row || prev.col !== piece.col)) {
-          moved.push({ piece, prev });
+      if (lastMove && prevPieces.length > 0) {
+        // 校验是否为单步走子（绝大多数棋子留在原位）；翻转棋盘/新开局/切题时跳过滑行
+        const prevSlotSet = new Set<string>();
+        for (const p of prevPieces) {
+          prevSlotSet.add(`${p.row}-${p.col}-${p.camp}-${p.type}`);
         }
-      }
+        let unchangedCount = 0;
+        for (const p of pieces) {
+          if (prevSlotSet.has(`${p.row}-${p.col}-${p.camp}-${p.type}`)) {
+            unchangedCount += 1;
+          }
+        }
+        const isSingleMoveTransition = unchangedCount >= Math.max(0, pieces.length - 2);
 
-      // 仅对单子走动/悔棋播放滑行；棋盘翻转、开新局、切题等多子同时变位直接落位
-      if (moved.length === 1) {
-        const { piece, prev } = moved[0];
-        const el = pieceElsRef.current.get(piece.id);
+        const destPiece = getPieceAt(pieces, lastMove.to.row, lastMove.to.col);
+        const el = destPiece ? pieceElsRef.current.get(destPiece.id) : undefined;
         const { tempoMult, reduced } = readMotionPrefs();
+
         const dropInfo = recentDragDropRef.current;
         const isJustDragged = Boolean(
           dropInfo &&
-            dropInfo.pieceId === piece.id &&
-            dropInfo.toRow === piece.row &&
-            dropInfo.toCol === piece.col &&
+            dropInfo.toRow === lastMove.to.row &&
+            dropInfo.toCol === lastMove.to.col &&
             Date.now() - dropInfo.ts < 800
         );
         if (isJustDragged) {
           recentDragDropRef.current = null;
         }
 
-        const prevAtDest = getPieceAt(prevPieces, piece.row, piece.col);
+        const prevAtDest = getPieceAt(prevPieces, lastMove.to.row, lastMove.to.col);
         const capturedPiece =
-          prevAtDest && prevAtDest.id !== piece.id ? prevAtDest : null;
+          prevAtDest && destPiece && (prevAtDest.camp !== destPiece.camp || prevAtDest.type !== destPiece.type)
+            ? prevAtDest
+            : null;
         const isCaptureMove = Boolean(capturedPiece);
 
-        const dCol = prev.col - piece.col;
-        const dRow = prev.row - piece.row;
+        const dCol = lastMove.from.col - lastMove.to.col;
+        const dRow = lastMove.from.row - lastMove.to.row;
         const gridDist = Math.hypot(dCol, dRow);
 
-        if (el && !reduced && typeof el.animate === 'function' && gridDist >= 0.1) {
-          const prevAnim = activeAnimationsRef.current.get(piece.id);
+        if (
+          isSingleMoveTransition &&
+          destPiece &&
+          el &&
+          !reduced &&
+          typeof el.animate === 'function' &&
+          gridDist >= 0.1
+        ) {
+          const prevAnim = activeAnimationsRef.current.get(destPiece.id);
           if (prevAnim) {
             prevAnim.cancel();
-            activeAnimationsRef.current.delete(piece.id);
+            activeAnimationsRef.current.delete(destPiece.id);
           }
 
           if (isJustDragged) {
@@ -461,20 +478,20 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
             el.style.zIndex = '30';
             const settleAnim = el.animate(
               [
-                { transform: 'translate3d(-50%, -50%, 0) scale(1.06)', offset: 0 },
-                { transform: 'translate3d(-50%, calc(-50% + 1px), 0) scale(0.985)', offset: 0.58 },
+                { transform: 'translate3d(-50%, -50%, 0) scale(1.07)', offset: 0 },
+                { transform: 'translate3d(-50%, calc(-50% + 1.5px), 0) scale(0.98)', offset: 0.58 },
                 { transform: 'translate3d(-50%, -50%, 0) scale(1)', offset: 1 },
               ],
               {
-                duration: 110,
+                duration: 120,
                 easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
                 fill: 'none',
               }
             );
-            activeAnimationsRef.current.set(piece.id, settleAnim);
+            activeAnimationsRef.current.set(destPiece.id, settleAnim);
             const cleanup = () => {
-              if (activeAnimationsRef.current.get(piece.id) === settleAnim) {
-                activeAnimationsRef.current.delete(piece.id);
+              if (activeAnimationsRef.current.get(destPiece.id) === settleAnim) {
+                activeAnimationsRef.current.delete(destPiece.id);
                 el.style.zIndex = '';
               }
             };
@@ -483,15 +500,19 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
           } else {
             const dxPct = ((dCol * STEP) / PIECE_DIAMETER) * 100;
             const dyPct = ((dRow * STEP) / PIECE_DIAMETER) * 100;
-            const baseMs = Math.min(280, Math.max(170, 160 + gridDist * 18));
-            const durationMs = Math.round((baseMs + (isCaptureMove ? 18 : 0)) * tempoMult);
-            const peakScale = isCaptureMove ? 1.13 : 1.09;
-            const liftPx = isCaptureMove ? -9 : -6;
-            const wasSelected = prevSelectedId === piece.id;
+            const baseMs = Math.min(340, Math.max(225, 210 + gridDist * 22));
+            const durationMs = Math.round((baseMs + (isCaptureMove ? 22 : 0)) * tempoMult);
+            const peakScale = isCaptureMove ? 1.16 : 1.11;
+            const liftPx = isCaptureMove ? -12 : -8;
+            const wasSelected = Boolean(
+              prevSelectedPos &&
+                prevSelectedPos.row === lastMove.from.row &&
+                prevSelectedPos.col === lastMove.from.col
+            );
 
-            // 若起手前已被选中提子，首帧衔接悬浮高度；若是 AI 落子则从盘面顺滑提起
-            const startLiftPx = wasSelected ? -7 : 0;
-            const startScale = wasSelected ? 1.09 : 1.0;
+            // 起手若已选中提子则顺畅衔接悬浮高度；若是 AI 落子则从盘面自然提起再弧线滑行
+            const startLiftPx = wasSelected ? -8 : 0;
+            const startScale = wasSelected ? 1.1 : 1.0;
 
             el.style.zIndex = '30';
             const anim = el.animate(
@@ -501,15 +522,15 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                   offset: 0,
                 },
                 {
-                  transform: `translate3d(calc(-50% + ${(dxPct * 0.84).toFixed(2)}%), calc(-50% + ${(dyPct * 0.84).toFixed(2)}% + ${liftPx}px), 0) scale(${peakScale})`,
-                  offset: 0.18,
+                  transform: `translate3d(calc(-50% + ${(dxPct * 0.78).toFixed(2)}%), calc(-50% + ${(dyPct * 0.78).toFixed(2)}% + ${liftPx}px), 0) scale(${peakScale})`,
+                  offset: 0.22,
                 },
                 {
-                  transform: 'translate3d(-50%, calc(-50% - 1.5px), 0) scale(1.025)',
-                  offset: 0.84,
+                  transform: 'translate3d(-50%, calc(-50% - 2px), 0) scale(1.03)',
+                  offset: 0.85,
                 },
                 {
-                  transform: 'translate3d(-50%, calc(-50% + 1px), 0) scale(0.985)',
+                  transform: 'translate3d(-50%, calc(-50% + 1.5px), 0) scale(0.975)',
                   offset: 0.94,
                 },
                 {
@@ -523,10 +544,10 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                 fill: 'none',
               }
             );
-            activeAnimationsRef.current.set(piece.id, anim);
+            activeAnimationsRef.current.set(destPiece.id, anim);
             const cleanup = () => {
-              if (activeAnimationsRef.current.get(piece.id) === anim) {
-                activeAnimationsRef.current.delete(piece.id);
+              if (activeAnimationsRef.current.get(destPiece.id) === anim) {
+                activeAnimationsRef.current.delete(destPiece.id);
                 el.style.zIndex = '';
               }
             };
@@ -537,8 +558,8 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
               ghostSeqRef.current += 1;
               setCapturedGhost({
                 piece: capturedPiece,
-                row: piece.row,
-                col: piece.col,
+                row: lastMove.to.row,
+                col: lastMove.to.col,
                 durationMs,
                 sig: `${ghostSeqRef.current}`,
               });
@@ -558,8 +579,9 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
     }
 
     prevPiecesRef.current = pieces;
-    prevSelectedPieceIdRef.current = selectedPieceId;
-  }, [pieces, selectedPieceId, readMotionPrefs]);
+    const curSelected = selectedPieceId ? pieces.find((p) => p.id === selectedPieceId) : null;
+    prevSelectedPosRef.current = curSelected ? { row: curSelected.row, col: curSelected.col } : null;
+  }, [lastMoveKey, lastMove, pieces, selectedPieceId, readMotionPrefs]);
 
   useEffect(() => {
     return () => {
@@ -666,7 +688,6 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
         );
         if (!isSameSpot && isLegal) {
           recentDragDropRef.current = {
-            pieceId: dragState.piece.id,
             toRow: dropRow,
             toCol: dropCol,
             ts: Date.now(),

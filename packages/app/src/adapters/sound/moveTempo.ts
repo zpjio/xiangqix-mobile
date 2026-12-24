@@ -5,10 +5,10 @@ const TEMPO_STORAGE_KEY = 'xq_move_tempo';
 const TEMPO_MULTIPLIER: Record<MoveTempoMode, number> = {
   immersive: 1.32,
   standard: 1.0,
-  fast: 0.48,
+  fast: 0.52,
 };
 
-let lastFlightMs = 210;
+let lastFlightMs = 250;
 
 export function getMoveTempoMode(): MoveTempoMode {
   if (typeof window === 'undefined') return 'standard';
@@ -42,7 +42,7 @@ export function isReducedMotionPreferred(): boolean {
 export function computeMoveFlightMs(gridDist: number, isCapture = false): number {
   if (process.env.TARO_ENV === 'weapp' || isReducedMotionPreferred()) return 0;
   const mult = TEMPO_MULTIPLIER[getMoveTempoMode()];
-  const base = Math.min(295, Math.max(175, 165 + gridDist * 20));
+  const base = Math.min(340, Math.max(225, 210 + gridDist * 22));
   return Math.round((base + (isCapture ? 16 : 0)) * mult);
 }
 
@@ -53,7 +53,7 @@ export function setLastMoveFlightMs(ms: number): void {
 export function getTouchdownDelayMs(): number {
   if (process.env.TARO_ENV === 'weapp' || isReducedMotionPreferred()) return 0;
   const mult = TEMPO_MULTIPLIER[getMoveTempoMode()];
-  const fallback = Math.round(168 * mult);
+  const fallback = Math.round(220 * mult);
   const aligned = lastFlightMs > 0 ? Math.max(0, lastFlightMs - 26) : fallback;
-  return Math.min(340, Math.max(0, aligned));
+  return Math.min(420, Math.max(0, aligned));
 }

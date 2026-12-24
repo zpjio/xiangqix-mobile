@@ -50,13 +50,19 @@ export function playWoodClackSound(
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  const delaySec = Math.max(0, (options.delayMs ?? getTouchdownDelayMs()) / 1000);
-  const now = ctx.currentTime + delaySec;
+  const targetDelayMs = Math.max(0, options.delayMs ?? getTouchdownDelayMs());
+  const requestedAt = Date.now();
   // 计算距盘心 (4.5, 4) 的归一化径向距离
   const dist = Math.hypot(row - 4.5, col - 4) / 6.02;
   const baseFreq = 166 + dist * 96; // 盘心 ~166Hz 温润空腔共鸣 -> 边廓 ~262Hz 实木刚音
 
-  const triggerHit = (startTime: number, freq: number, gainPeak: number, heavy = false) => {
+  const scheduleSound = () => {
+    try {
+      const elapsedMs = Date.now() - requestedAt;
+      const remainSec = Math.max(0, (targetDelayMs - elapsedMs) / 1000);
+      const now = ctx.currentTime + remainSec;
+
+      const triggerHit = (startTime: number, freq: number, gainPeak: number, heavy = false) => {
     // 1. 紫檀/黄杨木纹瞬态敲击噪波层
     const noiseBuf = getWoodNoiseBuffer(ctx);
     if (noiseBuf) {
@@ -101,41 +107,66 @@ export function playWoodClackSound(
     osc.stop(startTime + 0.1);
   };
 
-  if (options.isCapture) {
-    // 吃子重手拍棋：双木脆击 + 厚重瞬态
-    triggerHit(now, baseFreq * 1.15, 0.27, true);
-    triggerHit(now + 0.044, baseFreq * 0.88, 0.21, true);
+      if (options.isCapture) {
+        // 吃子重手拍棋：双木脆击 + 厚重瞬态
+        triggerHit(now, baseFreq * 1.15, 0.34, true);
+        triggerHit(now + 0.044, baseFreq * 0.88, 0.26, true);
+      } else {
+        triggerHit(now, baseFreq, 0.28, false);
+      }
+
+      if (options.isCheck || options.isMate) {
+        // 将军低音铜锣微鸣 + 醒目清音
+        const gong = ctx.createOscillator();
+        const gongGain = ctx.createGain();
+        gong.type = 'triangle';
+        gong.frequency.setValueAtTime(220, now + 0.03);
+        gong.frequency.exponentialRampToValueAtTime(196, now + 0.34);
+        gongGain.gain.setValueAtTime(0.001, now + 0.03);
+        gongGain.gain.linearRampToValueAtTime(0.13, now + 0.045);
+        gongGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
+        gong.connect(gongGain);
+        gongGain.connect(ctx.destination);
+        gong.start(now + 0.03);
+        gong.stop(now + 0.38);
+
+        const chime = ctx.createOscillator();
+        const chimeGain = ctx.createGain();
+        chime.type = 'sine';
+        chime.frequency.setValueAtTime(660, now + 0.05);
+        chime.frequency.exponentialRampToValueAtTime(880, now + 0.16);
+        chimeGain.gain.setValueAtTime(0.001, now + 0.05);
+        chimeGain.gain.linearRampToValueAtTime(0.11, now + 0.07);
+        chimeGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+        chime.connect(chimeGain);
+        chimeGain.connect(ctx.destination);
+        chime.start(now + 0.05);
+        chime.stop(now + 0.3);
+      }
+    } catch {
+      // ignore audio scheduling errors on restricted webviews
+    }
+  };
+
+  if (ctx.state === 'suspended') {
+    // 移动端 Safari/WebView 必须在用户手势内同步触发一次极短静音脉冲并等待 resume 完成后再排程，避免未来时间点被静默吞掉
+    try {
+      const unlockBuf = ctx.createBuffer(1, 1, 22050);
+      const unlockSrc = ctx.createBufferSource();
+      unlockSrc.buffer = unlockBuf;
+      unlockSrc.connect(ctx.destination);
+      unlockSrc.start(0);
+    } catch {
+      // ignore
+    }
+    ctx
+      .resume()
+      .then(scheduleSound)
+      .catch(() => {
+        scheduleSound();
+      });
   } else {
-    triggerHit(now, baseFreq, 0.21, false);
-  }
-
-  if (options.isCheck || options.isMate) {
-    // 将军低音铜锣微鸣 + 醒目清音
-    const gong = ctx.createOscillator();
-    const gongGain = ctx.createGain();
-    gong.type = 'triangle';
-    gong.frequency.setValueAtTime(220, now + 0.03);
-    gong.frequency.exponentialRampToValueAtTime(196, now + 0.34);
-    gongGain.gain.setValueAtTime(0.001, now + 0.03);
-    gongGain.gain.linearRampToValueAtTime(0.11, now + 0.045);
-    gongGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
-    gong.connect(gongGain);
-    gongGain.connect(ctx.destination);
-    gong.start(now + 0.03);
-    gong.stop(now + 0.38);
-
-    const chime = ctx.createOscillator();
-    const chimeGain = ctx.createGain();
-    chime.type = 'sine';
-    chime.frequency.setValueAtTime(660, now + 0.05);
-    chime.frequency.exponentialRampToValueAtTime(880, now + 0.16);
-    chimeGain.gain.setValueAtTime(0.001, now + 0.05);
-    chimeGain.gain.linearRampToValueAtTime(0.09, now + 0.07);
-    chimeGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
-    chime.connect(chimeGain);
-    chimeGain.connect(ctx.destination);
-    chime.start(now + 0.05);
-    chime.stop(now + 0.3);
+    scheduleSound();
   }
 }
 
