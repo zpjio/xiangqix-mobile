@@ -129,7 +129,9 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
   const [copiedDesktopUrl, setCopiedDesktopUrl] = useState(false);
   const [showEngineDiagnostics, setShowEngineDiagnostics] = useState(false);
 
-  const isNativeApp = detectPlatformEnvironment().isNativeApp;
+  const platformEnv = detectPlatformEnvironment();
+  const isNativeApp = platformEnv.isNativeApp;
+  const isMiniProgram = platformEnv.isMiniProgram;
   const effectiveRedeemUiEnabled = redeemUiEnabled && !isNativeApp;
   const icpFilingNo = (process.env.TARO_APP_ICP_FILING_NO || '').trim();
   const profile = session.profile;
@@ -485,58 +487,60 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
         </Button>
       </div>
 
-      {/* 隐私合规与备案信息卡片（全端常驻可达，满足应用商店与工信部合规要求） */}
-      <div
-        className="rounded-2xl border xq-surface overflow-hidden"
-        style={{ borderColor: 'var(--xq-border-subtle)' }}
-      >
-        <button
-          type="button"
-          onClick={() => openExternalUrlCrossPlatform('https://xiangqix.com/privacy')}
-          className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <FileText className="w-4 h-4 shrink-0 xq-text-muted" />
-            <span className="text-xs font-medium xq-text-primary truncate">《隐私政策》</span>
-          </span>
-          <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
-        </button>
-        <button
-          type="button"
-          onClick={() => openExternalUrlCrossPlatform('https://xiangqix.com/terms')}
-          className="w-full min-h-[48px] px-4 py-2.5 border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+      {/* 隐私合规与备案信息卡片（原生 App / H5 展示，小程序由微信原生承载且不支持外链跳转） */}
+      {!isMiniProgram && (
+        <div
+          className="rounded-2xl border xq-surface overflow-hidden"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <FileText className="w-4 h-4 shrink-0 xq-text-muted" />
-            <span className="text-xs font-medium xq-text-primary truncate">《用户协议》</span>
-          </span>
-          <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
-        </button>
-        <button
-          type="button"
-          onClick={() => openExternalUrlCrossPlatform('https://xiangqix.com/privacy#sdk')}
-          className="w-full min-h-[48px] px-4 py-2.5 border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-          style={{ borderColor: 'var(--xq-border-subtle)' }}
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <ShieldCheck className="w-4 h-4 shrink-0 xq-text-muted" />
-            <span className="text-xs font-medium xq-text-primary truncate">《第三方 SDK 清单》</span>
-          </span>
-          <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
-        </button>
-        {icpFilingNo && (
           <button
             type="button"
-            onClick={() => openExternalUrlCrossPlatform('https://beian.miit.gov.cn')}
-            className="w-full min-h-[44px] px-4 py-2.5 border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
+            onClick={() => openExternalUrlCrossPlatform('https://xiangqix.com/privacy')}
+            className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
           >
-            <span className="text-xs xq-text-muted truncate">APP 备案号：{icpFilingNo}</span>
+            <span className="flex items-center gap-2.5 min-w-0">
+              <FileText className="w-4 h-4 shrink-0 xq-text-muted" />
+              <span className="text-xs font-medium xq-text-primary truncate">《隐私政策》</span>
+            </span>
             <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
           </button>
-        )}
-      </div>
+          <button
+            type="button"
+            onClick={() => openExternalUrlCrossPlatform('https://xiangqix.com/terms')}
+            className="w-full min-h-[48px] px-4 py-2.5 border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <FileText className="w-4 h-4 shrink-0 xq-text-muted" />
+              <span className="text-xs font-medium xq-text-primary truncate">《用户协议》</span>
+            </span>
+            <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
+          </button>
+          <button
+            type="button"
+            onClick={() => openExternalUrlCrossPlatform('https://xiangqix.com/privacy#sdk')}
+            className="w-full min-h-[48px] px-4 py-2.5 border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <ShieldCheck className="w-4 h-4 shrink-0 xq-text-muted" />
+              <span className="text-xs font-medium xq-text-primary truncate">《第三方 SDK 清单》</span>
+            </span>
+            <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
+          </button>
+          {icpFilingNo && (
+            <button
+              type="button"
+              onClick={() => openExternalUrlCrossPlatform('https://beian.miit.gov.cn')}
+              className="w-full min-h-[44px] px-4 py-2.5 border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              <span className="text-xs xq-text-muted truncate">APP 备案号：{icpFilingNo}</span>
+              <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* 官方客服与帮助反馈独立卡片（整行无框列表项，消除双层边框叠罗汉） */}
       <div
