@@ -183,6 +183,11 @@ struct Index {
     }
   }
 
+  onPageHide(): void {
+    // 按 Home 键/锁屏退后台时原生层立即止音，与 iOS/Android 保持一致
+    this.handleStopSpeak();
+  }
+
   aboutToDisappear(): void {
     this.handleSetKeepScreenOn(false);
     this.shutdownTtsEngine();

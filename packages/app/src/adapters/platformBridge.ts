@@ -643,3 +643,23 @@ export function stopNativeSpeechCrossPlatform(): void {
     // ignore
   }
 }
+
+export const NATIVE_PRIVACY_CONSENT_STORAGE_KEY = 'xiangqix_native_privacy_consent_v1';
+export const NATIVE_PRIVACY_CONSENT_VERSION = '2026-12';
+
+export function hasNativePrivacyConsent(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    return window.localStorage.getItem(NATIVE_PRIVACY_CONSENT_STORAGE_KEY) === NATIVE_PRIVACY_CONSENT_VERSION;
+  } catch {
+    return false;
+  }
+}
+
+export function shouldRequireNativePrivacyConsent(): boolean {
+  if (process.env.TARO_ENV === 'weapp') return false;
+  const env = detectPlatformEnvironment();
+  if (!env.isNativeApp) return false;
+  // 鸿蒙端已在 ArkTS 原生入口 Index.ets 挂载 <Web> 前完成首启隐私同意拦截，避免二次弹窗
+  return env.nativeOs === 'android' || env.nativeOs === 'ios';
+}

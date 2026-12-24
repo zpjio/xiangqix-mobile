@@ -7,6 +7,7 @@ import {
   playInvalidTapSound,
   playWoodClackSound,
   speakXiangqiMove,
+  stopSpeech,
   triggerHapticFeedback,
 } from '@/adapters/soundEffects';
 import { analyzeBoardTactics, BlockedSquareFeedback, diagnoseBlockedMove } from '@xiangqix/core';
@@ -81,6 +82,8 @@ export const OnboardingStage: React.FC<OnboardingStageProps> = ({
   useEffect(() => {
     loadLesson(lesson);
   }, [lesson, loadLesson]);
+
+  useEffect(() => () => stopSpeech(), []);
 
   useEffect(() => {
     if (!blockedFeedback) return;

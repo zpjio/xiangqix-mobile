@@ -33,6 +33,7 @@ import {
 import { PosterPreviewModal } from './ui/PosterPreviewModal';
 import { PointsInsufficientModal } from './account/PointsInsufficientModal';
 import { getAppearanceClassName } from '@/styles/appearance';
+import { hasNativePrivacyConsent, shouldRequireNativePrivacyConsent } from '@/adapters/platformBridge';
 
 const PersonalCenterDrawer = lazy(() =>
   import('./PersonalCenterDrawer').then((m) => ({ default: m.PersonalCenterDrawer }))
@@ -191,7 +192,9 @@ export const GlobalOverlays: React.FC = React.memo(() => {
           />
         )}
 
-        {process.env.TARO_ENV !== 'weapp' && <NativePrivacyConsentModal />}
+        {process.env.TARO_ENV !== 'weapp' && shouldRequireNativePrivacyConsent() && !hasNativePrivacyConsent() && (
+          <NativePrivacyConsentModal />
+        )}
       </Suspense>
 
       {overlay.pointsInsufficientPrompt != null && (
