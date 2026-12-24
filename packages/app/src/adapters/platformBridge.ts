@@ -48,7 +48,9 @@ interface NativeJsTransport {
   removeCachedFile?: (filename: string) => void;
   setSystemBarStyle?: (isLight: boolean, bgHex: string) => void;
   speakText?: (text: string, interrupt: boolean) => void;
+  stopSpeak?: () => void;
   setKeepScreenOn?: (enabled: boolean) => void;
+  openNativeAbout?: () => void;
 }
 
 interface IosMessageHandler<T = unknown> {
@@ -513,6 +515,11 @@ export function syncNativeSystemBars(mode: 'light' | 'dark', bgHex: string): voi
     // ignore
   }
   try {
+    window.__xiangqiOhosBridge?.setSystemBarStyle?.(isLight, bgHex);
+  } catch {
+    // ignore
+  }
+  try {
     window.webkit?.messageHandlers?.xiangqiSystemBar?.postMessage({ isLight, bgHex });
   } catch {
     // ignore
@@ -598,5 +605,41 @@ export function setKeepScreenOnCrossPlatform(enabled: boolean): void {
     const prev = activeWebWakeLock;
     activeWebWakeLock = null;
     prev.release().catch(() => {});
+  }
+}
+
+/**
+ * 跨端原生 TTS 语音播报（Android TextToSpeech / 鸿蒙 CoreSpeechKit / iOS AVSpeechSynthesizer）。
+ * 返回 true 表示已交由原生引擎播报，false 表示当前环境无原生 TTS 桥接（调用方可回退 Web Speech）。
+ */
+export function speakNativeTextCrossPlatform(text: string, interrupt = true): boolean {
+  if (process.env.TARO_ENV === 'weapp' || typeof window === 'undefined') return false;
+  const clean = (text || '').trim();
+  if (!clean) return false;
+  try {
+    if (window.__xiangqiAndroidBridge?.speakText) {
+      window.__xiangqiAndroidBridge.speakText(clean, interrupt);
+      return true;
+    }
+    if (window.__xiangqiOhosBridge?.speakText) {
+      window.__xiangqiOhosBridge.speakText(clean, interrupt);
+      return true;
+    }
+    if (window.webkit?.messageHandlers?.xiangqiSpeak) {
+      window.webkit.messageHandlers.xiangqiSpeak.postMessage({ text: clean, interrupt });
+      return true;
+    }
+  } catch {
+    // ignore native TTS dispatch errors
+  }
+  return false;
+}
+
+export function stopNativeSpeechCrossPlatform(): void {
+  if (process.env.TARO_ENV === 'weapp' || typeof window === 'undefined') return;
+  try {
+    window.__xiangqiOhosBridge?.stopSpeak?.();
+  } catch {
+    // ignore
   }
 }
