@@ -73,6 +73,9 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease bundleRelease --no-daemon
 
+      - name: verify 16 KB ELF page alignment (Google Play)
+        run: python3 scripts/verify-android-16kb.py
+
       - name: upload Android artifacts
         uses: actions/upload-artifact@v6
         with:
