@@ -67,10 +67,10 @@ export const XiangqiPiece: React.FC<XiangqiPieceProps> = ({
         type="button"
         onClick={onClick}
         aria-label={`${isRed ? '红方' : '黑方'}${char}`}
-        className={`xq-board-piece-hit group relative w-full h-full rounded-full select-none cursor-pointer flex items-center justify-center transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[#D4AF37] touch-manipulation ${surfaceClass} ${
+        className={`xq-board-piece-hit group relative w-full h-full rounded-full select-none cursor-pointer flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[#D4AF37] touch-manipulation ${surfaceClass} ${
           isSelected
             ? 'xq-piece-selected-float ring-2 ring-[#E8C55A]'
-            : 'hover:-translate-y-0.5 active:translate-y-0'
+            : ''
         }`}
       >
         {/* 选中态外扩鎏金脉冲光晕 */}

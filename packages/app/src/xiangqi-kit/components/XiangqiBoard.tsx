@@ -350,99 +350,228 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
   const pieceWidthPct = (PIECE_DIAMETER / VIEW_W) * 100;
   const pieceHeightPct = (PIECE_DIAMETER / viewH) * 100;
 
-  // 仅以纯几何起止点标识每一步走子，彻底解耦 impactEffect 生命周期（避免其出现/清除时导致棋子重挂载、闪烁或二次跳动）
-  const lastMoveKey = lastMove
-    ? `${lastMove.from.row}-${lastMove.from.col}-${lastMove.to.row}-${lastMove.to.col}`
-    : '';
+  // 持久 DOM 棋子层 + 绘制前 FLIP Web Animations API 驱动：
+  // 每个棋子以永久稳定的 key={piece.id} 挂载在扁平层中，走子时永不卸载重挂载、零首帧闪烁、零重复跳动
+  const pieceElsRef = React.useRef<Map<string, HTMLDivElement>>(new Map());
+  const activeAnimationsRef = React.useRef<Map<string, Animation>>(new Map());
   const prevPiecesRef = React.useRef<Piece[]>(pieces);
-  const prevMoveKeyRef = React.useRef<string>(lastMoveKey);
-  const glideSeqRef = React.useRef<number>(0);
-
-  const [activeGlide, setActiveGlide] = useState<{
-    key: string;
-    seq: number;
+  const prevSelectedPieceIdRef = React.useRef<string | null>(selectedPieceId);
+  const recentDragDropRef = React.useRef<{
+    pieceId: string;
     toRow: number;
     toCol: number;
-    dxPct: number;
-    dyPct: number;
+    ts: number;
+  } | null>(null);
+  const ghostSeqRef = React.useRef<number>(0);
+  const ghostTimerRef = React.useRef<number | null>(null);
+
+  const [capturedGhost, setCapturedGhost] = useState<{
+    piece: Piece;
+    row: number;
+    col: number;
     durationMs: number;
-    impactDelayMs: number;
-    peakScale: number;
-    liftPx: number;
-    capturedPiece: Piece | null;
+    sig: string;
   } | null>(null);
 
-  // 在绘制前同步捕获新走子动画快照（符合 StrictMode；首帧不播动画；同一手走子绝不重播）
-  React.useLayoutEffect(() => {
-    if (lastMoveKey !== prevMoveKeyRef.current) {
-      prevMoveKeyRef.current = lastMoveKey;
-      if (lastMove) {
-        const dCol = lastMove.from.col - lastMove.to.col;
-        const dRow = lastMove.from.row - lastMove.to.row;
-        const gridDist = Math.hypot(dCol, dRow);
-        if (gridDist >= 0.1) {
-          let tempoMult = 1.0;
-          let reduced = false;
-          if (typeof window !== 'undefined') {
-            try {
-              const raw = window.localStorage.getItem('xq_move_tempo');
-              if (raw === 'immersive') tempoMult = 1.32;
-              else if (raw === 'fast') tempoMult = 0.48;
-            } catch {
-              // ignore
-            }
-            try {
-              reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-            } catch {
-              // ignore
-            }
-          }
-          const prevAtDest = getPieceAt(prevPiecesRef.current, lastMove.to.row, lastMove.to.col);
-          const currAtDest = getPieceAt(pieces, lastMove.to.row, lastMove.to.col);
-          const capturedPiece =
-            prevAtDest && currAtDest && prevAtDest.id !== currAtDest.id ? prevAtDest : null;
-          const isCaptureMove = Boolean(capturedPiece);
-          const baseMs = Math.min(285, Math.max(175, 165 + gridDist * 19));
-          const durationMs = reduced ? 0 : Math.round((baseMs + (isCaptureMove ? 18 : 0)) * tempoMult);
-          if (durationMs > 0) {
-            glideSeqRef.current += 1;
-            setActiveGlide({
-              key: lastMoveKey,
-              seq: glideSeqRef.current,
-              toRow: lastMove.to.row,
-              toCol: lastMove.to.col,
-              dxPct: ((dCol * STEP) / PIECE_DIAMETER) * 100,
-              dyPct: ((dRow * STEP) / PIECE_DIAMETER) * 100,
-              durationMs,
-              impactDelayMs: Math.max(0, durationMs - 24),
-              peakScale: isCaptureMove ? 1.15 : 1.1,
-              liftPx: isCaptureMove ? -9 : -6,
-              capturedPiece,
-            });
-          } else {
-            setActiveGlide(null);
-          }
-        } else {
-          setActiveGlide(null);
-        }
-      } else {
-        setActiveGlide(null);
+  const readMotionPrefs = React.useCallback(() => {
+    let tempoMult = 1.0;
+    let reduced = false;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('xq_move_tempo');
+        if (raw === 'immersive') tempoMult = 1.32;
+        else if (raw === 'fast') tempoMult = 0.48;
+      } catch {
+        // ignore
+      }
+      try {
+        reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+      } catch {
+        // ignore
       }
     }
-    prevPiecesRef.current = pieces;
-  }, [lastMoveKey, lastMove, pieces]);
+    return { tempoMult, reduced };
+  }, []);
 
-  // 滑行结束后保持静止态，不再切换到 xq-animate-land 二次弹跳
-  const glideMotion = activeGlide && activeGlide.key === lastMoveKey ? activeGlide : null;
-  const capturedGhost =
-    glideMotion && glideMotion.capturedPiece
-      ? {
-          piece: glideMotion.capturedPiece,
-          row: glideMotion.toRow,
-          col: glideMotion.toCol,
-          sig: `${glideMotion.seq}`,
+  // 同步计算落点特效延迟（不依赖额外 setState，避免触发二次渲染）
+  const impactDelayMs = React.useMemo(() => {
+    if (!lastMove) return 0;
+    const { tempoMult, reduced } = readMotionPrefs();
+    if (reduced) return 0;
+    const gridDist = Math.hypot(
+      lastMove.from.col - lastMove.to.col,
+      lastMove.from.row - lastMove.to.row
+    );
+    if (gridDist < 0.1) return 0;
+    const baseMs = Math.min(280, Math.max(170, 160 + gridDist * 18));
+    return Math.max(0, Math.round(baseMs * tempoMult) - 24);
+  }, [lastMove, readMotionPrefs]);
+
+  React.useLayoutEffect(() => {
+    const prevPieces = prevPiecesRef.current;
+    const prevSelectedId = prevSelectedPieceIdRef.current;
+
+    if (prevPieces !== pieces && prevPieces.length > 0) {
+      const prevById = new Map<string, Piece>();
+      for (const p of prevPieces) prevById.set(p.id, p);
+
+      const moved: Array<{ piece: Piece; prev: Piece }> = [];
+      for (const piece of pieces) {
+        const prev = prevById.get(piece.id);
+        if (prev && (prev.row !== piece.row || prev.col !== piece.col)) {
+          moved.push({ piece, prev });
         }
-      : null;
+      }
+
+      // 仅对单子走动/悔棋播放滑行；棋盘翻转、开新局、切题等多子同时变位直接落位
+      if (moved.length === 1) {
+        const { piece, prev } = moved[0];
+        const el = pieceElsRef.current.get(piece.id);
+        const { tempoMult, reduced } = readMotionPrefs();
+        const dropInfo = recentDragDropRef.current;
+        const isJustDragged = Boolean(
+          dropInfo &&
+            dropInfo.pieceId === piece.id &&
+            dropInfo.toRow === piece.row &&
+            dropInfo.toCol === piece.col &&
+            Date.now() - dropInfo.ts < 800
+        );
+        if (isJustDragged) {
+          recentDragDropRef.current = null;
+        }
+
+        const prevAtDest = getPieceAt(prevPieces, piece.row, piece.col);
+        const capturedPiece =
+          prevAtDest && prevAtDest.id !== piece.id ? prevAtDest : null;
+        const isCaptureMove = Boolean(capturedPiece);
+
+        const dCol = prev.col - piece.col;
+        const dRow = prev.row - piece.row;
+        const gridDist = Math.hypot(dCol, dRow);
+
+        if (el && !reduced && typeof el.animate === 'function' && gridDist >= 0.1) {
+          const prevAnim = activeAnimationsRef.current.get(piece.id);
+          if (prevAnim) {
+            prevAnim.cancel();
+            activeAnimationsRef.current.delete(piece.id);
+          }
+
+          if (isJustDragged) {
+            // 拖拽落子：已在目标位松手，仅做轻盈压盘回弹，绝不倒退重飞
+            el.style.zIndex = '30';
+            const settleAnim = el.animate(
+              [
+                { transform: 'translate3d(-50%, -50%, 0) scale(1.06)', offset: 0 },
+                { transform: 'translate3d(-50%, calc(-50% + 1px), 0) scale(0.985)', offset: 0.58 },
+                { transform: 'translate3d(-50%, -50%, 0) scale(1)', offset: 1 },
+              ],
+              {
+                duration: 110,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                fill: 'none',
+              }
+            );
+            activeAnimationsRef.current.set(piece.id, settleAnim);
+            const cleanup = () => {
+              if (activeAnimationsRef.current.get(piece.id) === settleAnim) {
+                activeAnimationsRef.current.delete(piece.id);
+                el.style.zIndex = '';
+              }
+            };
+            settleAnim.onfinish = cleanup;
+            settleAnim.oncancel = cleanup;
+          } else {
+            const dxPct = ((dCol * STEP) / PIECE_DIAMETER) * 100;
+            const dyPct = ((dRow * STEP) / PIECE_DIAMETER) * 100;
+            const baseMs = Math.min(280, Math.max(170, 160 + gridDist * 18));
+            const durationMs = Math.round((baseMs + (isCaptureMove ? 18 : 0)) * tempoMult);
+            const peakScale = isCaptureMove ? 1.13 : 1.09;
+            const liftPx = isCaptureMove ? -9 : -6;
+            const wasSelected = prevSelectedId === piece.id;
+
+            // 若起手前已被选中提子，首帧衔接悬浮高度；若是 AI 落子则从盘面顺滑提起
+            const startLiftPx = wasSelected ? -7 : 0;
+            const startScale = wasSelected ? 1.09 : 1.0;
+
+            el.style.zIndex = '30';
+            const anim = el.animate(
+              [
+                {
+                  transform: `translate3d(calc(-50% + ${dxPct.toFixed(2)}%), calc(-50% + ${dyPct.toFixed(2)}% + ${startLiftPx}px), 0) scale(${startScale})`,
+                  offset: 0,
+                },
+                {
+                  transform: `translate3d(calc(-50% + ${(dxPct * 0.84).toFixed(2)}%), calc(-50% + ${(dyPct * 0.84).toFixed(2)}% + ${liftPx}px), 0) scale(${peakScale})`,
+                  offset: 0.18,
+                },
+                {
+                  transform: 'translate3d(-50%, calc(-50% - 1.5px), 0) scale(1.025)',
+                  offset: 0.84,
+                },
+                {
+                  transform: 'translate3d(-50%, calc(-50% + 1px), 0) scale(0.985)',
+                  offset: 0.94,
+                },
+                {
+                  transform: 'translate3d(-50%, -50%, 0) scale(1)',
+                  offset: 1,
+                },
+              ],
+              {
+                duration: durationMs,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                fill: 'none',
+              }
+            );
+            activeAnimationsRef.current.set(piece.id, anim);
+            const cleanup = () => {
+              if (activeAnimationsRef.current.get(piece.id) === anim) {
+                activeAnimationsRef.current.delete(piece.id);
+                el.style.zIndex = '';
+              }
+            };
+            anim.onfinish = cleanup;
+            anim.oncancel = cleanup;
+
+            if (capturedPiece && durationMs > 0) {
+              ghostSeqRef.current += 1;
+              setCapturedGhost({
+                piece: capturedPiece,
+                row: piece.row,
+                col: piece.col,
+                durationMs,
+                sig: `${ghostSeqRef.current}`,
+              });
+              if (ghostTimerRef.current !== null && typeof window !== 'undefined') {
+                window.clearTimeout(ghostTimerRef.current);
+              }
+              if (typeof window !== 'undefined') {
+                ghostTimerRef.current = window.setTimeout(() => {
+                  setCapturedGhost(null);
+                  ghostTimerRef.current = null;
+                }, durationMs + 50);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    prevPiecesRef.current = pieces;
+    prevSelectedPieceIdRef.current = selectedPieceId;
+  }, [pieces, selectedPieceId, readMotionPrefs]);
+
+  useEffect(() => {
+    return () => {
+      for (const anim of activeAnimationsRef.current.values()) {
+        anim.cancel();
+      }
+      activeAnimationsRef.current.clear();
+      if (ghostTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(ghostTimerRef.current);
+      }
+    };
+  }, []);
 
   // 拖拽走子状态（App/H5 端支持，与点选走子共存；触屏拖动时向上偏移 32px 避开拇指遮挡）
   const boardGridRef = React.useRef<HTMLDivElement | null>(null);
@@ -536,6 +665,12 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
           (m) => m.row === dropRow && m.col === dropCol
         );
         if (!isSameSpot && isLegal) {
+          recentDragDropRef.current = {
+            pieceId: dragState.piece.id,
+            toRow: dropRow,
+            toCol: dropCol,
+            ts: Date.now(),
+          };
           dragCallbacksRef.current.onSelectIntersection?.(dropRow, dropCol);
         }
       }
@@ -1014,23 +1149,16 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
             )}
           </svg>
 
-          {/* 第二层：DOM + CSS 90 个交叉点与棋子层 */}
+          {/* 第二层：DOM + CSS 交叉点触控层（2A）与持久棋子层（2B）分离，确保走子永不卸载重挂载 */}
           <div ref={boardGridRef} className="absolute inset-0">
+            {/* 2A: 90 个空交叉点触控区与合法落点指示 */}
             {Array.from({ length: 10 }).map((_, row) =>
               Array.from({ length: 9 }).map((__, col) => {
+                const piece = getPieceAt(pieces, row, col);
+                if (piece) return null;
                 const leftPct = ((OFFSET_X + col * STEP) / VIEW_W) * 100;
                 const topPct = ((offsetY + row * STEP) / viewH) * 100;
-
-                const piece = getPieceAt(pieces, row, col);
-                const isSelected = piece ? piece.id === selectedPieceId : false;
                 const isLegalTarget = legalMoves.some((m) => m.row === row && m.col === col);
-                const isLastMoveDest = lastMove?.to.row === row && lastMove?.to.col === col;
-                const isImpactHere =
-                  impactEffect && impactEffect.row === row && impactEffect.col === col;
-                const isCheckedGeneral =
-                  Boolean(checkedCamp) &&
-                  piece?.type === 'general' &&
-                  piece.camp === checkedCamp;
 
                 return (
                   <div
@@ -1040,150 +1168,183 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                       top: `${topPct}%`,
                       width: `${pieceWidthPct}%`,
                       height: `${pieceHeightPct}%`,
+                      transform: 'translate3d(-50%, -50%, 0)',
                     }}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center ${
-                      isSelected || (isLastMoveDest && glideMotion) ? 'z-30' : 'z-10'
-                    }`}
+                    className="absolute z-10 flex items-center justify-center"
                   >
-                    {isImpactHere && (
-                      <ImpactDustBurst
-                        camp={impactEffect.camp}
-                        isCapture={impactEffect.isCapture}
-                        effectId={impactEffect.id}
-                        delayMs={isLastMoveDest && glideMotion ? glideMotion.impactDelayMs : 0}
-                      />
-                    )}
-
-                    {capturedGhost && capturedGhost.row === row && capturedGhost.col === col && glideMotion && glideMotion.durationMs > 0 && (
-                      <div
-                        key={`ghost-${capturedGhost.sig}`}
-                        className="absolute inset-0 pointer-events-none flex items-center justify-center xq-animate-captured-vanish"
-                        style={{ '--fly-dur': `${glideMotion.durationMs}ms` } as React.CSSProperties}
-                        aria-hidden="true"
-                      >
-                        <XiangqiPiece
-                          piece={capturedGhost.piece}
-                          isSelected={false}
-                          isLastMove={false}
-                          isChecked={false}
-                          themeId={themeId}
-                          fontScheme={fontScheme}
-                          useTraditionalChar={useTraditionalChar}
-                        />
-                      </div>
-                    )}
-
-                    {!piece && (
-                      <div
-                        role="button"
-                        tabIndex={disabled ? -1 : 0}
-                        aria-disabled={disabled}
-                        onClick={() => handleBoardClick(row, col)}
-                        onKeyDown={(e) => {
-                          if (disabled) return;
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            onSelectIntersection?.(row, col);
-                          }
-                        }}
-                        aria-label={`交叉点 第${row + 1}横 第${col + 1}路`}
-                        className={`xq-board-intersection-hit w-full h-full rounded-full flex items-center justify-center group touch-manipulation ${
-                          disabled ? 'cursor-default' : 'cursor-pointer'
-                        }`}
-                      >
-                        {isLegalTarget ? (
-                          <span className="relative flex items-center justify-center w-5 h-5">
-                            <span className="w-3.5 h-3.5 rounded-full bg-[#2E6B52] border-[1.5px] border-[#F0D58C] shadow-[0_1px_6px_rgba(0,0,0,0.32),0_0_0_2px_rgba(46,107,82,0.22)] transition-transform duration-150 group-hover:scale-125" />
-                          </span>
-                        ) : (
-                          <span className="w-2 h-2 rounded-full bg-transparent group-hover:bg-[#9E2A2B]/25 transition-colors" />
-                        )}
-                      </div>
-                    )}
-
-                    {piece && (
-                      <div
-                        key={
-                          isLastMoveDest && glideMotion
-                            ? `piece-glide-${glideMotion.seq}`
-                            : piece.id
+                    <div
+                      role="button"
+                      tabIndex={disabled ? -1 : 0}
+                      aria-disabled={disabled}
+                      onClick={() => handleBoardClick(row, col)}
+                      onKeyDown={(e) => {
+                        if (disabled) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectIntersection?.(row, col);
                         }
-                        style={
-                          isLastMoveDest && glideMotion
-                            ? ({
-                                '--fly-dx': `${glideMotion.dxPct.toFixed(2)}%`,
-                                '--fly-dy': `${glideMotion.dyPct.toFixed(2)}%`,
-                                '--fly-dur': `${glideMotion.durationMs}ms`,
-                                '--fly-peak-scale': String(glideMotion.peakScale),
-                                '--fly-lift': `${glideMotion.liftPx}px`,
-                              } as React.CSSProperties)
-                            : undefined
-                        }
-                        onPointerDown={
-                          !disabled && !isLegalTarget && process.env.TARO_ENV !== 'weapp'
-                            ? (e) => {
-                                if (e.button !== 0 && e.pointerType === 'mouse') return;
-                                setDragState({
-                                  piece,
-                                  fromRow: row,
-                                  fromCol: col,
-                                  pointerId: e.pointerId,
-                                  pointerType: e.pointerType || 'touch',
-                                  startX: e.clientX,
-                                  startY: e.clientY,
-                                  clientX: e.clientX,
-                                  clientY: e.clientY,
-                                  isDragging: false,
-                                  hoverRow: row,
-                                  hoverCol: col,
-                                });
-                              }
-                            : undefined
-                        }
-                        className={`relative w-full h-full flex items-center justify-center ${
-                          !disabled && !isLegalTarget && process.env.TARO_ENV !== 'weapp' ? 'touch-none' : ''
-                        } ${
-                          dragState?.isDragging && dragState.piece.id === piece.id ? 'opacity-30' : ''
-                        } ${
-                          isLastMoveDest && glideMotion
-                            ? 'xq-animate-glide'
-                            : ''
-                        }`}
-                      >
-                        <XiangqiPiece
-                          piece={piece}
-                          isSelected={isSelected}
-                          isLastMove={isLastMoveDest}
-                          isChecked={isCheckedGeneral}
-                          themeId={themeId}
-                          fontScheme={fontScheme}
-                          useTraditionalChar={useTraditionalChar}
-                          onClick={disabled ? undefined : () => handleBoardClick(row, col)}
-                        />
-
-                        {isLegalTarget && !disabled && (
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => onSelectIntersection?.(row, col)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                onSelectIntersection?.(row, col);
-                              }
-                            }}
-                            aria-label={`吃掉${piece.camp === 'red' ? '红' : '黑'}子`}
-                            className="xq-board-intersection-hit absolute -inset-0.5 sm:-inset-1 z-40 cursor-pointer pointer-events-auto flex items-center justify-center touch-manipulation"
-                          >
-                            <span className="w-full h-full rounded-full border-[2.5px] border-[#C8372D] shadow-[0_0_0_2px_rgba(200,55,45,0.28)]" />
-                          </div>
-                        )}
-                      </div>
-                    )}
+                      }}
+                      aria-label={`交叉点 第${row + 1}横 第${col + 1}路`}
+                      className={`xq-board-intersection-hit w-full h-full rounded-full flex items-center justify-center group touch-manipulation ${
+                        disabled ? 'cursor-default' : 'cursor-pointer'
+                      }`}
+                    >
+                      {isLegalTarget ? (
+                        <span className="relative flex items-center justify-center w-5 h-5">
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#2E6B52] border-[1.5px] border-[#F0D58C] shadow-[0_1px_6px_rgba(0,0,0,0.32),0_0_0_2px_rgba(46,107,82,0.22)] transition-transform duration-150 group-hover:scale-125" />
+                        </span>
+                      ) : (
+                        <span className="w-2 h-2 rounded-full bg-transparent group-hover:bg-[#9E2A2B]/25 transition-colors" />
+                      )}
+                    </div>
                   </div>
                 );
               })
             )}
+
+            {/* 2A-Ghost: 被吃棋子退散残影（位于滑行棋子下方，互不干扰） */}
+            {capturedGhost && capturedGhost.durationMs > 0 && (
+              <div
+                key={`ghost-${capturedGhost.sig}`}
+                style={{
+                  left: `${((OFFSET_X + capturedGhost.col * STEP) / VIEW_W) * 100}%`,
+                  top: `${((offsetY + capturedGhost.row * STEP) / viewH) * 100}%`,
+                  width: `${pieceWidthPct}%`,
+                  height: `${pieceHeightPct}%`,
+                  transform: 'translate3d(-50%, -50%, 0)',
+                }}
+                className="absolute z-10 pointer-events-none flex items-center justify-center"
+                aria-hidden="true"
+              >
+                <div
+                  className="w-full h-full flex items-center justify-center xq-animate-captured-vanish"
+                  style={{ '--fly-dur': `${capturedGhost.durationMs}ms` } as React.CSSProperties}
+                >
+                  <XiangqiPiece
+                    piece={capturedGhost.piece}
+                    isSelected={false}
+                    isLastMove={false}
+                    isChecked={false}
+                    themeId={themeId}
+                    fontScheme={fontScheme}
+                    useTraditionalChar={useTraditionalChar}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* 2A-Impact: 落子木屑光环特效 */}
+            {impactEffect && (
+              <div
+                style={{
+                  left: `${((OFFSET_X + impactEffect.col * STEP) / VIEW_W) * 100}%`,
+                  top: `${((offsetY + impactEffect.row * STEP) / viewH) * 100}%`,
+                  width: `${pieceWidthPct}%`,
+                  height: `${pieceHeightPct}%`,
+                  transform: 'translate3d(-50%, -50%, 0)',
+                }}
+                className="absolute z-30 pointer-events-none flex items-center justify-center"
+                aria-hidden="true"
+              >
+                <ImpactDustBurst
+                  camp={impactEffect.camp}
+                  isCapture={impactEffect.isCapture}
+                  effectId={impactEffect.id}
+                  delayMs={
+                    lastMove?.to.row === impactEffect.row && lastMove?.to.col === impactEffect.col
+                      ? impactDelayMs
+                      : 0
+                  }
+                />
+              </div>
+            )}
+
+            {/* 2B: 扁平持久棋子层（永久 key={piece.id}，由绘制前 WAAPI 直接驱动纯 transform 滑行） */}
+            {pieces.map((piece) => {
+              const { row, col } = piece;
+              const leftPct = ((OFFSET_X + col * STEP) / VIEW_W) * 100;
+              const topPct = ((offsetY + row * STEP) / viewH) * 100;
+              const isSelected = piece.id === selectedPieceId;
+              const isLegalTarget = legalMoves.some((m) => m.row === row && m.col === col);
+              const isLastMoveDest = lastMove?.to.row === row && lastMove?.to.col === col;
+              const isCheckedGeneral =
+                Boolean(checkedCamp) && piece.type === 'general' && piece.camp === checkedCamp;
+
+              return (
+                <div
+                  key={piece.id}
+                  ref={(node) => {
+                    if (node) pieceElsRef.current.set(piece.id, node);
+                    else pieceElsRef.current.delete(piece.id);
+                  }}
+                  style={{
+                    left: `${leftPct}%`,
+                    top: `${topPct}%`,
+                    width: `${pieceWidthPct}%`,
+                    height: `${pieceHeightPct}%`,
+                    transform: 'translate3d(-50%, -50%, 0)',
+                    willChange: 'transform',
+                  }}
+                  onPointerDown={
+                    !disabled && !isLegalTarget && process.env.TARO_ENV !== 'weapp'
+                      ? (e) => {
+                          if (e.button !== 0 && e.pointerType === 'mouse') return;
+                          setDragState({
+                            piece,
+                            fromRow: row,
+                            fromCol: col,
+                            pointerId: e.pointerId,
+                            pointerType: e.pointerType || 'touch',
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            clientX: e.clientX,
+                            clientY: e.clientY,
+                            isDragging: false,
+                            hoverRow: row,
+                            hoverCol: col,
+                          });
+                        }
+                      : undefined
+                  }
+                  className={`absolute flex items-center justify-center ${
+                    isSelected ? 'z-30' : 'z-20'
+                  } ${
+                    !disabled && !isLegalTarget && process.env.TARO_ENV !== 'weapp' ? 'touch-none' : ''
+                  } ${
+                    dragState?.isDragging && dragState.piece.id === piece.id ? 'opacity-30' : ''
+                  }`}
+                >
+                  <XiangqiPiece
+                    piece={piece}
+                    isSelected={isSelected}
+                    isLastMove={isLastMoveDest}
+                    isChecked={isCheckedGeneral}
+                    themeId={themeId}
+                    fontScheme={fontScheme}
+                    useTraditionalChar={useTraditionalChar}
+                    onClick={disabled ? undefined : () => handleBoardClick(row, col)}
+                  />
+
+                  {isLegalTarget && !disabled && (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onSelectIntersection?.(row, col)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectIntersection?.(row, col);
+                        }
+                      }}
+                      aria-label={`吃掉${piece.camp === 'red' ? '红' : '黑'}子`}
+                      className="xq-board-intersection-hit absolute -inset-0.5 sm:-inset-1 z-40 cursor-pointer pointer-events-auto flex items-center justify-center touch-manipulation"
+                    >
+                      <span className="w-full h-full rounded-full border-[2.5px] border-[#C8372D] shadow-[0_0_0_2px_rgba(200,55,45,0.28)]" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             {dragState?.isDragging && (() => {
               const rect = boardGridRef.current?.getBoundingClientRect();
               if (!rect || rect.width <= 0 || rect.height <= 0) return null;
