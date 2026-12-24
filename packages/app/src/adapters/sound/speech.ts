@@ -610,6 +610,7 @@ function stopNativeBridgeSpeech(): void {
   try {
     const w = window as unknown as {
       __xiangqiAndroidBridge?: { stopSpeak?: () => void };
+      __xiangqiOhosBridge?: { stopSpeak?: () => void };
       webkit?: {
         messageHandlers?: {
           xiangqiSpeak?: { postMessage?: (payload: { stop: boolean }) => void };
@@ -618,6 +619,10 @@ function stopNativeBridgeSpeech(): void {
     };
     if (typeof w.__xiangqiAndroidBridge?.stopSpeak === 'function') {
       w.__xiangqiAndroidBridge.stopSpeak();
+      return;
+    }
+    if (typeof w.__xiangqiOhosBridge?.stopSpeak === 'function') {
+      w.__xiangqiOhosBridge.stopSpeak();
       return;
     }
     if (typeof w.webkit?.messageHandlers?.xiangqiSpeak?.postMessage === 'function') {
@@ -633,6 +638,7 @@ function speakViaNativeBridge(text: string, interrupt: boolean): boolean {
   try {
     const w = window as unknown as {
       __xiangqiAndroidBridge?: { speakText?: (t: string, interrupt: boolean) => void };
+      __xiangqiOhosBridge?: { speakText?: (t: string, interrupt: boolean) => void };
       webkit?: {
         messageHandlers?: {
           xiangqiSpeak?: { postMessage?: (payload: { text: string; interrupt: boolean }) => void };
@@ -641,6 +647,10 @@ function speakViaNativeBridge(text: string, interrupt: boolean): boolean {
     };
     if (typeof w.__xiangqiAndroidBridge?.speakText === 'function') {
       w.__xiangqiAndroidBridge.speakText(text, interrupt);
+      return true;
+    }
+    if (typeof w.__xiangqiOhosBridge?.speakText === 'function') {
+      w.__xiangqiOhosBridge.speakText(text, interrupt);
       return true;
     }
     if (typeof w.webkit?.messageHandlers?.xiangqiSpeak?.postMessage === 'function') {

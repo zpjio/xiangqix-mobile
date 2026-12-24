@@ -102,7 +102,7 @@ declare global {
         }>;
         xiangqiSystemBar?: IosMessageHandler<{ isLight: boolean; bgHex: string }>;
         xiangqiKeepScreenOn?: IosMessageHandler<{ enabled: boolean }>;
-        xiangqiSpeak?: IosMessageHandler<{ text: string; interrupt: boolean }>;
+        xiangqiSpeak?: IosMessageHandler<{ text: string; interrupt: boolean } | { stop: boolean }>;
       };
     };
   }
