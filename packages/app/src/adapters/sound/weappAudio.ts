@@ -238,6 +238,22 @@ let weappVoiceActive = false;
 let weappVoiceCtx: Taro.InnerAudioContext | null = null;
 let weappVoiceSeq = 0;
 let weappVoiceTimer: ReturnType<typeof setTimeout> | null = null;
+let weappAudioInterruptionBound = false;
+
+function bindWeappAudioInterruptionGuard(): void {
+  if (weappAudioInterruptionBound || process.env.TARO_ENV !== 'weapp') return;
+  const onInterruptBegin = (Taro as unknown as { onAudioInterruptionBegin?: (cb: () => void) => void })
+    .onAudioInterruptionBegin;
+  if (typeof onInterruptBegin !== 'function') return;
+  weappAudioInterruptionBound = true;
+  try {
+    onInterruptBegin(() => {
+      stopWeappVoiceSequence();
+    });
+  } catch {
+    // ignore unsupported base library
+  }
+}
 
 function clearWeappVoiceTimer(): void {
   if (weappVoiceTimer !== null) {
@@ -368,6 +384,7 @@ function startWeappVoiceSequence(): void {
 
 export function playWeappClipSequence(clips: string[]): void {
   if (clips.length === 0) return;
+  bindWeappAudioInterruptionGuard();
   weappVoiceQueue.push(clips);
   if (weappVoiceQueue.length > MAX_WEAPP_VOICE_QUEUE) {
     weappVoiceQueue = weappVoiceQueue.slice(-MAX_WEAPP_VOICE_QUEUE);

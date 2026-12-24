@@ -1,33 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { FileText, ShieldCheck } from 'lucide-react';
-import { detectPlatformEnvironment, openExternalUrlCrossPlatform } from '@/adapters/platformBridge';
+import {
+  NATIVE_PRIVACY_CONSENT_STORAGE_KEY,
+  NATIVE_PRIVACY_CONSENT_VERSION,
+  hasNativePrivacyConsent,
+  openExternalUrlCrossPlatform,
+  shouldRequireNativePrivacyConsent,
+} from '@/adapters/platformBridge';
 import { BottomSheetModal, Button } from './ui';
 
-const CONSENT_STORAGE_KEY = 'xiangqix_native_privacy_consent_v1';
-const CONSENT_VERSION = '2026-12';
+export { hasNativePrivacyConsent, shouldRequireNativePrivacyConsent };
 
 export interface NativePrivacyConsentModalProps {
   /** 可选外部回调：用户同意后触发，可用于延迟初始化网络同步或统计 */
   onAgreed?: () => void;
   /** 可选外部回调：用户选择仅离线单机模式时触发 */
   onOfflineOnly?: () => void;
-}
-
-export function hasNativePrivacyConsent(): boolean {
-  if (typeof window === 'undefined') return true;
-  try {
-    return window.localStorage.getItem(CONSENT_STORAGE_KEY) === CONSENT_VERSION;
-  } catch {
-    return false;
-  }
-}
-
-export function shouldRequireNativePrivacyConsent(): boolean {
-  if (process.env.TARO_ENV === 'weapp') return false;
-  const env = detectPlatformEnvironment();
-  if (!env.isNativeApp) return false;
-  // 鸿蒙端已在 ArkTS 原生入口 Index.ets 挂载 <Web> 前完成首启隐私同意拦截，避免二次弹窗
-  return env.nativeOs === 'android' || env.nativeOs === 'ios';
 }
 
 /**
@@ -52,7 +40,7 @@ export const NativePrivacyConsentModal: React.FC<NativePrivacyConsentModalProps>
 
   const handleAgree = () => {
     try {
-      window.localStorage.setItem(CONSENT_STORAGE_KEY, CONSENT_VERSION);
+      window.localStorage.setItem(NATIVE_PRIVACY_CONSENT_STORAGE_KEY, NATIVE_PRIVACY_CONSENT_VERSION);
     } catch {
       // ignore storage errors
     }

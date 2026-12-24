@@ -118,6 +118,13 @@ export default function App({ children }: PropsWithChildren) {
 
   useDidHide(() => {
     flushStorePersistence();
+    if (process.env.TARO_ENV === 'weapp') {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { stopSpeech } = require('@/adapters/sound/speech') as typeof import('@/adapters/sound/speech');
+      stopSpeech();
+    } else {
+      void import('@/adapters/sound/speech').then(({ stopSpeech }) => stopSpeech()).catch(() => {});
+    }
   });
 
   useEffect(() => {
