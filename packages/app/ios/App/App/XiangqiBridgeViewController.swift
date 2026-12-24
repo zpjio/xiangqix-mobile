@@ -5,9 +5,27 @@ import Capacitor
 
 /// 扩展 Capacitor 主视图控制器：
 /// 1) 注入深色画布背景 #15110E，消除冷启动白屏闪烁；
-/// 2) 注册 WKScriptMessageHandler `xiangqiSaveImage`，支持前端直接保存海报至 iOS 系统相册（仅请求 .addOnly 权限）。
+/// 2) 注册 WKScriptMessageHandler：
+///    - xiangqiSaveImage: 保存海报至 iOS 系统相册（仅请求 .addOnly 权限）
+///    - xiangqiVibrate: 原生触觉反馈 (UIImpactFeedbackGenerator)
+///    - xiangqiReadClipboard: 读取系统剪贴板文本 (UIPasteboard)
+///    - xiangqiOpenUrl: 校验协议后拉起系统浏览器
+///    - xiangqiShareText: 调起系统分享面板 (UIActivityViewController)
 class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private static let saveImageHandlerName = "xiangqiSaveImage"
+    private static let vibrateHandlerName = "xiangqiVibrate"
+    private static let readClipboardHandlerName = "xiangqiReadClipboard"
+    private static let openUrlHandlerName = "xiangqiOpenUrl"
+    private static let shareTextHandlerName = "xiangqiShareText"
+
+    private static let allHandlerNames = [
+        saveImageHandlerName,
+        vibrateHandlerName,
+        readClipboardHandlerName,
+        openUrlHandlerName,
+        shareTextHandlerName,
+    ]
+
     private let darkBg = UIColor(red: 21.0 / 255.0, green: 17.0 / 255.0, blue: 14.0 / 255.0, alpha: 1.0)
 
     override func viewDidLoad() {
@@ -18,18 +36,40 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         webView?.scrollView.backgroundColor = darkBg
 
         if let controller = webView?.configuration.userContentController {
-            controller.removeScriptMessageHandler(forName: Self.saveImageHandlerName)
-            controller.add(self, name: Self.saveImageHandlerName)
+            for name in Self.allHandlerNames {
+                controller.removeScriptMessageHandler(forName: name)
+                controller.add(self, name: name)
+            }
         }
     }
 
     deinit {
-        webView?.configuration.userContentController.removeScriptMessageHandler(forName: Self.saveImageHandlerName)
+        if let controller = webView?.configuration.userContentController {
+            for name in Self.allHandlerNames {
+                controller.removeScriptMessageHandler(forName: name)
+            }
+        }
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == Self.saveImageHandlerName,
-              let body = message.body as? [String: Any],
+        switch message.name {
+        case Self.saveImageHandlerName:
+            handleSaveImage(message.body)
+        case Self.vibrateHandlerName:
+            handleVibrate(message.body)
+        case Self.readClipboardHandlerName:
+            handleReadClipboard(message.body)
+        case Self.openUrlHandlerName:
+            handleOpenUrl(message.body)
+        case Self.shareTextHandlerName:
+            handleShareText(message.body)
+        default:
+            break
+        }
+    }
+
+    private func handleSaveImage(_ rawBody: Any) {
+        guard let body = rawBody as? [String: Any],
               let reqId = body["reqId"] as? String,
               let rawBase64 = body["base64"] as? String else {
             return
@@ -44,13 +84,13 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
 
         guard let imageData = Data(base64Encoded: cleanBase64, options: .ignoreUnknownCharacters),
               !imageData.isEmpty else {
-            resolveJs(reqId: reqId, ok: false)
+            resolveJsBool(reqId: reqId, ok: false)
             return
         }
 
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] status in
             guard status == .authorized || status == .limited else {
-                self?.resolveJs(reqId: reqId, ok: false)
+                self?.resolveJsBool(reqId: reqId, ok: false)
                 return
             }
 
@@ -58,15 +98,137 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
                 let request = PHAssetCreationRequest.forAsset()
                 request.addResource(with: .photo, data: imageData, options: nil)
             }) { success, _ in
-                self?.resolveJs(reqId: reqId, ok: success)
+                self?.resolveJsBool(reqId: reqId, ok: success)
             }
         }
     }
 
-    private func resolveJs(reqId: String, ok: Bool) {
-        let isValidId = reqId.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil
-        guard isValidId else { return }
+    private func handleVibrate(_ rawBody: Any) {
+        let styleStr: String
+        if let dict = rawBody as? [String: Any], let s = dict["style"] as? String {
+            styleStr = s
+        } else if let s = rawBody as? String {
+            styleStr = s
+        } else {
+            styleStr = "light"
+        }
+
+        let feedbackStyle: UIImpactFeedbackGenerator.FeedbackStyle
+        switch styleStr {
+        case "heavy":
+            feedbackStyle = .heavy
+        case "medium":
+            feedbackStyle = .medium
+        default:
+            feedbackStyle = .light
+        }
+
+        DispatchQueue.main.async {
+            let generator = UIImpactFeedbackGenerator(style: feedbackStyle)
+            generator.prepare()
+            generator.impactOccurred()
+        }
+    }
+
+    private func handleReadClipboard(_ rawBody: Any) {
+        guard let body = rawBody as? [String: Any],
+              let reqId = body["reqId"] as? String else {
+            return
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            let text = UIPasteboard.general.string ?? ""
+            self?.resolveJsString(reqId: reqId, value: text)
+        }
+    }
+
+    private func handleOpenUrl(_ rawBody: Any) {
+        let urlStr: String?
+        if let dict = rawBody as? [String: Any] {
+            urlStr = dict["url"] as? String
+        } else {
+            urlStr = rawBody as? String
+        }
+
+        guard let target = urlStr,
+              let url = URL(string: target),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else {
+            return
+        }
+
+        DispatchQueue.main.async {
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        }
+    }
+
+    private func handleShareText(_ rawBody: Any) {
+        guard let body = rawBody as? [String: Any],
+              let reqId = body["reqId"] as? String else {
+            return
+        }
+
+        let title = (body["title"] as? String) ?? ""
+        let text = (body["text"] as? String) ?? ""
+        let urlStr = (body["url"] as? String) ?? ""
+
+        var items: [Any] = []
+        let combined = [title, text].filter { !$0.isEmpty }.joined(separator: "\n")
+        if !combined.isEmpty {
+            items.append(combined)
+        }
+        if let url = URL(string: urlStr),
+           let scheme = url.scheme?.lowercased(),
+           scheme == "https" || scheme == "http" {
+            items.append(url)
+        } else if !urlStr.isEmpty {
+            items.append(urlStr)
+        }
+
+        guard !items.isEmpty else {
+            resolveJsBool(reqId: reqId, ok: false)
+            return
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            let activityVC = UIActivityViewController(activityItems: items, applicationActivities: nil)
+            if let popover = activityVC.popoverPresentationController {
+                popover.sourceView = self.view
+                popover.sourceRect = CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 0, height: 0)
+                popover.permittedArrowDirections = []
+            }
+            self.present(activityVC, animated: true) {
+                self.resolveJsBool(reqId: reqId, ok: true)
+            }
+        }
+    }
+
+    private func isValidReqId(_ reqId: String) -> Bool {
+        return reqId.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil
+    }
+
+    private func resolveJsBool(reqId: String, ok: Bool) {
+        guard isValidReqId(reqId) else { return }
         let js = "window.__xqNativeResolve && window.__xqNativeResolve('\(reqId)', \(ok ? "true" : "false"));"
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    private func resolveJsString(reqId: String, value: String) {
+        guard isValidReqId(reqId) else { return }
+        guard let encoded = try? JSONSerialization.data(withJSONObject: [value], options: []),
+              let jsonArray = String(data: encoded, encoding: .utf8),
+              jsonArray.count >= 2 else {
+            resolveJsBool(reqId: reqId, ok: false)
+            return
+        }
+        // 去掉外层方括号，得到合法 JSON 字符串字面量
+        let start = jsonArray.index(after: jsonArray.startIndex)
+        let end = jsonArray.index(before: jsonArray.endIndex)
+        let quoted = String(jsonArray[start..<end])
+        let js = "window.__xqNativeResolve && window.__xqNativeResolve('\(reqId)', \(quoted));"
         DispatchQueue.main.async { [weak self] in
             self?.webView?.evaluateJavaScript(js, completionHandler: nil)
         }

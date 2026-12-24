@@ -1,5 +1,5 @@
-// 原生壳（Capacitor Android/iOS）主线程：通过原生文件系统缓存权重，绕开 WebView 的 CORS/Cache 限制。
-// 不 import @capacitor/*：使用运行时全局 `Capacitor.Plugins`，避免影响小程序/H5 包体与构建。
+// 原生壳（Capacitor Android/iOS 与鸿蒙 ArkWeb）主线程：通过原生文件系统缓存权重，绕开 WebView 的 CORS/Cache 限制。
+// 不 import @capacitor/*：使用运行时全局 `Capacitor.Plugins` 与 `XiangqiNativeBridge`，避免影响小程序/H5 包体与构建。
 import { NNUE_NET_MANIFEST, resolveNnueUrl } from '@xiangqix/core/engine';
 
 interface FsPlugin {
@@ -14,6 +14,11 @@ interface CapacitorGlobal {
   Plugins?: { Filesystem?: FsPlugin };
 }
 
+interface NativeFileBridge {
+  loadCachedFileBase64?: (url: string, filename: string, expectedBytes: number) => Promise<string | null>;
+  removeCachedFile?: (filename: string) => void;
+}
+
 const DIR = 'DATA';
 const REL = `xqnn/${NNUE_NET_MANIFEST.file}`;
 
@@ -21,9 +26,14 @@ function cap(): CapacitorGlobal | undefined {
   return (globalThis as unknown as { Capacitor?: CapacitorGlobal }).Capacitor;
 }
 
+function nativeFileBridge(): NativeFileBridge | null {
+  const b = (globalThis as unknown as { XiangqiNativeBridge?: NativeFileBridge }).XiangqiNativeBridge;
+  return b?.loadCachedFileBase64 ? b : null;
+}
+
 export function isCapacitorNative(): boolean {
   try {
-    return !!cap()?.isNativePlatform?.();
+    return Boolean(cap()?.isNativePlatform?.() || nativeFileBridge());
   } catch {
     return false;
   }
@@ -39,6 +49,11 @@ export async function removeNativeWeights(): Promise<void> {
   } catch {
     // ignore
   }
+  try {
+    nativeFileBridge()?.removeCachedFile?.(NNUE_NET_MANIFEST.file);
+  } catch {
+    // ignore
+  }
 }
 
 function base64ToBytes(b64: string): Uint8Array {
@@ -50,22 +65,41 @@ function base64ToBytes(b64: string): Uint8Array {
 
 /** 取得权重字节（缓存命中读本地，否则原生下载）；失败返回 null（保留 TS 引擎） */
 export async function loadNativeWeights(): Promise<Uint8Array | null> {
-  const fs = fsPlugin();
-  if (!fs) return null;
   const url = resolveNnueUrl(process.env.TARO_APP_NNUE_URL);
-  try {
-    let cached = false;
+  const fs = fsPlugin();
+  if (fs) {
     try {
-      cached = (await fs.stat({ path: REL, directory: DIR })).size === NNUE_NET_MANIFEST.bytes;
+      let cached = false;
+      try {
+        cached = (await fs.stat({ path: REL, directory: DIR })).size === NNUE_NET_MANIFEST.bytes;
+      } catch {
+        cached = false;
+      }
+      if (!cached) {
+        await fs.downloadFile({ url, path: REL, directory: DIR, recursive: true });
+      }
+      const { data } = await fs.readFile({ path: REL, directory: DIR });
+      return base64ToBytes(data);
     } catch {
-      cached = false;
+      return null;
     }
-    if (!cached) {
-      await fs.downloadFile({ url, path: REL, directory: DIR, recursive: true });
-    }
-    const { data } = await fs.readFile({ path: REL, directory: DIR });
-    return base64ToBytes(data);
-  } catch {
-    return null;
   }
+
+  const bridge = nativeFileBridge();
+  if (bridge?.loadCachedFileBase64) {
+    try {
+      const data = await bridge.loadCachedFileBase64(
+        url,
+        NNUE_NET_MANIFEST.file,
+        NNUE_NET_MANIFEST.bytes
+      );
+      if (data) {
+        return base64ToBytes(data);
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
 }

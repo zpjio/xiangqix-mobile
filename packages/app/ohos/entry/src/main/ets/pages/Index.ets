@@ -1,8 +1,13 @@
 import { common, Want } from '@kit.AbilityKit';
 import { url, util } from '@kit.ArkTS';
 import { webview } from '@kit.ArkWeb';
-import { photoAccessHelper } from '@kit.MediaLibraryKit';
+import { pasteboard } from '@kit.BasicServicesKit';
 import { fileIo, fileUri, picker } from '@kit.CoreFileKit';
+import { photoAccessHelper } from '@kit.MediaLibraryKit';
+import { http } from '@kit.NetworkKit';
+import { vibrator } from '@kit.SensorServiceKit';
+import { systemShare } from '@kit.ShareKit';
+import { uniformTypeDescriptor as utd } from '@kit.ArkData';
 
 const ORIGIN = 'https://appassets.xiangqix.local';
 const VALID_REQ_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -21,6 +26,7 @@ const MIME: Record<string, string> = {
   svg: 'image/svg+xml',
   webp: 'image/webp',
   mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
   wav: 'audio/wav',
   ogg: 'audio/ogg',
   woff2: 'font/woff2',
@@ -29,15 +35,49 @@ const MIME: Record<string, string> = {
 
 const TEXT_EXTS = new Set(['html', 'js', 'mjs', 'css', 'json', 'webmanifest', 'svg']);
 
-class XiangqiOhosBridge {
-  private readonly saveHandler: (reqId: string, base64: string, filename: string, title: string) => void;
+interface OhosBridgeHandlers {
+  saveImageBase64: (reqId: string, base64: string, filename: string, title: string) => void;
+  vibrate: (style: string) => void;
+  readClipboardText: (reqId: string) => void;
+  openExternalUrl: (targetUrl: string) => void;
+  shareText: (reqId: string, title: string, text: string, shareUrl: string) => void;
+  loadCachedFileBase64: (reqId: string, remoteUrl: string, filename: string, expectedBytes: number) => void;
+  removeCachedFile: (filename: string) => void;
+}
 
-  constructor(saveHandler: (reqId: string, base64: string, filename: string, title: string) => void) {
-    this.saveHandler = saveHandler;
+class XiangqiOhosBridge {
+  private readonly handlers: OhosBridgeHandlers;
+
+  constructor(handlers: OhosBridgeHandlers) {
+    this.handlers = handlers;
   }
 
   saveImageBase64(reqId: string, base64: string, filename: string, title: string): void {
-    this.saveHandler(reqId, base64, filename, title);
+    this.handlers.saveImageBase64(reqId, base64, filename, title);
+  }
+
+  vibrate(style: string): void {
+    this.handlers.vibrate(style);
+  }
+
+  readClipboardText(reqId: string): void {
+    this.handlers.readClipboardText(reqId);
+  }
+
+  openExternalUrl(targetUrl: string): void {
+    this.handlers.openExternalUrl(targetUrl);
+  }
+
+  shareText(reqId: string, title: string, text: string, shareUrl: string): void {
+    this.handlers.shareText(reqId, title, text, shareUrl);
+  }
+
+  loadCachedFileBase64(reqId: string, remoteUrl: string, filename: string, expectedBytes: number): void {
+    this.handlers.loadCachedFileBase64(reqId, remoteUrl, filename, expectedBytes);
+  }
+
+  removeCachedFile(filename: string): void {
+    this.handlers.removeCachedFile(filename);
   }
 }
 
@@ -45,8 +85,28 @@ class XiangqiOhosBridge {
 @Component
 struct Index {
   controller: webview.WebviewController = new webview.WebviewController();
-  private nativeBridge: XiangqiOhosBridge = new XiangqiOhosBridge((reqId, base64, filename, title) => {
-    void this.handleSaveImageBase64(reqId, base64, filename, title);
+  private nativeBridge: XiangqiOhosBridge = new XiangqiOhosBridge({
+    saveImageBase64: (reqId, base64, filename, title) => {
+      void this.handleSaveImageBase64(reqId, base64, filename, title);
+    },
+    vibrate: (style) => {
+      this.handleVibrate(style);
+    },
+    readClipboardText: (reqId) => {
+      void this.handleReadClipboardText(reqId);
+    },
+    openExternalUrl: (targetUrl) => {
+      this.openExternalUrl(targetUrl);
+    },
+    shareText: (reqId, title, text, shareUrl) => {
+      void this.handleShareText(reqId, title, text, shareUrl);
+    },
+    loadCachedFileBase64: (reqId, remoteUrl, filename, expectedBytes) => {
+      void this.handleLoadCachedFileBase64(reqId, remoteUrl, filename, expectedBytes);
+    },
+    removeCachedFile: (filename) => {
+      this.handleRemoveCachedFile(filename);
+    },
   });
 
   onBackPress(): boolean {
@@ -61,13 +121,180 @@ struct Index {
     return false;
   }
 
-  private resolveJs(reqId: string, ok: boolean): void {
+  private resolveJsBool(reqId: string, ok: boolean): void {
     if (!VALID_REQ_ID.test(reqId)) return;
     const js = `window.__xqNativeResolve && window.__xqNativeResolve('${reqId}', ${ok ? 'true' : 'false'});`;
     try {
       this.controller.runJavaScript(js);
     } catch {
       // ignore
+    }
+  }
+
+  private resolveJsString(reqId: string, value: string): void {
+    if (!VALID_REQ_ID.test(reqId)) return;
+    const js = `window.__xqNativeResolve && window.__xqNativeResolve('${reqId}', ${JSON.stringify(value)});`;
+    try {
+      this.controller.runJavaScript(js);
+    } catch {
+      // ignore
+    }
+  }
+
+  private handleVibrate(style: string): void {
+    try {
+      const duration = style === 'heavy' ? 28 : style === 'medium' ? 16 : 8;
+      vibrator.startVibration(
+        { type: 'time', duration },
+        { id: 0, usage: 'touch' }
+      ).catch(() => {});
+    } catch {
+      // ignore vibrator error
+    }
+  }
+
+  private async handleReadClipboardText(reqId: string): Promise<void> {
+    try {
+      const pb = pasteboard.getSystemPasteboard();
+      const data = await pb.getData();
+      const text = data.getPrimaryText() ?? '';
+      this.resolveJsString(reqId, text);
+    } catch {
+      // 鸿蒙 NEXT 未申请受限 READ_PASTEBOARD 时优雅返回空串，交由前端提示手动粘贴
+      this.resolveJsString(reqId, '');
+    }
+  }
+
+  private async handleShareText(
+    reqId: string,
+    title: string,
+    text: string,
+    shareUrl: string
+  ): Promise<void> {
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+      if (!ctx) {
+        this.resolveJsBool(reqId, false);
+        return;
+      }
+      const parts: string[] = [];
+      if (text && text.trim()) {
+        parts.push(text.trim());
+      } else if (title && title.trim()) {
+        parts.push(title.trim());
+      }
+      if (shareUrl && shareUrl.trim()) {
+        parts.push(shareUrl.trim());
+      }
+      const content = parts.join('\n');
+      if (!content) {
+        this.resolveJsBool(reqId, false);
+        return;
+      }
+      const sharedData = new systemShare.SharedData({
+        utd: utd.UniformDataType.PLAIN_TEXT,
+        content,
+        title: title || '象棋X分享',
+      });
+      const controller = new systemShare.ShareController(sharedData);
+      await controller.show(ctx, {
+        previewMode: systemShare.SharePreviewMode.DEFAULT,
+        selectionMode: systemShare.SelectionMode.SINGLE,
+      });
+      this.resolveJsBool(reqId, true);
+    } catch {
+      this.resolveJsBool(reqId, false);
+    }
+  }
+
+  private sanitizeCacheFilename(filename: string): string {
+    return (filename || 'weights.bin').replace(/[^A-Za-z0-9._-]/g, '_');
+  }
+
+  private async handleLoadCachedFileBase64(
+    reqId: string,
+    remoteUrl: string,
+    filename: string,
+    expectedBytes: number
+  ): Promise<void> {
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+      if (!ctx || (!remoteUrl.startsWith('https://') && !remoteUrl.startsWith('http://'))) {
+        this.resolveJsString(reqId, '');
+        return;
+      }
+      const dir = `${ctx.filesDir}/xqnn`;
+      if (!fileIo.accessSync(dir)) {
+        fileIo.mkdirSync(dir, true);
+      }
+      const filePath = `${dir}/${this.sanitizeCacheFilename(filename)}`;
+      let bytes: Uint8Array | null = null;
+
+      if (fileIo.accessSync(filePath)) {
+        const st = fileIo.statSync(filePath);
+        if (expectedBytes <= 0 || st.size === expectedBytes) {
+          const buf = new ArrayBuffer(st.size);
+          const f = fileIo.openSync(filePath, fileIo.OpenMode.READ_ONLY);
+          try {
+            fileIo.readSync(f.fd, buf);
+          } finally {
+            fileIo.closeSync(f);
+          }
+          bytes = new Uint8Array(buf);
+        }
+      }
+
+      if (!bytes) {
+        const req = http.createHttp();
+        try {
+          const resp = await req.request(remoteUrl, {
+            method: http.RequestMethod.GET,
+            expectDataType: http.HttpDataType.ARRAY_BUFFER,
+            connectTimeout: 20000,
+            readTimeout: 60000,
+          });
+          if (resp.responseCode >= 200 && resp.responseCode < 300 && resp.result instanceof ArrayBuffer) {
+            const ab = resp.result as ArrayBuffer;
+            if (expectedBytes <= 0 || ab.byteLength === expectedBytes) {
+              const f = fileIo.openSync(
+                filePath,
+                fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC
+              );
+              try {
+                fileIo.writeSync(f.fd, ab);
+              } finally {
+                fileIo.closeSync(f);
+              }
+              bytes = new Uint8Array(ab);
+            }
+          }
+        } finally {
+          req.destroy();
+        }
+      }
+
+      if (!bytes || bytes.byteLength === 0) {
+        this.resolveJsString(reqId, '');
+        return;
+      }
+      const base64Helper = new util.Base64Helper();
+      const encoded = base64Helper.encodeToStringSync(bytes);
+      this.resolveJsString(reqId, encoded);
+    } catch {
+      this.resolveJsString(reqId, '');
+    }
+  }
+
+  private handleRemoveCachedFile(filename: string): void {
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+      if (!ctx) return;
+      const filePath = `${ctx.filesDir}/xqnn/${this.sanitizeCacheFilename(filename)}`;
+      if (fileIo.accessSync(filePath)) {
+        fileIo.unlinkSync(filePath);
+      }
+    } catch {
+      // ignore cleanup error
     }
   }
 
@@ -84,7 +311,7 @@ struct Index {
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
       if (!ctx || !rawBase64) {
-        this.resolveJs(reqId, false);
+        this.resolveJsBool(reqId, false);
         return;
       }
 
@@ -93,7 +320,7 @@ struct Index {
       const base64Helper = new util.Base64Helper();
       const bytes = base64Helper.decodeSync(cleanBase64);
       if (!bytes || bytes.byteLength === 0) {
-        this.resolveJs(reqId, false);
+        this.resolveJsBool(reqId, false);
         return;
       }
 
@@ -120,7 +347,7 @@ struct Index {
       };
       const desUris = await helper.showAssetsCreationDialog([srcUri], [config]);
       if (!desUris || desUris.length === 0) {
-        this.resolveJs(reqId, false);
+        this.resolveJsBool(reqId, false);
         return;
       }
 
@@ -130,9 +357,9 @@ struct Index {
       } finally {
         fileIo.closeSync(destFile);
       }
-      this.resolveJs(reqId, true);
+      this.resolveJsBool(reqId, true);
     } catch {
-      this.resolveJs(reqId, false);
+      this.resolveJsBool(reqId, false);
     } finally {
       if (tempPath) {
         try {
@@ -146,12 +373,16 @@ struct Index {
 
   private openExternalUrl(targetUrl: string): void {
     try {
+      const trimmed = (targetUrl || '').trim();
+      if (!trimmed.startsWith('https://') && !trimmed.startsWith('http://')) {
+        return;
+      }
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
       if (!ctx) return;
       const want: Want = {
         action: 'ohos.want.action.viewData',
         entities: ['entity.system.browsable'],
-        uri: targetUrl,
+        uri: trimmed,
       };
       ctx.startAbility(want).catch(() => {});
     } catch {
@@ -200,10 +431,19 @@ struct Index {
       Web({ src: `${ORIGIN}/index.html`, controller: this.controller })
         .backgroundColor('#15110E')
         .javaScriptAccess(true)
+        .multiWindowAccess(true)
         .javaScriptProxy({
           object: this.nativeBridge,
           name: '__xiangqiOhosBridge',
-          methodList: ['saveImageBase64'],
+          methodList: [
+            'saveImageBase64',
+            'vibrate',
+            'readClipboardText',
+            'openExternalUrl',
+            'shareText',
+            'loadCachedFileBase64',
+            'removeCachedFile',
+          ],
           controller: this.controller,
         })
         .domStorageAccess(true)
@@ -214,6 +454,14 @@ struct Index {
         .zoomAccess(false)
         .mediaPlayGestureAccess(false)
         .mixedMode(MixedMode.None)
+        .onWindowNew((event) => {
+          const targetUrl = event.targetUrl || '';
+          if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
+            this.openExternalUrl(targetUrl);
+          }
+          // 交由系统浏览器打开，不创建子 WebView 窗口
+          event.handler.setWebController(null);
+        })
         .onLoadIntercept((event) => {
           const reqUrl = event.data.getRequestUrl();
           if (!reqUrl) return false;
@@ -282,12 +530,12 @@ struct Index {
           try {
             return this.buildAssetResponse(rawPath);
           } catch {
-            // SPA 路由兜底：无扩展名路径回退至 h5/index.html
-            if (!parsed.pathname.includes('.')) {
+            // SPA 回退
+            if (!rawPath.includes('.')) {
               try {
                 return this.buildAssetResponse('h5/index.html');
               } catch {
-                // fall through to 404
+                // fall through
               }
             }
             const notFound = new WebResourceResponse();
@@ -304,5 +552,6 @@ struct Index {
     .backgroundColor('#15110E')
     .width('100%')
     .height('100%')
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 }

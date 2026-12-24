@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileText, Link2, Monitor, Share2 } from 'lucide-react';
 import { buildDesktopShareUrl, DuelSharePayload } from '@xiangqix/core';
 import { sendDesktopHandoff } from '@/adapters/backendApi';
+import { ensureNativeBridge } from '@/adapters/platformBridge';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { setLoginModalOpen, useAppStoreSelector } from '@/store/appStore';
 import { BottomSheetModal } from './ui';
@@ -115,7 +116,10 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
 
   if (!payload) return null;
 
-  const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  if (typeof window !== 'undefined') ensureNativeBridge();
+  const hasAppShareBridge = typeof window !== 'undefined' && typeof window.XiangqiNativeBridge?.shareText === 'function';
+  const canNativeShare =
+    hasAppShareBridge || (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
 
   return (
     <BottomSheetModal
@@ -258,13 +262,16 @@ export const DesktopHandoffModal: React.FC<DesktopHandoffModalProps> = ({
             <button
               type="button"
               onClick={() => {
-                navigator
-                  .share({
-                    title: payload.title,
-                    text: `${payload.title}（第 ${payload.currentPly}/${payload.movesIccs.length} 手）`,
-                    url: desktopUrl,
-                  })
-                  .catch(() => {});
+                const sharePayload = {
+                  title: payload.title,
+                  text: `${payload.title}（第 ${payload.currentPly}/${payload.movesIccs.length} 手）`,
+                  url: desktopUrl,
+                };
+                if (typeof window !== 'undefined' && window.XiangqiNativeBridge?.shareText) {
+                  void window.XiangqiNativeBridge.shareText(sharePayload);
+                  return;
+                }
+                navigator.share?.(sharePayload).catch(() => {});
               }}
               className="w-full min-h-[44px] rounded-xl text-xs font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             >

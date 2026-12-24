@@ -282,6 +282,17 @@ export async function readClipboardTextCrossPlatform(): Promise<string> {
     const res = await Taro.getClipboardData();
     return typeof res?.data === 'string' ? res.data : '';
   }
+  if (typeof window !== 'undefined') {
+    const w = window as unknown as {
+      XiangqiNativeBridge?: { readClipboardText?: () => Promise<string> };
+    };
+    if (w.XiangqiNativeBridge?.readClipboardText) {
+      const nativeText = await w.XiangqiNativeBridge.readClipboardText();
+      if (nativeText) {
+        return nativeText;
+      }
+    }
+  }
   if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
     return await navigator.clipboard.readText();
   }

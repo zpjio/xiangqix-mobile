@@ -1,7 +1,11 @@
 package com.xiangqix.app;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -9,6 +13,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
@@ -60,7 +67,7 @@ public class MainActivity extends BridgeActivity {
             ViewCompat.requestApplyInsets(content);
         }
 
-        // 挂载原生保存相册 JS 接口（与 platformBridge.ts ensureNativePhotoBridge 配合）
+        // 挂载原生桥接 JS 接口（与 platformBridge.ts ensureNativeBridge 配合）
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {
             webView.addJavascriptInterface(new XiangqiAndroidBridge(), "__xiangqiAndroidBridge");
@@ -87,7 +94,7 @@ public class MainActivity extends BridgeActivity {
         super.onDestroy();
     }
 
-    private void resolveJs(final String reqId, final boolean ok) {
+    private void resolveJsBool(final String reqId, final boolean ok) {
         if (reqId == null || !VALID_REQ_ID.matcher(reqId).matches()) {
             return;
         }
@@ -99,6 +106,44 @@ public class MainActivity extends BridgeActivity {
                 wv.evaluateJavascript(js, null);
             }
         });
+    }
+
+    private void resolveJsString(final String reqId, final String value) {
+        if (reqId == null || !VALID_REQ_ID.matcher(reqId).matches()) {
+            return;
+        }
+        final String js = "window.__xqNativeResolve && window.__xqNativeResolve("
+                + JSONObject.quote(reqId) + ", " + JSONObject.quote(value != null ? value : "") + ");";
+        runOnUiThread(() -> {
+            WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+            if (wv != null) {
+                wv.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private Vibrator getAppVibrator() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            return vm != null ? vm.getDefaultVibrator() : null;
+        }
+        return (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+    }
+
+    private void performHaptic(String style) {
+        try {
+            Vibrator vibrator = getAppVibrator();
+            if (vibrator == null || !vibrator.hasVibrator()) return;
+            long durationMs = "heavy".equals(style) ? 28L : ("medium".equals(style) ? 16L : 8L);
+            int amplitude = "heavy".equals(style) ? 220 : ("medium".equals(style) ? 140 : 80);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(durationMs, amplitude));
+            } else {
+                vibrator.vibrate(durationMs);
+            }
+        } catch (Exception ignored) {
+            // ignore vibrator unavailable errors
+        }
     }
 
     private boolean savePngToGallery(String rawBase64, String filename, String title) {
@@ -166,7 +211,85 @@ public class MainActivity extends BridgeActivity {
         public void saveImageBase64(final String reqId, final String base64, final String filename, final String title) {
             ioExecutor.execute(() -> {
                 boolean ok = savePngToGallery(base64, filename, title);
-                resolveJs(reqId, ok);
+                resolveJsBool(reqId, ok);
+            });
+        }
+
+        @JavascriptInterface
+        public void vibrate(final String style) {
+            runOnUiThread(() -> performHaptic(style));
+        }
+
+        @JavascriptInterface
+        public void readClipboardText(final String reqId) {
+            runOnUiThread(() -> {
+                String text = "";
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null && cm.hasPrimaryClip()) {
+                        ClipData clip = cm.getPrimaryClip();
+                        if (clip != null && clip.getItemCount() > 0) {
+                            CharSequence seq = clip.getItemAt(0).coerceToText(MainActivity.this);
+                            if (seq != null) {
+                                text = seq.toString();
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                    text = "";
+                }
+                resolveJsString(reqId, text);
+            });
+        }
+
+        @JavascriptInterface
+        public void openExternalUrl(final String targetUrl) {
+            if (targetUrl == null) return;
+            String lower = targetUrl.trim().toLowerCase();
+            if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
+                return;
+            }
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl.trim()));
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(intent);
+                } catch (Exception ignored) {
+                    // ignore if no browser handles the intent
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void shareText(final String reqId, final String title, final String text, final String url) {
+            runOnUiThread(() -> {
+                try {
+                    StringBuilder sb = new StringBuilder();
+                    if (text != null && !text.trim().isEmpty()) {
+                        sb.append(text.trim());
+                    } else if (title != null && !title.trim().isEmpty()) {
+                        sb.append(title.trim());
+                    }
+                    if (url != null && !url.trim().isEmpty()) {
+                        if (sb.length() > 0) sb.append("\n");
+                        sb.append(url.trim());
+                    }
+                    if (sb.length() == 0) {
+                        resolveJsBool(reqId, false);
+                        return;
+                    }
+                    Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                    sendIntent.setType("text/plain");
+                    if (title != null && !title.trim().isEmpty()) {
+                        sendIntent.putExtra(Intent.EXTRA_SUBJECT, title.trim());
+                    }
+                    sendIntent.putExtra(Intent.EXTRA_TEXT, sb.toString());
+                    Intent chooser = Intent.createChooser(sendIntent, title != null && !title.trim().isEmpty() ? title.trim() : "分享");
+                    startActivity(chooser);
+                    resolveJsBool(reqId, true);
+                } catch (Exception e) {
+                    resolveJsBool(reqId, false);
+                }
             });
         }
     }
