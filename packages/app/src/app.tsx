@@ -2,8 +2,6 @@ import './app.css';
 import { PropsWithChildren, useEffect } from 'react';
 import Taro, { useDidHide, useDidShow, useLaunch } from '@tarojs/taro';
 import { getTaroSystemSafeInsets, initTaroPlatformAdapter } from '@/adapters/taroAdapter';
-import { engineClient } from '@/adapters/engineClient';
-import { syncWeappSubscribeTemplatesFromServer } from '@/adapters/weappSubscribe';
 import { handleIncomingWeappQuery } from '@/adapters/weappIncomingQuery';
 import {
   attemptSilentWeappLogin,
@@ -17,6 +15,18 @@ import {
 } from '@/store/appStore';
 
 initTaroPlatformAdapter();
+
+function warmupEngineAsync() {
+  if (process.env.TARO_ENV === 'weapp') {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { engineClient } = require('@/adapters/engineClient') as typeof import('@/adapters/engineClient');
+    engineClient.warmup();
+    return;
+  }
+  void import('@/adapters/engineClient').then(({ engineClient }) => {
+    engineClient.warmup();
+  });
+}
 
 export default function App({ children }: PropsWithChildren) {
   useLaunch((options) => {
@@ -79,15 +89,17 @@ export default function App({ children }: PropsWithChildren) {
     setTimeout(() => {
       if (process.env.TARO_ENV === 'weapp') {
         void attemptSilentWeappLogin();
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { syncWeappSubscribeTemplatesFromServer } = require('@/adapters/weappSubscribe') as typeof import('@/adapters/weappSubscribe');
         void syncWeappSubscribeTemplatesFromServer();
       }
       if (isBoardLaunch) {
-        engineClient.warmup();
+        warmupEngineAsync();
       }
     }, 600);
     if (!isBoardLaunch) {
       setTimeout(() => {
-        engineClient.warmup();
+        warmupEngineAsync();
       }, 1800);
     }
   });
