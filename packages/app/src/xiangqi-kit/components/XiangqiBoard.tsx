@@ -76,10 +76,16 @@ function buildCornerBracketsPath(cx: number, cy: number, halfSize: number, arm: 
   ].join(' ');
 }
 
-const ImpactDustBurst: React.FC<{ camp: Camp; isCapture: boolean; effectId: number }> = ({
+const ImpactDustBurst: React.FC<{
+  camp: Camp;
+  isCapture: boolean;
+  effectId: number;
+  delayMs?: number;
+}> = ({
   camp,
   isCapture,
   effectId,
+  delayMs = 0,
 }) => {
   const count = isCapture ? 18 : 10;
   const particles = Array.from({ length: count }).map((_, idx) => {
@@ -115,7 +121,7 @@ const ImpactDustBurst: React.FC<{ camp: Camp; isCapture: boolean; effectId: numb
         '--rot': rot,
         '--dur': dur,
         '--scale': scale,
-        animationDelay: `${(idx % 4) * 12}ms`,
+        animationDelay: `${delayMs + (idx % 4) * 12}ms`,
       } as React.CSSProperties,
     };
   });
@@ -127,6 +133,7 @@ const ImpactDustBurst: React.FC<{ camp: Camp; isCapture: boolean; effectId: numb
       aria-hidden="true"
     >
       <span
+        style={{ '--impact-delay': `${delayMs}ms` } as React.CSSProperties}
         className={`absolute w-10 h-10 rounded-full border xq-animate-ring ${
           isCapture
             ? 'border-[#C8372D]/85 shadow-[0_0_10px_rgba(200,55,45,0.45)]'
@@ -342,6 +349,64 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
   const viewH = offsetY * 2 + STEP * 9;
   const pieceWidthPct = (PIECE_DIAMETER / VIEW_W) * 100;
   const pieceHeightPct = (PIECE_DIAMETER / viewH) * 100;
+
+  // 追踪上一帧棋子位置，吃子瞬间渲染被吃棋子的压盘退散残影
+  const prevPiecesRef = React.useRef<Piece[]>(pieces);
+  const lastMoveSig = lastMove
+    ? `${lastMove.from.row}-${lastMove.from.col}-${lastMove.to.row}-${lastMove.to.col}-${impactEffect?.id ?? ''}`
+    : '';
+  const capturedGhost = React.useMemo(() => {
+    if (!lastMove) return null;
+    const prevAtDest = getPieceAt(prevPiecesRef.current, lastMove.to.row, lastMove.to.col);
+    const currAtDest = getPieceAt(pieces, lastMove.to.row, lastMove.to.col);
+    if (prevAtDest && currAtDest && prevAtDest.id !== currAtDest.id) {
+      return { piece: prevAtDest, row: lastMove.to.row, col: lastMove.to.col, sig: lastMoveSig };
+    }
+    return null;
+  }, [lastMoveSig, pieces, lastMove]);
+
+  React.useEffect(() => {
+    prevPiecesRef.current = pieces;
+  }, [pieces]);
+
+  // 计算当前走子的真实物理滑行轨迹参数（距离自适应时长 + 吃子抬升重量差）
+  const glideMotion = React.useMemo(() => {
+    if (!lastMove) return null;
+    const dCol = lastMove.from.col - lastMove.to.col;
+    const dRow = lastMove.from.row - lastMove.to.row;
+    const gridDist = Math.hypot(dCol, dRow);
+    if (gridDist < 0.1) return null;
+    let tempoMult = 1.0;
+    let reduced = false;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('xq_move_tempo');
+        if (raw === 'immersive') tempoMult = 1.32;
+        else if (raw === 'fast') tempoMult = 0.48;
+      } catch {
+        // ignore
+      }
+      try {
+        reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+      } catch {
+        // ignore
+      }
+    }
+    const isCaptureMove = Boolean(impactEffect?.isCapture || capturedGhost);
+    const baseMs = Math.min(295, Math.max(175, 165 + gridDist * 20));
+    const durationMs = reduced ? 0 : Math.round((baseMs + (isCaptureMove ? 16 : 0)) * tempoMult);
+    const dxPct = ((dCol * STEP) / PIECE_DIAMETER) * 100;
+    const dyPct = ((dRow * STEP) / PIECE_DIAMETER) * 100;
+    return {
+      dxPct,
+      dyPct,
+      durationMs,
+      impactDelayMs: Math.max(0, durationMs - 26),
+      peakScale: isCaptureMove ? 1.17 : 1.12,
+      liftPx: isCaptureMove ? -10 : -7,
+      sig: lastMoveSig,
+    };
+  }, [lastMove, lastMoveSig, impactEffect?.isCapture, capturedGhost]);
 
   const renderFiducialMark = (row: number, col: number) => {
     const cx = OFFSET_X + col * STEP;
@@ -828,7 +893,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                       height: `${pieceHeightPct}%`,
                     }}
                     className={`absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center ${
-                      isSelected ? 'z-30' : 'z-10'
+                      isSelected || (isLastMoveDest && glideMotion) ? 'z-30' : 'z-10'
                     }`}
                   >
                     {isImpactHere && (
@@ -836,7 +901,27 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                         camp={impactEffect.camp}
                         isCapture={impactEffect.isCapture}
                         effectId={impactEffect.id}
+                        delayMs={isLastMoveDest && glideMotion ? glideMotion.impactDelayMs : 0}
                       />
+                    )}
+
+                    {capturedGhost && capturedGhost.row === row && capturedGhost.col === col && glideMotion && glideMotion.durationMs > 0 && (
+                      <div
+                        key={`ghost-${capturedGhost.sig}`}
+                        className="absolute inset-0 pointer-events-none flex items-center justify-center xq-animate-captured-vanish"
+                        style={{ '--fly-dur': `${glideMotion.durationMs}ms` } as React.CSSProperties}
+                        aria-hidden="true"
+                      >
+                        <XiangqiPiece
+                          piece={capturedGhost.piece}
+                          isSelected={false}
+                          isLastMove={false}
+                          isChecked={false}
+                          themeId={themeId}
+                          fontScheme={fontScheme}
+                          useTraditionalChar={useTraditionalChar}
+                        />
+                      </div>
                     )}
 
                     {!piece && (
@@ -869,9 +954,30 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
 
                     {piece && (
                       <div
-                        key={isImpactHere ? `piece-land-${impactEffect.id}` : piece.id}
+                        key={
+                          isLastMoveDest && glideMotion && glideMotion.durationMs > 0
+                            ? `piece-glide-${piece.id}-${glideMotion.sig}`
+                            : isImpactHere
+                            ? `piece-land-${impactEffect.id}`
+                            : piece.id
+                        }
+                        style={
+                          isLastMoveDest && glideMotion && glideMotion.durationMs > 0
+                            ? ({
+                                '--fly-dx': `${glideMotion.dxPct.toFixed(2)}%`,
+                                '--fly-dy': `${glideMotion.dyPct.toFixed(2)}%`,
+                                '--fly-dur': `${glideMotion.durationMs}ms`,
+                                '--fly-peak-scale': String(glideMotion.peakScale),
+                                '--fly-lift': `${glideMotion.liftPx}px`,
+                              } as React.CSSProperties)
+                            : undefined
+                        }
                         className={`relative w-full h-full flex items-center justify-center ${
-                          isImpactHere ? 'xq-animate-land' : ''
+                          isLastMoveDest && glideMotion && glideMotion.durationMs > 0
+                            ? 'xq-animate-glide'
+                            : isImpactHere
+                            ? 'xq-animate-land'
+                            : ''
                         }`}
                       >
                         <XiangqiPiece
@@ -910,7 +1016,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
             )}
           </div>
 
-          {/* 第三层：吃子 / 将军 / 绝杀 水墨朱印弹字特效覆层 */}
+          {/* 第三层：吃子 / 将军 / 绝杀 水墨朱印弹字覆层 */}
           {combatEffect && (
             <CombatSealOverlay
               effect={combatEffect}
