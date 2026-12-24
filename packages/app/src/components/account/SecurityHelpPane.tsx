@@ -19,6 +19,7 @@ import { detectPlatformEnvironment, openExternalUrlCrossPlatform } from '@/adapt
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { Button } from '../ui';
 import { OFFICIAL_WEBSITE_URL, WeappContactButton } from '../WeappContactButton';
+import { EngineStatusBadge } from '../EngineStatusBadge';
 
 export interface SecurityHelpPaneProps {
   session: AccountSessionState;
@@ -126,6 +127,7 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
   const [bindError, setBindError] = useState<string | null>(null);
   const [bindSuccess, setBindSuccess] = useState<string | null>(null);
   const [copiedDesktopUrl, setCopiedDesktopUrl] = useState(false);
+  const [showEngineDiagnostics, setShowEngineDiagnostics] = useState(false);
 
   const isNativeApp = detectPlatformEnvironment().isNativeApp;
   const effectiveRedeemUiEnabled = redeemUiEnabled && !isNativeApp;
@@ -542,6 +544,22 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
         style={{ borderColor: 'var(--xq-border-subtle)' }}
       >
         <WeappContactButton variant="row" />
+      </div>
+
+      {/* 本地引擎运行状态（默认折叠，置于页尾供诊断核验） */}
+      <div className="pt-1 flex flex-col gap-2">
+        <button
+          type="button"
+          onClick={() => setShowEngineDiagnostics((prev) => !prev)}
+          aria-expanded={showEngineDiagnostics}
+          className="w-full min-h-[44px] px-2 py-1 flex items-center justify-center gap-1 text-xs xq-text-muted hover:text-[var(--xq-text-secondary)] cursor-pointer transition-colors"
+        >
+          <span>{showEngineDiagnostics ? '收起本地引擎状态' : '本地引擎状态'}</span>
+          <ChevronRight
+            className={`w-3.5 h-3.5 shrink-0 transition-transform ${showEngineDiagnostics ? 'rotate-90' : ''}`}
+          />
+        </button>
+        {showEngineDiagnostics && <EngineStatusBadge variant="card" />}
       </div>
     </div>
   );
