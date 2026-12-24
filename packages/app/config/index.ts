@@ -177,6 +177,11 @@ export default defineConfig<'webpack5'>(async (merge) => {
         chunkFilename: 'css/[name].[contenthash].css',
       },
       postcss: {
+        // 项目基于 Tailwind 按 1px = 1pt 设计，关闭 Taro H5 默认 pxtransform（否则在无运行时 html font-size 缩放脚本时会被按 16/20 = 0.8x 全局缩小）
+        pxtransform: {
+          enable: false,
+          config: {},
+        },
         autoprefixer: {
           enable: true,
           config: {},

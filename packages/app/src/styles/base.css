@@ -255,7 +255,7 @@
   background-color: var(--xq-bg-surface) !important;
   color: var(--xq-text-muted) !important;
   border: 1px solid var(--xq-border-subtle) !important;
-  opacity: 0.48 !important;
+  opacity: 0.62 !important;
   box-shadow: none !important;
   cursor: not-allowed !important;
   pointer-events: none !important;

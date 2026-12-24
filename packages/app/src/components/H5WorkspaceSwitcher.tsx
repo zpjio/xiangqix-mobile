@@ -77,7 +77,11 @@ interface TabActivityBoundaryProps {
 }
 
 const TabActivityBoundary: React.FC<TabActivityBoundaryProps> = ({ active, children }) => (
-  <div style={{ display: active ? 'block' : 'none' }} aria-hidden={!active}>
+  <div
+    className="flex-1 min-h-0 flex flex-col"
+    style={{ display: active ? 'flex' : 'none' }}
+    aria-hidden={!active}
+  >
     {children}
   </div>
 );

@@ -162,10 +162,17 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
             const tip1Y = y2 - headLen * Math.sin(angle - Math.PI / 6);
             const tip2X = x2 - headLen * Math.cos(angle + Math.PI / 6);
             const tip2Y = y2 - headLen * Math.sin(angle + Math.PI / 6);
-            const pillW = arrow.label ? Math.max(46, arrow.label.length * 19 + 18) : 0;
-            const pillH = 26;
+            const hasTargetPiece = Boolean(board[coords.toRow]?.[coords.toCol]);
+            const pillW = arrow.label
+              ? hasTargetPiece
+                ? Math.max(32, arrow.label.length * 17 + 14)
+                : Math.max(46, arrow.label.length * 19 + 18)
+              : 0;
+            const pillH = hasTargetPiece ? 24 : 26;
+            const badgeCx = hasTargetPiece ? x2 + BOARD_PIECE_DIAMETER * 0.34 : x2;
+            const badgeCy = hasTargetPiece ? y2 - BOARD_PIECE_DIAMETER * 0.34 : y2;
             return (
-              <g key={`arrow-${idx}-${arrow.iccs}`} opacity={arrow.dashed ? 0.82 : 0.94}>
+              <g key={`arrow-${idx}-${arrow.iccs}`} opacity={arrow.dashed ? 0.88 : 0.94}>
                 <line
                   x1={x1}
                   y1={y1}
@@ -191,20 +198,22 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
                 {arrow.label && (
                   <g>
                     <rect
-                      x={x2 - pillW / 2}
-                      y={y2 - pillH / 2}
+                      x={badgeCx - pillW / 2}
+                      y={badgeCy - pillH / 2}
                       width={pillW}
                       height={pillH}
                       rx={pillH / 2}
                       fill={arrow.color}
+                      stroke={hasTargetPiece ? '#15110E' : undefined}
+                      strokeWidth={hasTargetPiece ? 2 : undefined}
                     />
                     <text
-                      x={x2}
-                      y={y2 + 1}
+                      x={badgeCx}
+                      y={badgeCy + 1}
                       textAnchor="middle"
                       dominantBaseline="central"
                       fill="#FFFFFF"
-                      fontSize={18}
+                      fontSize={hasTargetPiece ? 16 : 18}
                       fontWeight={700}
                     >
                       {arrow.label}
