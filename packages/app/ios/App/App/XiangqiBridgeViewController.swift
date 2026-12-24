@@ -49,6 +49,8 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
     private let darkBg = UIColor(red: 21.0 / 255.0, green: 17.0 / 255.0, blue: 14.0 / 255.0, alpha: 1.0)
     private var handlersRegistered = false
     private let speechSynthesizer = AVSpeechSynthesizer()
+    private weak var activeUtterance: AVSpeechUtterance?
+    private var audioInterruptionObserver: NSObjectProtocol?
     private var prefersLightStatusBarContent = true
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -67,6 +69,7 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         webView?.backgroundColor = darkBg
         webView?.scrollView.backgroundColor = darkBg
         configureAudioSessionForBackgroundMix()
+        observeAudioSessionInterruptions()
         speechSynthesizer.delegate = self
         registerBridgeHandlersIfNeeded()
     }
@@ -78,6 +81,24 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
             try session.setActive(true, options: [])
         } catch {
             // ignore audio session configuration failures on simulator or restricted states
+        }
+    }
+
+    private func observeAudioSessionInterruptions() {
+        guard audioInterruptionObserver == nil else { return }
+        audioInterruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] notification in
+            guard let self = self,
+                  let typeRaw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: typeRaw) else {
+                return
+            }
+            if type == .ended {
+                self.configureAudioSessionForBackgroundMix()
+            }
         }
     }
 
@@ -94,6 +115,10 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
     }
 
     deinit {
+        if let observer = audioInterruptionObserver {
+            NotificationCenter.default.removeObserver(observer)
+            audioInterruptionObserver = nil
+        }
         DispatchQueue.main.async {
             UIApplication.shared.isIdleTimerDisabled = false
         }
@@ -270,6 +295,7 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         if (body["stop"] as? Bool) == true {
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
+                self.activeUtterance = nil
                 if self.speechSynthesizer.isSpeaking || self.speechSynthesizer.isPaused {
                     self.speechSynthesizer.stopSpeaking(at: .immediate)
                 }
@@ -285,13 +311,14 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
 
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            if interrupt && self.speechSynthesizer.isSpeaking {
-                self.speechSynthesizer.stopSpeaking(at: .immediate)
-            }
             let utterance = AVSpeechUtterance(string: text)
             utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
             utterance.rate = 0.52
             utterance.pitchMultiplier = 1.02
+            self.activeUtterance = utterance
+            if interrupt && self.speechSynthesizer.isSpeaking {
+                self.speechSynthesizer.stopSpeaking(at: .immediate)
+            }
             self.speechSynthesizer.speak(utterance)
         }
     }
@@ -304,15 +331,15 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        if !synthesizer.isSpeaking {
-            notifyNativeSpeechDone()
-        }
+        guard utterance === activeUtterance else { return }
+        activeUtterance = nil
+        notifyNativeSpeechDone()
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        if !synthesizer.isSpeaking {
-            notifyNativeSpeechDone()
-        }
+        guard utterance === activeUtterance else { return }
+        activeUtterance = nil
+        notifyNativeSpeechDone()
     }
 
     private func parseHexColor(_ hex: String) -> UIColor? {
