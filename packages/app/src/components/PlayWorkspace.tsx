@@ -1,5 +1,6 @@
 import { handleRecordRecentGame, MIN_RECENT_ARCHIVE_PLIES, setLoginModalOpen, useAppStoreSelector } from '@/store/appStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Taro from '@tarojs/taro';
 import {
   Activity,
   AlertTriangle,
@@ -73,6 +74,7 @@ import {
   playWoodClackSound,
   speakCustomPhrase,
   speakXiangqiMove,
+  stopSpeech,
   triggerHapticFeedback,
   waitForSpeechIdle,
 } from '@/adapters/soundEffects';
@@ -1944,6 +1946,57 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       clearInterval(interval);
     };
   }, [prefs.clockPreset, prefs.soundEnabled, clockRunning, clockPaused, endState, setupSheetOpen, sandboxBranch, currentPosition.turn]);
+
+  // 切后台/锁屏时自动止音并挂起本地计时棋钟，防止接电话或切回微信导致后台时间跳变直接超时判负
+  const autoPausedByBgRef = useRef(false);
+  const bgClockStateRef = useRef({
+    hasClock: prefs.clockPreset !== 'none',
+    clockRunning,
+    clockPaused,
+    hasEnded: Boolean(endState),
+  });
+  bgClockStateRef.current = {
+    hasClock: prefs.clockPreset !== 'none',
+    clockRunning,
+    clockPaused,
+    hasEnded: Boolean(endState),
+  };
+
+  useEffect(() => {
+    const handleEnterBackground = () => {
+      stopSpeech();
+      const s = bgClockStateRef.current;
+      if (s.hasClock && s.clockRunning && !s.clockPaused && !s.hasEnded) {
+        autoPausedByBgRef.current = true;
+        setClockPaused(true);
+      }
+    };
+    const handleEnterForeground = () => {
+      if (autoPausedByBgRef.current) {
+        autoPausedByBgRef.current = false;
+        showWeappToast('切出后台已自动暂停棋钟，点击继续', 2200);
+      }
+    };
+    const onVisibilityChange = () => {
+      if (typeof document === 'undefined') return;
+      if (document.hidden) handleEnterBackground();
+      else handleEnterForeground();
+    };
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+    const hasAppHide = typeof Taro.onAppHide === 'function';
+    const hasAppShow = typeof Taro.onAppShow === 'function';
+    if (hasAppHide) Taro.onAppHide(handleEnterBackground);
+    if (hasAppShow) Taro.onAppShow(handleEnterForeground);
+    return () => {
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+      if (hasAppHide && typeof Taro.offAppHide === 'function') Taro.offAppHide(handleEnterBackground);
+      if (hasAppShow && typeof Taro.offAppShow === 'function') Taro.offAppShow(handleEnterForeground);
+    };
+  }, []);
 
   // 实时本地引擎分析（顺便为白话教练提供局面胜率波动 deltaCp）
   const coachPersonaRef = useRef(prefs.coachPersona);

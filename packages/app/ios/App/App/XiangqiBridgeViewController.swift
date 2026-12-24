@@ -64,8 +64,19 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         webView?.isOpaque = false
         webView?.backgroundColor = darkBg
         webView?.scrollView.backgroundColor = darkBg
+        configureAudioSessionForBackgroundMix()
         speechSynthesizer.delegate = self
         registerBridgeHandlersIfNeeded()
+    }
+
+    private func configureAudioSessionForBackgroundMix() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true, options: [])
+        } catch {
+            // ignore audio session configuration failures on simulator or restricted states
+        }
     }
 
     private func registerBridgeHandlersIfNeeded() {
@@ -246,8 +257,19 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
     }
 
     private func handleSpeak(_ rawBody: Any) {
-        guard let body = rawBody as? [String: Any],
-              let rawText = body["text"] as? String else {
+        guard let body = rawBody as? [String: Any] else {
+            return
+        }
+        if (body["stop"] as? Bool) == true {
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                if self.speechSynthesizer.isSpeaking || self.speechSynthesizer.isPaused {
+                    self.speechSynthesizer.stopSpeaking(at: .immediate)
+                }
+            }
+            return
+        }
+        guard let rawText = body["text"] as? String else {
             return
         }
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)

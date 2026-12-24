@@ -473,6 +473,7 @@ export function stopSpeech() {
       // ignore
     }
   }
+  stopNativeBridgeSpeech();
   const synth = getSpeechSynthesisSafe();
   if (synth && (synth.speaking || synth.pending || synth.paused)) {
     try {
@@ -603,6 +604,29 @@ export function unlockAudioContext() {
 
 let pendingVoiceTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingVoicePriority: VoiceEventPriority = 1;
+
+function stopNativeBridgeSpeech(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const w = window as unknown as {
+      __xiangqiAndroidBridge?: { stopSpeak?: () => void };
+      webkit?: {
+        messageHandlers?: {
+          xiangqiSpeak?: { postMessage?: (payload: { stop: boolean }) => void };
+        };
+      };
+    };
+    if (typeof w.__xiangqiAndroidBridge?.stopSpeak === 'function') {
+      w.__xiangqiAndroidBridge.stopSpeak();
+      return;
+    }
+    if (typeof w.webkit?.messageHandlers?.xiangqiSpeak?.postMessage === 'function') {
+      w.webkit.messageHandlers.xiangqiSpeak.postMessage({ stop: true });
+    }
+  } catch {
+    // ignore native bridge stop errors
+  }
+}
 
 function speakViaNativeBridge(text: string, interrupt: boolean): boolean {
   if (typeof window === 'undefined') return false;

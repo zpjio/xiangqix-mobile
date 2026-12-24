@@ -252,6 +252,17 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    private void stopChineseSpeech() {
+        pendingTtsText = null;
+        if (textToSpeech != null) {
+            try {
+                textToSpeech.stop();
+            } catch (Exception ignored) {
+                // ignore TTS stop errors
+            }
+        }
+    }
+
     private void speakChineseText(final String text, final boolean interrupt) {
         if (text == null || text.trim().isEmpty()) return;
         final String clean = text.trim();
@@ -322,6 +333,11 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void speakText(final String text, final boolean interrupt) {
             runOnUiThread(() -> speakChineseText(text, interrupt));
+        }
+
+        @JavascriptInterface
+        public void stopSpeak() {
+            runOnUiThread(MainActivity.this::stopChineseSpeech);
         }
 
         @JavascriptInterface
