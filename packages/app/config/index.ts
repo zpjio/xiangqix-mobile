@@ -40,6 +40,10 @@ export default defineConfig<'webpack5'>(async (merge) => {
       'process.env.TARO_APP_DESKTOP_DEEP_LINK_SCHEME': JSON.stringify(
         process.env.TARO_APP_DESKTOP_DEEP_LINK_SCHEME || 'xiangqix-desktop'
       ),
+      // 工信部 App 备案号（备案名称「象棋X练棋」），在「隐私合规与备案信息」卡片常驻展示
+      'process.env.TARO_APP_ICP_FILING_NO': JSON.stringify(
+        process.env.TARO_APP_ICP_FILING_NO || '津ICP备2026018515号-4A'
+      ),
       'process.env.TARO_APP_WX_TMPL_DAILY_TRAIN': JSON.stringify(
         process.env.TARO_APP_WX_TMPL_DAILY_TRAIN || ''
       ),
