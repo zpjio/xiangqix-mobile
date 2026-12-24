@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 象棋X 移动端静态防回归守卫（10 项硬规则）：
+ * 象棋X 移动端静态防回归守卫（12 项硬规则）：
  * 1. 禁止微信小程序 WXSS 不兼容的 Tailwind divide-x / divide-y 类名；
  * 2. 禁止低于 12px 的微小字号（text-[8px] ~ text-[11.9px]）；
  * 3. 禁止在弹层/抽屉中硬编码 z-50 / z-[60] / z-[70]（须使用 --xq-z-* 语义令牌）；
@@ -10,7 +10,9 @@
  * 7. 禁止对自定义 xq-* 类名拼接 Tailwind 透明度修饰符（如 xq-border/60，暗色模式会回退刺眼亮线）；
  * 8. 禁止使用微信小程序 WXSS 不兼容的 Tailwind space-x / space-y 类名（须改用 flex + gap）。
  * 9. 禁止从 lucide-react 导入未在 lucideWeappShim.tsx 中导出或缺少 ICON_NODES 定义的图标。
- * 10. 禁止直接在 <form> 标签上使用 flex / grid / gap-*（微信小程序原生 <form> 不生效 flex/gap，须在内部包一层 <div>）。
+ * 10. 禁止直接在 <form> 标签上使用 flex / grid / gap-*（微信小程序原生 <form> 不生效 flex/gap，须在内部包一层 <div>）；
+ * 11. 禁止在共享样式中使用 :has() 选择器（微信小程序 WXSS 解析失败会引发白屏）；
+ * 12. 禁止在 DeleteAccountModal / DeviceLimitPanel 中仅用 weapp 判断隐藏会员/Pro 文案而遗漏原生 App（isNativeApp）。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -207,6 +209,26 @@ function walkStylesForWeappUnsupportedSelectors(dir) {
   }
 }
 walkStylesForWeappUnsupportedSelectors(path.join(APP_SRC, 'styles'));
+
+// 规则 12：native-store-compliance（原生 iOS/Android/鸿蒙审核与微信小程序共用无站外会员/Pro 引导约束）
+const NATIVE_STORE_GUARD_FILES = [
+  'components/DeleteAccountModal.tsx',
+  'components/DeviceLimitPanel.tsx',
+];
+for (const relSub of NATIVE_STORE_GUARD_FILES) {
+  const full = path.join(APP_SRC, relSub);
+  if (!fs.existsSync(full)) continue;
+  const content = fs.readFileSync(full, 'utf8');
+  const rel = path.relative(process.cwd(), full);
+  const lines = content.split(/\r?\n/);
+  lines.forEach((line, idx) => {
+    if (line.includes("process.env.TARO_ENV === 'weapp'") && !line.includes('isNativeApp')) {
+      violations.push(
+        `${rel}:${idx + 1} [native-store-compliance] 仅对 weapp 隐藏会员/Pro 提示而遗漏原生 App，请补充 || detectPlatformEnvironment().isNativeApp`
+      );
+    }
+  });
+}
 
 if (violations.length > 0) {
   console.error(`\n[guard:mobile] 检测到 ${violations.length} 处移动端规范违规：\n`);
