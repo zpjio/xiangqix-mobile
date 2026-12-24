@@ -61,6 +61,21 @@ const closeLoginModal = () => setLoginModalOpen(false);
 const openSettingsModal = () => setSettingsOpen(true);
 const closeHandoffModal = () => setHandoffPayload(null);
 
+const handleNativePrivacyAgreed = () => {
+  if (process.env.TARO_ENV === 'weapp') return;
+  void import('@/adapters/engineClient')
+    .then(({ engineClient }) => {
+      engineClient.retryNnueLoad();
+    })
+    .catch(() => {});
+  void import('@/adapters/cloudTrainingCatalog')
+    .then(({ refreshCloudTrainingCatalog, refreshCloudArchiveGames }) => {
+      void refreshCloudTrainingCatalog(true);
+      void refreshCloudArchiveGames(true);
+    })
+    .catch(() => {});
+};
+
 const handleContextualLoginSuccess = (
   payload: Parameters<typeof handleLoginSuccess>[0]
 ) => {
@@ -193,7 +208,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
         )}
 
         {process.env.TARO_ENV !== 'weapp' && shouldRequireNativePrivacyConsent() && !hasNativePrivacyConsent() && (
-          <NativePrivacyConsentModal />
+          <NativePrivacyConsentModal onAgreed={handleNativePrivacyAgreed} />
         )}
       </Suspense>
 
