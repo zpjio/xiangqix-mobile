@@ -17,6 +17,7 @@ import {
   fetchCloudContentPacks,
   fetchCloudTrainingPuzzles,
 } from './backendApi';
+import { canUseNativeNetwork } from './platformBridge';
 
 const CLOUD_CATALOG_STORAGE_KEY = 'xiangqix_cloud_training_catalog_v1';
 const REFRESH_MIN_INTERVAL_MS = 60_000;
@@ -233,6 +234,7 @@ function notifyCatalogListeners(): void {
 }
 
 export async function refreshCloudTrainingCatalog(force = false): Promise<boolean> {
+  if (!canUseNativeNetwork()) return false;
   const now = Date.now();
   if (!force && now - lastRefreshAttemptAt < REFRESH_MIN_INTERVAL_MS) {
     return false;
@@ -352,6 +354,7 @@ export function getMergedClassicArchiveGames(): CloudArchiveGameItem[] {
 }
 
 export async function refreshCloudArchiveGames(force = false): Promise<boolean> {
+  if (!canUseNativeNetwork()) return false;
   const now = Date.now();
   if (!force && now - lastArchiveRefreshAt < REFRESH_MIN_INTERVAL_MS) {
     return false;

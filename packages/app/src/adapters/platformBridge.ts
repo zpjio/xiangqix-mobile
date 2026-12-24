@@ -663,3 +663,14 @@ export function shouldRequireNativePrivacyConsent(): boolean {
   // 鸿蒙端已在 ArkTS 原生入口 Index.ets 挂载 <Web> 前完成首启隐私同意拦截，避免二次弹窗
   return env.nativeOs === 'android' || env.nativeOs === 'ios';
 }
+
+/**
+ * 原生壳联网守卫：
+ * - 小程序 / H5 Web / 鸿蒙（已在 ArkTS 原生入口拦截）默认允许；
+ * - Android / iOS 原生壳在用户点击「同意并继续使用」前禁止静默联网。
+ */
+export function canUseNativeNetwork(): boolean {
+  if (process.env.TARO_ENV === 'weapp') return true;
+  if (!shouldRequireNativePrivacyConsent()) return true;
+  return hasNativePrivacyConsent();
+}
