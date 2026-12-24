@@ -115,6 +115,7 @@ export default defineConfig<'webpack5'>(async (merge) => {
               { from: 'src/board-skins/atlases/', to: 'dist/h5/atlases/' },
               { from: 'src/assets/audio/jiangjun.m4a', to: 'dist/h5/assets/audio/jiangjun.m4a' },
               { from: 'src/assets/audio/juesha.m4a', to: 'dist/h5/assets/audio/juesha.m4a' },
+              { from: 'src/assets/audio/chizi.m4a', to: 'dist/h5/assets/audio/chizi.m4a' },
             ]
           : []),
       ],

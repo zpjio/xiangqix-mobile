@@ -65,14 +65,22 @@ export function playWoodClackSound(
   if (process.env.TARO_ENV === 'weapp') {
     const clipKey =
       options.isCheck || options.isMate ? 'clack_check' : options.isCapture ? 'clack_capture' : 'clack_normal';
+    const isPriorityClack = clipKey === 'clack_capture' || clipKey === 'clack_check';
     const weappDelayMs = Math.max(0, options.delayMs ?? getTouchdownDelayMs());
-    if (pendingWeappClackTimer !== null) {
-      clearTimeout(pendingWeappClackTimer);
-      pendingWeappClackTimer = null;
-    }
     if (weappDelayMs <= 0 || typeof setTimeout === 'undefined') {
       playWeappClip(clipKey);
       return;
+    }
+    // 吃子 / 将军落木声独立排程，避免对手快回或连点时被普通走子的 pendingWeappClackTimer 误取消吞音
+    if (isPriorityClack) {
+      setTimeout(() => {
+        playWeappClip(clipKey);
+      }, weappDelayMs);
+      return;
+    }
+    if (pendingWeappClackTimer !== null) {
+      clearTimeout(pendingWeappClackTimer);
+      pendingWeappClackTimer = null;
     }
     pendingWeappClackTimer = setTimeout(() => {
       pendingWeappClackTimer = null;

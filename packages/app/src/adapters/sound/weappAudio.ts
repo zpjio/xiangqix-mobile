@@ -12,11 +12,12 @@ const LOCAL_WEAPP_SFX: Record<string, string> = {
   // 其余 80 段不会命中 notationToAudioClips，纯属主包死重量（约 168KB）。
   juesha: '/assets/audio/juesha.m4a',
   jiangjun: '/assets/audio/jiangjun.m4a',
+  chizi: '/assets/audio/chizi.m4a',
 };
 
 const WEAPP_AUDIO_BASE = (process.env.TARO_APP_AUDIO_BASE_URL || '').replace(/\/+$/, '');
-// 语音就绪只要求将军/绝杀两段（完整着法字音包已从包内移除）。
-export const WEAPP_VOICE_READY_KEYS = ['jiangjun', 'juesha'] as const;
+// 语音就绪要求将军/绝杀/吃子三段事件提示音（完整着法字音包已从包内移除）。
+export const WEAPP_VOICE_READY_KEYS = ['jiangjun', 'juesha', 'chizi'] as const;
 const WEAPP_PRELOAD_SFX_KEYS = ['clack_normal', 'clack_capture', 'clack_check', 'clack_invalid'] as const;
 
 // 微信小程序原生 InnerAudioContext 坑点：
@@ -45,7 +46,7 @@ function resolveWeappClipSrc(clipKey: string): string {
 }
 
 function getPoolSizeForClip(clipKey: string): number {
-  return clipKey === 'clack_normal' ? 2 : 1;
+  return clipKey === 'clack_normal' || clipKey === 'clack_capture' ? 2 : 1;
 }
 
 // 语音包是否完整只取决于打包进包内的资源表，模块加载时算一次即可，
@@ -367,6 +368,8 @@ function startWeappVoiceSequence(): void {
         ? Math.round(measured * 1000) + 90
         : key === 'juesha' || key === 'jiangjun'
         ? 950
+        : key === 'chizi'
+        ? 520
         : key.includes('_')
         ? 680
         : 460;

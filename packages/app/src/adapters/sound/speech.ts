@@ -485,13 +485,14 @@ export function stopSpeech() {
   notifySpeechIdleIfReady();
 }
 
-const H5_VOICE_CLIP_URLS: Record<'jiangjun' | 'juesha', string> = {
+const H5_VOICE_CLIP_URLS: Record<'jiangjun' | 'juesha' | 'chizi', string> = {
   jiangjun: '/assets/audio/jiangjun.m4a',
   juesha: '/assets/audio/juesha.m4a',
+  chizi: '/assets/audio/chizi.m4a',
 };
-const h5VoiceAudioCache = new Map<'jiangjun' | 'juesha', HTMLAudioElement>();
+const h5VoiceAudioCache = new Map<'jiangjun' | 'juesha' | 'chizi', HTMLAudioElement>();
 
-function playH5BundledVoiceClip(key: 'jiangjun' | 'juesha'): boolean {
+function playH5BundledVoiceClip(key: 'jiangjun' | 'juesha' | 'chizi'): boolean {
   if (process.env.TARO_ENV === 'weapp' || typeof Audio === 'undefined') return false;
   try {
     let el = h5VoiceAudioCache.get(key);
@@ -722,11 +723,15 @@ export function speakXiangqiMove(
     pendingVoiceTimer = null;
     pendingVoicePriority = 1;
 
-    // 1. 绝杀 / 将军优先尝试离线精品短音频（零延迟、音色统一）
-    if (options.isMate || options.isCheck) {
-      const clipKey: 'jiangjun' | 'juesha' = options.isMate ? 'juesha' : 'jiangjun';
+    // 1. 绝杀 / 将军 / 事件模式吃子优先尝试离线精品短音频（零延迟、音色统一）
+    if (options.isMate || options.isCheck || (options.isCapture && mode !== 'full')) {
+      const clipKey: 'jiangjun' | 'juesha' | 'chizi' = options.isMate
+        ? 'juesha'
+        : options.isCheck
+        ? 'jiangjun'
+        : 'chizi';
       if (playH5BundledVoiceClip(clipKey)) {
-        markExternalSpeechBusy(920);
+        markExternalSpeechBusy(clipKey === 'chizi' ? 520 : 920);
         return;
       }
     }
