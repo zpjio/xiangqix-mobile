@@ -18,3 +18,6 @@ packages/app/android/app/build/
 packages/app/android/.gradle/
 packages/app/android/local.properties
 packages/app/ios/App/App/public/
+# 构建副产物 / 工具临时文件（不纳入版本管理）
+packages/app/src/workers/xiangqiEngine.js
+packages/app/minitest/
