@@ -160,8 +160,14 @@ struct Index {
       const text = data.getPrimaryText() ?? '';
       this.resolveJsString(reqId, text);
     } catch {
-      // 鸿蒙 NEXT 未申请受限 READ_PASTEBOARD 时优雅返回空串，交由前端提示手动粘贴
-      this.resolveJsString(reqId, '');
+      // 鸿蒙 NEXT 未申请受限 READ_PASTEBOARD 时返回 null，交由前端提示长按手动粘贴
+      if (VALID_REQ_ID.test(reqId)) {
+        try {
+          this.controller.runJavaScript(`window.__xqNativeResolve && window.__xqNativeResolve('${reqId}', null);`);
+        } catch {
+          // ignore
+        }
+      }
     }
   }
 

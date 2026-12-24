@@ -374,6 +374,14 @@ export function stopSpeech() {
     retainedUtterances.delete(activeUtterance);
     activeUtterance = null;
   }
+  for (const el of h5VoiceAudioCache.values()) {
+    try {
+      el.pause();
+      el.currentTime = 0;
+    } catch {
+      // ignore
+    }
+  }
   const synth = getSpeechSynthesisSafe();
   if (synth && (synth.speaking || synth.pending || synth.paused)) {
     try {
@@ -391,7 +399,7 @@ const H5_VOICE_CLIP_URLS: Record<'jiangjun' | 'juesha', string> = {
 const h5VoiceAudioCache = new Map<'jiangjun' | 'juesha', HTMLAudioElement>();
 
 function playH5BundledVoiceClip(key: 'jiangjun' | 'juesha'): boolean {
-  if (typeof Audio === 'undefined') return false;
+  if (process.env.TARO_ENV === 'weapp' || typeof Audio === 'undefined') return false;
   try {
     let el = h5VoiceAudioCache.get(key);
     if (!el) {

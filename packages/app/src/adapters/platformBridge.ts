@@ -61,7 +61,7 @@ declare global {
         title?: string;
       }) => Promise<boolean> | boolean;
       vibrate?: (style: 'light' | 'medium' | 'heavy' | string) => void;
-      readClipboardText?: () => Promise<string>;
+      readClipboardText?: () => Promise<string | null>;
       openExternalUrl?: (url: string) => boolean;
       shareText?: (payload: {
         title?: string;
@@ -142,7 +142,7 @@ function isSafeHttpUrl(raw: string): boolean {
  * 的全部原生能力至 window.XiangqiNativeBridge（相册保存、触觉反馈、剪贴板读取、外链打开、系统分享、鸿蒙文件缓存）。
  */
 export function ensureNativeBridge(): void {
-  if (typeof window === 'undefined') return;
+  if (process.env.TARO_ENV === 'weapp' || typeof window === 'undefined') return;
 
   const iosHandlers = window.webkit?.messageHandlers;
   const androidBridge = window.__xiangqiAndroidBridge;
@@ -211,7 +211,7 @@ export function ensureNativeBridge(): void {
   if (!next.readClipboardText) {
     if (iosHandlers?.xiangqiReadClipboard || androidBridge?.readClipboardText || ohosBridge?.readClipboardText) {
       next.readClipboardText = () =>
-        dispatchNativeRequest<string>('clip', 4000, '', (reqId) => {
+        dispatchNativeRequest<string | null>('clip', 4000, null, (reqId) => {
           if (iosHandlers?.xiangqiReadClipboard) {
             iosHandlers.xiangqiReadClipboard.postMessage({ reqId });
           } else if (androidBridge?.readClipboardText) {
@@ -219,7 +219,7 @@ export function ensureNativeBridge(): void {
           } else if (ohosBridge?.readClipboardText) {
             ohosBridge.readClipboardText(reqId);
           }
-        }).then((v) => (typeof v === 'string' ? v : ''));
+        }).then((v) => (typeof v === 'string' ? v : null));
     }
   }
 
@@ -290,12 +290,14 @@ export function ensureNativeBridge(): void {
 /** 保持旧导出名兼容 */
 export const ensureNativePhotoBridge = ensureNativeBridge;
 
-if (typeof window !== 'undefined') {
+if (process.env.TARO_ENV !== 'weapp' && typeof window !== 'undefined') {
   ensureNativeBridge();
 }
 
 export function openExternalUrlCrossPlatform(targetUrl: string): boolean {
-  if (typeof window === 'undefined' || !isSafeHttpUrl(targetUrl)) return false;
+  if (process.env.TARO_ENV === 'weapp' || typeof window === 'undefined' || !isSafeHttpUrl(targetUrl)) {
+    return false;
+  }
   ensureNativeBridge();
   const clean = targetUrl.trim();
   if (window.XiangqiNativeBridge?.openExternalUrl?.(clean)) {

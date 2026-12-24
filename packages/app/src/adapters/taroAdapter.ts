@@ -282,13 +282,13 @@ export async function readClipboardTextCrossPlatform(): Promise<string> {
     const res = await Taro.getClipboardData();
     return typeof res?.data === 'string' ? res.data : '';
   }
-  if (typeof window !== 'undefined') {
+  if (process.env.TARO_ENV !== 'weapp' && typeof window !== 'undefined') {
     const w = window as unknown as {
-      XiangqiNativeBridge?: { readClipboardText?: () => Promise<string> };
+      XiangqiNativeBridge?: { readClipboardText?: () => Promise<string | null> };
     };
     if (w.XiangqiNativeBridge?.readClipboardText) {
       const nativeText = await w.XiangqiNativeBridge.readClipboardText();
-      if (nativeText) {
+      if (typeof nativeText === 'string') {
         return nativeText;
       }
     }
