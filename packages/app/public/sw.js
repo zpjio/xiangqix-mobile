@@ -1,10 +1,9 @@
-const CACHE_NAME = 'xiangqix-pwa-v1';
+const CACHE_NAME = 'xiangqix-pwa-v2';
 const PRESERVED_CACHES = new Set([CACHE_NAME, 'xiangqix-nnue-v1']);
 const APP_SHELL_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/icon.svg',
   '/apple-touch-icon.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
