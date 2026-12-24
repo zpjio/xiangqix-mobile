@@ -48,14 +48,15 @@ import {
 } from '@/store/appStore';
 import { detectPlatformEnvironment } from '@/adapters/platformBridge';
 import { setMineTabActive, useNavUiState } from '@/store/navUiStore';
-import { ChallengeWorkspace } from './ChallengeWorkspace';
 import { TabPageShell } from './TabPageShell';
 
+const loadChallengeWorkspace = () => import('./ChallengeWorkspace').then((m) => ({ default: m.ChallengeWorkspace }));
 const loadPlayWorkspace = () => import('./PlayWorkspace').then((m) => ({ default: m.PlayWorkspace }));
 const loadOpeningWorkspace = () => import('./OpeningWorkspace').then((m) => ({ default: m.OpeningWorkspace }));
 const loadStudioWorkspace = () => import('./StudioWorkspace').then((m) => ({ default: m.StudioWorkspace }));
 const loadMineWorkspace = () => import('./MineWorkspace').then((m) => ({ default: m.MineWorkspace }));
 
+const LazyChallengeWorkspace = lazy(loadChallengeWorkspace);
 const LazyPlayWorkspace = lazy(loadPlayWorkspace);
 const LazyOpeningWorkspace = lazy(loadOpeningWorkspace);
 const LazyStudioWorkspace = lazy(loadStudioWorkspace);
@@ -201,6 +202,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
   }, []);
 
   const handlePrefetchTab = useCallback((tab: MobileTab) => {
+    if (tab === 'challenge') void loadChallengeWorkspace();
     if (tab === 'play') void loadPlayWorkspace();
     if (tab === 'opening') void loadOpeningWorkspace();
     if (tab === 'studio') void loadStudioWorkspace();
@@ -209,26 +211,28 @@ export const H5WorkspaceSwitcher: React.FC = () => {
   return (
     <TabPageShell onPrefetchTab={handlePrefetchTab}>
       <TabActivityBoundary active={store.activeTab === 'challenge' && !navUi.mineTabActive}>
-        <ChallengeWorkspace
-          prefs={store.prefs}
-          progress={store.progress}
-          quickShortcut={store.challengeShortcut}
-          onConsumeQuickShortcut={handleConsumeChallengeShortcut}
-          onReviewMistakeOutcome={handleReviewMistakeOutcome}
-          onMistakeSparringOutcome={handleMistakeSparringOutcome}
-          onDeleteMistake={handleDeleteMistake}
-          onClearMasteredMistakes={handleClearMasteredMistakes}
-          onMasterTactic={handleMasterTactic}
-          onClearEndgame={handleClearEndgame}
-          onClearAntiTrap={handleClearAntiTrap}
-          onCompleteOnboarding={handleCompleteOnboarding}
-          onSendToAnalysis={handleChallengeSendToAnalysis}
-          onGoToPlay={handleGoToPlayTab}
-          onStartRatedExam={handleStartRatedExam}
-          onStartEscortMatch={handleStartEscortMatch}
-          onApplyQuickAssessment={handleApplyQuickAssessment}
-          onConsumeFeature={handleConsumeFeature}
-        />
+        <Suspense fallback={<TabChunkFallback label="练棋" />}>
+          <LazyChallengeWorkspace
+            prefs={store.prefs}
+            progress={store.progress}
+            quickShortcut={store.challengeShortcut}
+            onConsumeQuickShortcut={handleConsumeChallengeShortcut}
+            onReviewMistakeOutcome={handleReviewMistakeOutcome}
+            onMistakeSparringOutcome={handleMistakeSparringOutcome}
+            onDeleteMistake={handleDeleteMistake}
+            onClearMasteredMistakes={handleClearMasteredMistakes}
+            onMasterTactic={handleMasterTactic}
+            onClearEndgame={handleClearEndgame}
+            onClearAntiTrap={handleClearAntiTrap}
+            onCompleteOnboarding={handleCompleteOnboarding}
+            onSendToAnalysis={handleChallengeSendToAnalysis}
+            onGoToPlay={handleGoToPlayTab}
+            onStartRatedExam={handleStartRatedExam}
+            onStartEscortMatch={handleStartEscortMatch}
+            onApplyQuickAssessment={handleApplyQuickAssessment}
+            onConsumeFeature={handleConsumeFeature}
+          />
+        </Suspense>
       </TabActivityBoundary>
 
       {store.visitedTabs.play && (
