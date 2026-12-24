@@ -1,16 +1,24 @@
 import { common, Want } from '@kit.AbilityKit';
 import { url, util } from '@kit.ArkTS';
+import { window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { fileIo, fileUri, picker } from '@kit.CoreFileKit';
+import { textToSpeech } from '@kit.CoreSpeechKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { http } from '@kit.NetworkKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import { systemShare } from '@kit.ShareKit';
-import { uniformTypeDescriptor as utd } from '@kit.ArkData';
+import { preferences, uniformTypeDescriptor as utd } from '@kit.ArkData';
 
 const ORIGIN = 'https://appassets.xiangqix.local';
 const VALID_REQ_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const VALID_HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
+const CONSENT_PREFS_NAME = 'xiangqix_compliance';
+const CONSENT_KEY = 'privacy_consent_v1';
+const PRIVACY_URL = 'https://xiangqix.com/privacy';
+const TERMS_URL = 'https://xiangqix.com/terms';
+const OFFICIAL_URL = 'https://xiangqix.com';
 
 const MIME: Record<string, string> = {
   html: 'text/html',
@@ -43,6 +51,11 @@ interface OhosBridgeHandlers {
   shareText: (reqId: string, title: string, text: string, shareUrl: string) => void;
   loadCachedFileBase64: (reqId: string, remoteUrl: string, filename: string, expectedBytes: number) => void;
   removeCachedFile: (filename: string) => void;
+  setSystemBarStyle: (isLight: boolean, bgHex: string) => void;
+  speakText: (text: string, interrupt: boolean) => void;
+  stopSpeak: () => void;
+  setKeepScreenOn: (enabled: boolean) => void;
+  openNativeAbout: () => void;
 }
 
 class XiangqiOhosBridge {
@@ -79,12 +92,46 @@ class XiangqiOhosBridge {
   removeCachedFile(filename: string): void {
     this.handlers.removeCachedFile(filename);
   }
+
+  setSystemBarStyle(isLight: boolean, bgHex: string): void {
+    this.handlers.setSystemBarStyle(isLight, bgHex);
+  }
+
+  speakText(text: string, interrupt: boolean): void {
+    this.handlers.speakText(text, interrupt);
+  }
+
+  stopSpeak(): void {
+    this.handlers.stopSpeak();
+  }
+
+  setKeepScreenOn(enabled: boolean): void {
+    this.handlers.setKeepScreenOn(enabled);
+  }
+
+  openNativeAbout(): void {
+    this.handlers.openNativeAbout();
+  }
 }
 
 @Entry
 @Component
 struct Index {
   controller: webview.WebviewController = new webview.WebviewController();
+  @State pageBgColor: string = '#15110E';
+  @State privacyAccepted: boolean = false;
+  @State showNativeAbout: boolean = false;
+  @StorageProp('statusBarTopPx') @Watch('injectSafeAreaInsets') statusBarTopPx: number = 0;
+  @StorageProp('safeBottomPx') @Watch('injectSafeAreaInsets') safeBottomPx: number = 0;
+
+  private webPageLoaded: boolean = false;
+  private ttsEngine: textToSpeech.TextToSpeechEngine | null = null;
+  private ttsInitializing: boolean = false;
+  private ttsSeq: number = 0;
+  private activeTtsRequestId: string = '';
+  private pendingSpeakText: string = '';
+  private pendingSpeakInterrupt: boolean = true;
+
   private nativeBridge: XiangqiOhosBridge = new XiangqiOhosBridge({
     saveImageBase64: (reqId, base64, filename, title) => {
       void this.handleSaveImageBase64(reqId, base64, filename, title);
@@ -107,9 +154,48 @@ struct Index {
     removeCachedFile: (filename) => {
       this.handleRemoveCachedFile(filename);
     },
+    setSystemBarStyle: (isLight, bgHex) => {
+      this.handleSetSystemBarStyle(isLight, bgHex);
+    },
+    speakText: (text, interrupt) => {
+      void this.handleSpeakText(text, interrupt);
+    },
+    stopSpeak: () => {
+      this.handleStopSpeak();
+    },
+    setKeepScreenOn: (enabled) => {
+      this.handleSetKeepScreenOn(enabled);
+    },
+    openNativeAbout: () => {
+      this.showNativeAbout = true;
+    },
   });
 
+  aboutToAppear(): void {
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+      if (ctx) {
+        const prefs = preferences.getPreferencesSync(ctx, { name: CONSENT_PREFS_NAME });
+        this.privacyAccepted = Boolean(prefs.getSync(CONSENT_KEY, false));
+      }
+    } catch {
+      this.privacyAccepted = false;
+    }
+  }
+
+  aboutToDisappear(): void {
+    this.handleSetKeepScreenOn(false);
+    this.shutdownTtsEngine();
+  }
+
   onBackPress(): boolean {
+    if (this.showNativeAbout) {
+      this.showNativeAbout = false;
+      return true;
+    }
+    if (!this.privacyAccepted) {
+      return false;
+    }
     try {
       if (this.controller.accessBackward()) {
         this.controller.backward();
@@ -119,6 +205,201 @@ struct Index {
       // ignore controller state error
     }
     return false;
+  }
+
+  private acceptPrivacyConsent(): void {
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+      if (ctx) {
+        const prefs = preferences.getPreferencesSync(ctx, { name: CONSENT_PREFS_NAME });
+        prefs.putSync(CONSENT_KEY, true);
+        prefs.flushSync();
+      }
+    } catch {
+      // ignore preference write error
+    }
+    this.privacyAccepted = true;
+  }
+
+  private declinePrivacyAndExit(): void {
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+      ctx?.terminateSelf().catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+
+  private injectSafeAreaInsets(): void {
+    if (!this.privacyAccepted || !this.webPageLoaded) return;
+    try {
+      const topVp = Math.max(0, Math.round(px2vp(this.statusBarTopPx)));
+      const bottomVp = Math.max(0, Math.round(px2vp(this.safeBottomPx)));
+      const js = `(function(){var r=document.documentElement;if(r&&r.style){r.style.setProperty('--xq-status-bar-top','${topVp}px');r.style.setProperty('--xq-safe-bottom','${bottomVp}px');}})();`;
+      this.controller.runJavaScript(js);
+    } catch {
+      // ignore injection error before Web is ready
+    }
+  }
+
+  private handleSetSystemBarStyle(isLight: boolean, bgHex: string): void {
+    const fallbackBg = isLight ? '#DDD3BF' : '#15110E';
+    const trimmed = (bgHex || '').trim();
+    const safeBg = VALID_HEX_COLOR.test(trimmed) ? trimmed : fallbackBg;
+    const contentColor = isLight ? '#1D1814' : '#F5EFE6';
+    this.pageBgColor = safeBg;
+    try {
+      const win = AppStorage.get<window.Window>('mainWindow');
+      if (!win) return;
+      win.setWindowBackgroundColor(safeBg);
+      win.setWindowSystemBarProperties({
+        statusBarColor: safeBg,
+        statusBarContentColor: contentColor,
+        navigationBarColor: safeBg,
+        navigationBarContentColor: contentColor,
+      }).catch(() => {});
+    } catch {
+      // 忽略不支持系统栏动态着色的设备
+    }
+  }
+
+  private handleSetKeepScreenOn(enabled: boolean): void {
+    try {
+      const win = AppStorage.get<window.Window>('mainWindow');
+      if (!win) return;
+      win.setWindowKeepScreenOn(Boolean(enabled)).catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+
+  private notifyNativeSpeechDone(): void {
+    if (!this.webPageLoaded) return;
+    try {
+      this.controller.runJavaScript(
+        'window.__xiangqiNativeSpeechDone && window.__xiangqiNativeSpeechDone();'
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  private shutdownTtsEngine(): void {
+    this.activeTtsRequestId = '';
+    this.pendingSpeakText = '';
+    if (this.ttsEngine) {
+      try {
+        this.ttsEngine.stop();
+        this.ttsEngine.shutdown();
+      } catch {
+        // ignore
+      }
+      this.ttsEngine = null;
+    }
+    this.ttsInitializing = false;
+  }
+
+  private async ensureTtsEngine(): Promise<textToSpeech.TextToSpeechEngine | null> {
+    if (this.ttsEngine) return this.ttsEngine;
+    if (this.ttsInitializing) return null;
+    this.ttsInitializing = true;
+    try {
+      const engine = await textToSpeech.createEngine({
+        language: 'zh-CN',
+        person: 0,
+        online: 1,
+      });
+      engine.setListener({
+        onStart: (_requestId: string, _response: textToSpeech.StartResponse) => {},
+        onComplete: (requestId: string, _response: textToSpeech.CompleteResponse) => {
+          if (requestId && requestId === this.activeTtsRequestId) {
+            this.activeTtsRequestId = '';
+            this.notifyNativeSpeechDone();
+          }
+        },
+        onStop: (requestId: string, _response: textToSpeech.StopResponse) => {
+          if (requestId && requestId === this.activeTtsRequestId) {
+            this.activeTtsRequestId = '';
+            this.notifyNativeSpeechDone();
+          }
+        },
+        onError: (requestId: string, _errorCode: number, _errorMessage: string) => {
+          if (requestId && requestId === this.activeTtsRequestId) {
+            this.activeTtsRequestId = '';
+            this.notifyNativeSpeechDone();
+          }
+        },
+      });
+      this.ttsEngine = engine;
+      this.ttsInitializing = false;
+      return engine;
+    } catch {
+      this.ttsInitializing = false;
+      return null;
+    }
+  }
+
+  private speakWithEngine(engine: textToSpeech.TextToSpeechEngine, clean: string, interrupt: boolean): void {
+    const reqId = `xq_ohos_tts_${Date.now()}_${++this.ttsSeq}`;
+    this.activeTtsRequestId = reqId;
+    try {
+      if (interrupt) {
+        engine.stop();
+      }
+      engine.speak(clean, {
+        requestId: reqId,
+        extraParams: {
+          queueMode: interrupt ? 0 : 1,
+          speed: 1.05,
+          volume: 1.0,
+          pitch: 1.0,
+          languageContext: 'zh-CN',
+          audioType: 'pcm',
+          soundChannel: 3,
+          playType: 1,
+        },
+      });
+    } catch {
+      if (this.activeTtsRequestId === reqId) {
+        this.activeTtsRequestId = '';
+        this.notifyNativeSpeechDone();
+      }
+    }
+  }
+
+  private async handleSpeakText(text: string, interrupt: boolean): Promise<void> {
+    const clean = (text || '').trim();
+    if (!clean) return;
+    if (this.ttsEngine) {
+      this.speakWithEngine(this.ttsEngine, clean, interrupt);
+      return;
+    }
+    this.pendingSpeakText = clean;
+    this.pendingSpeakInterrupt = interrupt;
+    const engine = await this.ensureTtsEngine();
+    if (!engine) {
+      this.pendingSpeakText = '';
+      this.notifyNativeSpeechDone();
+      return;
+    }
+    const queued = this.pendingSpeakText;
+    const queuedInterrupt = this.pendingSpeakInterrupt;
+    this.pendingSpeakText = '';
+    if (queued) {
+      this.speakWithEngine(engine, queued, queuedInterrupt);
+    }
+  }
+
+  private handleStopSpeak(): void {
+    this.pendingSpeakText = '';
+    this.activeTtsRequestId = '';
+    if (this.ttsEngine) {
+      try {
+        this.ttsEngine.stop();
+      } catch {
+        // ignore
+      }
+    }
   }
 
   private resolveJsBool(reqId: string, ok: boolean): void {
@@ -432,130 +713,338 @@ struct Index {
     return resp;
   }
 
-  build() {
-    Column() {
-      Web({ src: `${ORIGIN}/index.html`, controller: this.controller })
-        .backgroundColor('#15110E')
-        .javaScriptAccess(true)
-        .multiWindowAccess(true)
-        .javaScriptProxy({
-          object: this.nativeBridge,
-          name: '__xiangqiOhosBridge',
-          methodList: [
-            'saveImageBase64',
-            'vibrate',
-            'readClipboardText',
-            'openExternalUrl',
-            'shareText',
-            'loadCachedFileBase64',
-            'removeCachedFile',
-          ],
-          controller: this.controller,
-        })
-        .domStorageAccess(true)
-        .databaseAccess(true)
-        .imageAccess(true)
-        .onlineImageAccess(true)
-        .fileAccess(false)
-        .zoomAccess(false)
-        .mediaPlayGestureAccess(false)
-        .mixedMode(MixedMode.None)
-        .onWindowNew((event) => {
-          const targetUrl = event.targetUrl || '';
-          if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
-            this.openExternalUrl(targetUrl);
-          }
-          // 交由系统浏览器打开，不创建子 WebView 窗口
-          event.handler.setWebController(null);
-        })
-        .onLoadIntercept((event) => {
-          const reqUrl = event.data.getRequestUrl();
-          if (!reqUrl) return false;
-          if (reqUrl.startsWith(ORIGIN) || reqUrl.startsWith('data:') || reqUrl.startsWith('blob:')) {
-            return false;
-          }
-          if (reqUrl.startsWith('http://') || reqUrl.startsWith('https://')) {
-            // 仅对主文档导航拦截外部链接，防止外链劫持主 WebView；API/权重 XHR 不触发 onLoadIntercept
-            if (event.data.isMainFrame()) {
-              this.openExternalUrl(reqUrl);
-              return true;
-            }
-          }
-          return false;
-        })
-        .onShowFileSelector((event) => {
-          const acceptTypes = event.fileSelector.getAcceptType() ?? [];
-          const isImage = acceptTypes.some((t) => t.toLowerCase().includes('image'));
-          if (isImage) {
-            const photoPicker = new photoAccessHelper.PhotoViewPicker();
-            const opts = new photoAccessHelper.PhotoSelectOptions();
-            opts.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
-            opts.maxSelectNumber = 1;
-            photoPicker
-              .select(opts)
-              .then((res) => {
-                event.result.handleFileList(res.photoUris ?? []);
-              })
-              .catch(() => {
-                event.result.handleFileList([]);
-              });
-            return true;
-          }
-          const docPicker = new picker.DocumentViewPicker();
-          const docOpts = new picker.DocumentSelectOptions();
-          docOpts.maxSelectNumber = 1;
-          docPicker
-            .select(docOpts)
-            .then((uris) => {
-              event.result.handleFileList(uris ?? []);
+  @Builder
+  private buildPrivacyConsentView() {
+    Column({ space: 18 }) {
+      Column({ space: 12 }) {
+        Text('欢迎使用象棋X')
+          .fontSize(22)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#F5EFE6')
+          .width('100%')
+
+        Text('在开始单机对弈、残局推演与棋谱学习前，请仔细阅读并了解我们的隐私保护说明：')
+          .fontSize(14)
+          .lineHeight(22)
+          .fontColor('#C9BFB2')
+          .width('100%')
+
+        Column({ space: 8 }) {
+          Text('• 本地优先：离线人机对弈、题库训练与棋谱记录默认仅保存在本机，无需登录即可直接使用。')
+            .fontSize(13)
+            .lineHeight(20)
+            .fontColor('#E4DACB')
+            .width('100%')
+          Text('• 最小权限：仅在您主动保存战报海报、导入棋谱或启用语音报步时，按需调用系统相册选择器、文件选择器或系统语音服务，绝不私自采集设备标识符、定位或通讯录。')
+            .fontSize(13)
+            .lineHeight(20)
+            .fontColor('#E4DACB')
+            .width('100%')
+          Text('• 云端同步可选：您可随时在应用内自主选择登录邮箱同步棋谱，亦可随时一键永久注销云端账号。')
+            .fontSize(13)
+            .lineHeight(20)
+            .fontColor('#E4DACB')
+            .width('100%')
+        }
+        .padding(14)
+        .borderRadius(14)
+        .backgroundColor('#1E1813')
+        .width('100%')
+
+        Row({ space: 16 }) {
+          Text('《隐私政策》')
+            .fontSize(13)
+            .fontColor('#D4AA61')
+            .onClick(() => this.openExternalUrl(PRIVACY_URL))
+          Text('《用户服务协议》')
+            .fontSize(13)
+            .fontColor('#D4AA61')
+            .onClick(() => this.openExternalUrl(TERMS_URL))
+          Text('关于与合规')
+            .fontSize(13)
+            .fontColor('#A89B8C')
+            .onClick(() => {
+              this.showNativeAbout = true;
             })
-            .catch(() => {
-              event.result.handleFileList([]);
-            });
-          return true;
-        })
-        .onInterceptRequest((event) => {
-          let parsed: url.URL;
-          try {
-            parsed = url.URL.parseURL(event.request.getRequestUrl());
-          } catch {
-            return null;
+        }
+        .width('100%')
+
+        Button('同意并进入象棋X')
+          .width('100%')
+          .height(46)
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#15110E')
+          .backgroundColor('#D4AA61')
+          .borderRadius(12)
+          .onClick(() => this.acceptPrivacyConsent())
+
+        Button('暂不同意并退出')
+          .width('100%')
+          .height(42)
+          .fontSize(14)
+          .fontColor('#B8ADA0')
+          .backgroundColor('#261F19')
+          .borderRadius(12)
+          .onClick(() => this.declinePrivacyAndExit())
+      }
+      .padding(22)
+      .borderRadius(20)
+      .backgroundColor('#18130F')
+      .border({ width: 1, color: '#332920' })
+      .width('90%')
+      .constraintSize({ maxWidth: 420 })
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .backgroundColor('#15110E')
+  }
+
+  @Builder
+  private buildNativeAboutOverlay() {
+    Column() {
+      Column({ space: 14 }) {
+        Row() {
+          Text('关于象棋X（鸿蒙原生版）')
+            .fontSize(17)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#F5EFE6')
+            .layoutWeight(1)
+          Text('关闭')
+            .fontSize(14)
+            .fontColor('#D4AA61')
+            .onClick(() => {
+              this.showNativeAbout = false;
+            })
+        }
+        .width('100%')
+
+        Text('象棋X 是一款专注中国象棋单机对弈、残局练习、布局演练与棋谱复盘的棋类工具，集成原生触觉反馈、系统语音播报、防息屏与系统相册/分享能力。')
+          .fontSize(13)
+          .lineHeight(20)
+          .fontColor('#D6CCC0')
+          .width('100%')
+
+        Column({ space: 8 }) {
+          Row() {
+            Text('官方网站')
+              .fontSize(13)
+              .fontColor('#A89B8C')
+              .layoutWeight(1)
+            Text('xiangqix.com')
+              .fontSize(13)
+              .fontColor('#D4AA61')
+              .onClick(() => this.openExternalUrl(OFFICIAL_URL))
           }
-          if (parsed.origin !== ORIGIN) {
-            return null; // 外部请求（API / NNUE 权重下载）走正常网络栈
+          .width('100%')
+
+          Row() {
+            Text('隐私政策')
+              .fontSize(13)
+              .fontColor('#A89B8C')
+              .layoutWeight(1)
+            Text('查看完整条款')
+              .fontSize(13)
+              .fontColor('#D4AA61')
+              .onClick(() => this.openExternalUrl(PRIVACY_URL))
           }
-          const rawPath = this.resolveSafeRawPath(parsed.pathname);
-          if (!rawPath) {
-            const bad = new WebResourceResponse();
-            bad.setResponseCode(400);
-            bad.setReasonMessage('Bad Request');
-            bad.setResponseData('');
-            bad.setResponseIsReady(true);
-            return bad;
+          .width('100%')
+
+          Row() {
+            Text('用户协议')
+              .fontSize(13)
+              .fontColor('#A89B8C')
+              .layoutWeight(1)
+            Text('查看完整条款')
+              .fontSize(13)
+              .fontColor('#D4AA61')
+              .onClick(() => this.openExternalUrl(TERMS_URL))
           }
-          try {
-            return this.buildAssetResponse(rawPath);
-          } catch {
-            // SPA 回退
-            if (!rawPath.includes('.')) {
-              try {
-                return this.buildAssetResponse('h5/index.html');
-              } catch {
-                // fall through
+          .width('100%')
+        }
+        .padding(12)
+        .borderRadius(12)
+        .backgroundColor('#1E1813')
+        .width('100%')
+
+        Button('我知道了')
+          .width('100%')
+          .height(42)
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#15110E')
+          .backgroundColor('#D4AA61')
+          .borderRadius(12)
+          .onClick(() => {
+            this.showNativeAbout = false;
+          })
+      }
+      .padding(20)
+      .borderRadius(18)
+      .backgroundColor('#18130F')
+      .border({ width: 1, color: '#332920' })
+      .width('88%')
+      .constraintSize({ maxWidth: 400 })
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .backgroundColor('rgba(0, 0, 0, 0.65)')
+    .onClick(() => {
+      this.showNativeAbout = false;
+    })
+  }
+
+  build() {
+    Stack() {
+      if (!this.privacyAccepted) {
+        this.buildPrivacyConsentView()
+      } else {
+        Column() {
+          Web({ src: `${ORIGIN}/index.html`, controller: this.controller })
+            .backgroundColor(this.pageBgColor)
+            .darkMode(WebDarkMode.Auto)
+            .javaScriptAccess(true)
+            .multiWindowAccess(true)
+            .javaScriptProxy({
+              object: this.nativeBridge,
+              name: '__xiangqiOhosBridge',
+              methodList: [
+                'saveImageBase64',
+                'vibrate',
+                'readClipboardText',
+                'openExternalUrl',
+                'shareText',
+                'loadCachedFileBase64',
+                'removeCachedFile',
+                'setSystemBarStyle',
+                'speakText',
+                'stopSpeak',
+                'setKeepScreenOn',
+                'openNativeAbout',
+              ],
+              controller: this.controller,
+            })
+            .domStorageAccess(true)
+            .databaseAccess(true)
+            .imageAccess(true)
+            .onlineImageAccess(true)
+            .fileAccess(false)
+            .zoomAccess(false)
+            .mediaPlayGestureAccess(false)
+            .mixedMode(MixedMode.None)
+            .onPageEnd(() => {
+              this.webPageLoaded = true;
+              this.injectSafeAreaInsets();
+            })
+            .onWindowNew((event) => {
+              const targetUrl = event.targetUrl || '';
+              if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
+                this.openExternalUrl(targetUrl);
               }
-            }
-            const notFound = new WebResourceResponse();
-            notFound.setResponseCode(404);
-            notFound.setReasonMessage('Not Found');
-            notFound.setResponseData('');
-            notFound.setResponseIsReady(true);
-            return notFound;
-          }
-        })
+              // 交由系统浏览器打开，不创建子 WebView 窗口
+              event.handler.setWebController(null);
+            })
+            .onLoadIntercept((event) => {
+              const reqUrl = event.data.getRequestUrl();
+              if (!reqUrl) return false;
+              if (reqUrl.startsWith(ORIGIN) || reqUrl.startsWith('data:') || reqUrl.startsWith('blob:')) {
+                return false;
+              }
+              if (reqUrl.startsWith('http://') || reqUrl.startsWith('https://')) {
+                // 仅对主文档导航拦截外部链接，防止外链劫持主 WebView；API/权重 XHR 不触发 onLoadIntercept
+                if (event.data.isMainFrame()) {
+                  this.openExternalUrl(reqUrl);
+                  return true;
+                }
+              }
+              return false;
+            })
+            .onShowFileSelector((event) => {
+              const acceptTypes = event.fileSelector.getAcceptType() ?? [];
+              const isImage = acceptTypes.some((t) => t.toLowerCase().includes('image'));
+              if (isImage) {
+                const photoPicker = new photoAccessHelper.PhotoViewPicker();
+                const opts = new photoAccessHelper.PhotoSelectOptions();
+                opts.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
+                opts.maxSelectNumber = 1;
+                photoPicker
+                  .select(opts)
+                  .then((res) => {
+                    event.result.handleFileList(res.photoUris ?? []);
+                  })
+                  .catch(() => {
+                    event.result.handleFileList([]);
+                  });
+                return true;
+              }
+              const docPicker = new picker.DocumentViewPicker();
+              const docOpts = new picker.DocumentSelectOptions();
+              docOpts.maxSelectNumber = 1;
+              docPicker
+                .select(docOpts)
+                .then((uris) => {
+                  event.result.handleFileList(uris ?? []);
+                })
+                .catch(() => {
+                  event.result.handleFileList([]);
+                });
+              return true;
+            })
+            .onInterceptRequest((event) => {
+              let parsed: url.URL;
+              try {
+                parsed = url.URL.parseURL(event.request.getRequestUrl());
+              } catch {
+                return null;
+              }
+              if (parsed.origin !== ORIGIN) {
+                return null; // 外部请求（API / NNUE 权重下载）走正常网络栈
+              }
+              const rawPath = this.resolveSafeRawPath(parsed.pathname);
+              if (!rawPath) {
+                const bad = new WebResourceResponse();
+                bad.setResponseCode(400);
+                bad.setReasonMessage('Bad Request');
+                bad.setResponseData('');
+                bad.setResponseIsReady(true);
+                return bad;
+              }
+              try {
+                return this.buildAssetResponse(rawPath);
+              } catch {
+                // SPA 回退
+                if (!rawPath.includes('.')) {
+                  try {
+                    return this.buildAssetResponse('h5/index.html');
+                  } catch {
+                    // fall through
+                  }
+                }
+                const notFound = new WebResourceResponse();
+                notFound.setResponseCode(404);
+                notFound.setReasonMessage('Not Found');
+                notFound.setResponseData('');
+                notFound.setResponseIsReady(true);
+                return notFound;
+              }
+            })
+            .width('100%')
+            .height('100%')
+        }
+        .backgroundColor(this.pageBgColor)
         .width('100%')
         .height('100%')
+      }
+
+      if (this.showNativeAbout) {
+        this.buildNativeAboutOverlay()
+      }
     }
-    .backgroundColor('#15110E')
+    .backgroundColor(this.pageBgColor)
     .width('100%')
     .height('100%')
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
