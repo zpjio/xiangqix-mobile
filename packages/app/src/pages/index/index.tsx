@@ -15,7 +15,6 @@ import {
   handleApplyQuickAssessment,
   handleChallengeSendToAnalysis,
   handleClearAntiTrap,
-  handleClearBlindfold,
   handleClearEndgame,
   handleCompleteOnboarding,
   handleConsumeChallengeShortcut,
@@ -78,7 +77,6 @@ const WeappChallengePage: React.FC = () => {
         onMasterTactic={handleMasterTactic}
         onClearEndgame={handleClearEndgame}
         onClearAntiTrap={handleClearAntiTrap}
-        onClearBlindfold={handleClearBlindfold}
         onCompleteOnboarding={handleCompleteOnboarding}
         onSendToAnalysis={handleChallengeSendToAnalysis}
         onGoToPlay={handleGoToPlayTab}

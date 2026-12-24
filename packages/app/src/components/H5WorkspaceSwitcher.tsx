@@ -6,7 +6,6 @@ import {
   handleAssignGameFolder,
   handleChallengeSendToAnalysis,
   handleClearAntiTrap,
-  handleClearBlindfold,
   handleClearEndgame,
   handleCompleteOnboarding,
   handleCompletePlayMatch,
@@ -197,7 +196,6 @@ export const H5WorkspaceSwitcher: React.FC = () => {
           onMasterTactic={handleMasterTactic}
           onClearEndgame={handleClearEndgame}
           onClearAntiTrap={handleClearAntiTrap}
-          onClearBlindfold={handleClearBlindfold}
           onCompleteOnboarding={handleCompleteOnboarding}
           onSendToAnalysis={handleChallengeSendToAnalysis}
           onGoToPlay={handleGoToPlayTab}
