@@ -3,9 +3,22 @@ import WebKit
 import Photos
 import Capacitor
 
+/// 弱引用代理，切断 WKUserContentController -> ViewController 的强引用循环。
+private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+
+    init(target: WKScriptMessageHandler) {
+        self.target = target
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
 /// 扩展 Capacitor 主视图控制器：
 /// 1) 注入深色画布背景 #15110E，消除冷启动白屏闪烁；
-/// 2) 注册 WKScriptMessageHandler：
+/// 2) 在 capacitorDidLoad 阶段注册 WKScriptMessageHandler（早于首屏加载，消除时序竞态）：
 ///    - xiangqiSaveImage: 保存海报至 iOS 系统相册（仅请求 .addOnly 权限）
 ///    - xiangqiVibrate: 原生触觉反馈 (UIImpactFeedbackGenerator)
 ///    - xiangqiReadClipboard: 读取系统剪贴板文本 (UIPasteboard)
@@ -27,6 +40,12 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
     ]
 
     private let darkBg = UIColor(red: 21.0 / 255.0, green: 17.0 / 255.0, blue: 14.0 / 255.0, alpha: 1.0)
+    private var handlersRegistered = false
+
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        registerBridgeHandlersIfNeeded()
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -34,12 +53,18 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         webView?.isOpaque = false
         webView?.backgroundColor = darkBg
         webView?.scrollView.backgroundColor = darkBg
+        registerBridgeHandlersIfNeeded()
+    }
 
-        if let controller = webView?.configuration.userContentController {
-            for name in Self.allHandlerNames {
-                controller.removeScriptMessageHandler(forName: name)
-                controller.add(self, name: name)
-            }
+    private func registerBridgeHandlersIfNeeded() {
+        guard !handlersRegistered, let controller = webView?.configuration.userContentController else {
+            return
+        }
+        handlersRegistered = true
+        let proxy = WeakScriptMessageHandler(target: self)
+        for name in Self.allHandlerNames {
+            controller.removeScriptMessageHandler(forName: name)
+            controller.add(proxy, name: name)
         }
     }
 
