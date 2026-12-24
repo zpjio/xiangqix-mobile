@@ -350,63 +350,99 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
   const pieceWidthPct = (PIECE_DIAMETER / VIEW_W) * 100;
   const pieceHeightPct = (PIECE_DIAMETER / viewH) * 100;
 
-  // 追踪上一帧棋子位置，吃子瞬间渲染被吃棋子的压盘退散残影
-  const prevPiecesRef = React.useRef<Piece[]>(pieces);
-  const lastMoveSig = lastMove
-    ? `${lastMove.from.row}-${lastMove.from.col}-${lastMove.to.row}-${lastMove.to.col}-${impactEffect?.id ?? ''}`
+  // 仅以纯几何起止点标识每一步走子，彻底解耦 impactEffect 生命周期（避免其出现/清除时导致棋子重挂载、闪烁或二次跳动）
+  const lastMoveKey = lastMove
+    ? `${lastMove.from.row}-${lastMove.from.col}-${lastMove.to.row}-${lastMove.to.col}`
     : '';
-  const capturedGhost = React.useMemo(() => {
-    if (!lastMove) return null;
-    const prevAtDest = getPieceAt(prevPiecesRef.current, lastMove.to.row, lastMove.to.col);
-    const currAtDest = getPieceAt(pieces, lastMove.to.row, lastMove.to.col);
-    if (prevAtDest && currAtDest && prevAtDest.id !== currAtDest.id) {
-      return { piece: prevAtDest, row: lastMove.to.row, col: lastMove.to.col, sig: lastMoveSig };
-    }
-    return null;
-  }, [lastMoveSig, pieces, lastMove]);
+  const prevPiecesRef = React.useRef<Piece[]>(pieces);
+  const prevMoveKeyRef = React.useRef<string>(lastMoveKey);
+  const glideSeqRef = React.useRef<number>(0);
 
-  React.useEffect(() => {
+  const [activeGlide, setActiveGlide] = useState<{
+    key: string;
+    seq: number;
+    toRow: number;
+    toCol: number;
+    dxPct: number;
+    dyPct: number;
+    durationMs: number;
+    impactDelayMs: number;
+    peakScale: number;
+    liftPx: number;
+    capturedPiece: Piece | null;
+  } | null>(null);
+
+  // 在绘制前同步捕获新走子动画快照（符合 StrictMode；首帧不播动画；同一手走子绝不重播）
+  React.useLayoutEffect(() => {
+    if (lastMoveKey !== prevMoveKeyRef.current) {
+      prevMoveKeyRef.current = lastMoveKey;
+      if (lastMove) {
+        const dCol = lastMove.from.col - lastMove.to.col;
+        const dRow = lastMove.from.row - lastMove.to.row;
+        const gridDist = Math.hypot(dCol, dRow);
+        if (gridDist >= 0.1) {
+          let tempoMult = 1.0;
+          let reduced = false;
+          if (typeof window !== 'undefined') {
+            try {
+              const raw = window.localStorage.getItem('xq_move_tempo');
+              if (raw === 'immersive') tempoMult = 1.32;
+              else if (raw === 'fast') tempoMult = 0.48;
+            } catch {
+              // ignore
+            }
+            try {
+              reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+            } catch {
+              // ignore
+            }
+          }
+          const prevAtDest = getPieceAt(prevPiecesRef.current, lastMove.to.row, lastMove.to.col);
+          const currAtDest = getPieceAt(pieces, lastMove.to.row, lastMove.to.col);
+          const capturedPiece =
+            prevAtDest && currAtDest && prevAtDest.id !== currAtDest.id ? prevAtDest : null;
+          const isCaptureMove = Boolean(capturedPiece);
+          const baseMs = Math.min(285, Math.max(175, 165 + gridDist * 19));
+          const durationMs = reduced ? 0 : Math.round((baseMs + (isCaptureMove ? 18 : 0)) * tempoMult);
+          if (durationMs > 0) {
+            glideSeqRef.current += 1;
+            setActiveGlide({
+              key: lastMoveKey,
+              seq: glideSeqRef.current,
+              toRow: lastMove.to.row,
+              toCol: lastMove.to.col,
+              dxPct: ((dCol * STEP) / PIECE_DIAMETER) * 100,
+              dyPct: ((dRow * STEP) / PIECE_DIAMETER) * 100,
+              durationMs,
+              impactDelayMs: Math.max(0, durationMs - 24),
+              peakScale: isCaptureMove ? 1.15 : 1.1,
+              liftPx: isCaptureMove ? -9 : -6,
+              capturedPiece,
+            });
+          } else {
+            setActiveGlide(null);
+          }
+        } else {
+          setActiveGlide(null);
+        }
+      } else {
+        setActiveGlide(null);
+      }
+    }
     prevPiecesRef.current = pieces;
-  }, [pieces]);
+  }, [lastMoveKey, lastMove, pieces]);
 
-  // 计算当前走子的真实物理滑行轨迹参数（距离自适应时长 + 吃子抬升重量差）
-  const glideMotion = React.useMemo(() => {
-    if (!lastMove) return null;
-    const dCol = lastMove.from.col - lastMove.to.col;
-    const dRow = lastMove.from.row - lastMove.to.row;
-    const gridDist = Math.hypot(dCol, dRow);
-    if (gridDist < 0.1) return null;
-    let tempoMult = 1.0;
-    let reduced = false;
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem('xq_move_tempo');
-        if (raw === 'immersive') tempoMult = 1.32;
-        else if (raw === 'fast') tempoMult = 0.48;
-      } catch {
-        // ignore
-      }
-      try {
-        reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-      } catch {
-        // ignore
-      }
-    }
-    const isCaptureMove = Boolean(impactEffect?.isCapture || capturedGhost);
-    const baseMs = Math.min(295, Math.max(175, 165 + gridDist * 20));
-    const durationMs = reduced ? 0 : Math.round((baseMs + (isCaptureMove ? 16 : 0)) * tempoMult);
-    const dxPct = ((dCol * STEP) / PIECE_DIAMETER) * 100;
-    const dyPct = ((dRow * STEP) / PIECE_DIAMETER) * 100;
-    return {
-      dxPct,
-      dyPct,
-      durationMs,
-      impactDelayMs: Math.max(0, durationMs - 26),
-      peakScale: isCaptureMove ? 1.17 : 1.12,
-      liftPx: isCaptureMove ? -10 : -7,
-      sig: lastMoveSig,
-    };
-  }, [lastMove, lastMoveSig, impactEffect?.isCapture, capturedGhost]);
+  // 滑行结束后保持静止态，不再切换到 xq-animate-land 二次弹跳
+  const glideMotion = activeGlide && activeGlide.key === lastMoveKey ? activeGlide : null;
+  const capturedGhost =
+    glideMotion && glideMotion.capturedPiece
+      ? {
+          piece: glideMotion.capturedPiece,
+          row: glideMotion.toRow,
+          col: glideMotion.toCol,
+          sig: `${glideMotion.seq}`,
+        }
+      : null;
 
   // 拖拽走子状态（App/H5 端支持，与点选走子共存；触屏拖动时向上偏移 32px 避开拇指遮挡）
   const boardGridRef = React.useRef<HTMLDivElement | null>(null);
@@ -1068,14 +1104,12 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                     {piece && (
                       <div
                         key={
-                          isLastMoveDest && glideMotion && glideMotion.durationMs > 0
-                            ? `piece-glide-${piece.id}-${glideMotion.sig}`
-                            : isImpactHere
-                            ? `piece-land-${impactEffect.id}`
+                          isLastMoveDest && glideMotion
+                            ? `piece-glide-${glideMotion.seq}`
                             : piece.id
                         }
                         style={
-                          isLastMoveDest && glideMotion && glideMotion.durationMs > 0
+                          isLastMoveDest && glideMotion
                             ? ({
                                 '--fly-dx': `${glideMotion.dxPct.toFixed(2)}%`,
                                 '--fly-dy': `${glideMotion.dyPct.toFixed(2)}%`,
@@ -1111,10 +1145,8 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                         } ${
                           dragState?.isDragging && dragState.piece.id === piece.id ? 'opacity-30' : ''
                         } ${
-                          isLastMoveDest && glideMotion && glideMotion.durationMs > 0
+                          isLastMoveDest && glideMotion
                             ? 'xq-animate-glide'
-                            : isImpactHere
-                            ? 'xq-animate-land'
                             : ''
                         }`}
                       >
