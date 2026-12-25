@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BarChart3, BookMarked, ChevronLeft, ChevronRight, Flame, GitBranch, ImageDown, Play, Sparkles } from 'lucide-react';
+import { BarChart3, BookMarked, ChevronRight, Flame, GitBranch, ImageDown, Play, RotateCcw, Sparkles } from 'lucide-react';
 import {
   Camp,
   EngineEvaluation,
@@ -30,6 +30,8 @@ interface AnalysisPanelProps {
   onToggleAnalysis: () => void;
   onCollectAllMistakes?: () => void;
   onCollectSingleMistake?: (move: MoveRecord) => void;
+  onStartRetryMistake?: (move: MoveRecord) => void;
+  retryingPly?: number;
   onTryBestMove?: (move: MoveRecord) => void;
   onExportReport?: () => void;
   isExportingReport?: boolean;
@@ -67,6 +69,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
   onToggleAnalysis,
   onCollectAllMistakes,
   onCollectSingleMistake,
+  onStartRetryMistake,
+  retryingPly,
   onTryBestMove,
   onExportReport,
   isExportingReport = false,
@@ -134,6 +138,25 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
     if (mistakeSideFilter === 'all') return list;
     return list.filter((m) => m.camp === mistakeSideFilter);
   }, [reviewStats?.mistakes, mistakeSideFilter]);
+
+  const qualityCounts = useMemo(() => {
+    const reviewed = moves.filter((m) => m.quality !== undefined);
+    const scoped =
+      mistakeSideFilter === 'all' ? reviewed : reviewed.filter((m) => m.camp === mistakeSideFilter);
+    const counts = { brilliant: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+    for (const m of scoped) {
+      if (m.quality && m.quality in counts) {
+        counts[m.quality as keyof typeof counts] += 1;
+      }
+    }
+    return counts;
+  }, [moves, mistakeSideFilter]);
+
+  const dedupedHighlights = useMemo(() => {
+    if (!reviewStats) return highlights;
+    const mistakePlies = new Set(reviewStats.mistakes.map((m) => m.ply));
+    return highlights.filter((h) => !mistakePlies.has(h.ply));
+  }, [highlights, reviewStats]);
 
   const formatCp = (cp: number) => {
     const val = (cp / 100).toFixed(2);
@@ -271,11 +294,6 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                 lastNodes={evaluation?.nodes}
                 lastBackend={evaluation?.engineBackend}
               />
-              {analysisEnabled && evaluation && (
-                <span className="font-mono-tabular truncate text-xs">
-                  {(evaluation.nodes / 1000).toFixed(1)}k 节点 · {evaluation.timeMs}ms
-                </span>
-              )}
             </div>
             <button
               type="button"
@@ -401,36 +419,25 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
       {activeSubTab === 'review' && (
         <div className="flex flex-col gap-3">
           {reviewTopSlot}
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="text-xs xq-text-secondary">
-              {analysisEnabled ? '全盘分析与失着诊断' : '当前未开启分析'}
-              {analysisEnabled && reviewCostHint && (
-                <span className="ml-1.5 font-mono-tabular text-xs" style={{ color: 'var(--xq-accent-gold)' }}>
-                  · {reviewCostHint}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {onExportReport && (
-                <button
-                  type="button"
-                  disabled={moves.length === 0 || isExportingReport}
-                  onClick={onExportReport}
-                  className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-40"
-                >
-                  <ImageDown className="w-3.5 h-3.5" />
-                  <span>{isExportingReport ? '生成中…' : '保存复盘长图'}</span>
-                </button>
-              )}
-              {analysisEnabled && !reviewStats && (
+          {!reviewStats && (
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-xs xq-text-secondary">
+                {analysisEnabled ? '全盘分析与失着诊断' : '当前未开启分析'}
+                {analysisEnabled && reviewCostHint && (
+                  <span className="ml-1.5 font-mono-tabular text-xs" style={{ color: 'var(--xq-accent-gold)' }}>
+                    · {reviewCostHint}
+                  </span>
+                )}
+              </div>
+              {analysisEnabled && (
                 <button
                   type="button"
                   disabled={moves.length < 2 || isReviewing}
                   onClick={onRunReview}
-                  className={`min-h-[36px] px-3 rounded-lg text-xs whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer ${
-                    moves.length < 2 && !isReviewing
-                      ? 'xq-surface xq-text-muted border border-[var(--xq-border-subtle)] font-medium opacity-55 cursor-not-allowed'
-                      : 'xq-btn-primary font-medium disabled:opacity-50'
+                  className={`min-h-[36px] px-3 rounded-lg text-xs whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+                    moves.length < 2 || isReviewing
+                      ? 'xq-btn-disabled font-medium'
+                      : 'xq-btn-primary font-semibold cursor-pointer'
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
@@ -442,7 +449,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
                 </button>
               )}
             </div>
-          </div>
+          )}
 
           {!analysisEnabled ? (
             <div className="p-4 rounded-xl text-xs xq-text-muted text-center xq-elevated flex flex-col items-center gap-2.5">
@@ -457,308 +464,311 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
             </div>
           ) : (
             <>
+              {/* 1. 总览成绩卡（单卡融合：红黑精准度 + 妙/好/缓/疑/漏分布 + 开中残 + 导出长图） */}
+              {reviewStats && (
+                <div className="rounded-xl xq-card overflow-hidden">
+                  <div
+                    className="px-3 py-2 border-b flex items-center justify-between gap-2"
+                    style={{ borderColor: 'var(--xq-border-subtle)' }}
+                  >
+                    <span className="text-xs font-semibold xq-text-primary">对局总览</span>
+                    {onExportReport && (
+                      <button
+                        type="button"
+                        disabled={moves.length === 0 || isExportingReport}
+                        onClick={onExportReport}
+                        className="min-h-[32px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                      >
+                        <ImageDown className="w-3.5 h-3.5 shrink-0" />
+                        <span>{isExportingReport ? '生成中…' : '导出长图'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2">
+                    <div className="p-3 border-r" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+                      <div className="text-xs xq-text-muted">红方整局精准度</div>
+                      <div className="text-lg font-bold font-mono-tabular mt-0.5" style={{ color: 'var(--xq-eval-red)' }}>
+                        {reviewStats.redAccuracy}%
+                      </div>
+                    </div>
+                    <div className="p-3">
+                      <div className="text-xs xq-text-muted">黑方整局精准度</div>
+                      <div className="text-lg font-bold font-mono-tabular mt-0.5 xq-text-primary">
+                        {reviewStats.blackAccuracy}%
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 着法质量分布计数条（妙 / 好 / 缓 / 疑 / 漏） */}
+                  <div
+                    className="grid grid-cols-5 px-2 py-2 border-t text-center font-mono-tabular text-xs"
+                    style={{ borderColor: 'var(--xq-border-subtle)' }}
+                  >
+                    {(
+                      [
+                        { key: 'brilliant', label: '妙', color: 'var(--xq-badge-best)' },
+                        { key: 'good', label: '好', color: 'var(--xq-badge-good)' },
+                        { key: 'inaccuracy', label: '缓', color: 'var(--xq-badge-inaccuracy)' },
+                        { key: 'mistake', label: '疑', color: 'var(--xq-badge-mistake)' },
+                        { key: 'blunder', label: '漏', color: 'var(--xq-badge-blunder)' },
+                      ] as const
+                    ).map((item) => (
+                      <div key={item.key} className="flex flex-col items-center gap-0.5">
+                        <span className="font-serif-sc font-bold" style={{ color: item.color }}>
+                          {item.label}
+                        </span>
+                        <span className="font-bold xq-text-primary">{qualityCounts[item.key]}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div
+                    className="grid grid-cols-3 gap-2 p-2.5 border-t text-center"
+                    style={{ borderColor: 'var(--xq-border-subtle)' }}
+                  >
+                    <div>
+                      <div className="text-xs xq-text-muted">开局</div>
+                      <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
+                        {reviewStats.phases.opening !== null ? `${reviewStats.phases.opening}%` : '--'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs xq-text-muted">中局</div>
+                      <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
+                        {reviewStats.phases.middlegame !== null ? `${reviewStats.phases.middlegame}%` : '--'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs xq-text-muted">残局</div>
+                      <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
+                        {reviewStats.phases.endgame !== null ? `${reviewStats.phases.endgame}%` : '--'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 2. 双色可拖动胜率曲线 */}
               <EvalGraph moves={moves} activePly={activePly} onSelectPly={onSelectPly} />
 
-              {/* 关键拐点直达步进条：一键跳转至上一处/下一处关键漏着、疑着或妙手前 */}
-              {reviewStats &&
-                reviewStats.turningPoints.length > 0 &&
-                (() => {
-                  const tps = reviewStats.turningPoints;
-                  const currentTpIdx = tps.findIndex(
-                    (tp) => activePly === Math.max(0, tp.ply - 1) || activePly === tp.ply
-                  );
-                  const prevTp =
-                    [...tps].reverse().find((tp) => Math.max(0, tp.ply - 1) < activePly) ??
-                    tps[tps.length - 1];
-                  const nextTp = tps.find((tp) => Math.max(0, tp.ply - 1) > activePly) ?? tps[0];
-                  return (
-                    <div className="rounded-xl xq-card px-3 py-2 flex items-center justify-between gap-2">
-                      <div className="min-w-0 flex items-center gap-1.5 text-xs">
-                        <span className="font-semibold xq-text-primary whitespace-nowrap">关键拐点</span>
-                        <span className="xq-text-muted" aria-hidden="true">
-                          ·
-                        </span>
-                        <span className="font-mono-tabular xq-text-secondary whitespace-nowrap">
-                          {currentTpIdx >= 0
-                            ? `第 ${currentTpIdx + 1}/${tps.length} 处`
-                            : `共 ${tps.length} 处`}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onSelectPly(Math.max(0, prevTp.ply - 1))}
-                          className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
-                          <span>上一拐点</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onSelectPly(Math.max(0, nextTp.ply - 1))}
-                          className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <span>下一拐点</span>
-                          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-          {highlights.length > 0 && (
-            <div className="rounded-xl overflow-hidden xq-elevated">
-              <div className="px-3 py-2 text-xs font-medium xq-text-secondary flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5" style={{ color: 'var(--xq-eval-red)' }} />
-                <span>对局高光时刻抓拍（点选直达关键手）</span>
-              </div>
-              {highlights.map((h) => (
-                <button
-                  key={h.id}
-                  type="button"
-                  onClick={() => onSelectPly(h.ply)}
-                  className="w-full px-3 py-2.5 border-t text-left hover:bg-[var(--xq-bg-hover)] transition-colors flex items-center justify-between gap-2 cursor-pointer"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-serif-sc font-bold xq-text-primary truncate">{h.title}</div>
-                    <div className="text-xs xq-text-muted mt-0.5 leading-relaxed">{h.subtitle}</div>
+              {dedupedHighlights.length > 0 && (
+                <div className="rounded-xl overflow-hidden xq-elevated">
+                  <div className="px-3 py-2 text-xs font-medium xq-text-secondary flex items-center gap-1.5">
+                    <Flame className="w-3.5 h-3.5" style={{ color: 'var(--xq-eval-red)' }} />
+                    <span>精彩高光时刻（点选直达）</span>
                   </div>
-                  <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
-                </button>
-              ))}
-            </div>
-          )}
-
-          {reviewStats ? (
-            <div className="flex flex-col gap-2.5">
-              {/* 合并精准度数据面板，单层级克制呈现 */}
-              <div className="rounded-xl xq-card overflow-hidden">
-                <div className="grid grid-cols-2">
-                  <div className="p-3 border-r" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-                    <div className="text-xs xq-text-muted">红方整局精准度</div>
-                    <div className="text-lg font-bold font-mono-tabular mt-0.5" style={{ color: 'var(--xq-eval-red)' }}>
-                      {reviewStats.redAccuracy}%
-                    </div>
-                  </div>
-                  <div className="p-3">
-                    <div className="text-xs xq-text-muted">黑方整局精准度</div>
-                    <div className="text-lg font-bold font-mono-tabular mt-0.5 xq-text-primary">
-                      {reviewStats.blackAccuracy}%
-                    </div>
-                  </div>
-                </div>
-
-                <div
-                  className="grid grid-cols-3 gap-2 p-2.5 border-t text-center"
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <div>
-                    <div className="text-xs xq-text-muted">开局精准度</div>
-                    <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
-                      {reviewStats.phases.opening !== null ? `${reviewStats.phases.opening}%` : '--'}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs xq-text-muted">中局精准度</div>
-                    <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
-                      {reviewStats.phases.middlegame !== null ? `${reviewStats.phases.middlegame}%` : '--'}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs xq-text-muted">残局精准度</div>
-                    <div className="text-sm font-bold font-mono-tabular xq-text-primary mt-0.5">
-                      {reviewStats.phases.endgame !== null ? `${reviewStats.phases.endgame}%` : '--'}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {reviewStats.mistakes.length > 0 ? (
-                <div className="rounded-xl xq-card">
-                  <div className="px-3 py-2 text-xs font-medium xq-text-secondary flex flex-wrap items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5">
-                      <BarChart3 className="w-3.5 h-3.5" />
-                      <span>白话失误拆解（点选看红绿对比箭头）</span>
-                    </span>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <div
-                        className="inline-flex items-center rounded-lg p-0.5 border text-xs"
-                        style={{ borderColor: 'var(--xq-border-subtle)' }}
-                      >
-                        {(
-                          [
-                            { id: 'red', label: focusCamp === 'red' ? '红方(我)' : '红方' },
-                            { id: 'black', label: focusCamp === 'black' ? '黑方(我)' : '黑方' },
-                            { id: 'all', label: '双方' },
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => setMistakeSideFilter(opt.id)}
-                            className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md cursor-pointer whitespace-nowrap transition-colors ${
-                              mistakeSideFilter === opt.id
-                                ? 'xq-option-selected font-semibold'
-                                : 'xq-text-muted hover:text-[var(--xq-text-primary)]'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                      {onCollectAllMistakes && (
-                        <button
-                          type="button"
-                          onClick={onCollectAllMistakes}
-                          className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                        >
-                          <BookMarked className="w-3 h-3" />
-                          <span>全收错题本</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {displayedMistakes.length === 0 ? (
-                    <div
-                      className="px-3 py-4 border-t text-center text-xs xq-text-muted"
+                  {dedupedHighlights.map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => onSelectPly(h.ply)}
+                      className="w-full px-3 py-2.5 border-t text-left hover:bg-[var(--xq-bg-hover)] transition-colors flex items-center justify-between gap-2 cursor-pointer"
                       style={{ borderColor: 'var(--xq-border-subtle)' }}
                     >
-                      {mistakeSideFilter === 'red' ? '红方' : '黑方'}本局无明显疑着或漏着
-                    </div>
-                  ) : (
-                    displayedMistakes.slice(0, 6).map((m) => {
-                    const diagnosis = synthesizePlainReviewSummary(m);
-                    const isFocused = activePly === Math.max(0, m.ply - 1);
-                    const diagColor =
-                      diagnosis.tone === 'crimson'
-                        ? 'var(--xq-badge-blunder)'
-                        : diagnosis.tone === 'amber'
-                        ? 'var(--xq-badge-mistake)'
-                        : 'var(--xq-accent-jade)';
-                    return (
-                      <div
-                        key={m.id}
-                        className="px-3 py-2.5 border-t flex flex-col gap-2 transition-colors"
-                        style={{
-                          borderColor: 'var(--xq-border-subtle)',
-                          ...(isFocused ? { backgroundColor: 'var(--xq-bg-active)' } : {}),
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onSelectPly(Math.max(0, m.ply - 1))}
-                          className="w-full text-left cursor-pointer"
-                        >
-                          <div className="text-xs flex items-center flex-wrap gap-1.5">
-                            <span
-                              className="px-1 py-0.5 rounded text-xs font-semibold leading-none"
-                              style={{
-                                backgroundColor:
-                                  m.camp === 'red' ? 'var(--xq-crimson-soft-bg)' : 'rgba(120, 120, 128, 0.16)',
-                                color: m.camp === 'red' ? 'var(--xq-eval-red)' : 'var(--xq-text-secondary)',
-                              }}
-                            >
-                              {m.camp === 'red' ? '红' : '黑'}
-                            </span>
-                            <span className="font-mono-tabular xq-text-muted">第{m.ply}手</span>
-                            <span className="font-serif-sc font-semibold xq-text-primary">{m.notation}</span>
-                            <span
-                              className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[3px] border text-xs font-serif-sc font-bold leading-none"
-                              style={{
-                                color: QUALITY_TEXT[m.quality!].color,
-                                borderColor: QUALITY_TEXT[m.quality!].color,
-                              }}
-                            >
-                              {QUALITY_TEXT[m.quality!].label}
-                            </span>
-                            <span className="text-xs font-semibold" style={{ color: diagColor }}>
-                              {diagnosis.category}
-                            </span>
-                            {diagnosis.pawnLossText && (
-                              <span className="text-xs font-mono-tabular xq-text-muted">
-                                · {diagnosis.pawnLossText}
-                              </span>
-                            )}
-                          </div>
-                          {m.bestMoveNotation && (
-                            <div className="text-xs mt-1 flex items-center gap-1.5 flex-wrap">
-                              <span className="xq-text-muted">实战</span>
-                              <span
-                                className="font-serif-sc xq-text-secondary line-through"
-                                style={{ textDecorationColor: 'var(--xq-eval-red)' }}
-                              >
-                                {m.notation}
-                              </span>
-                              <span className="xq-text-muted" aria-hidden="true">→</span>
-                              <span className="font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
-                                正着 {m.bestMoveNotation}
-                              </span>
-                            </div>
-                          )}
-                          <div className="text-xs xq-text-secondary mt-1 leading-relaxed">
-                            {diagnosis.summary}
-                          </div>
-                        </button>
+                      <div className="min-w-0">
+                        <div className="text-xs font-serif-sc font-bold xq-text-primary truncate">{h.title}</div>
+                        <div className="text-xs xq-text-muted mt-0.5 leading-relaxed">{h.subtitle}</div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              )}
 
-                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pt-0.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {onTryBestMove && m.bestMoveIccs && (
-                              <button
-                                type="button"
-                                onClick={() => onTryBestMove(m)}
-                                className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                                style={{ color: 'var(--xq-accent-jade)' }}
-                              >
-                                <GitBranch className="w-3.5 h-3.5 shrink-0" />
-                                <span>试演正着</span>
-                              </button>
-                            )}
+              {/* 3. 统一白话失误拆解（去重唯一列表：每条均支持重走 + 试演正着 + 收错题） */}
+              {reviewStats ? (
+                reviewStats.mistakes.length > 0 ? (
+                  <div className="rounded-xl xq-card">
+                    <div className="px-3 py-2 text-xs font-medium xq-text-secondary flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5">
+                        <BarChart3 className="w-3.5 h-3.5" />
+                        <span>失误拆解（点选直达盘面）</span>
+                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <div
+                          className="inline-flex items-center rounded-lg p-0.5 border text-xs"
+                          style={{ borderColor: 'var(--xq-border-subtle)' }}
+                        >
+                          {(
+                            [
+                              { id: 'red', label: focusCamp === 'red' ? '红(我)' : '红方' },
+                              { id: 'black', label: focusCamp === 'black' ? '黑(我)' : '黑方' },
+                              { id: 'all', label: '双方' },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setMistakeSideFilter(opt.id)}
+                              className={`min-h-[34px] px-2.5 rounded-md cursor-pointer whitespace-nowrap transition-colors ${
+                                mistakeSideFilter === opt.id
+                                  ? 'xq-option-selected font-semibold'
+                                  : 'xq-text-muted hover:text-[var(--xq-text-primary)]'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                        {onCollectAllMistakes && (
+                          <button
+                            type="button"
+                            onClick={onCollectAllMistakes}
+                            className="min-h-[34px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            <BookMarked className="w-3.5 h-3.5" />
+                            <span>全收错题</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {displayedMistakes.length === 0 ? (
+                      <div
+                        className="px-3 py-4 border-t text-center text-xs xq-text-muted"
+                        style={{ borderColor: 'var(--xq-border-subtle)' }}
+                      >
+                        {mistakeSideFilter === 'red' ? '红方' : '黑方'}本局无明显疑着或漏着
+                      </div>
+                    ) : (
+                      displayedMistakes.slice(0, 8).map((m) => {
+                        const diagnosis = synthesizePlainReviewSummary(m);
+                        const isFocused = activePly === Math.max(0, m.ply - 1);
+                        const isRetryingThis = retryingPly === m.ply;
+                        const diagColor =
+                          diagnosis.tone === 'crimson'
+                            ? 'var(--xq-badge-blunder)'
+                            : diagnosis.tone === 'amber'
+                            ? 'var(--xq-badge-mistake)'
+                            : 'var(--xq-accent-jade)';
+                        return (
+                          <div
+                            key={m.id}
+                            className="px-3 py-2.5 border-t flex flex-col gap-2 transition-colors"
+                            style={{
+                              borderColor: 'var(--xq-border-subtle)',
+                              ...(isFocused ? { backgroundColor: 'var(--xq-bg-active)' } : {}),
+                            }}
+                          >
                             <button
                               type="button"
                               onClick={() => onSelectPly(Math.max(0, m.ply - 1))}
-                              className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                              className="w-full text-left cursor-pointer"
                             >
-                              <span>回看盘面</span>
-                              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                              <div className="text-xs flex items-center flex-wrap gap-1.5">
+                                <span
+                                  className="px-1 py-0.5 rounded text-xs font-semibold leading-none"
+                                  style={{
+                                    backgroundColor:
+                                      m.camp === 'red' ? 'var(--xq-crimson-soft-bg)' : 'rgba(120, 120, 128, 0.16)',
+                                    color: m.camp === 'red' ? 'var(--xq-eval-red)' : 'var(--xq-text-secondary)',
+                                  }}
+                                >
+                                  {m.camp === 'red' ? '红' : '黑'}
+                                </span>
+                                <span className="font-mono-tabular xq-text-muted">第{m.ply}手</span>
+                                <span className="font-serif-sc font-semibold xq-text-primary">{m.notation}</span>
+                                <span
+                                  className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[3px] border text-xs font-serif-sc font-bold leading-none"
+                                  style={{
+                                    color: QUALITY_TEXT[m.quality!].color,
+                                    borderColor: QUALITY_TEXT[m.quality!].color,
+                                  }}
+                                >
+                                  {QUALITY_TEXT[m.quality!].label}
+                                </span>
+                                <span className="text-xs font-semibold" style={{ color: diagColor }}>
+                                  {diagnosis.category}
+                                </span>
+                                {diagnosis.pawnLossText && (
+                                  <span className="text-xs font-mono-tabular xq-text-muted">
+                                    · {diagnosis.pawnLossText}
+                                  </span>
+                                )}
+                              </div>
+                              {m.bestMoveNotation && (
+                                <div className="text-xs mt-1 flex items-center gap-1.5 flex-wrap">
+                                  <span className="xq-text-muted">实战</span>
+                                  <span
+                                    className="font-serif-sc xq-text-secondary line-through"
+                                    style={{ textDecorationColor: 'var(--xq-eval-red)' }}
+                                  >
+                                    {m.notation}
+                                  </span>
+                                  <span className="xq-text-muted" aria-hidden="true">→</span>
+                                  <span className="font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
+                                    正着 {m.bestMoveNotation}
+                                  </span>
+                                </div>
+                              )}
+                              <div className="text-xs xq-text-secondary mt-1 leading-relaxed">
+                                {diagnosis.summary}
+                              </div>
                             </button>
-                          </div>
 
-                          {onCollectSingleMistake && m.bestMoveIccs && (() => {
-                            const isSaved = savedMistakeIds?.has(`${m.ply}-${m.iccs}`);
-                            return (
-                              <button
-                                type="button"
-                                disabled={isSaved}
-                                onClick={() => onCollectSingleMistake(m)}
-                                title={isSaved ? '已在错题本中' : '加入我的错题本'}
-                                className="min-w-[40px] min-h-[40px] sm:min-w-[36px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary flex items-center justify-center gap-1 text-xs cursor-pointer disabled:opacity-55 shrink-0 whitespace-nowrap"
-                              >
-                                <BookMarked
-                                  className="w-3.5 h-3.5 shrink-0"
-                                  style={{ color: isSaved ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)' }}
-                                />
-                                <span>{isSaved ? '已收' : '收错题'}</span>
-                              </button>
-                            );
-                          })()}
-                        </div>
-                      </div>
-                    );
-                  })
-                  )}
-                </div>
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pt-0.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {onStartRetryMistake && m.bestMoveIccs && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onStartRetryMistake(m)}
+                                    className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                                      isRetryingThis ? 'xq-btn-primary' : 'xq-btn-secondary'
+                                    }`}
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{isRetryingThis ? '重走中' : '重走'}</span>
+                                  </button>
+                                )}
+                                {onTryBestMove && m.bestMoveIccs && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onTryBestMove(m)}
+                                    className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                    style={{ color: 'var(--xq-accent-jade)' }}
+                                  >
+                                    <GitBranch className="w-3.5 h-3.5 shrink-0" />
+                                    <span>试演正着</span>
+                                  </button>
+                                )}
+                              </div>
+
+                              {onCollectSingleMistake && m.bestMoveIccs && (() => {
+                                const isSaved = savedMistakeIds?.has(`${m.ply}-${m.iccs}`);
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={isSaved}
+                                    onClick={() => onCollectSingleMistake(m)}
+                                    title={isSaved ? '已在错题本中' : '加入我的错题本'}
+                                    className={`min-h-[36px] px-2.5 rounded-lg flex items-center justify-center gap-1 text-xs shrink-0 whitespace-nowrap ${
+                                      isSaved ? 'xq-btn-disabled' : 'xq-btn-secondary cursor-pointer'
+                                    }`}
+                                  >
+                                    <BookMarked
+                                      className="w-3.5 h-3.5 shrink-0"
+                                      style={{ color: isSaved ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)' }}
+                                    />
+                                    <span>{isSaved ? '已收' : '收错题'}</span>
+                                  </button>
+                                );
+                              })()}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-xl text-xs xq-text-secondary xq-elevated text-center">
+                    本局双方着法稳健，未发现明显大漏
+                  </div>
+                )
               ) : (
-                <div className="p-3 rounded-xl text-xs xq-text-secondary xq-elevated text-center">
-                  本局双方着法稳健，未发现明显大漏
+                <div className="p-3 rounded-xl text-xs xq-text-muted text-center xq-elevated">
+                  点击上方「全盘分析」，本地引擎将逐手评测精准度、阶段表现与关键失着
                 </div>
               )}
-            </div>
-          ) : (
-            <div className="p-3 rounded-xl text-xs xq-text-muted text-center xq-elevated">
-              点击上方「全盘分析」，本地引擎将逐手评测精准度、阶段表现与关键失着
-            </div>
-          )}
             </>
           )}
         </div>

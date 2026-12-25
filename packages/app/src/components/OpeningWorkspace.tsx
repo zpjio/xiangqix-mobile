@@ -89,6 +89,7 @@ import { EvalBar } from './EvalBar';
 import { OpeningVerticalEvalBar } from './opening/OpeningVerticalEvalBar';
 import { OpeningAnalysisDock } from './opening/OpeningAnalysisDock';
 import { OpeningBranchBar } from './opening/OpeningBranchBar';
+import { OpeningContextualCard } from './opening/OpeningContextualCard';
 import { OpeningMoveRibbon } from './opening/OpeningMoveRibbon';
 import { OpeningMoreToolsSheet } from './opening/OpeningMoreToolsSheet';
 import { OpeningOverlays } from './opening/OpeningOverlays';
@@ -1076,11 +1077,12 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       }
       if (clicked && clicked.camp === currentPosition.turn) {
         setSelectedSquare({ row, col });
+        triggerHapticFeedback('select', prefs.hapticsEnabled);
       } else {
         setSelectedSquare(null);
       }
     },
-    [currentPosition.board, currentPosition.turn, selectedSquare, legalTargets, executeMoveIccs]
+    [currentPosition.board, currentPosition.turn, selectedSquare, legalTargets, executeMoveIccs, prefs.hapticsEnabled]
   );
 
   const handleBoardSwipeStep = useCallback(
@@ -1586,6 +1588,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   userTouchedPlyDuringReviewRef.current = true;
                   setSelectedSquare(null);
                   setActivePly(ply);
+                  triggerHapticFeedback('select', prefs.hapticsEnabled);
                 }}
               />
             </div>
@@ -1641,136 +1644,38 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
             </div>
 
             <div className="px-2.5 sm:px-0 flex flex-col gap-1.5 sm:gap-2">
-            {/* 败着「在此手重练」交互提示条（置于棋盘下方，不挤动棋盘，文字自然换行完整展示） */}
-            {retryMistake && (
-              <div
-                className="xq-board-stage px-3 py-2.5 rounded-xl border xq-elevated flex flex-col gap-2"
-                style={{
-                  borderColor:
-                    retryMistake.status === 'solved' ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)',
-                }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-xs font-semibold xq-text-primary flex items-center gap-1.5 min-w-0">
-                    <GraduationCap className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                    <span className="truncate">失着即练 · 第 {retryMistake.ply} 手</span>
-                    {retryMistake.playedNotation && (
-                      <span
-                        className="px-1.5 py-0.5 rounded text-xs font-semibold shrink-0 whitespace-nowrap"
-                        style={{
-                          backgroundColor: 'rgba(166, 46, 40, 0.14)',
-                          color: 'var(--xq-badge-blunder)',
-                        }}
-                      >
-                        误着：{retryMistake.playedNotation}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {retryMistake.status !== 'solved' && (
-                      <button
-                        type="button"
-                        onClick={() => executeMoveIccs(retryMistake.bestMoveIccs)}
-                        className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
-                      >
-                        看正着
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setRetryMistake(null)}
-                      className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg xq-btn-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
-                    >
-                      {retryMistake.status === 'solved' ? '完成' : '退出'}
-                    </button>
-                  </div>
-                </div>
-                <div
-                  className="text-xs leading-relaxed break-words"
-                  style={{
-                    color:
-                      retryMistake.status === 'solved'
-                        ? 'var(--xq-accent-jade)'
-                        : 'var(--xq-text-secondary)',
-                  }}
-                >
-                  {retryMistake.feedback}
-                </div>
-              </div>
-            )}
-
-            {/* 复盘快捷定位导览条（置于棋盘下方，避免被小程序 Canvas 遮挡） */}
-            {moves.length >= 2 && moves.some((m) => m.quality !== undefined) && (() => {
-              const scopedMistakes = (reviewFocusCamp ? moves.filter((m) => m.camp === reviewFocusCamp) : moves).filter(
-                (m) => m.quality === 'blunder' || m.quality === 'mistake'
-              );
-              const firstMistake = scopedMistakes[0];
-              const worstMistake = scopedMistakes.reduce<MoveRecord | undefined>(
-                (worst, m) => (!worst || (m.deltaCp ?? 0) < (worst.deltaCp ?? 0) ? m : worst),
-                undefined
-              );
-              return (
-                <div className="xq-board-stage flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs">
-                  <span className="xq-text-muted shrink-0">定位：</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedSquare(null);
-                      setActivePly(0);
-                    }}
-                    className={`min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
-                      activePly === 0 ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
-                    }`}
-                  >
-                    开局
-                  </button>
-                  {firstMistake && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedSquare(null);
-                        setActivePly(Math.max(0, firstMistake.ply - 1));
-                      }}
-                      className={`min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
-                        activePly === Math.max(0, firstMistake.ply - 1)
-                          ? 'xq-option-selected font-semibold'
-                          : 'xq-btn-secondary'
-                      }`}
-                    >
-                      首处失着(第{firstMistake.ply}手)
-                    </button>
-                  )}
-                  {worstMistake && worstMistake.ply !== firstMistake?.ply && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedSquare(null);
-                        setActivePly(Math.max(0, worstMistake.ply - 1));
-                      }}
-                      className={`min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
-                        activePly === Math.max(0, worstMistake.ply - 1)
-                          ? 'xq-option-selected font-semibold'
-                          : 'xq-btn-secondary'
-                      }`}
-                    >
-                      最大漏着(第{worstMistake.ply}手)
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedSquare(null);
-                      setActivePly(moves.length);
-                    }}
-                    className={`min-h-[40px] sm:min-h-[36px] px-2.5 rounded-lg border shrink-0 cursor-pointer ${
-                      activePly === moves.length ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
-                    }`}
-                  >
-                    终局
-                  </button>
-                </div>
-              );
-            })()}
+            {/* 主舞台单一情境分析槽：分析进度 / 失着即练 / 当前手白话教练卡（含重走·试演·上下拐点） / 常规主变条 */}
+            <OpeningContextualCard
+              moves={moves}
+              activePly={activePly}
+              hasReviewed={hasReviewed}
+              isReviewing={isReviewing}
+              reviewProgress={reviewProgress}
+              analysisEnabled={analysisEnabled}
+              isEvaluating={isEvaluating}
+              evaluation={evaluation}
+              openingName={bookLookup.currentOpening?.name}
+              retryMistake={retryMistake}
+              reviewFocusCamp={reviewFocusCamp}
+              savedMistakeIds={savedMistakeIds}
+              onExitRetry={() => setRetryMistake(null)}
+              onRevealRetryBest={() => {
+                if (retryMistake) executeMoveIccs(retryMistake.bestMoveIccs);
+              }}
+              onSelectPly={(ply) => {
+                userTouchedPlyDuringReviewRef.current = true;
+                setSelectedSquare(null);
+                setActivePly(ply);
+                triggerHapticFeedback('select', prefs.hapticsEnabled);
+              }}
+              onStartRetryMistake={handleStartRetryMistake}
+              onTryBestMove={handleTryBestMoveVariation}
+              onCollectSingleMistake={handleCollectSingleMistake}
+              onOpenAnalysisSheet={(preferTab) => {
+                if (preferTab) setStudyDockTab(preferTab);
+                setMobileSheetMode('analysis');
+              }}
+            />
 
             {/* 多分支变着树切换栏（双行舒展布局：首行分支横滑，次行操作按钮不拥挤） */}
             <OpeningBranchBar
@@ -1889,106 +1794,19 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
           </div>
 
           <div className="px-2.5 sm:px-0 flex flex-col gap-2 pt-1">
-            {/* 移动端实时主变摘要条 / 全盘分析进度条（统一打开算路与复盘报告抽屉） */}
-            <div
-              className="lg:hidden xq-board-stage min-h-[44px] px-2.5 py-1 rounded-xl border xq-elevated flex flex-col justify-center gap-1"
-              style={{
-                borderColor: isReviewing ? 'var(--xq-gold-border)' : 'var(--xq-border-subtle)',
-              }}
-            >
-              {isReviewing ? (
-                <div className="py-1 flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="flex items-center gap-1.5 xq-text-primary font-medium truncate">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                      <span>
-                        全盘分析中
-                        {reviewProgress
-                          ? ` ${Math.min(reviewProgress.completed, reviewProgress.total)}/${reviewProgress.total} 手`
-                          : '…'}
-                      </span>
-                    </span>
-                    {reviewProgress && reviewProgress.total > 0 && (
-                      <span className="font-mono-tabular font-semibold shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
-                        {Math.min(100, Math.round((reviewProgress.completed / reviewProgress.total) * 100))}%
-                      </span>
-                    )}
-                  </div>
-                  <div className="h-1 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--xq-bg-hover)' }}>
-                    <div
-                      className="h-full rounded-full transition-[width] duration-200"
-                      style={{
-                        width: `${
-                          reviewProgress && reviewProgress.total > 0
-                            ? Math.max(6, Math.min(100, Math.round((reviewProgress.completed / reviewProgress.total) * 100)))
-                            : 15
-                        }%`,
-                        backgroundColor: 'var(--xq-accent-gold)',
-                      }}
-                    />
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (hasReviewed) setStudyDockTab('review');
-                    setMobileSheetMode('analysis');
-                  }}
-                  className="w-full min-h-[40px] sm:min-h-[36px] text-left flex items-center justify-between gap-2 cursor-pointer"
-                >
-                  <span className="flex-1 min-w-0 flex items-center gap-2">
-                    {!analysisEnabled ? (
-                      <span className="text-xs xq-text-muted truncate">引擎已关闭 · 点击查看分析与复盘</span>
-                    ) : evaluation?.pvs?.[0] ? (
-                      <>
-                        <span
-                          className="text-xs font-mono-tabular font-bold shrink-0"
-                          style={{
-                            color:
-                              evaluation.pvs[0].scoreCp >= 0 ? 'var(--xq-eval-red)' : 'var(--xq-text-secondary)',
-                          }}
-                        >
-                          {evaluation.pvs[0].scoreCp >= 0 ? '+' : ''}
-                          {(evaluation.pvs[0].scoreCp / 100).toFixed(1)}
-                        </span>
-                        <span className="text-xs font-serif-sc xq-text-primary truncate">
-                          {evaluation.pvs[0].movesNotation.slice(0, 6).join(' ')}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-xs xq-text-muted truncate">
-                        {isEvaluating
-                          ? '正在计算…'
-                          : bookLookup.currentOpening?.name || '点击查看分析与复盘'}
-                      </span>
-                    )}
-                  </span>
-                  <span className="inline-flex items-center gap-0.5 text-xs font-semibold xq-text-secondary whitespace-nowrap shrink-0">
-                    <span style={mistakeList.length > 0 ? { color: 'var(--xq-accent-crimson)' } : undefined}>
-                      {mistakeList.length > 0
-                        ? `失着 ${mistakeList.length}`
-                        : hasReviewed
-                        ? '报告'
-                        : '详情'}
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 xq-text-muted shrink-0" />
-                  </span>
-                </button>
-              )}
-            </div>
-
             {/* 移动端舒展 4 键拇指栏（≥46px：上步 · 下步 · 棋谱库/全盘分析/复盘报告 · 更多） */}
             <OpeningMobileStepBar
               activePly={activePly}
               movesLength={moves.length}
               isReviewing={isReviewing}
-              primaryKind={hasReviewed ? 'report' : 'review'}
+              primaryKind={hasReviewed ? 'report' : moves.length < 2 ? 'library' : 'review'}
               primaryLabel={
                 hasReviewed
                   ? mistakeList.length > 0
                     ? `报告(${mistakeList.length})`
                     : '分析报告'
+                  : moves.length < 2
+                  ? '棋谱库'
                   : '全盘分析'
               }
               primarySubLabel={
@@ -2000,7 +1818,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     : undefined
                   : undefined
               }
-              primaryDisabled={isReviewing || moves.length < 2}
+              primaryDisabled={isReviewing}
               onPrev={() => {
                 if (stepHoldFiredRef.current) {
                   stepHoldFiredRef.current = false;
@@ -2008,6 +1826,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 }
                 setSelectedSquare(null);
                 setActivePly((p) => Math.max(0, p - 1));
+                triggerHapticFeedback('select', prefs.hapticsEnabled);
               }}
               onNext={() => {
                 if (stepHoldFiredRef.current) {
@@ -2016,11 +1835,14 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                 }
                 setSelectedSquare(null);
                 setActivePly((p) => Math.min(moves.length, p + 1));
+                triggerHapticFeedback('select', prefs.hapticsEnabled);
               }}
               onPrimary={() => {
                 if (hasReviewed) {
                   setStudyDockTab('review');
                   setMobileSheetMode('analysis');
+                } else if (moves.length < 2) {
+                  setLibraryModal({ open: true, tab: 'all' });
                 } else {
                   void runFullReview(baseFen, moves, activeBranchId, {
                     openReportOnFinish: true,

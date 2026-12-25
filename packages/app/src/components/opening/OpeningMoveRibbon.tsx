@@ -68,6 +68,8 @@ export const OpeningMoveRibbon: React.FC<OpeningMoveRibbonProps> = ({
     ) : (
       moves.map((m) => {
         const isCur = m.ply === activePly;
+        const isUpcomingMistake =
+          activePly === m.ply - 1 && (m.quality === 'mistake' || m.quality === 'blunder');
         const mark = m.quality ? QUALITY_MARKS[m.quality] : null;
         const roundNo = Math.ceil(m.ply / 2);
         return (
@@ -76,11 +78,21 @@ export const OpeningMoveRibbon: React.FC<OpeningMoveRibbonProps> = ({
             ref={isCur ? activeRibbonChipRef : undefined}
             type="button"
             onClick={() => onSelectPly(m.ply)}
-            className={`h-[34px] px-2.5 rounded-lg text-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer transition-colors ${
+            className={`relative h-[34px] px-2.5 rounded-lg text-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer transition-colors ${
               isCur
                 ? 'xq-ribbon-active font-bold'
+                : isUpcomingMistake
+                ? 'border border-dashed font-semibold xq-text-primary'
                 : 'xq-text-secondary hover:bg-[var(--xq-bg-hover)] hover:text-[var(--xq-text-primary)]'
             }`}
+            style={
+              !isCur && isUpcomingMistake
+                ? {
+                    borderColor: 'var(--xq-crimson-border)',
+                    backgroundColor: 'var(--xq-crimson-soft-bg)',
+                  }
+                : undefined
+            }
           >
             {m.camp === 'red' && (
               <span className="text-xs font-mono-tabular xq-text-muted">{roundNo}.</span>
@@ -90,6 +102,13 @@ export const OpeningMoveRibbon: React.FC<OpeningMoveRibbonProps> = ({
               <span className="text-xs font-bold" style={{ color: mark.color }}>
                 {mark.ch}
               </span>
+            )}
+            {Boolean(m.comment) && (
+              <span
+                aria-label="含手写批注"
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: 'var(--xq-accent-gold)' }}
+              />
             )}
           </button>
         );

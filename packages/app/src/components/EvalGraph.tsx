@@ -1,12 +1,14 @@
-import React, { useCallback, useMemo, useRef } from 'react';
+import React, { useCallback, useId, useMemo, useRef } from 'react';
 import Taro from '@tarojs/taro';
 import { Image as TaroImage } from '@tarojs/components';
 import { MoveRecord } from '@xiangqix/core';
+import { triggerHapticFeedback } from '@/adapters/sound/haptics';
 
 interface EvalGraphProps {
   moves: MoveRecord[];
   activePly: number;
   onSelectPly: (ply: number) => void;
+  hapticsEnabled?: boolean;
 }
 
 const W = 360;
@@ -17,8 +19,11 @@ const innerW = W - padX * 2;
 const innerH = H - padY * 2;
 const midY = padY + innerH * 0.5;
 
-export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({ moves, activePly, onSelectPly }) => {
+export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({ moves, activePly, onSelectPly, hapticsEnabled = true }) => {
   const draggingRef = useRef(false);
+  const clipUid = useId().replace(/:/g, '');
+  const redClipId = `xq-eg-red-${clipUid}`;
+  const blackClipId = `xq-eg-blk-${clipUid}`;
 
   const points = useMemo(
     () => [
@@ -49,6 +54,22 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({ moves, activePl
     return { linePath: lp, areaPath: ap };
   }, [points, getX, getY]);
 
+  const emitSelectWithDetent = useCallback(
+    (targetIdx: number) => {
+      const targetPly = points[targetIdx]?.ply ?? 0;
+      if (targetPly === activePly) return;
+      const mv = targetIdx > 0 ? moves[targetIdx - 1] : null;
+      if (
+        mv &&
+        (mv.quality === 'blunder' || mv.quality === 'mistake' || mv.quality === 'brilliant')
+      ) {
+        triggerHapticFeedback('select', hapticsEnabled);
+      }
+      onSelectPly(targetPly);
+    },
+    [points, activePly, moves, hapticsEnabled, onSelectPly]
+  );
+
   const scrubFromEvent = useCallback(
     (svgEl: SVGSVGElement, clientX: number) => {
       if (points.length === 0) return;
@@ -56,12 +77,9 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({ moves, activePl
       if (rect.width <= 0) return;
       const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
       const targetIdx = Math.round(ratio * (points.length - 1));
-      const targetPly = points[targetIdx]?.ply ?? 0;
-      if (targetPly !== activePly) {
-        onSelectPly(targetPly);
-      }
+      emitSelectWithDetent(targetIdx);
     },
-    [points, activePly, onSelectPly]
+    [points.length, emitSelectWithDetent]
   );
 
   const activeIdx = Math.min(Math.max(0, activePly), points.length - 1);
@@ -77,11 +95,11 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({ moves, activePl
         const isBrilliant = move?.quality === 'brilliant';
         if (!isBlunderOrMistake && !isBrilliant && idx !== activeIdx) return '';
         const fill = idx === activeIdx ? '#9A6316' : isBrilliant ? '#226E50' : '#A62E28';
-        const r = idx === activeIdx ? 4.5 : 3;
+        const r = idx === activeIdx ? 4.8 : 3.4;
         return `<circle cx="${getX(idx).toFixed(1)}" cy="${getY(pt.winRateRed).toFixed(1)}" r="${r}" fill="${fill}" stroke="#F8F4EA" stroke-width="1.5"/>`;
       })
       .join('');
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><line x1="${padX}" y1="${midY}" x2="${W - padX}" y2="${midY}" stroke="rgba(45,40,33,0.17)" stroke-dasharray="4 4" stroke-width="1"/><path d="${areaPath}" fill="#A62E28" fill-opacity="0.15"/><path d="${linePath}" fill="none" stroke="#A62E28" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/><line x1="${activeX.toFixed(1)}" y1="${padY - 2}" x2="${activeX.toFixed(1)}" y2="${H - padY + 2}" stroke="#9A6316" stroke-opacity="0.45" stroke-width="1.2"/>${dots}</svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><defs><clipPath id="xq-eg-red"><rect x="${padX}" y="0" width="${innerW}" height="${midY}"/></clipPath><clipPath id="xq-eg-blk"><rect x="${padX}" y="${midY}" width="${innerW}" height="${H - midY}"/></clipPath></defs><line x1="${padX}" y1="${midY}" x2="${W - padX}" y2="${midY}" stroke="rgba(45,40,33,0.18)" stroke-dasharray="4 4" stroke-width="1"/><path d="${areaPath}" fill="#A62E28" fill-opacity="0.18" clip-path="url(#xq-eg-red)"/><path d="${areaPath}" fill="#302B26" fill-opacity="0.22" clip-path="url(#xq-eg-blk)"/><path d="${linePath}" fill="none" stroke="#9A6316" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><line x1="${activeX.toFixed(1)}" y1="${padY - 2}" x2="${activeX.toFixed(1)}" y2="${H - padY + 2}" stroke="#9A6316" stroke-opacity="0.48" stroke-width="1.2"/>${dots}</svg>`;
     return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
   }, [activeIdx, activeX, areaPath, getX, getY, linePath, moves, points]);
 
@@ -98,14 +116,11 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({ moves, activePl
           if (!rect || rect.width <= 0) return;
           const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
           const targetIdx = Math.round(ratio * (points.length - 1));
-          const targetPly = points[targetIdx]?.ply ?? 0;
-          if (targetPly !== activePly) {
-            onSelectPly(targetPly);
-          }
+          emitSelectWithDetent(targetIdx);
         })
         .exec();
     },
-    [activePly, onSelectPly, points]
+    [emitSelectWithDetent, points.length]
   );
 
   if (moves.length === 0) {
@@ -119,8 +134,10 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({ moves, activePl
   return (
     <div className="w-full rounded-xl p-2.5 xq-elevated select-none">
       <div className="flex items-center justify-between text-xs xq-text-muted mb-1 px-0.5">
-        <span>局势胜率曲线（按住左右拖动快进）</span>
-        <span className="font-mono-tabular">第 {activePt.ply} 手 · 红 {activePt.winRateRed}%</span>
+        <span>局势胜率曲线（拖动快进）</span>
+        <span className="font-mono-tabular">
+          第 {activePt.ply} 手 · {activePt.winRateRed >= 50 ? `红 ${activePt.winRateRed}%` : `黑 ${100 - activePt.winRateRed}%`}
+        </span>
       </div>
       {process.env.TARO_ENV === 'weapp' ? (
         <div
@@ -162,9 +179,18 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({ moves, activePl
           role="img"
           aria-label="对局胜率走势折线图"
         >
+          <defs>
+            <clipPath id={redClipId}>
+              <rect x={padX} y={0} width={innerW} height={midY} />
+            </clipPath>
+            <clipPath id={blackClipId}>
+              <rect x={padX} y={midY} width={innerW} height={H - midY} />
+            </clipPath>
+          </defs>
           <line x1={padX} y1={midY} x2={W - padX} y2={midY} stroke="var(--xq-border-strong)" strokeDasharray="4 4" strokeWidth="1" />
-          <path d={areaPath} fill="var(--xq-eval-red)" fillOpacity="0.15" />
-          <path d={linePath} fill="none" stroke="var(--xq-eval-red)" strokeWidth="2.1" strokeLinejoin="round" strokeLinecap="round" />
+          <path d={areaPath} fill="var(--xq-eval-red)" fillOpacity="0.18" clipPath={`url(#${redClipId})`} />
+          <path d={areaPath} fill="var(--xq-eval-black)" fillOpacity="0.28" clipPath={`url(#${blackClipId})`} />
+          <path d={linePath} fill="none" stroke="var(--xq-accent-gold)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
 
           {/* 当前手数游标竖丝线 */}
           <line
@@ -173,7 +199,7 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({ moves, activePl
             x2={activeX}
             y2={H - padY + 2}
             stroke="var(--xq-accent-gold)"
-            strokeOpacity="0.45"
+            strokeOpacity="0.48"
             strokeWidth="1.2"
           />
 
@@ -193,7 +219,7 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({ moves, activePl
                 key={pt.ply}
                 cx={getX(idx)}
                 cy={getY(pt.winRateRed)}
-                r={idx === activeIdx ? 4.5 : 3}
+                r={idx === activeIdx ? 4.8 : 3.4}
                 fill={fill}
                 stroke="var(--xq-bg-elevated)"
                 strokeWidth="1.5"
