@@ -361,11 +361,17 @@ html[data-perf-tier="low"] .xq-piece-selected-float,
 html[data-perf-tier="low"] .xq-piece-selected-shadow,
 html[data-perf-tier="low"] .xq-piece-selected-halo,
 html[data-perf-tier="low"] .xq-clock-urgent,
+html[data-perf-tier="low"] .xq-clock-live-dot,
+html[data-perf-tier="low"] .xq-clock-colon-blink,
+html[data-perf-tier="low"] .xq-clock-inc-pop,
 html[data-perf-tier="low"] .xq-thinking-dot,
 .xq-perf-low .xq-piece-selected-float,
 .xq-perf-low .xq-piece-selected-shadow,
 .xq-perf-low .xq-piece-selected-halo,
 .xq-perf-low .xq-clock-urgent,
+.xq-perf-low .xq-clock-live-dot,
+.xq-perf-low .xq-clock-colon-blink,
+.xq-perf-low .xq-clock-inc-pop,
 .xq-perf-low .xq-thinking-dot {
   animation: none !important;
 }

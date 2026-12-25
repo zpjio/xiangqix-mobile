@@ -253,6 +253,7 @@ export const H5WorkspaceSwitcher: React.FC = () => {
               onJumpToRepertoire={handleJumpToRepertoire}
               onSaveCustomRepertoire={handleSaveCustomRepertoire}
               onRecordRankedResult={handleRecordRankedResult}
+              onStartNextRatedExam={handleStartRatedExam}
               onUpdatePrefs={handleUpdatePrefs}
               onUpdateStyleProfile={handleUpdateStyleProfile}
               onSaveGame={handleSaveGame}

@@ -19,6 +19,17 @@ export function mergeRankProfiles(local: RankProfile, remote: RankProfile): Rank
     mergedQaLastElo = local.quickAssessmentLastElo ?? remote.quickAssessmentLastElo;
   }
 
+  const mergedRecentHistory = Array.from(
+    new Map(
+      [...(local.recentRatedHistory || []), ...(remote.recentRatedHistory || [])].map((item) => [
+        item.playedAt,
+        item,
+      ])
+    ).values()
+  )
+    .sort((a, b) => b.playedAt - a.playedAt)
+    .slice(0, 12);
+
   return {
     ...base,
     peakElo: Math.max(base.peakElo || 0, local.peakElo || 0, remote.peakElo || 0),
@@ -28,6 +39,7 @@ export function mergeRankProfiles(local: RankProfile, remote: RankProfile): Rank
       remote.quickAssessmentBestScore || 0
     ),
     quickAssessmentLastElo: mergedQaLastElo,
+    recentRatedHistory: mergedRecentHistory,
   };
 }
 

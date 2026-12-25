@@ -69,6 +69,7 @@ export function usePlayMatchDraft({
     payload.clockPreset,
     payload.escortMode,
     payload.isPromotionTrial,
+    payload.isRatedExam,
     payload.baseFen,
     movesLength,
     payload.redName,

@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { updateStyleProfileFromGame } from '@xiangqix/core/data/chessMbti';
 import { identifyOpeningName } from '@xiangqix/core/data/openingBook';
-import { AI_PROFILE_MAP, getRankForElo } from '@xiangqix/core/data/rankSystem';
+import { AI_PROFILE_MAP, getRankForElo, previewRatedEloDeltas } from '@xiangqix/core/data/rankSystem';
 import {
   clearActiveMatchDraft,
 } from '@xiangqix/core';
@@ -174,6 +174,7 @@ interface PlayWorkspaceProps {
     difficulty: DifficultyLevel,
     isPromotionTrial: boolean
   ) => { delta: number; promotedTo: RankTier | null };
+  onStartNextRatedExam?: () => void;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   onUpdateStyleProfile?: (next: ChessStyleProfile) => void;
   onSaveGame: (payload: {
@@ -222,6 +223,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   onJumpToRepertoire,
   onSaveCustomRepertoire,
   onRecordRankedResult,
+  onStartNextRatedExam,
   onUpdatePrefs,
   onUpdateStyleProfile,
   onSaveGame,
@@ -510,6 +512,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       clockPreset: prefs.clockPreset,
       escortMode,
       isPromotionTrial,
+      isRatedExam,
       baseFen,
       movesIccs: moves.map((m) => m.iccs),
       redName,
@@ -725,6 +728,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setHandicap(resumeDraft.handicap);
     setEscortMode(resumeDraft.escortMode);
     setIsPromotionTrial(resumeDraft.isPromotionTrial);
+    setIsRatedExam(Boolean(resumeDraft.isRatedExam || resumeDraft.isPromotionTrial));
+    if (resumeDraft.isRatedExam || resumeDraft.isPromotionTrial) {
+      setAnalysisEnabled(false);
+    }
     setFlipped(resumeDraft.opponentMode === 'ai' && resumeDraft.humanCamp === 'black');
     setBaseFen(resumeDraft.baseFen);
     setMoves(builtMoves);
@@ -1161,10 +1168,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     return () => window.clearTimeout(t);
   }, [blockedHint]);
 
-  // 终局后结算段位 ELO 与晋级赛
+  // 终局后结算段位 ELO 与晋级赛（严格仅正式评测 / 晋级守关计分，自由切磋不污染正式段位分）
   useEffect(() => {
     if (!endState || rankedRecordedRef.current) return;
-    if (opponentMode !== 'ai' || handicap !== 'none') return;
+    if (!isRatedExam || opponentMode !== 'ai' || handicap !== 'none') return;
     const minPlies = endState.reason === 'resign' ? 2 : 4;
     if (moves.length < minPlies) return;
     rankedRecordedRef.current = true;
@@ -1180,6 +1187,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     }
   }, [
     endState,
+    isRatedExam,
     opponentMode,
     handicap,
     moves.length,
@@ -1837,12 +1845,13 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     lastWarnSecRef.current = { red: -1, black: -1 };
   }, [prefs.clockPreset, clockRunning, moves.length, endState]);
 
-  // 棋钟倒计时（在本地毫秒累加器中扣减时间，仅整秒变化或归零时触发 React 状态更新，避免丢弃不足 1 秒的 dt）
+  // 棋钟倒计时（常规期仅整秒变化触发重绘；最后 10 秒自动切至 0.1 秒精读刷新）
   useEffect(() => {
     if (prefs.clockPreset === 'none' || !clockRunning || clockPaused || endState || setupSheetOpen || sandboxBranch) return;
     const activeCamp = currentPosition.turn;
     let remainingMs = activeCamp === 'red' ? clockMsRef.current.red : clockMsRef.current.black;
-    let lastRenderedSec = Math.ceil(remainingMs / 1000);
+    let lastRenderedBucket =
+      remainingMs <= 10000 ? Math.ceil(remainingMs / 100) : Math.ceil(remainingMs / 1000) * 10;
     let lastTick = Date.now();
 
     const interval = setInterval(() => {
@@ -1884,15 +1893,17 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         return;
       }
 
-      if (nextSec !== lastRenderedSec) {
-        lastRenderedSec = nextSec;
+      const nextBucket =
+        remainingMs <= 10000 ? Math.ceil(remainingMs / 100) : nextSec * 10;
+      if (nextBucket !== lastRenderedBucket) {
+        lastRenderedBucket = nextBucket;
         if (activeCamp === 'red') {
           setRedClockMs(remainingMs);
         } else {
           setBlackClockMs(remainingMs);
         }
       }
-    }, 250);
+    }, 100);
 
     return () => {
       clearInterval(interval);
@@ -2564,6 +2575,11 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     return () => window.clearTimeout(timer);
   }, [sealStamp]);
 
+  const ratedPreview = useMemo(
+    () => (isRatedExam ? previewRatedEloDeltas(rankProfile, prefs.difficulty, isPromotionTrial) : null),
+    [isRatedExam, rankProfile, prefs.difficulty, isPromotionTrial]
+  );
+
   const topCamp: Camp = flipped ? 'red' : 'black';
   const bottomCamp: Camp = flipped ? 'black' : 'red';
 
@@ -2582,6 +2598,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         isTopSeat={isTopSeat}
         name={camp === 'red' ? redName : blackName}
         clockMs={camp === 'red' ? redClockMs : blackClockMs}
+        clockInitialMs={CLOCK_PRESETS[prefs.clockPreset].initialMs}
+        clockRunning={clockRunning}
+        clockPaused={clockPaused}
         clockPreset={prefs.clockPreset}
         opponentMode={opponentMode}
         humanCamp={humanCamp}
@@ -2999,16 +3018,26 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                if (isRatedExam && onStartNextRatedExam) {
+                  onStartNextRatedExam();
+                  return;
+                }
                 startNewGame(
                   opponentMode,
                   isRatedExam && opponentMode === 'ai' ? (humanCamp === 'red' ? 'black' : 'red') : humanCamp
-                )
-              }
+                );
+              }}
               className="min-h-[46px] rounded-xl xq-btn-primary flex items-center justify-center gap-1.5 text-xs font-bold whitespace-nowrap cursor-pointer"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>{isRatedExam ? '继续评测' : '再来一局'}</span>
+              <span>
+                {isRatedExam
+                  ? rankProfile.promotionReadyTierId && !isPromotionTrial
+                    ? '挑战晋级守关'
+                    : '继续评测'
+                  : '再来一局'}
+              </span>
             </button>
           </div>
           {!isLoggedIn && !guestBannerDismissed && !isPostGameScanning && (
@@ -3051,7 +3080,28 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             <div className="min-w-0 text-xs xq-text-secondary font-mono-tabular truncate">
-              正式评测 · 第 {Math.floor(moves.length / 2) + 1} 回合（共 {moves.length} 手）
+              {isPromotionTrial && ratedPreview?.promotionTargetName ? (
+                <>
+                  <span className="font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
+                    晋级守关
+                  </span>
+                  <span>
+                    {' '}· 赢即荣升{ratedPreview.promotionTargetName} · 第 {Math.floor(moves.length / 2) + 1} 回合
+                  </span>
+                </>
+              ) : ratedPreview ? (
+                <>
+                  <span className="font-semibold xq-text-primary">
+                    {ratedPreview.isProvisional ? '定位加速' : '正式评测'}
+                  </span>
+                  <span>
+                    {' '}· 胜 {ratedPreview.winDelta >= 0 ? `+${ratedPreview.winDelta}` : ratedPreview.winDelta} / 负{' '}
+                    {ratedPreview.lossDelta} · 第 {Math.floor(moves.length / 2) + 1} 回合
+                  </span>
+                </>
+              ) : (
+                <>正式评测 · 第 {Math.floor(moves.length / 2) + 1} 回合（共 {moves.length} 手）</>
+              )}
             </div>
             <button
               type="button"
@@ -3462,6 +3512,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         onExitRatedExam={handleExitRatedExam}
         onRestartGame={() => {
           requestSafeReset('重开新局', '当前对局正在进行中，确定清空当前棋盘重新开局吗？', '确认重开', () => {
+            if (isRatedExam && onStartNextRatedExam) {
+              onStartNextRatedExam();
+              return;
+            }
             startNewGame(
               opponentMode,
               isRatedExam && opponentMode === 'ai' ? (humanCamp === 'red' ? 'black' : 'red') : humanCamp

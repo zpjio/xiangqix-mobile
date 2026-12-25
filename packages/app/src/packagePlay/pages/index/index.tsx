@@ -17,6 +17,7 @@ import {
   handleRecordRankedResult,
   handleSaveCustomRepertoire,
   handleSaveGame,
+  handleStartRatedExam,
   handleTransferToStudy,
   handleUpdatePrefs,
   handleUpdateStyleProfile,
@@ -76,6 +77,7 @@ export default function PackagePlayPage() {
         onJumpToRepertoire={handleJumpToRepertoire}
         onSaveCustomRepertoire={handleSaveCustomRepertoire}
         onRecordRankedResult={handleRecordRankedResult}
+        onStartNextRatedExam={handleStartRatedExam}
         onUpdatePrefs={handleUpdatePrefs}
         onUpdateStyleProfile={handleUpdateStyleProfile}
         onSaveGame={handleSaveGame}

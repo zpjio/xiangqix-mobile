@@ -1,4 +1,7 @@
-import { DifficultyLevel, RankProfile, RankTier } from '../types/xiangqi';
+import { DifficultyLevel, RankProfile, RankTier, RatedMatchSnapshot } from '../types/xiangqi';
+
+export const PROVISIONAL_RATED_GAMES = 5;
+export const MAX_RECENT_RATED_HISTORY = 12;
 
 export interface AiDifficultyProfile {
   id: DifficultyLevel;
@@ -77,6 +80,7 @@ export const DEFAULT_RANK_PROFILE: RankProfile = {
   promotedHistory: [],
   quickAssessmentCompletedAt: null,
   quickAssessmentBestScore: 0,
+  recentRatedHistory: [],
 };
 
 export function getRankForElo(elo: number): {
@@ -111,11 +115,40 @@ export function calculateEloDelta(
   gamesPlayed: number
 ): number {
   const expected = 1 / (1 + Math.pow(10, (opponentElo - playerElo) / 400));
-  const k = gamesPlayed < 12 ? 36 : playerElo < 1800 ? 28 : 20;
+  // 前 5 局定位加速期使用 K=52，让高手快速定到真水平、新手赢球更有涨棋获得感
+  const k = gamesPlayed < PROVISIONAL_RATED_GAMES ? 52 : gamesPlayed < 12 ? 36 : playerElo < 1800 ? 28 : 20;
   let delta = Math.round(k * (outcome - expected));
   if (outcome === 1 && delta < 4) delta = 4;
   if (outcome === 0 && delta > -3) delta = -3;
   return delta;
+}
+
+export function previewRatedEloDeltas(
+  profile: RankProfile,
+  aiDifficulty: DifficultyLevel,
+  isPromotionTrial: boolean
+): {
+  winDelta: number;
+  drawDelta: number;
+  lossDelta: number;
+  isProvisional: boolean;
+  promotionTargetName: string | null;
+} {
+  const winRes = applyRankedMatchOutcome(profile, aiDifficulty, 1, isPromotionTrial);
+  const drawRes = applyRankedMatchOutcome(profile, aiDifficulty, 0.5, isPromotionTrial);
+  const lossRes = applyRankedMatchOutcome(profile, aiDifficulty, 0, isPromotionTrial);
+  const beforeRank = getRankForElo(profile.elo);
+  const promotionTarget =
+    isPromotionTrial && profile.promotionReadyTierId
+      ? XIANGQI_RANK_TIERS.find((t) => t.id === profile.promotionReadyTierId) || beforeRank.next
+      : null;
+  return {
+    winDelta: winRes.delta,
+    drawDelta: drawRes.delta,
+    lossDelta: lossRes.delta,
+    isProvisional: profile.rankedGames < PROVISIONAL_RATED_GAMES,
+    promotionTargetName: promotionTarget?.name ?? null,
+  };
 }
 
 export function applyRankedMatchOutcome(
@@ -131,9 +164,11 @@ export function applyRankedMatchOutcome(
   const normalizedDiff = normalizeDifficulty(aiDifficulty);
   const aiElo = AI_PROFILE_MAP[normalizedDiff]?.elo ?? 1050;
   const rawDelta = calculateEloDelta(profile.elo, aiElo, outcome, profile.rankedGames);
+  // 2 连胜及以上触发连胜加速加成（+4 / +8 / +12），增强爬段正反馈
+  const streakBonus = outcome === 1 && profile.winStreak >= 1 ? Math.min(12, profile.winStreak * 4) : 0;
   const beforeRank = getRankForElo(profile.elo);
 
-  let nextElo = Math.max(600, profile.elo + rawDelta);
+  let nextElo = Math.max(600, profile.elo + rawDelta + streakBonus);
   let promotionReadyTierId = profile.promotionReadyTierId
     ? profile.promotionReadyTierId.replace(/^god-/, 'pro-')
     : null;
@@ -143,14 +178,20 @@ export function applyRankedMatchOutcome(
   if (isPromotionTrial && promotionReadyTierId) {
     const targetTier = XIANGQI_RANK_TIERS.find((t) => t.id === promotionReadyTierId) || beforeRank.next;
     if (outcome === 1 && targetTier) {
-      nextElo = Math.max(nextElo, targetTier.minElo + 12);
+      nextElo = Math.max(nextElo, targetTier.minElo + 16);
       promotionReadyTierId = null;
       promotedTo = targetTier;
       promotedHistory.unshift({ rankName: targetTier.name, achievedAt: Date.now() });
+    } else if (outcome === 0.5) {
+      // 守关和棋保留冲段资格且不倒扣分数，降低挫败感
+      nextElo = Math.max(profile.elo, nextElo);
+      if (beforeRank.next && nextElo >= beforeRank.next.minElo) {
+        nextElo = beforeRank.next.minElo - 1;
+      }
     } else if (outcome === 0) {
-      // 晋级挑战失利扣分并暂退门槛之下，需重新积攒积分冲关
+      // 晋级挑战失利温和退回门槛下 10 分，复盘后再赢一局即可重获冲关资格
       if (beforeRank.next) {
-        nextElo = Math.min(nextElo, beforeRank.next.minElo - 18);
+        nextElo = Math.min(nextElo, beforeRank.next.minElo - 10);
       }
       promotionReadyTierId = null;
     }
@@ -163,6 +204,21 @@ export function applyRankedMatchOutcome(
   }
 
   const delta = nextElo - profile.elo;
+  const nowTs = Date.now();
+  const nextSnapshot: RatedMatchSnapshot = {
+    eloAfter: nextElo,
+    delta,
+    outcome,
+    opponentDifficulty: normalizedDiff,
+    ...(isPromotionTrial ? { isPromotionTrial: true } : {}),
+    ...(promotedTo ? { promotedToName: promotedTo.name } : {}),
+    playedAt: nowTs,
+  };
+  const nextRecentHistory = [nextSnapshot, ...(profile.recentRatedHistory || [])].slice(
+    0,
+    MAX_RECENT_RATED_HISTORY
+  );
+
   const nextProfile: RankProfile = {
     elo: nextElo,
     peakElo: Math.max(profile.peakElo, nextElo),
@@ -177,6 +233,7 @@ export function applyRankedMatchOutcome(
     quickAssessmentCompletedAt: profile.quickAssessmentCompletedAt ?? null,
     quickAssessmentBestScore: profile.quickAssessmentBestScore ?? 0,
     quickAssessmentLastElo: profile.quickAssessmentLastElo,
+    recentRatedHistory: nextRecentHistory,
   };
 
   return { nextProfile, delta, promotedTo };

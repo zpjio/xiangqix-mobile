@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Award, ChevronRight, Sliders } from 'lucide-react';
 import { PIECE_LABELS, type Camp, type ClockPresetId, type HandicapMode, type Piece, type PlayOpponentMode } from '@xiangqix/core';
 
@@ -12,11 +12,26 @@ const PIECE_DISPLAY_RANK: Record<Piece['type'], number> = {
   general: 0,
 };
 
-function formatClock(ms: number): string {
-  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+function formatClockParts(ms: number): { mins: string; secs: string; tenths: string | null } {
+  const safeMs = Math.max(0, ms);
+  if (safeMs > 0 && safeMs <= 10000) {
+    const tenthsTotal = Math.ceil(safeMs / 100);
+    const secsNum = Math.floor(tenthsTotal / 10);
+    const tenthsNum = tenthsTotal % 10;
+    return {
+      mins: '00',
+      secs: String(secsNum).padStart(2, '0'),
+      tenths: String(tenthsNum),
+    };
+  }
+  const totalSec = Math.max(0, Math.ceil(safeMs / 1000));
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return {
+    mins: String(m).padStart(2, '0'),
+    secs: String(s).padStart(2, '0'),
+    tenths: null,
+  };
 }
 
 function sortCapturedPieces(pieces: Piece[]): Piece[] {
@@ -29,6 +44,9 @@ export interface PlaySeatBarProps {
   isTopSeat?: boolean;
   name: string;
   clockMs: number;
+  clockInitialMs?: number;
+  clockRunning?: boolean;
+  clockPaused?: boolean;
   clockPreset: ClockPresetId;
   opponentMode: PlayOpponentMode;
   humanCamp: Camp;
@@ -64,6 +82,9 @@ export const PlaySeatBar: React.FC<PlaySeatBarProps> = React.memo(({
   isTopSeat = false,
   name,
   clockMs,
+  clockInitialMs = 0,
+  clockRunning = false,
+  clockPaused = false,
   clockPreset,
   opponentMode,
   humanCamp,
@@ -92,10 +113,40 @@ export const PlaySeatBar: React.FC<PlaySeatBarProps> = React.memo(({
   const isRed = camp === 'red';
   const showClock = clockPreset !== 'none';
   const lowTime = showClock && clockMs <= 10000;
+  const warnTime = showClock && !lowTime && clockMs <= 30000;
+  const isClockTicking = showClock && clockRunning && !clockPaused && isActiveTurn && !isEndState;
   const isHumanSeat = opponentMode === 'ai' && camp === humanCamp;
   const isOpponentThinking = opponentMode === 'ai' && camp !== humanCamp && isActiveTurn && isBotThinking;
   const showEmbeddedEval = isTopSeat && analysisEnabled;
   const roundNumber = Math.max(1, Math.ceil(movesCount / 2));
+
+  // 监测加秒瞬时增量（如 +3s / +5s / +10s），在棋钟旁触发一次性轻飘正反馈气泡
+  const prevClockMsRef = useRef(clockMs);
+  const [incrementPop, setIncrementPop] = useState<{ id: number; sec: number } | null>(null);
+  useEffect(() => {
+    const prev = prevClockMsRef.current;
+    prevClockMsRef.current = clockMs;
+    if (!showClock || movesCount <= 0) return;
+    const diffMs = clockMs - prev;
+    if (diffMs >= 900 && diffMs <= 15000) {
+      const incSec = Math.round(diffMs / 1000);
+      if (incSec > 0) {
+        const popId = Date.now();
+        setIncrementPop({ id: popId, sec: incSec });
+        const timer = window.setTimeout(() => {
+          setIncrementPop((cur) => (cur?.id === popId ? null : cur));
+        }, 860);
+        return () => window.clearTimeout(timer);
+      }
+    }
+    return undefined;
+  }, [clockMs, movesCount, showClock]);
+
+  const clockParts = useMemo(() => formatClockParts(clockMs), [clockMs]);
+  const clockProgressPct = useMemo(() => {
+    if (!showClock || clockInitialMs <= 0) return 0;
+    return Math.max(0, Math.min(100, Math.round((clockMs / clockInitialMs) * 100)));
+  }, [clockInitialMs, clockMs, showClock]);
 
   const sortedCaptured = useMemo(() => sortCapturedPieces(capturedPieces), [capturedPieces]);
   const hasMaterialInfo = sortedCaptured.length > 0 || materialLead > 0;
@@ -352,24 +403,99 @@ export const PlaySeatBar: React.FC<PlaySeatBarProps> = React.memo(({
             </span>
           )}
           {showClock && (
-            <span
-              className={`font-mono-tabular text-xs sm:text-sm font-bold px-2 py-0.5 rounded-md border xq-elevated whitespace-nowrap ${
-                lowTime && isActiveTurn && !isEndState ? 'xq-clock-urgent' : ''
-              }`}
-              style={{
-                color: lowTime ? 'var(--xq-eval-red)' : isActiveTurn ? 'var(--xq-text-primary)' : 'var(--xq-text-muted)',
-                borderColor: lowTime
-                  ? 'var(--xq-eval-red)'
-                  : isActiveTurn
-                  ? 'var(--xq-accent-gold)'
-                  : 'var(--xq-border-subtle)',
-                ...(lowTime && isActiveTurn && !isEndState
-                  ? { backgroundColor: 'var(--xq-crimson-soft-bg)' }
-                  : {}),
-              }}
-            >
-              {formatClock(clockMs)}
-            </span>
+            <div className="relative inline-flex items-center shrink-0">
+              <div
+                className={`relative overflow-hidden font-mono-tabular text-xs sm:text-sm font-bold px-2.5 py-1 rounded-lg border xq-elevated whitespace-nowrap inline-flex items-center gap-1.5 transition-[border-color,background-color,color,box-shadow] duration-200 ${
+                  lowTime && isClockTicking ? 'xq-clock-urgent' : ''
+                }`}
+                style={{
+                  color: lowTime
+                    ? 'var(--xq-eval-red)'
+                    : warnTime && isActiveTurn
+                    ? 'var(--xq-accent-amber)'
+                    : isActiveTurn
+                    ? 'var(--xq-text-primary)'
+                    : 'var(--xq-text-muted)',
+                  borderColor: lowTime
+                    ? 'var(--xq-eval-red)'
+                    : warnTime && isActiveTurn
+                    ? 'var(--xq-accent-amber)'
+                    : isActiveTurn && !isEndState
+                    ? 'var(--xq-accent-gold)'
+                    : 'var(--xq-border-subtle)',
+                  boxShadow:
+                    isClockTicking && lowTime
+                      ? '0 0 0 2px rgba(181, 46, 37, 0.22)'
+                      : isClockTicking
+                      ? '0 0 0 2px rgba(196, 150, 74, 0.16)'
+                      : 'none',
+                  ...(lowTime && isActiveTurn && !isEndState
+                    ? { backgroundColor: 'var(--xq-crimson-soft-bg)' }
+                    : {}),
+                }}
+              >
+                {isClockTicking && (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0 xq-clock-live-dot"
+                    style={{
+                      backgroundColor: lowTime
+                        ? 'var(--xq-eval-red)'
+                        : warnTime
+                        ? 'var(--xq-accent-amber)'
+                        : 'var(--xq-accent-gold)',
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="inline-flex items-baseline leading-none">
+                  <span>{clockParts.mins}</span>
+                  <span className={isClockTicking && !clockParts.tenths ? 'xq-clock-colon-blink' : ''}>
+                    :
+                  </span>
+                  <span>{clockParts.secs}</span>
+                  {clockParts.tenths !== null && (
+                    <span className="text-xs opacity-90">.{clockParts.tenths}</span>
+                  )}
+                </span>
+                {clockPaused && isActiveTurn && !isEndState && (
+                  <span className="text-xs font-medium xq-text-muted">停</span>
+                )}
+                {/* 底部 2px 剩余时间平滑缩减进度条 */}
+                {clockInitialMs > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 right-0 bottom-0 h-[2px]"
+                    style={{ backgroundColor: 'var(--xq-border-subtle)' }}
+                  >
+                    <span
+                      className="block h-full transition-[width,background-color] duration-200"
+                      style={{
+                        width: `${clockProgressPct}%`,
+                        backgroundColor: lowTime
+                          ? 'var(--xq-eval-red)'
+                          : warnTime
+                          ? 'var(--xq-accent-amber)'
+                          : isActiveTurn
+                          ? 'var(--xq-accent-gold)'
+                          : 'var(--xq-text-muted)',
+                      }}
+                    />
+                  </span>
+                )}
+              </div>
+
+              {/* 加秒瞬时飘字正反馈（如 +5s） */}
+              {incrementPop && (
+                <span
+                  key={incrementPop.id}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-3.5 right-0 text-xs font-mono-tabular font-bold whitespace-nowrap xq-clock-inc-pop"
+                  style={{ color: 'var(--xq-accent-jade)' }}
+                >
+                  +{incrementPop.sec}s
+                </span>
+              )}
+            </div>
           )}
           {isClickableTopSeat && (
             <button

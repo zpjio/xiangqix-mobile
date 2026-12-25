@@ -854,7 +854,9 @@ export const EndgameSummaryBanner: React.FC<{
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               <span className="xq-text-muted truncate">
-                已收录 {postGameMistakeCount} 处本方失着至错题本
+                {isRatedExam && !isWin
+                  ? `先练这 ${postGameMistakeCount} 处失着再战考官，胜率更高`
+                  : `已收录 ${postGameMistakeCount} 处本方失着至错题本`}
               </span>
               <div className="flex items-center gap-2 shrink-0">
                 {showDailyTrainSubscribe && !hasDailyTrainSubscribed && !dailyTrainRemindDone && (

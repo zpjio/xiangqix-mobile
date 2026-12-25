@@ -177,6 +177,17 @@ export function normalizeProgressObject(parsed: Record<string, any>): UserProgre
           typeof parsed.rankProfile.quickAssessmentLastElo === 'number'
             ? parsed.rankProfile.quickAssessmentLastElo
             : undefined,
+        recentRatedHistory: Array.isArray(parsed.rankProfile.recentRatedHistory)
+          ? parsed.rankProfile.recentRatedHistory
+              .filter(
+                (item: any) =>
+                  item &&
+                  typeof item.eloAfter === 'number' &&
+                  typeof item.delta === 'number' &&
+                  typeof item.playedAt === 'number'
+              )
+              .slice(0, 12)
+          : [],
       }
     : DEFAULT_RANK_PROFILE;
   const hasLegacyActivity =
@@ -375,6 +386,16 @@ export function mergeProgressBackup(current: UserProgress, incoming: UserProgres
       mergedQaAt === incQaAt && incQaAt !== null
         ? incoming.rankProfile.quickAssessmentLastElo ?? current.rankProfile.quickAssessmentLastElo
         : current.rankProfile.quickAssessmentLastElo ?? incoming.rankProfile.quickAssessmentLastElo,
+    recentRatedHistory: Array.from(
+      new Map(
+        [
+          ...(current.rankProfile.recentRatedHistory || []),
+          ...(incoming.rankProfile.recentRatedHistory || []),
+        ].map((item) => [item.playedAt, item])
+      ).values()
+    )
+      .sort((a, b) => b.playedAt - a.playedAt)
+      .slice(0, 12),
   };
 
   const repertoireMastery = { ...(current.repertoireMastery || {}) };

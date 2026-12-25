@@ -42,6 +42,7 @@ export interface QuickAssessmentOutcome {
   weakPhases: GamePhase[];
   weakSummary: string;
   missedQuestionIds: string[];
+  phaseBreakdown: Record<GamePhase, { total: number; correct: number }>;
 }
 
 /**
@@ -442,13 +443,20 @@ export function calibrateQuickAssessmentResult(
     middlegame: 0,
     endgame: 0,
   };
+  const phaseBreakdown: Record<GamePhase, { total: number; correct: number }> = {
+    opening: { total: 0, correct: 0 },
+    middlegame: { total: 0, correct: 0 },
+    endgame: { total: 0, correct: 0 },
+  };
   const missedQuestionIds: string[] = [];
 
   for (const q of questions) {
     maxWeight += q.tierWeight;
+    phaseBreakdown[q.phase].total += 1;
     const ans = answers.find((a) => a.questionId === q.id);
     if (ans?.correct) {
       correctCount += 1;
+      phaseBreakdown[q.phase].correct += 1;
       weightedScore += ans.usedHint ? q.tierWeight * 0.5 : q.tierWeight;
     } else {
       missedPhaseCounts[q.phase] += 1;
@@ -485,5 +493,6 @@ export function calibrateQuickAssessmentResult(
     weakPhases,
     weakSummary,
     missedQuestionIds,
+    phaseBreakdown,
   };
 }

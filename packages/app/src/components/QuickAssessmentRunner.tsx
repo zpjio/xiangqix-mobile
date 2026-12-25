@@ -18,7 +18,7 @@ import {
   isCampInCheck,
   parseFen,
 } from '@xiangqix/core';
-import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '@/adapters/soundEffects';
+import { playGuidedSuccessSound, playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '@/adapters/soundEffects';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { renderWeappShareBoardCover } from '@/adapters/share/shareCover';
 import { setActiveWeappSharePayload } from '@/adapters/weappShareContext';
@@ -29,6 +29,7 @@ import { WeappSubscribeBanner } from '@/components/ui';
 interface QuickAssessmentRunnerProps {
   prefs: UserPreferences;
   currentElo?: number;
+  lastQaElo?: number;
   hasRankedGames?: boolean;
   hasCompletedQuickTest?: boolean;
   isLoggedIn?: boolean;
@@ -36,6 +37,7 @@ interface QuickAssessmentRunnerProps {
   onRequestLogin?: () => void;
   onExit: () => void;
   onApplyResult: (outcome: QuickAssessmentOutcome, missedMistakes: MistakePuzzleItem[]) => void;
+  onPracticeMissedMistakes?: (mistakes: MistakePuzzleItem[]) => void;
   onStartRatedExam: () => void;
 }
 
@@ -53,6 +55,7 @@ let lastSampledQuickAssessmentIds: string[] = [];
 export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   prefs,
   currentElo = 1000,
+  lastQaElo,
   hasRankedGames = false,
   hasCompletedQuickTest = false,
   isLoggedIn = true,
@@ -60,11 +63,13 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   onRequestLogin,
   onExit,
   onApplyResult,
+  onPracticeMissedMistakes,
   onStartRatedExam,
 }) => {
   // 冻结进入快测前的定级快照，避免 onApplyResult 写回状态后回执页文案跳变
   const initialSnapshotRef = useRef({
     currentElo,
+    lastQaElo,
     hasRankedGames,
     hasCompletedQuickTest,
   });
@@ -91,6 +96,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
   } | null>(null);
   const [tapHint, setTapHint] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<QuickAssessmentOutcome | null>(null);
+  const [generatedMissedMistakes, setGeneratedMissedMistakes] = useState<MistakePuzzleItem[]>([]);
   const [shareCopied, setShareCopied] = useState(false);
   const [assessCoverUrl, setAssessCoverUrl] = useState<string | undefined>(undefined);
 
@@ -248,6 +254,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
             isMate: deliversCheckmate,
             enabled: true,
           });
+          playGuidedSuccessSound(true);
         } else {
           playInvalidTapSound(true);
         }
@@ -348,9 +355,17 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
       }
     }
 
+    setGeneratedMissedMistakes(missedMistakes);
     setOutcome(res);
     onApplyResult(res, missedMistakes);
   };
+
+  const handleIllegalDrop = useCallback(() => {
+    if (currentFeedback || outcome) return;
+    if (prefs.soundEnabled) playInvalidTapSound(true);
+    triggerHapticFeedback('invalid', prefs.hapticsEnabled);
+    setTapHint('该落点不符合该棋子的走法规则，请按绿点提示落子。');
+  }, [currentFeedback, outcome, prefs.hapticsEnabled, prefs.soundEnabled]);
 
   const arrows = useMemo<BoardArrow[]>(() => {
     const list: BoardArrow[] = [];
@@ -373,22 +388,23 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
       !snap.hasCompletedQuickTest && snap.hasRankedGames && outcome.calibratedElo > snap.currentElo;
     const preservedHigherRank = !isFirstCalibration && !isUnrankedRecalibration && !isUpwardCalibration;
     const preservedRankName = getRankForElo(snap.currentElo).current.name;
+    const prevQaDiff =
+      typeof snap.lastQaElo === 'number' ? outcome.calibratedElo - snap.lastQaElo : null;
+    const phaseRows: { key: 'opening' | 'middlegame' | 'endgame'; label: string }[] = [
+      { key: 'opening', label: '开局避坑' },
+      { key: 'middlegame', label: '中局杀感' },
+      { key: 'endgame', label: '残局收官' },
+    ];
+    const hasMissedForPractice = generatedMissedMistakes.length > 0 && Boolean(onPracticeMissedMistakes);
 
     return (
-      <div
-        className="w-full max-w-xl mx-auto py-4"
-        style={
-          process.env.TARO_ENV === 'weapp'
-            ? { paddingTop: '48px' }
-            : undefined
-        }
-      >
+      <div className="w-full max-w-xl mx-auto py-2 px-3 sm:px-0 pb-6">
         <div
-          className="rounded-2xl border xq-elevated p-5 flex flex-col gap-4"
+          className="rounded-2xl border xq-elevated p-4 sm:p-5 flex flex-col gap-3.5"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           <div className="flex items-center justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <div className="text-xs font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
                 {isFirstCalibration
                   ? '3 分钟快测 · 初始定级回执'
@@ -398,16 +414,30 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
                   ? '3 分钟快测 · 段位向上校准'
                   : '3 分钟快测 · 棋力复测回执'}
               </div>
-              <h2 className="text-[22px] font-bold xq-text-primary mt-1 font-serif-sc">
-                {preservedHigherRank ? preservedRankName : outcome.rankName}
-              </h2>
+              <div className="flex items-baseline gap-2 mt-1 flex-wrap">
+                <h2 className="text-[22px] font-bold xq-text-primary font-serif-sc leading-tight">
+                  {preservedHigherRank ? preservedRankName : outcome.rankName}
+                </h2>
+                {prevQaDiff !== null && prevQaDiff !== 0 && (
+                  <span
+                    className="text-xs font-bold font-mono-tabular px-2 py-0.5 rounded-full whitespace-nowrap"
+                    style={{
+                      backgroundColor:
+                        prevQaDiff > 0 ? 'var(--xq-jade-soft-bg)' : 'var(--xq-crimson-soft-bg)',
+                      color: prevQaDiff > 0 ? 'var(--xq-accent-jade)' : 'var(--xq-accent-crimson)',
+                    }}
+                  >
+                    较上次 {prevQaDiff > 0 ? `+${prevQaDiff}` : prevQaDiff} 分
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="text-right font-mono-tabular">
+            <div className="text-right font-mono-tabular shrink-0">
               <div className="text-xs xq-text-muted">
                 {preservedHigherRank ? '本次复测评估' : '校准等级分'}
               </div>
               <div
-                className="text-[24px] font-extrabold"
+                className="text-[24px] font-extrabold leading-tight"
                 style={{
                   color: preservedHigherRank ? 'var(--xq-accent-gold)' : 'var(--xq-accent-crimson)',
                 }}
@@ -419,7 +449,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
 
           {preservedHigherRank && (
             <div
-              className="border-t pt-3 flex items-start gap-2 text-[12.5px] leading-relaxed xq-text-secondary"
+              className="border-t pt-2.5 flex items-start gap-2 text-xs leading-relaxed xq-text-secondary"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               <ShieldCheck
@@ -427,21 +457,84 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
                 style={{ color: 'var(--xq-accent-jade)' }}
               />
               <span>
-                已保留您当前段位分{' '}
+                已保留当前实战段位分{' '}
                 <strong className="font-mono-tabular xq-text-primary">{snap.currentElo}</strong>
-                （{preservedRankName}），复测不会拉低或覆盖现有实战段位，仅更新薄弱项与错题档案。
+                （{preservedRankName}），复测不覆盖实战段位，仅刷新薄弱诊断与错题本。
               </span>
             </div>
           )}
 
+          {/* 开·中·残三维能力诊断条 + 5 题逐题结果点 */}
           <div
-            className="border-y py-3 flex items-center justify-between text-[13px] xq-text-secondary font-mono-tabular"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
+            className="rounded-xl border p-3 flex flex-col gap-2.5"
+            style={{
+              borderColor: 'var(--xq-border-subtle)',
+              backgroundColor: 'var(--xq-bg-surface)',
+            }}
           >
-            <span>答对题数</span>
-            <span className="font-bold xq-text-primary">
-              {outcome.correctCount} / {outcome.totalCount} 题
-            </span>
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold xq-text-primary">开 · 中 · 残三维诊断</span>
+              <div className="flex items-center gap-1.5 font-mono-tabular">
+                <div className="flex items-center gap-1" aria-label="逐题作答结果">
+                  {questions.map((q) => {
+                    const ans = answers.find((a) => a.questionId === q.id);
+                    return (
+                      <span
+                        key={q.id}
+                        className="w-2.5 h-2.5 rounded-full"
+                        style={{
+                          backgroundColor: ans?.correct
+                            ? 'var(--xq-accent-jade)'
+                            : 'var(--xq-accent-crimson)',
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+                <span className="font-bold xq-text-primary">
+                  {outcome.correctCount}/{outcome.totalCount}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {phaseRows.map(({ key, label }) => {
+                const stat = outcome.phaseBreakdown[key];
+                const pct = stat.total > 0 ? Math.round((stat.correct / stat.total) * 100) : 0;
+                const statusLabel = pct === 100 ? '稳健' : pct > 0 ? '待强化' : '薄弱';
+                const toneColor =
+                  pct === 100
+                    ? 'var(--xq-accent-jade)'
+                    : pct > 0
+                    ? 'var(--xq-accent-gold)'
+                    : 'var(--xq-accent-crimson)';
+                return (
+                  <div
+                    key={key}
+                    className="rounded-lg px-2.5 py-2 xq-elevated flex flex-col gap-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-1 text-xs">
+                      <span className="xq-text-secondary truncate">{label}</span>
+                      <span className="font-semibold whitespace-nowrap shrink-0" style={{ color: toneColor }}>
+                        {statusLabel}
+                      </span>
+                    </div>
+                    <div
+                      className="w-full h-1.5 rounded-full overflow-hidden"
+                      style={{ backgroundColor: 'var(--xq-border-subtle)' }}
+                    >
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${Math.max(pct, 12)}%`,
+                          backgroundColor: toneColor,
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {inviterChallenge && (() => {
@@ -470,7 +563,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
             );
           })()}
 
-          <p className="text-[13px] leading-relaxed xq-text-secondary">{outcome.weakSummary}</p>
+          <p className="text-xs leading-relaxed xq-text-secondary">{outcome.weakSummary}</p>
 
           {showDailyTrainSubscribe && (
             <WeappSubscribeBanner
@@ -493,7 +586,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
                   云端保存当前定级
                 </div>
                 <div className="text-xs xq-text-muted">
-                  登录后自动同步段位与错题档案，换机清缓存不丢失
+                  登录后自动同步段位与错题档案，换机不丢失
                 </div>
               </div>
               <button
@@ -506,23 +599,56 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
             </div>
           )}
 
+          {/* 诊断即开方：有错题时主 CTA 优先趁热攻克刚错的题，全对则直通正式评测验真 */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={onStartRatedExam}
-              className="min-h-[46px] rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              开始棋力评测
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            {hasMissedForPractice ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onPracticeMissedMistakes?.(generatedMissedMistakes)}
+                  className="min-h-[46px] rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  趁热攻克这 {generatedMissedMistakes.length} 道薄弱题
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onStartRatedExam}
+                  className="min-h-[46px] rounded-xl xq-btn-secondary text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  开始正式评测
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onStartRatedExam}
+                  className="min-h-[46px] rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  开始正式评测验真
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onExit}
+                  className="min-h-[46px] rounded-xl xq-btn-secondary text-[13.5px] font-semibold whitespace-nowrap cursor-pointer"
+                >
+                  返回练棋中心
+                </button>
+              </>
+            )}
+          </div>
+
+          {hasMissedForPractice && (
             <button
               type="button"
               onClick={onExit}
-              className="min-h-[46px] rounded-xl xq-btn-secondary text-[13.5px] font-semibold whitespace-nowrap cursor-pointer"
+              className="w-full min-h-[38px] rounded-xl text-xs font-medium xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer"
             >
-              返回棋力评测中心
+              稍后再练 · 返回练棋中心
             </button>
-          </div>
+          )}
 
           {process.env.TARO_ENV === 'weapp' ? (
             <TaroButton
@@ -587,12 +713,24 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               {question.tag} · {question.difficultyLabel}
             </div>
           </div>
-          <span
-            className="text-[12px] font-bold font-mono-tabular shrink-0"
-            style={{ color: 'var(--xq-accent-gold)' }}
-          >
-            {currentIdx + 1}/{questions.length}
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span
+              className="inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded-full border whitespace-nowrap"
+              style={{
+                borderColor: question.camp === 'red' ? 'rgba(181, 46, 37, 0.32)' : 'var(--xq-border-strong)',
+                backgroundColor: question.camp === 'red' ? 'rgba(181, 46, 37, 0.08)' : 'var(--xq-bg-surface)',
+                color: question.camp === 'red' ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
+              }}
+            >
+              {question.camp === 'red' ? '执红' : '执黑'}
+            </span>
+            <span
+              className="text-xs font-bold font-mono-tabular"
+              style={{ color: 'var(--xq-accent-gold)' }}
+            >
+              {currentIdx + 1}/{questions.length}
+            </span>
+          </div>
         </div>
 
         {inviterChallenge && (
@@ -653,7 +791,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               legalMoves.filter((m) => m.fromRow === r && m.fromCol === c).map((m) => ({ toRow: m.toRow, toCol: m.toCol }))
             }
             onDropMove={submitMove}
-            onIllegalDrop={submitMove}
+            onIllegalDrop={handleIllegalDrop}
             onSquareClick={handleSquareClick}
           />
         </div>
@@ -669,10 +807,10 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               <div className="xq-text-primary font-medium">{question.prompt}</div>
               {showHint && (
                 <div
-                  className="text-[12px] font-medium pt-1 border-t lg:hidden"
+                  className="text-xs font-medium pt-1 border-t lg:hidden"
                   style={{ borderColor: 'var(--xq-border-subtle)', color: 'var(--xq-accent-jade)' }}
                 >
-                  思路提示：{question.hint}
+                  思路提示（本题计半分）：{question.hint}
                 </div>
               )}
               {tapHint && (
@@ -720,7 +858,7 @@ export const QuickAssessmentRunner: React.FC<QuickAssessmentRunnerProps> = ({
               className="min-h-[44px] rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Eye className="w-4 h-4" style={{ color: 'var(--xq-accent-jade)' }} />
-              {showHint ? '隐藏思路提示' : '查看思路'}
+              {showHint ? '隐藏思路' : '思路提示（计半分）'}
             </button>
             <button
               type="button"

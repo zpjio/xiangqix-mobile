@@ -17,6 +17,7 @@ export interface ActiveMatchDraft {
   clockPreset: ClockPresetId;
   escortMode: boolean;
   isPromotionTrial: boolean;
+  isRatedExam?: boolean;
   baseFen: string;
   movesIccs: string[];
   redName: string;
@@ -53,6 +54,7 @@ export function loadActiveMatchDraft(): ActiveMatchDraft | null {
       clockPreset: parsed.clockPreset || 'rapid-10-5',
       escortMode: Boolean(parsed.escortMode),
       isPromotionTrial: Boolean(parsed.isPromotionTrial),
+      isRatedExam: Boolean(parsed.isRatedExam || parsed.isPromotionTrial),
       baseFen: parsed.baseFen,
       movesIccs: parsed.movesIccs.filter((x): x is string => typeof x === 'string'),
       redName: parsed.redName || '红方',

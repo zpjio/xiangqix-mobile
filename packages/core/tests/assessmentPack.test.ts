@@ -85,6 +85,11 @@ describe('assessmentPack quick assessment integrity & calibration', () => {
     );
     expect(perfect.calibratedElo).toBe(1620);
     expect(perfect.rankName).toBe('业余7级');
+    expect(perfect.phaseBreakdown).toEqual({
+      opening: { total: 1, correct: 1 },
+      middlegame: { total: 3, correct: 3 },
+      endgame: { total: 1, correct: 1 },
+    });
 
     const allHinted = calibrateQuickAssessmentResult(
       QUICK_ASSESSMENT_QUESTIONS.map((q) => ({ questionId: q.id, correct: true, usedHint: true }))

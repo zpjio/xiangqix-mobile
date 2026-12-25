@@ -22,7 +22,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { QuickAssessmentOutcome } from '@xiangqix/core/data/assessmentPack';
-import { AI_PROFILE_MAP, getRankForElo, XIANGQI_RANK_TIERS } from '@xiangqix/core/data/rankSystem';
+import { getRankForElo, PROVISIONAL_RATED_GAMES, XIANGQI_RANK_TIERS } from '@xiangqix/core/data/rankSystem';
 import { resolveXiangqiThemeId } from '@xiangqix/core/data/xiangqiThemes';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { renderWeappShareBoardCover } from '@/adapters/share/shareCover';
@@ -363,7 +363,6 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
   }, [rankInfo.next, rankProfile.promotionReadyTierId]);
 
   const examDifficulty = rankInfo.current.recommendedDifficulty;
-  const examOpponent = AI_PROFILE_MAP[examDifficulty];
   const winRatePct =
     rankProfile.rankedGames > 0 ? Math.round((rankProfile.wins / rankProfile.rankedGames) * 100) : 0;
 
@@ -586,6 +585,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       <QuickAssessmentRunner
         prefs={prefs}
         currentElo={rankProfile.elo}
+        lastQaElo={rankProfile.quickAssessmentLastElo}
         hasRankedGames={rankProfile.rankedGames > 0}
         hasCompletedQuickTest={Boolean(rankProfile.quickAssessmentCompletedAt)}
         isLoggedIn={isLoggedIn}
@@ -600,6 +600,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
           if (missed.length > 0) {
             setTopicTab('mistakes');
             setTopicFilter('due');
+          }
+        }}
+        onPracticeMissedMistakes={(missed) => {
+          clearIncomingAssessmentInvite();
+          if (missed.length > 0) {
+            setPracticeOrigin('hub');
+            startSessionBatch(missed.map(mistakeToTask), 0);
+          } else {
+            setSubView('hub');
           }
         }}
         onStartRatedExam={() => {
@@ -1772,8 +1781,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 </span>
                 <span className="shrink-0 xq-text-muted">
                   {rankProfile.rankedGames > 0
-                    ? `胜率 ${winRatePct}% · ${rankProfile.rankedGames} 局`
-                    : `考官：${examOpponent.name}`}
+                    ? rankProfile.rankedGames < PROVISIONAL_RATED_GAMES
+                      ? `定位加速 ${rankProfile.rankedGames}/${PROVISIONAL_RATED_GAMES} 局`
+                      : `胜率 ${winRatePct}% · ${rankProfile.rankedGames} 局`
+                    : `定位加速 0/${PROVISIONAL_RATED_GAMES} 局`}
                 </span>
               </div>
             </div>

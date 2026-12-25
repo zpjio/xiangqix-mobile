@@ -1377,8 +1377,12 @@ export function handleStartRatedExam(): void {
   const { promotionReadyTierId } = rankProfile;
   const rankInfo = getRankForElo(rankProfile.elo);
   const tier = rankInfo.current;
-  const recDiff = tier.recommendedDifficulty;
   const isPromotionTrial = Boolean(promotionReadyTierId && rankInfo.next?.id === promotionReadyTierId);
+  // 晋级守关赛真正派出目标段位考官把关，常规评测匹配当前段位考官
+  const recDiff =
+    isPromotionTrial && rankInfo.next
+      ? rankInfo.next.recommendedDifficulty
+      : tier.recommendedDifficulty;
   const examiner = AI_PROFILE_MAP[recDiff];
   const humanCamp: Camp =
     lastRatedExamCamp === null

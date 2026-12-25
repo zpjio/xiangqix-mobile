@@ -140,6 +140,73 @@ export const ProfileArchivePane: React.FC<ProfileArchivePaneProps> = ({
           </div>
         </div>
 
+        {/* 近期评测棋力走势（至少 2 局正式评测后展示，直观呈现涨棋轨迹） */}
+        {(() => {
+          const recent = (progress.rankProfile.recentRatedHistory || []).slice(0, 10).reverse();
+          if (recent.length < 2) return null;
+          const minElo = Math.min(...recent.map((r) => r.eloAfter));
+          const maxElo = Math.max(...recent.map((r) => r.eloAfter));
+          const span = Math.max(20, maxElo - minElo);
+          const netDiff = recent[recent.length - 1].eloAfter - (recent[0].eloAfter - recent[0].delta);
+          return (
+            <div
+              className="px-4 py-3 border-t flex flex-col gap-2"
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold xq-text-primary">
+                  近期评测走势（近 {recent.length} 局）
+                </span>
+                <span
+                  className="font-mono-tabular font-bold whitespace-nowrap"
+                  style={{
+                    color:
+                      netDiff > 0
+                        ? 'var(--xq-accent-jade)'
+                        : netDiff < 0
+                        ? 'var(--xq-accent-crimson)'
+                        : 'var(--xq-text-muted)',
+                  }}
+                >
+                  {netDiff > 0 ? `+${netDiff}` : netDiff} 分
+                </span>
+              </div>
+              <div className="h-14 flex items-end gap-1.5 pt-1">
+                {recent.map((snap, idx) => {
+                  const normPct = Math.round(((snap.eloAfter - minElo) / span) * 72 + 24);
+                  const barColor =
+                    snap.outcome === 1
+                      ? 'var(--xq-accent-jade)'
+                      : snap.outcome === 0
+                      ? 'var(--xq-accent-crimson)'
+                      : 'var(--xq-accent-gold)';
+                  return (
+                    <div
+                      key={`${snap.playedAt}-${idx}`}
+                      className="flex-1 h-full flex flex-col items-center justify-end gap-1 min-w-0"
+                      title={`第 ${idx + 1} 局：${snap.eloAfter}分 (${snap.delta >= 0 ? `+${snap.delta}` : snap.delta})`}
+                    >
+                      <div
+                        className="w-full max-w-[18px] rounded-t-md"
+                        style={{
+                          height: `${normPct}%`,
+                          backgroundColor: barColor,
+                          opacity: idx === recent.length - 1 ? 1 : 0.72,
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between text-xs font-mono-tabular xq-text-muted">
+                <span>低 {minElo}</span>
+                <span>绿胜 · 金和 · 红负</span>
+                <span>高 {maxElo}</span>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* 开·中·残失着分布（同卡细线承接，无嵌套套娃卡片） */}
         <div
           className="px-4 py-3 border-t flex flex-col gap-2.5"

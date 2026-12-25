@@ -220,6 +220,16 @@ export interface RankTier {
   recommendedDifficulty: DifficultyLevel;
 }
 
+export interface RatedMatchSnapshot {
+  eloAfter: number;
+  delta: number;
+  outcome: 1 | 0.5 | 0;
+  opponentDifficulty: DifficultyLevel;
+  isPromotionTrial?: boolean;
+  promotedToName?: string;
+  playedAt: number;
+}
+
 export interface RankProfile {
   elo: number;
   peakElo: number;
@@ -234,6 +244,7 @@ export interface RankProfile {
   quickAssessmentCompletedAt?: number | null;
   quickAssessmentBestScore?: number;
   quickAssessmentLastElo?: number;
+  recentRatedHistory?: RatedMatchSnapshot[];
 }
 
 export interface DailyChallengeRecord {
