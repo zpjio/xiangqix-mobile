@@ -17,19 +17,65 @@ type WxImage = {
   onerror: ((this: WxImage, ev?: unknown) => unknown) | null;
 };
 
-function loadImage(canvas: HTMLCanvasElement | null, src: string): Promise<WxImage> {
+function createImageOn(canvas: HTMLCanvasElement | null): WxImage {
+  const createImage = (canvas as unknown as { createImage?: () => WxImage } | null)?.createImage;
+  if (typeof createImage === 'function') {
+    return createImage.call(canvas);
+  }
+  return (Taro.createOffscreenCanvas({ type: '2d', width: 1, height: 1 }) as unknown as {
+    createImage: () => WxImage;
+  }).createImage();
+}
+
+function decodeImageSrc(canvas: HTMLCanvasElement | null, src: string): Promise<WxImage> {
   return new Promise((resolve, reject) => {
-    const createImage = (canvas as unknown as { createImage?: () => WxImage } | null)?.createImage;
-    const img =
-      typeof createImage === 'function'
-        ? createImage.call(canvas)
-        : (Taro.createOffscreenCanvas({ type: '2d', width: 1, height: 1 }) as unknown as {
-            createImage: () => WxImage;
-          }).createImage();
+    const img = createImageOn(canvas);
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error(`Failed to load atlas image: ${src}`));
     img.src = src;
   });
+}
+
+function readPackageImageAsDataUri(src: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    try {
+      const fsm = Taro.getFileSystemManager?.();
+      if (!fsm || typeof fsm.readFile !== 'function') {
+        reject(new Error('FileSystemManager unavailable'));
+        return;
+      }
+      // 微信包内路径 readFile 支持相对包根路径（不带前导 '/'）
+      const relPath = src.replace(/^\/+/, '');
+      fsm.readFile({
+        filePath: relPath,
+        encoding: 'base64',
+        success: (res) => {
+          const b64 = typeof res.data === 'string' ? res.data : '';
+          if (!b64) {
+            reject(new Error(`Empty atlas base64: ${relPath}`));
+            return;
+          }
+          resolve(`data:image/png;base64,${b64}`);
+        },
+        fail: (err) => {
+          reject(new Error(err?.errMsg || `readFile failed: ${relPath}`));
+        },
+      });
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error(String(err)));
+    }
+  });
+}
+
+async function loadImage(canvas: HTMLCanvasElement | null, src: string): Promise<WxImage> {
+  try {
+    return await decodeImageSrc(canvas, src);
+  } catch {
+    // 体验版覆盖更新后 iOS 微信偶发原生路径缓存失配导致 img.src 报 onerror；
+    // 回退用 FileSystemManager 直接读取当前包内 PNG 字节转 data URI 解码，绕过旧路径缓存。
+    const dataUri = await readPackageImageAsDataUri(src);
+    return decodeImageSrc(canvas, dataUri);
+  }
 }
 
 async function imageToCanvas(hostCanvas: HTMLCanvasElement | null, src: string): Promise<HTMLCanvasElement> {
@@ -79,6 +125,15 @@ function releaseAtlasCanvases(bundle: RuntimeAtlasSource | undefined): void {
       // ignore read-only or already-disposed canvas
     }
   }
+}
+
+/** 清理全部内存离屏图集缓存（用于版本热更新、重进或加载失败强制重试） */
+export function clearWeappAtlasCache(): void {
+  for (const bundle of syncCache.values()) {
+    releaseAtlasCanvases(bundle);
+  }
+  cache.clear();
+  syncCache.clear();
 }
 
 function touchCacheEntry(cacheKey: string, task: Promise<RuntimeAtlasSource>): void {
