@@ -131,6 +131,7 @@ struct Index {
   private activeTtsRequestId: string = '';
   private pendingSpeakText: string = '';
   private pendingSpeakInterrupt: boolean = true;
+  private lastBackPressMs: number = 0;
 
   private nativeBridge: XiangqiOhosBridge = new XiangqiOhosBridge({
     saveImageBase64: (reqId, base64, filename, title) => {
@@ -209,7 +210,21 @@ struct Index {
     } catch {
       // ignore controller state error
     }
-    return false;
+    // 根页采用 2 秒双击退出防误触，避免鸿蒙侧滑手势在棋盘左路提子时意外退出对局
+    const now = Date.now();
+    if (now - this.lastBackPressMs <= 2000) {
+      return false;
+    }
+    this.lastBackPressMs = now;
+    try {
+      this.getUIContext().getPromptAction().showToast({
+        message: '再按一次退出象棋X',
+        duration: 1800,
+      });
+    } catch {
+      // ignore toast errors
+    }
+    return true;
   }
 
   private acceptPrivacyConsent(): void {
@@ -429,6 +444,20 @@ struct Index {
 
   private handleVibrate(style: string): void {
     try {
+      if (style === 'selection') {
+        vibrator.startVibration(
+          { type: 'time', duration: 5 },
+          { id: 0, usage: 'touch' }
+        ).catch(() => {});
+        return;
+      }
+      if (style === 'error') {
+        vibrator.startVibration(
+          { type: 'time', duration: 14 },
+          { id: 0, usage: 'alarm' }
+        ).catch(() => {});
+        return;
+      }
       const duration = style === 'heavy' ? 28 : style === 'medium' ? 16 : 8;
       vibrator.startVibration(
         { type: 'time', duration },
@@ -939,6 +968,8 @@ struct Index {
             .onlineImageAccess(true)
             .fileAccess(false)
             .zoomAccess(false)
+            .textZoomRatio(100)
+            .overScrollMode(OverScrollMode.NEVER)
             .mediaPlayGestureAccess(false)
             .mixedMode(MixedMode.None)
             .onPageEnd(() => {

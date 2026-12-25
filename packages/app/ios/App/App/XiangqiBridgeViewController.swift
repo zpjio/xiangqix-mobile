@@ -52,7 +52,14 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
     private weak var activeUtterance: AVSpeechUtterance?
     private var audioInterruptionObserver: NSObjectProtocol?
     private var willResignActiveObserver: NSObjectProtocol?
+    private var didBecomeActiveObserver: NSObjectProtocol?
     private var prefersLightStatusBarContent = true
+    // 复用预热 Taptic Engine 触觉生成器，消除每次落子新建实例的唤醒延迟
+    private let lightImpactGenerator = UIImpactFeedbackGenerator(style: .light)
+    private let mediumImpactGenerator = UIImpactFeedbackGenerator(style: .medium)
+    private let heavyImpactGenerator = UIImpactFeedbackGenerator(style: .heavy)
+    private let selectionFeedbackGenerator = UISelectionFeedbackGenerator()
+    private let notificationFeedbackGenerator = UINotificationFeedbackGenerator()
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         return prefersLightStatusBarContent ? .lightContent : .darkContent
@@ -69,13 +76,26 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         webView?.isOpaque = false
         webView?.backgroundColor = darkBg
         webView?.scrollView.backgroundColor = darkBg
+        // 禁用棋盘拖拽时的橡皮筋回弹、长按链接预览与边缘侧滑冲突（避免左路提车误触整页后退）
+        webView?.scrollView.bounces = false
+        webView?.allowsLinkPreview = false
+        webView?.allowsBackForwardNavigationGestures = false
         configureAudioSessionForBackgroundMix()
         observeAudioSessionInterruptions()
+        prepareHapticGenerators()
         if #available(iOS 13.0, *) {
             speechSynthesizer.usesApplicationAudioSession = true
         }
         speechSynthesizer.delegate = self
         registerBridgeHandlersIfNeeded()
+    }
+
+    private func prepareHapticGenerators() {
+        lightImpactGenerator.prepare()
+        mediumImpactGenerator.prepare()
+        heavyImpactGenerator.prepare()
+        selectionFeedbackGenerator.prepare()
+        notificationFeedbackGenerator.prepare()
     }
 
     private func configureAudioSessionForBackgroundMix() {
@@ -116,6 +136,16 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
                 self.speechSynthesizer.stopSpeaking(at: .immediate)
             }
         }
+        guard didBecomeActiveObserver == nil else { return }
+        didBecomeActiveObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.configureAudioSessionForBackgroundMix()
+            self.prepareHapticGenerators()
+        }
     }
 
     private func registerBridgeHandlersIfNeeded() {
@@ -138,6 +168,10 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         if let observer = willResignActiveObserver {
             NotificationCenter.default.removeObserver(observer)
             willResignActiveObserver = nil
+        }
+        if let observer = didBecomeActiveObserver {
+            NotificationCenter.default.removeObserver(observer)
+            didBecomeActiveObserver = nil
         }
         DispatchQueue.main.async {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -217,20 +251,25 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
             styleStr = "light"
         }
 
-        let feedbackStyle: UIImpactFeedbackGenerator.FeedbackStyle
-        switch styleStr {
-        case "heavy":
-            feedbackStyle = .heavy
-        case "medium":
-            feedbackStyle = .medium
-        default:
-            feedbackStyle = .light
-        }
-
-        DispatchQueue.main.async {
-            let generator = UIImpactFeedbackGenerator(style: feedbackStyle)
-            generator.prepare()
-            generator.impactOccurred()
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            switch styleStr {
+            case "selection":
+                self.selectionFeedbackGenerator.selectionChanged()
+                self.selectionFeedbackGenerator.prepare()
+            case "error":
+                self.notificationFeedbackGenerator.notificationOccurred(.error)
+                self.notificationFeedbackGenerator.prepare()
+            case "heavy":
+                self.heavyImpactGenerator.impactOccurred()
+                self.heavyImpactGenerator.prepare()
+            case "medium":
+                self.mediumImpactGenerator.impactOccurred()
+                self.mediumImpactGenerator.prepare()
+            default:
+                self.lightImpactGenerator.impactOccurred()
+                self.lightImpactGenerator.prepare()
+            }
         }
     }
 

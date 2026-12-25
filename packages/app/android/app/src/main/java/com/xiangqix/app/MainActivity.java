@@ -25,6 +25,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -50,6 +51,7 @@ public class MainActivity extends BridgeActivity {
     private volatile boolean pendingTtsInterrupt = true;
     private volatile String activeUtteranceId = null;
     private final AtomicLong utteranceSeq = new AtomicLong(0);
+    private long lastBackPressMs = 0L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -79,13 +81,21 @@ public class MainActivity extends BridgeActivity {
             ViewCompat.requestApplyInsets(content);
         }
 
-        // 挂载原生桥接 JS 接口（与 platformBridge.ts ensureNativeBridge 配合）
+        // 挂载原生桥接 JS 接口（与 platformBridge.ts ensureNativeBridge 配合），并锁定字体缩放与禁用边缘拉伸变形
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {
             webView.addJavascriptInterface(new XiangqiAndroidBridge(), "__xiangqiAndroidBridge");
+            webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            webView.setHapticFeedbackEnabled(true);
+            try {
+                webView.getSettings().setTextZoom(100);
+            } catch (Exception ignored) {
+                // ignore WebSettings errors on OEM WebViews
+            }
         }
 
-        // 拦截 Android 系统返回键：优先通知 WebView 历史栈回退（与 H5WorkspaceSwitcher 联动）
+        // 拦截 Android 系统返回键/侧滑手势：
+        // 1) 优先回退 WebView 历史栈；2) 根页采用 2 秒双击退出防误触，避免左路提车误滑直接退出对局
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -94,8 +104,13 @@ public class MainActivity extends BridgeActivity {
                     wv.goBack();
                     return;
                 }
-                setEnabled(false);
-                getOnBackPressedDispatcher().onBackPressed();
+                long now = System.currentTimeMillis();
+                if (now - lastBackPressMs <= 2000L) {
+                    finish();
+                    return;
+                }
+                lastBackPressMs = now;
+                Toast.makeText(MainActivity.this, "再按一次退出象棋X", Toast.LENGTH_SHORT).show();
             }
         });
     }
@@ -170,6 +185,25 @@ public class MainActivity extends BridgeActivity {
         try {
             Vibrator vibrator = getAppVibrator();
             if (vibrator == null || !vibrator.hasVibrator()) return;
+            if ("selection".equals(style)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(6L, 70));
+                } else {
+                    vibrator.vibrate(6L);
+                }
+                return;
+            }
+            if ("error".equals(style)) {
+                long[] timings = new long[] {0L, 14L, 32L, 18L};
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createWaveform(timings, new int[] {0, 150, 0, 180}, -1));
+                } else {
+                    vibrator.vibrate(timings, -1);
+                }
+                return;
+            }
             long durationMs = "heavy".equals(style) ? 28L : ("medium".equals(style) ? 16L : 8L);
             int amplitude = "heavy".equals(style) ? 220 : ("medium".equals(style) ? 140 : 80);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

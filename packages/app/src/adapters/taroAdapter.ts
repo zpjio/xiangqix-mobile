@@ -212,11 +212,13 @@ export function getTaroSystemSafeInsets(): SystemSafeInsets {
 
 export function triggerTaroHaptic(kind: HapticKind, enabled = true): void {
   if (!enabled) return;
-  const style: 'light' | 'medium' | 'heavy' =
+  const weappStyle: 'light' | 'medium' | 'heavy' =
     kind === 'mate' || kind === 'check' ? 'heavy' : kind === 'capture' ? 'medium' : 'light';
+  const nativeStyle: 'selection' | 'error' | 'light' | 'medium' | 'heavy' =
+    kind === 'select' ? 'selection' : kind === 'invalid' ? 'error' : weappStyle;
   try {
     if (isWeappEnv()) {
-      Taro.vibrateShort({ type: style }).catch(() => {});
+      Taro.vibrateShort({ type: weappStyle }).catch(() => {});
       return;
     }
     if (typeof window !== 'undefined') {
@@ -225,11 +227,11 @@ export function triggerTaroHaptic(kind: HapticKind, enabled = true): void {
         wx?: { vibrateShort?: (o: { type: string }) => void };
       };
       if (w.XiangqiNativeBridge?.vibrate) {
-        w.XiangqiNativeBridge.vibrate(style);
+        w.XiangqiNativeBridge.vibrate(nativeStyle);
         return;
       }
       if (w.wx?.vibrateShort) {
-        w.wx.vibrateShort({ type: style });
+        w.wx.vibrateShort({ type: weappStyle });
         return;
       }
     }

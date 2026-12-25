@@ -65,7 +65,7 @@ declare global {
         filename: string;
         title?: string;
       }) => Promise<boolean> | boolean;
-      vibrate?: (style: 'light' | 'medium' | 'heavy' | string) => void;
+      vibrate?: (style: 'selection' | 'error' | 'light' | 'medium' | 'heavy' | string) => void;
       readClipboardText?: () => Promise<string | null>;
       openExternalUrl?: (url: string) => boolean;
       shareText?: (payload: {
@@ -200,7 +200,10 @@ export function ensureNativeBridge(): void {
   if (!next.vibrate) {
     if (iosHandlers?.xiangqiVibrate || androidBridge?.vibrate || ohosBridge?.vibrate) {
       next.vibrate = (style) => {
-        const norm = style === 'heavy' || style === 'medium' ? style : 'light';
+        const norm =
+          style === 'heavy' || style === 'medium' || style === 'selection' || style === 'error'
+            ? style
+            : 'light';
         try {
           if (iosHandlers?.xiangqiVibrate) {
             iosHandlers.xiangqiVibrate.postMessage({ style: norm });
@@ -638,7 +641,17 @@ export function speakNativeTextCrossPlatform(text: string, interrupt = true): bo
 export function stopNativeSpeechCrossPlatform(): void {
   if (process.env.TARO_ENV === 'weapp' || typeof window === 'undefined') return;
   try {
+    window.__xiangqiAndroidBridge?.stopSpeak?.();
+  } catch {
+    // ignore
+  }
+  try {
     window.__xiangqiOhosBridge?.stopSpeak?.();
+  } catch {
+    // ignore
+  }
+  try {
+    window.webkit?.messageHandlers?.xiangqiSpeak?.postMessage({ stop: true });
   } catch {
     // ignore
   }

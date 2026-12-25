@@ -98,6 +98,22 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
   const hasReturnTab = Boolean(returnTab && returnTab !== activeTab);
   const showMobileBackButton = immersive && (activeTab !== 'challenge' || hasReturnTab);
 
+  const rootInsetStyle = React.useMemo<React.CSSProperties | undefined>(() => {
+    if (IS_WEAPP) {
+      return {
+        ['--xq-capsule-right-inset' as string]: `${insets.capsuleRightInsetPx}px`,
+        ['--xq-status-bar-top' as string]: `${insets.statusBarTopPx}px`,
+        ['--xq-safe-bottom' as string]: `${insets.safeBottomPx}px`,
+      };
+    }
+    // 非小程序端仅在查询参数显式提供 > 0 值时才覆写，避免以 0px 遮盖鸿蒙 Index.ets 注入至 html 根节点的系统安全区变量
+    const patch: Record<string, string> = {};
+    if (insets.capsuleRightInsetPx > 0) patch['--xq-capsule-right-inset'] = `${insets.capsuleRightInsetPx}px`;
+    if (insets.statusBarTopPx > 0) patch['--xq-status-bar-top'] = `${insets.statusBarTopPx}px`;
+    if (insets.safeBottomPx > 0) patch['--xq-safe-bottom'] = `${insets.safeBottomPx}px`;
+    return Object.keys(patch).length > 0 ? (patch as React.CSSProperties) : undefined;
+  }, [insets.capsuleRightInsetPx, insets.statusBarTopPx, insets.safeBottomPx]);
+
   return (
     <div
       className={`xq-root ${getAppearanceClassName(theme, suite)}${
@@ -105,11 +121,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
       } min-h-dvh flex flex-col xq-canvas ${
         IS_WEAPP ? 'w-full max-w-full' : 'overflow-x-clip'
       }`}
-      style={{
-        ['--xq-capsule-right-inset' as string]: `${insets.capsuleRightInsetPx}px`,
-        ['--xq-status-bar-top' as string]: `${insets.statusBarTopPx}px`,
-        ['--xq-safe-bottom' as string]: `${insets.safeBottomPx}px`,
-      }}
+      style={rootInsetStyle}
     >
       {/* 极简顶栏：沉浸页左侧返回来源页 · 居中/左对齐纯标题 · 右侧仅留情境轻按钮（设置与个人中心统一收归右下角「我的」） */}
       <header
@@ -301,8 +313,8 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
       <main
         className={`flex-1 w-full max-w-6xl mx-auto flex flex-col ${
           immersive
-            ? `px-0 sm:px-6 ${hideMobileHeader ? 'pt-safe lg:pt-4' : 'pt-2.5 sm:pt-4'} pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-8`
-            : 'px-3 sm:px-6 pt-3 sm:pt-4 pb-[calc(3.95rem+env(safe-area-inset-bottom,0px))] lg:pb-8'
+            ? `px-0 sm:px-6 ${hideMobileHeader ? 'pt-safe lg:pt-4' : 'pt-2.5 sm:pt-4'} pb-[max(0.5rem,env(safe-area-inset-bottom,0px),var(--xq-safe-bottom,0px))] lg:pb-8`
+            : 'px-3 sm:px-6 pt-3 sm:pt-4 pb-[calc(3.95rem+max(env(safe-area-inset-bottom,0px),var(--xq-safe-bottom,0px)))] lg:pb-8'
         }`}
         style={
           IS_WEAPP
