@@ -26,10 +26,12 @@ const rawApiBase = (
 const LEGACY_API_BASE = rawApiBase;
 const API_BASE_OVERRIDE_KEY = 'xiangqix_cloud_api_base_v1';
 const ACCESS_TOKEN_STORAGE_KEY = 'xiangqix_jwt_access_token_v1';
+const ACCESS_TOKEN_EXPIRES_AT_KEY = 'xiangqix_jwt_access_expires_at_v1';
 const REFRESH_TOKEN_STORAGE_KEY = 'xiangqix_jwt_refresh_token_v1';
 const CLOUD_DEVICE_ID_KEY = 'xiangqix_cloud_device_id_v1';
 const CLOUD_SESSION_ID_KEY = 'xiangqix_cloud_session_id_v1';
 const CLOUD_ENTITLEMENTS_KEY = 'xiangqix_cloud_entitlements_v1';
+const PROACTIVE_REFRESH_MARGIN_MS = 60_000;
 
 export const APP_VERSION = '1.0.0';
 
@@ -150,12 +152,34 @@ export function getStoredRefreshToken(): string | null {
   }
 }
 
+export function getStoredAccessTokenExpiresAt(): number | null {
+  try {
+    const raw = getCoreStorage().getItem(ACCESS_TOKEN_EXPIRES_AT_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isAccessTokenExpiringSoon(marginMs = PROACTIVE_REFRESH_MARGIN_MS): boolean {
+  const expiresAt = getStoredAccessTokenExpiresAt();
+  if (expiresAt === null) return false;
+  return Date.now() + marginMs >= expiresAt;
+}
+
 export function saveTokenPair(tokens: TokenPair, sessionId?: string): void {
   logoutTokenHandoff = null;
   try {
     const s = getCoreStorage();
     s.setItem(ACCESS_TOKEN_STORAGE_KEY, tokens.accessToken);
     s.setItem(REFRESH_TOKEN_STORAGE_KEY, tokens.refreshToken);
+    if (typeof tokens.expiresInSec === 'number' && tokens.expiresInSec > 0) {
+      s.setItem(ACCESS_TOKEN_EXPIRES_AT_KEY, String(Date.now() + tokens.expiresInSec * 1000));
+    } else {
+      s.removeItem(ACCESS_TOKEN_EXPIRES_AT_KEY);
+    }
     if (sessionId) {
       s.setItem(CLOUD_SESSION_ID_KEY, sessionId);
     }
@@ -178,6 +202,7 @@ export function clearAuthToken(): void {
       };
     }
     s.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+    s.removeItem(ACCESS_TOKEN_EXPIRES_AT_KEY);
     s.removeItem(REFRESH_TOKEN_STORAGE_KEY);
     s.removeItem(CLOUD_SESSION_ID_KEY);
     s.removeItem(CLOUD_ENTITLEMENTS_KEY);
@@ -380,15 +405,19 @@ export function parseProblemMessage(status: number, data: unknown, fallback: str
   return parseProblemError(status, data, fallback).message;
 }
 
-// 并发 refresh 单飞锁：避免多个 401 同时刷新同一 refreshToken 触发服务端 reuse_detected 误杀整条会话链
-let refreshInFlight: Promise<string | null> | null = null;
+type RefreshResult =
+  | { token: string }
+  | { token: null; reason: 'revoked' | 'network' | 'missing' };
 
-export async function tryRefreshTokens(): Promise<string | null> {
+// 并发 refresh 单飞锁：避免多个 401 同时刷新同一 refreshToken 触发服务端 reuse_detected 误杀整条会话链
+let refreshInFlight: Promise<RefreshResult> | null = null;
+
+async function tryRefreshTokensDetailed(): Promise<RefreshResult> {
   if (refreshInFlight) return refreshInFlight;
   const refreshToken = getStoredRefreshToken();
-  if (!refreshToken) return null;
+  if (!refreshToken) return { token: null, reason: 'missing' };
 
-  refreshInFlight = (async () => {
+  refreshInFlight = (async (): Promise<RefreshResult> => {
     try {
       const res = await httpRequestCrossPlatform<TokenPair>({
         url: buildCloudUrl('/v1/auth/refresh'),
@@ -401,22 +430,29 @@ export async function tryRefreshTokens(): Promise<string | null> {
       });
       if (res.ok && res.data?.accessToken && res.data?.refreshToken) {
         saveTokenPair(res.data);
-        return res.data.accessToken;
+        return { token: res.data.accessToken };
       }
       if (res.status === 401 || res.status === 403) {
         const err = parseProblemError(res.status, res.data, '登录状态已失效');
         clearAuthToken();
         emitAuthInvalidated(err.code || 'session_revoked');
+        return { token: null, reason: 'revoked' };
       }
+      return { token: null, reason: 'network' };
     } catch {
       // network error — keep tokens intact
+      return { token: null, reason: 'network' };
     }
-    return null;
   })().finally(() => {
     refreshInFlight = null;
   });
 
   return refreshInFlight;
+}
+
+export async function tryRefreshTokens(): Promise<string | null> {
+  const result = await tryRefreshTokensDetailed();
+  return result.token;
 }
 
 export async function authorizedJson<R>(options: {
@@ -426,8 +462,18 @@ export async function authorizedJson<R>(options: {
   fallbackError: string;
 }): Promise<R> {
   let token = getStoredAccessToken();
-  if (!token) {
-    token = await tryRefreshTokens();
+  if (!token || isAccessTokenExpiringSoon()) {
+    const refreshed = await tryRefreshTokensDetailed();
+    if (refreshed.token !== null) {
+      token = refreshed.token;
+    } else if (!token && refreshed.reason === 'network') {
+      throw new ApiProblemError('网络连接异常，暂时无法刷新登录状态，请稍后重试', {
+        status: 0,
+        code: 'network_error',
+      });
+    } else if (refreshed.reason === 'revoked') {
+      token = null;
+    }
   }
   if (!token) {
     throw new ApiProblemError('尚未登录云端账号或登录状态已失效，请重新登录', {
@@ -449,14 +495,20 @@ export async function authorizedJson<R>(options: {
 
   let res = await exec(token);
   if (res.status === 401) {
-    const nextToken = await tryRefreshTokens();
-    if (!nextToken) {
+    const next = await tryRefreshTokensDetailed();
+    if (next.token === null) {
+      if (next.reason === 'network') {
+        throw new ApiProblemError('网络波动导致登录态刷新失败，请稍后重试', {
+          status: 0,
+          code: 'network_error',
+        });
+      }
       throw new ApiProblemError('登录状态已失效或已在其他设备下线，请重新登录', {
         status: 401,
         code: 'session_revoked',
       });
     }
-    token = nextToken;
+    token = next.token;
     res = await exec(token);
   }
 
