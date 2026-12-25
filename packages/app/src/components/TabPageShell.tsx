@@ -66,11 +66,13 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
 
   const baseTab = pageTab ?? shell.activeTab;
   const effectiveTab: ShellNavTab = baseTab === 'challenge' && navUi.mineTabActive ? 'mine' : baseTab;
+  const mineSubPaneImmersive = effectiveTab === 'mine' && navUi.mineSubPaneActive;
   const immersive =
     effectiveTab === 'play' ||
     effectiveTab === 'opening' ||
     effectiveTab === 'studio' ||
-    (effectiveTab === 'challenge' && shell.challengeImmersive);
+    (effectiveTab === 'challenge' && shell.challengeImmersive) ||
+    mineSubPaneImmersive;
 
   const effectiveReturnTab: ShellNavTab | null =
     effectiveTab === 'studio' && navUi.studioReturnTab
@@ -151,7 +153,7 @@ export const TabPageShell: React.FC<TabPageShellProps> = ({ pageTab, onPrefetchT
       <NavigationShell
         activeTab={effectiveTab}
         immersive={immersive}
-        hideMobileHeader={effectiveTab === 'challenge' && shell.challengeImmersive}
+        hideMobileHeader={(effectiveTab === 'challenge' && shell.challengeImmersive) || mineSubPaneImmersive}
         theme={shell.theme}
         suite={shell.suite}
         isOnline={shell.isOnline}

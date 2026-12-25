@@ -328,6 +328,11 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       setConfirmClearMastered(false);
     } else if (quickShortcut.target === 'onboarding') {
       setSubView('onboarding');
+    } else if (quickShortcut.target === 'path') {
+      setSubView('topics');
+      setTopicTab('antitrap');
+      setTopicFilter('all');
+      setConfirmClearMastered(false);
     } else if (quickShortcut.target === 'repertoire') {
       setSubView('topics');
       setTopicTab('antitrap');

@@ -17,7 +17,7 @@ import {
 import { ApiProblemError } from '@/adapters/backendApi';
 import { detectPlatformEnvironment, openExternalUrlCrossPlatform } from '@/adapters/platformBridge';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
-import { Button } from '../ui';
+import { Button, GroupedCard } from '../ui';
 import { OFFICIAL_WEBSITE_URL, WeappContactButton } from '../WeappContactButton';
 import { EngineStatusBadge } from '../EngineStatusBadge';
 
@@ -118,9 +118,11 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
   const [redeemInput, setRedeemInput] = useState('');
   const [redeeming, setRedeeming] = useState(false);
   const [redeemError, setRedeemError] = useState<string | null>(null);
+  const [redeemSuccess, setRedeemSuccess] = useState<string | null>(null);
   const [showBindEmail, setShowBindEmail] = useState(false);
   const [bindEmailInput, setBindEmailInput] = useState('');
   const [bindCode, setBindCode] = useState('');
+  const [bindCodeSentEmail, setBindCodeSentEmail] = useState<string | null>(null);
   const [bindSending, setBindSending] = useState(false);
   const [bindSubmitting, setBindSubmitting] = useState(false);
   const [bindCooldown, setBindCooldown] = useState(0);
@@ -147,6 +149,10 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
     return () => clearTimeout(timer);
   }, [bindCooldown]);
 
+  const normalizedBindEmail = bindEmailInput.trim().toLowerCase();
+  const hasSentBindCodeForEmail =
+    Boolean(bindCodeSentEmail) && bindCodeSentEmail === normalizedBindEmail;
+
   const handleSendBindCodeClick = async () => {
     if (!onSendBindCode || bindSending || bindCooldown > 0) return;
     const clean = bindEmailInput.trim();
@@ -159,6 +165,7 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
     setBindSending(true);
     try {
       const cooldown = await onSendBindCode(clean);
+      setBindCodeSentEmail(clean.toLowerCase());
       setBindCooldown(cooldown || 60);
     } catch (err) {
       setBindError(formatBindEmailError(err, '发送验证码失败'));
@@ -175,6 +182,10 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
       setBindError('请输入有效的邮箱地址');
       return;
     }
+    if (!hasSentBindCodeForEmail) {
+      setBindError('请先点击右侧「验证码」获取邮箱验证码');
+      return;
+    }
     if (!isValidEmailOtpCode(bindCode)) {
       setBindError('请输入邮箱收到的验证码');
       return;
@@ -187,6 +198,7 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
       await onBindEmail(clean, bindCode.trim());
       setBindCode('');
       setBindEmailInput('');
+      setBindCodeSentEmail(null);
       setBindCooldown(0);
       setShowBindEmail(false);
       setBindSuccess(
@@ -270,7 +282,14 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
                     <input
                       type="email"
                       value={bindEmailInput}
-                      onChange={(e) => setBindEmailInput(e.target.value)}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        setBindEmailInput(nextVal);
+                        if (bindCodeSentEmail && bindCodeSentEmail !== nextVal.trim().toLowerCase()) {
+                          setBindCodeSentEmail(null);
+                          setBindCode('');
+                        }
+                      }}
                       placeholder={emailBound ? '输入新的找回邮箱' : '输入常用邮箱'}
                       className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
                       style={{ borderColor: 'var(--xq-border-strong)' }}
@@ -288,16 +307,24 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
                     type="text"
                     inputMode="numeric"
                     maxLength={8}
+                    disabled={!hasSentBindCodeForEmail}
                     value={bindCode}
                     onChange={(e) => setBindCode(e.target.value)}
-                    placeholder="输入邮箱验证码"
-                    className="w-full box-border min-h-[44px] px-3 rounded-xl xq-elevated border text-sm font-mono-tabular xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)]"
+                    placeholder={hasSentBindCodeForEmail ? '输入邮箱验证码' : '请先点击右侧获取验证码'}
+                    className={`w-full box-border min-h-[44px] px-3 rounded-xl xq-elevated border text-sm font-mono-tabular xq-text-primary focus:outline-none focus:border-[var(--xq-accent-gold)] ${
+                      !hasSentBindCodeForEmail ? 'opacity-60 cursor-not-allowed' : ''
+                    }`}
                     style={{ borderColor: 'var(--xq-border-strong)' }}
                   />
                   {bindError && (
                     <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>{bindError}</div>
                   )}
-                  <Button type="submit" variant="primary" fullWidth disabled={bindSubmitting}>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    fullWidth
+                    disabled={bindSubmitting || !hasSentBindCodeForEmail || !bindCode.trim()}
+                  >
                     {bindSubmitting ? '提交中...' : emailBound ? '确认换绑' : '确认绑定'}
                   </Button>
                   </div>
@@ -316,6 +343,7 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
                 onClick={() => {
                   setShowRedeem((v) => !v);
                   setRedeemError(null);
+                  setRedeemSuccess(null);
                 }}
                 className="w-full flex items-center justify-between gap-3 text-left cursor-pointer min-h-[44px]"
               >
@@ -327,6 +355,12 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
                   {showRedeem ? '收起' : '兑换'}
                 </span>
               </button>
+              {redeemSuccess && (
+                <div className="text-xs font-medium flex items-center gap-1.5" style={{ color: 'var(--xq-accent-jade)' }}>
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>{redeemSuccess}</span>
+                </div>
+              )}
               {showRedeem && (
                 <div className="flex items-center gap-2 pb-1">
                   <input
@@ -345,16 +379,17 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
                       if (!submitted || redeeming) return;
                       setRedeeming(true);
                       setRedeemError(null);
+                      setRedeemSuccess(null);
                       void onRedeemCode(submitted)
                         .then((res) => {
                           setRedeemInput('');
                           setShowRedeem(false);
                           const expiryText = formatExpiryDate(res.expiresAt);
-                          onRedeemSuccessNotice(
-                            submitted.toUpperCase().startsWith('REF')
-                              ? '邀请码绑定成功，双方已各获赠 7 天 Pro 体验与 20 AI 算力积分'
-                              : `兑换成功：已开通${formatPlanLabel(res.planCode)}${expiryText ? `，有效期至 ${expiryText}` : ''}`,
-                          );
+                          const msg = submitted.toUpperCase().startsWith('REF')
+                            ? '邀请码绑定成功，双方已各获赠 7 天 Pro 体验与 20 AI 算力积分'
+                            : `兑换成功：已开通${formatPlanLabel(res.planCode)}${expiryText ? `，有效期至 ${expiryText}` : ''}`;
+                          setRedeemSuccess(msg);
+                          onRedeemSuccessNotice(msg);
                         })
                         .catch((err) => {
                           setRedeemError(formatRedeemError(err));
@@ -375,74 +410,7 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
         </div>
       )}
 
-      {/* 账号安全：退出登录（收归二级安全页，防止关闭个人中心时误触） */}
-      {session.isLoggedIn && (
-        <div
-          className="rounded-2xl xq-surface border overflow-hidden"
-          style={{ borderColor: 'var(--xq-border-subtle)' }}
-        >
-          {confirmLogout ? (
-            <div className="px-4 py-3 flex flex-col gap-2.5">
-              <span className="text-xs xq-text-secondary">退出后本机棋谱、段位与收藏仍会保留</span>
-              <div className="grid grid-cols-2 gap-2">
-                <Button variant="secondary" onClick={() => setConfirmLogout(false)}>
-                  取消
-                </Button>
-                <Button
-                  variant="danger"
-                  onClick={() => {
-                    setConfirmLogout(false);
-                    onLogout();
-                  }}
-                >
-                  确认退出登录
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmLogout(true)}
-              className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[52px]"
-            >
-              <div className="min-w-0">
-                <div className="text-sm font-medium xq-text-primary">退出登录</div>
-                <div className="text-xs xq-text-muted mt-0.5">切换其他账号，本地数据不会丢失</div>
-              </div>
-              <LogOut className="w-4 h-4 shrink-0 xq-text-muted" />
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* 账号安全：永久注销入口 */}
-      {session.isLoggedIn && canDeleteAccount && (
-        <div
-          className="rounded-2xl xq-surface border overflow-hidden"
-          style={{ borderColor: 'var(--xq-border-subtle)' }}
-        >
-          <button
-            type="button"
-            onClick={onOpenDeleteAccount}
-            className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[52px]"
-          >
-            <div className="min-w-0">
-              <div className="text-xs font-medium xq-text-primary">注销云端账号</div>
-              <div className="text-xs xq-text-muted mt-0.5">
-                永久删除云端棋谱、关联身份与所有设备会话
-              </div>
-            </div>
-            <span
-              className="text-xs font-medium whitespace-nowrap shrink-0"
-              style={{ color: 'var(--xq-accent-crimson)' }}
-            >
-              去注销
-            </span>
-          </button>
-        </div>
-      )}
-
-      {/* 象棋X 电脑桌面端协同卡片（flex-col + gap 确保微信小程序 WXSS 间距生效） */}
+      {/* 象棋X 电脑桌面端协同卡片 */}
       <div
         className="rounded-2xl border xq-surface p-4 flex flex-col gap-3"
         style={{ borderColor: 'var(--xq-border-subtle)' }}
@@ -487,12 +455,10 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
         </Button>
       </div>
 
-      {/* 隐私合规与备案信息卡片（原生 App / H5 展示，小程序由微信原生承载且不支持外链跳转） */}
-      {!isMiniProgram && (
-        <div
-          className="rounded-2xl border xq-surface overflow-hidden"
-          style={{ borderColor: 'var(--xq-border-subtle)' }}
-        >
+      {/* 帮助与合规统一分组（合并客服、隐私与协议，消除碎片化多卡叠罗汉） */}
+      <GroupedCard title="帮助与协议">
+        <WeappContactButton variant="row" />
+        {!isMiniProgram && (
           <button
             type="button"
             onClick={() => openExternalUrlCrossPlatform('https://xiangqix.com/privacy')}
@@ -504,11 +470,12 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
             </span>
             <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
           </button>
+        )}
+        {!isMiniProgram && (
           <button
             type="button"
             onClick={() => openExternalUrlCrossPlatform('https://xiangqix.com/terms')}
-            className="w-full min-h-[48px] px-4 py-2.5 border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
+            className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
           >
             <span className="flex items-center gap-2.5 min-w-0">
               <FileText className="w-4 h-4 shrink-0 xq-text-muted" />
@@ -516,11 +483,12 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
             </span>
             <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
           </button>
+        )}
+        {!isMiniProgram && (
           <button
             type="button"
             onClick={() => openExternalUrlCrossPlatform('https://xiangqix.com/privacy#sdk')}
-            className="w-full min-h-[48px] px-4 py-2.5 border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-            style={{ borderColor: 'var(--xq-border-subtle)' }}
+            className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
           >
             <span className="flex items-center gap-2.5 min-w-0">
               <ShieldCheck className="w-4 h-4 shrink-0 xq-text-muted" />
@@ -528,27 +496,75 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
             </span>
             <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
           </button>
-          {icpFilingNo && (
+        )}
+        {!isMiniProgram && icpFilingNo && (
+          <button
+            type="button"
+            onClick={() => openExternalUrlCrossPlatform('https://beian.miit.gov.cn')}
+            className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
+          >
+            <span className="text-xs xq-text-muted truncate">APP 备案号：{icpFilingNo}</span>
+            <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
+          </button>
+        )}
+      </GroupedCard>
+
+      {/* 账号操作统一分组（退出登录 + 永久注销，置于底部防误触） */}
+      {session.isLoggedIn && (
+        <GroupedCard title="账号操作">
+          {confirmLogout ? (
+            <div className="px-4 py-3 flex flex-col gap-2.5">
+              <span className="text-xs xq-text-secondary">退出后本机棋谱、段位与收藏仍会保留</span>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="secondary" onClick={() => setConfirmLogout(false)}>
+                  取消
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    setConfirmLogout(false);
+                    onLogout();
+                  }}
+                >
+                  确认退出登录
+                </Button>
+              </div>
+            </div>
+          ) : (
             <button
               type="button"
-              onClick={() => openExternalUrlCrossPlatform('https://beian.miit.gov.cn')}
-              className="w-full min-h-[44px] px-4 py-2.5 border-t flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-              style={{ borderColor: 'var(--xq-border-subtle)' }}
+              onClick={() => setConfirmLogout(true)}
+              className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[52px] hover:bg-[var(--xq-bg-hover)] transition-colors"
             >
-              <span className="text-xs xq-text-muted truncate">APP 备案号：{icpFilingNo}</span>
-              <ChevronRight className="w-4 h-4 shrink-0 xq-text-muted" />
+              <div className="min-w-0">
+                <div className="text-sm font-medium xq-text-primary">退出登录</div>
+                <div className="text-xs xq-text-muted mt-0.5">切换其他账号，本地数据不会丢失</div>
+              </div>
+              <LogOut className="w-4 h-4 shrink-0 xq-text-muted" />
             </button>
           )}
-        </div>
+          {canDeleteAccount && (
+            <button
+              type="button"
+              onClick={onOpenDeleteAccount}
+              className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[52px] hover:bg-[var(--xq-bg-hover)] transition-colors"
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-medium xq-text-primary">注销云端账号</div>
+                <div className="text-xs xq-text-muted mt-0.5">
+                  永久删除云端棋谱、关联身份与所有设备会话
+                </div>
+              </div>
+              <span
+                className="text-xs font-medium whitespace-nowrap shrink-0"
+                style={{ color: 'var(--xq-accent-crimson)' }}
+              >
+                去注销
+              </span>
+            </button>
+          )}
+        </GroupedCard>
       )}
-
-      {/* 官方客服与帮助反馈独立卡片（整行无框列表项，消除双层边框叠罗汉） */}
-      <div
-        className="rounded-2xl border xq-surface overflow-hidden"
-        style={{ borderColor: 'var(--xq-border-subtle)' }}
-      >
-        <WeappContactButton variant="row" />
-      </div>
 
       {/* 本地引擎运行状态（默认折叠，置于页尾供诊断核验） */}
       <div className="pt-1 flex flex-col gap-2">

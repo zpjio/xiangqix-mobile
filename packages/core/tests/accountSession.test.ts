@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getPlatformAdapter, setPlatformAdapter } from '../src/adapter/PlatformAdapter';
 import {
+  buildLocalArchiveDigest,
   isValidEmailAddress,
   isValidEmailOtpCode,
   mapDeleteAccountErrorCode,
@@ -167,5 +168,48 @@ describe('accountSession email auth helpers', () => {
     } finally {
       if (prevAdapter) setPlatformAdapter(prevAdapter);
     }
+  });
+
+  it('aggregates tactics, endgames, anti-trap and legacy puzzles in buildLocalArchiveDigest', () => {
+    const progress = createFreshDefaultProgress();
+    progress.masteredTactics = { t1: { solvedAt: 1, attempts: 1 }, t2: { solvedAt: 2, attempts: 1 } };
+    progress.endgameClears = { e1: { bestSteps: 3, clearedAt: 1 } };
+    progress.antiTrapClears = { a1: { clearedAt: 1, rounds: 3 } };
+    progress.mistakeBook = [
+      {
+        id: 'm-due',
+        title: '待巩固',
+        fen: 'start',
+        camp: 'red',
+        ply: 8,
+        badMoveIccs: 'h2e2',
+        badMoveNotation: '炮二平五',
+        bestMoveIccs: 'b0c2',
+        bestMoveNotation: '马二进三',
+        lossCp: 320,
+        createdAt: 1000,
+        solved: false,
+      },
+      {
+        id: 'm-archived',
+        title: '已掌握',
+        fen: 'start',
+        camp: 'red',
+        ply: 12,
+        badMoveIccs: 'h2e2',
+        badMoveNotation: '炮二平五',
+        bestMoveIccs: 'b0c2',
+        bestMoveNotation: '马二进三',
+        lossCp: 240,
+        createdAt: 1000,
+        solved: true,
+        reviewBox: 3,
+        nextReviewAt: Date.now() + 86_400_000 * 30,
+      },
+    ];
+    const digest = buildLocalArchiveDigest(progress);
+    expect(digest.solvedPuzzlesCount).toBe(4);
+    expect(digest.mistakeCount).toBe(2);
+    expect(digest.dueMistakeCount).toBe(1);
   });
 });

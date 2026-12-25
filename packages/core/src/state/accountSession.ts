@@ -227,6 +227,11 @@ export function buildLocalArchiveDigest(progress: UserProgress): LocalArchiveDig
   const winRatePct = rankedGames > 0 ? Math.round((wins / rankedGames) * 100) : 0;
   const now = Date.now();
   const dueMistakeCount = progress.mistakeBook.filter((m) => isDueMistake(m, now)).length;
+  const solvedPuzzlesCount =
+    Object.keys(progress.solvedPuzzles || {}).length +
+    Object.keys(progress.masteredTactics || {}).length +
+    Object.keys(progress.endgameClears || {}).length +
+    Object.keys(progress.antiTrapClears || {}).length;
 
   return {
     elo,
@@ -237,7 +242,7 @@ export function buildLocalArchiveDigest(progress: UserProgress): LocalArchiveDig
     savedGamesCount: progress.savedGames.length,
     mistakeCount: progress.mistakeBook.length,
     dueMistakeCount,
-    solvedPuzzlesCount: Object.keys(progress.solvedPuzzles || {}).length,
+    solvedPuzzlesCount,
   };
 }
 

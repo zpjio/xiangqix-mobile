@@ -94,8 +94,7 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
   }, [wallet.dailyTasksClaimed, wallet.ledger, today]);
 
   const completedTaskCount = dailyTasks.filter((t) => t.done).length;
-  const [tasksExpanded, setTasksExpanded] = useState(false);
-  const [ledgerExpanded, setLedgerExpanded] = useState(false);
+  const [activeDrawer, setActiveDrawer] = useState<'none' | 'tasks' | 'ledger'>('none');
 
   if (isPro) {
     return (
@@ -201,28 +200,50 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
         </div>
       )}
 
-      {/* 今日赚分任务（可折叠，与积分消费形成正循环） */}
-      <div className="pt-2 border-t" style={{ borderColor: 'var(--xq-border-subtle)' }}>
-        <button
-          type="button"
-          onClick={() => setTasksExpanded((v) => !v)}
-          className="w-full py-1 flex items-center justify-between text-xs xq-text-muted hover:text-[var(--xq-text-primary)] transition-colors cursor-pointer"
-        >
-          <span className="inline-flex items-center gap-1.5">
+      {/* 单行双切换条：今日赚分任务 / 近期积分记录（合二为一节省首屏垂直高度） */}
+      <div className="pt-2 border-t flex flex-col gap-1.5" style={{ borderColor: 'var(--xq-border-subtle)' }}>
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveDrawer((cur) => (cur === 'tasks' ? 'none' : 'tasks'))}
+            className="min-h-[34px] py-1 flex items-center gap-1.5 text-xs transition-colors cursor-pointer"
+            style={{
+              color: activeDrawer === 'tasks' ? 'var(--xq-text-primary)' : 'var(--xq-text-muted)',
+            }}
+          >
             <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-            <span className="font-mono-tabular">
-              今日赚分任务（{completedTaskCount}/{dailyTasks.length}）
+            <span className="font-mono-tabular font-medium">
+              赚分任务 ({completedTaskCount}/{dailyTasks.length})
             </span>
-          </span>
-          {tasksExpanded ? (
-            <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-          ) : (
-            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+            {activeDrawer === 'tasks' ? (
+              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+            )}
+          </button>
+
+          {recentLedger.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveDrawer((cur) => (cur === 'ledger' ? 'none' : 'ledger'))}
+              className="min-h-[34px] py-1 flex items-center gap-1 text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              style={{
+                color: activeDrawer === 'ledger' ? 'var(--xq-text-primary)' : 'var(--xq-text-muted)',
+              }}
+            >
+              <span>积分明细</span>
+              {activeDrawer === 'ledger' ? (
+                <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+              )}
+            </button>
           )}
-        </button>
-        {tasksExpanded && (
+        </div>
+
+        {activeDrawer === 'tasks' && (
           <div
-            className="mt-1.5 pt-1.5 border-t flex flex-col"
+            className="pt-1.5 border-t flex flex-col"
             style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
             {dailyTasks.map((task, idx) => (
@@ -263,59 +284,42 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
             ))}
           </div>
         )}
-      </div>
 
-      {/* 轻量可折叠积分明细 */}
-      {recentLedger.length > 0 && (
-        <div>
-          <button
-            type="button"
-            onClick={() => setLedgerExpanded((v) => !v)}
-            className="w-full py-1 flex items-center justify-between text-xs xq-text-muted hover:text-[var(--xq-text-primary)] transition-colors cursor-pointer"
+        {activeDrawer === 'ledger' && recentLedger.length > 0 && (
+          <div
+            className="pt-1.5 border-t"
+            style={{ borderColor: 'var(--xq-border-subtle)' }}
           >
-            <span>近期积分记录（近 {recentLedger.length} 条）</span>
-            {ledgerExpanded ? (
-              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-            )}
-          </button>
-          {ledgerExpanded && (
-            <div
-              className="mt-1.5 pt-1.5 border-t"
-              style={{ borderColor: 'var(--xq-border-subtle)' }}
-            >
-              {recentLedger.map((tx, idx) => (
-                <div
-                  key={tx.id}
-                  className={`py-1.5 flex items-center justify-between gap-2 text-xs ${idx > 0 ? 'border-t' : ''}`}
-                  style={{ borderColor: 'var(--xq-border-subtle)' }}
-                >
-                  <div className="min-w-0">
-                    <div className="xq-text-primary truncate">{tx.title}</div>
-                    <div className="text-xs xq-text-muted font-mono-tabular">
-                      {formatLedgerDate(tx.createdAt)}
-                    </div>
+            {recentLedger.map((tx, idx) => (
+              <div
+                key={tx.id}
+                className={`py-1.5 flex items-center justify-between gap-2 text-xs ${idx > 0 ? 'border-t' : ''}`}
+                style={{ borderColor: 'var(--xq-border-subtle)' }}
+              >
+                <div className="min-w-0">
+                  <div className="xq-text-primary truncate">{tx.title}</div>
+                  <div className="text-xs xq-text-muted font-mono-tabular">
+                    {formatLedgerDate(tx.createdAt)}
                   </div>
-                  <span
-                    className="font-mono-tabular font-bold shrink-0"
-                    style={{
-                      color:
-                        tx.type === 'earn'
-                          ? 'var(--xq-accent-jade)'
-                          : 'var(--xq-accent-crimson)',
-                    }}
-                  >
-                    {tx.type === 'earn'
-                      ? `+${Math.abs(tx.amount)}`
-                      : `-${Math.abs(tx.amount)}`}
-                  </span>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+                <span
+                  className="font-mono-tabular font-bold shrink-0"
+                  style={{
+                    color:
+                      tx.type === 'earn'
+                        ? 'var(--xq-accent-jade)'
+                        : 'var(--xq-accent-crimson)',
+                  }}
+                >
+                  {tx.type === 'earn'
+                    ? `+${Math.abs(tx.amount)}`
+                    : `-${Math.abs(tx.amount)}`}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

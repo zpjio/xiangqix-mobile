@@ -49,6 +49,8 @@ import {
 } from '@xiangqix/core';
 import { analyzeMistakeWeaknessProfile } from '@xiangqix/core';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
+import { setMineSubPaneActive } from '@/store/navUiStore';
+import { triggerHapticFeedback } from '@/adapters/soundEffects';
 import { syncSheetBodyScrollLock } from './ui/BottomSheetModal';
 import { InboxMessagesPane } from './account/InboxMessagesPane';
 import { PointsCheckInCard } from './account/PointsCheckInCard';
@@ -113,6 +115,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   isOnline,
   session,
   progress,
+  prefs,
   initialSection = 'card',
   suppressEscape = false,
   onClose,
@@ -222,6 +225,45 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
+  // 内联「我的」二级子页单顶栏沉浸同步（与专项训练一致，消除双顶栏并支持 H5/App 侧滑返回）
+  useEffect(() => {
+    if (!inline) return;
+    setMineSubPaneActive(open && activePane !== 'home');
+    return () => setMineSubPaneActive(false);
+  }, [inline, open, activePane]);
+
+  const poppingMineHistoryRef = useRef(false);
+  useEffect(() => {
+    if (!inline || !open || IS_WEAPP) return;
+    if (typeof window === 'undefined' || typeof window.history?.pushState !== 'function') return;
+    if (activePane === 'home') {
+      if (!poppingMineHistoryRef.current && window.history.state?.xqMinePane) {
+        try {
+          window.history.replaceState(null, '');
+        } catch {
+          // ignore restricted history environments
+        }
+      }
+      poppingMineHistoryRef.current = false;
+      return;
+    }
+    const stateKey = `xq-mine-${activePane}`;
+    if (!poppingMineHistoryRef.current && window.history.state?.xqMinePane !== stateKey) {
+      try {
+        window.history.pushState({ xqMinePane: stateKey }, '');
+      } catch {
+        // ignore restricted history environments
+      }
+    }
+    poppingMineHistoryRef.current = false;
+    const onPopState = () => {
+      poppingMineHistoryRef.current = true;
+      setActivePane('home');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [inline, open, activePane]);
+
   useEffect(() => {
     if (!open || inline) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -252,6 +294,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
     if (!onCheckIn || nextCheckIn.alreadyCheckedIn) return;
     const res = onCheckIn();
     if (!res.alreadyCheckedIn && res.awarded > 0) {
+      triggerHapticFeedback('select', prefs?.hapticsEnabled !== false);
       setCheckInNotice(
         res.consecutiveDays > 1
           ? `签到成功，到账 +${res.awarded} 积分（已连签 ${res.consecutiveDays} 天）`
@@ -411,8 +454,23 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                         {profile.sealChar}
                       </div>
                       <div className="min-w-0">
-                        <div className="text-sm font-bold font-serif-sc xq-text-primary truncate">
-                          {profile.nickname}
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-sm font-bold font-serif-sc xq-text-primary truncate">
+                            {profile.nickname}
+                          </span>
+                          <span
+                            className="text-xs font-semibold px-1.5 py-0.5 rounded-md whitespace-nowrap shrink-0"
+                            style={{
+                              backgroundColor: isCalibrated
+                                ? 'var(--xq-gold-soft-bg)'
+                                : 'var(--xq-bg-elevated)',
+                              color: isCalibrated
+                                ? 'var(--xq-accent-gold)'
+                                : 'var(--xq-text-muted)',
+                            }}
+                          >
+                            {isCalibrated ? rankInfo.current.name : '待定级'}
+                          </span>
                         </div>
                         <div className="text-xs xq-text-muted mt-0.5 truncate font-mono-tabular">
                           {profile.identifierMask} · {session.sync.devices.length} 台设备
@@ -566,12 +624,12 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                   className="text-sm font-bold font-mono-tabular leading-tight"
                   style={{
                     color:
-                      digest.mistakeCount > 0
+                      digest.dueMistakeCount > 0
                         ? 'var(--xq-accent-crimson)'
                         : 'var(--xq-accent-jade)',
                   }}
                 >
-                  {digest.mistakeCount}
+                  {digest.dueMistakeCount}
                 </span>
                 <span className="text-xs xq-text-muted whitespace-nowrap">待复习错题</span>
               </button>
@@ -745,13 +803,60 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
                     className="w-full px-4 py-3 min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Cloud className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                      <Cloud className="w-4 h-4 shrink-0" style={{ color: syncSummary.color }} />
                       <span className="text-sm font-medium xq-text-primary truncate">云同步与设备</span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-xs xq-text-muted whitespace-nowrap">
-                        {session.isLoggedIn ? `${session.sync.devices.length || 1} 台设备` : '未登录'}
-                      </span>
+                      {(() => {
+                        if (!session.isLoggedIn) {
+                          return <span className="text-xs xq-text-muted whitespace-nowrap">未登录</span>;
+                        }
+                        if (session.sync.status === 'conflict') {
+                          return (
+                            <span
+                              className="text-xs font-semibold whitespace-nowrap"
+                              style={{ color: 'var(--xq-radar-warn)' }}
+                            >
+                              同步冲突
+                            </span>
+                          );
+                        }
+                        if (cloudSyncError) {
+                          return (
+                            <span
+                              className="text-xs font-semibold whitespace-nowrap"
+                              style={{ color: 'var(--xq-accent-crimson)' }}
+                            >
+                              同步异常
+                            </span>
+                          );
+                        }
+                        if (!isOnline || session.sync.status === 'offline') {
+                          return (
+                            <span
+                              className="text-xs font-medium whitespace-nowrap"
+                              style={{ color: 'var(--xq-accent-amber)' }}
+                            >
+                              离线待同步
+                            </span>
+                          );
+                        }
+                        if (session.sync.status === 'syncing') {
+                          return (
+                            <span
+                              className="text-xs font-medium whitespace-nowrap"
+                              style={{ color: 'var(--xq-accent-gold)' }}
+                            >
+                              同步中…
+                            </span>
+                          );
+                        }
+                        return (
+                          <span className="text-xs xq-text-muted whitespace-nowrap font-mono-tabular">
+                            已同步 · {session.sync.devices.length || 1} 台
+                          </span>
+                        );
+                      })()}
                       <ChevronRight className="w-4 h-4 xq-text-muted" />
                     </div>
                   </button>
@@ -892,23 +997,31 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   );
 
   if (inline) {
+    const isSubPane = activePane !== 'home';
     return (
-      <div className="max-w-2xl mx-auto w-full flex flex-col gap-3.5 pb-4">
-        {activePane !== 'home' && (
-          <div className="flex items-center gap-2 -mt-1">
-            <Button
-              variant="ghost"
-              size="sm"
+      <div
+        className={`max-w-2xl mx-auto w-full flex flex-col gap-3.5 ${
+          isSubPane ? 'py-1 pb-6 px-3 sm:px-0' : 'pb-4'
+        }`}
+      >
+        {isSubPane && (
+          <div
+            className="flex items-center justify-between gap-2 min-h-[44px]"
+            style={{ paddingRight: 'var(--xq-capsule-right-inset, 0px)' }}
+          >
+            <button
+              type="button"
               onClick={() => setActivePane('home')}
               aria-label="返回我的"
-              className="-ml-1.5 shrink-0"
+              className="min-h-[44px] px-2.5 -ml-2 rounded-xl inline-flex items-center gap-1 text-[13.5px] font-semibold xq-text-secondary hover:text-[var(--xq-text-primary)] hover:bg-[var(--xq-bg-hover)] cursor-pointer whitespace-nowrap shrink-0"
             >
               <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
-              <span>返回我的</span>
-            </Button>
-            <h2 className="text-[15.5px] font-bold font-serif-sc xq-text-primary truncate">
+              <span>返回</span>
+            </button>
+            <h2 className="text-[16px] sm:text-[17px] font-bold font-serif-sc xq-text-primary truncate">
               {PANE_TITLES[activePane]}
             </h2>
+            <span className="w-12 shrink-0" aria-hidden="true" />
           </div>
         )}
         {paneBody}
