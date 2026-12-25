@@ -981,7 +981,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             {/* 移动端下盘托盘（红方 7 子 + 红/黑先走切换） */}
             {renderCompactMobileTray(flipped ? 'black' : 'red', 'turn')}
 
-            {/* 移动端独立状态行（报错完整展示不截断 + 右侧轻量收藏/更多） */}
+            {/* 移动端独立状态行（报错完整展示不截断 + 右侧「仅留将帅」「收藏」「更多」） */}
             <div className="lg:hidden xq-board-stage px-2.5 sm:px-0 flex items-center justify-between gap-2 text-xs min-h-[36px]">
               <span
                 className={`min-w-0 flex-1 leading-snug ${!setupValidation.valid ? 'font-semibold' : 'font-medium truncate'}`}
@@ -996,7 +996,17 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  aria-disabled={!setupValidation.valid}
+                  onClick={() => {
+                    setSetupBoard(createKingsOnlyBoard());
+                    setSetupHint('已仅留将帅');
+                  }}
+                  className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center justify-center cursor-pointer whitespace-nowrap"
+                >
+                  仅留将帅
+                </button>
+                <button
+                  type="button"
+                  disabled={!setupValidation.valid}
                   onClick={() => {
                     if (!guardValidSetup('收藏局面')) return;
                     if (matchedSetupSaved?.starred && onToggleStarSavedGame) {
@@ -1015,8 +1025,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     });
                     setSetupHint('已加入「我的收藏」');
                   }}
-                  className={`min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                    !setupValidation.valid ? 'opacity-50' : ''
+                  aria-label={isSetupStarred ? '取消收藏' : '收藏局面'}
+                  className={`min-w-[36px] min-h-[36px] px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center cursor-pointer whitespace-nowrap ${
+                    setupValidation.valid ? 'xq-btn-secondary' : 'xq-btn-disabled'
                   }`}
                 >
                   <Star
@@ -1024,7 +1035,6 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     fill={isSetupStarred ? 'currentColor' : 'none'}
                     style={isSetupStarred ? { color: 'var(--xq-accent-gold)' } : undefined}
                   />
-                  <span>{isSetupStarred ? '已收藏' : '收藏'}</span>
                 </button>
                 <button
                   type="button"
@@ -1037,21 +1047,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               </div>
             </div>
 
-            {/* 移动端底部黄金 3 键主操作栏（仅留将帅 · 人机对弈 · 去分析） */}
-            <div className="lg:hidden xq-board-stage px-2.5 sm:px-0 grid grid-cols-3 gap-2">
+            {/* 移动端底部黄金 2 键主 CTA 栏（人机对弈 · 去分析） */}
+            <div className="lg:hidden xq-board-stage px-2.5 sm:px-0 grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setSetupBoard(createKingsOnlyBoard());
-                  setSetupHint('已仅留将帅');
-                }}
-                className="min-h-[46px] px-2 rounded-xl text-xs font-semibold xq-btn-secondary whitespace-nowrap cursor-pointer"
-              >
-                仅留将帅
-              </button>
-              <button
-                type="button"
-                aria-disabled={!setupValidation.valid}
+                disabled={!setupValidation.valid}
                 onClick={() => {
                   if (!guardValidSetup('人机对弈')) return;
                   onSendToPlay({
@@ -1063,18 +1063,18 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     opponentMode: 'ai',
                   });
                 }}
-                className={`min-h-[46px] px-2 rounded-xl text-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                className={`min-h-[46px] px-3 rounded-xl text-[13px] inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   setupValidation.valid
-                    ? 'xq-btn-secondary font-semibold'
-                    : 'xq-surface xq-text-muted border border-[var(--xq-border-subtle)] font-medium opacity-55'
+                    ? 'xq-btn-secondary font-semibold cursor-pointer'
+                    : 'xq-btn-disabled font-medium'
                 }`}
               >
-                <Swords className="w-3.5 h-3.5 shrink-0" />
+                <Swords className="w-4 h-4 shrink-0" />
                 <span>人机对弈</span>
               </button>
               <button
                 type="button"
-                aria-disabled={!setupValidation.valid}
+                disabled={!setupValidation.valid}
                 onClick={() => {
                   if (!guardValidSetup('去分析')) return;
                   if (onTransferToStudy) {
@@ -1098,13 +1098,13 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     });
                   }
                 }}
-                className={`min-h-[46px] px-2 rounded-xl text-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                className={`min-h-[46px] px-3 rounded-xl text-[13px] inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   setupValidation.valid
-                    ? 'xq-btn-primary font-bold'
-                    : 'xq-surface xq-text-muted border border-[var(--xq-border-subtle)] font-medium opacity-55'
+                    ? 'xq-btn-primary font-bold cursor-pointer'
+                    : 'xq-btn-disabled font-medium'
                 }`}
               >
-                <Activity className="w-3.5 h-3.5 shrink-0" />
+                <Activity className="w-4 h-4 shrink-0" />
                 <span>去分析</span>
               </button>
             </div>
@@ -1230,7 +1230,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  aria-disabled={!setupValidation.valid}
+                  disabled={!setupValidation.valid}
                   onClick={() => {
                     if (!guardValidSetup('去复盘分析')) return;
                     if (onTransferToStudy) {
@@ -1254,10 +1254,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       });
                     }
                   }}
-                  className={`min-h-[44px] px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[44px] px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 whitespace-nowrap ${
                     setupValidation.valid
-                      ? 'xq-btn-primary font-semibold'
-                      : 'xq-surface xq-text-muted border border-[var(--xq-border-subtle)] font-medium opacity-55'
+                      ? 'xq-btn-primary font-semibold cursor-pointer'
+                      : 'xq-btn-disabled font-medium'
                   }`}
                 >
                   <Activity className="w-4 h-4 shrink-0" />
@@ -1265,7 +1265,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 </button>
                 <button
                   type="button"
-                  aria-disabled={!setupValidation.valid}
+                  disabled={!setupValidation.valid}
                   onClick={() => {
                     if (!guardValidSetup('人机对弈')) return;
                     onSendToPlay({
@@ -1277,8 +1277,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       opponentMode: 'ai',
                     });
                   }}
-                  className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold xq-btn-secondary flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                    !setupValidation.valid ? 'opacity-45' : ''
+                  className={`min-h-[44px] px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                    setupValidation.valid ? 'xq-btn-secondary font-semibold cursor-pointer' : 'xq-btn-disabled font-medium'
                   }`}
                 >
                   <Swords className="w-4 h-4 shrink-0" />

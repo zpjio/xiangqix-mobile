@@ -362,15 +362,18 @@ export const NavigationShell: React.FC<NavigationShellProps> = React.memo(({
                     onChangeTab(t.id);
                   }}
                   aria-current={active ? 'page' : undefined}
-                  className="relative flex flex-col items-center justify-center gap-1 cursor-pointer transition-[color,transform] duration-150 active:scale-[0.95]"
+                  className="relative flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-[color,transform] duration-150 active:scale-[0.95]"
                   style={{ color: active ? 'var(--xq-accent-gold)' : 'var(--xq-text-muted)' }}
                 >
-                  <span className="relative inline-flex items-center justify-center">
-                    <Icon className="w-[22px] h-[22px]" strokeWidth={active ? 2.15 : 1.75} />
+                  <span
+                    className="relative inline-flex items-center justify-center px-3.5 py-0.5 rounded-full transition-colors duration-150"
+                    style={active ? { backgroundColor: 'var(--xq-selection-bg)' } : undefined}
+                  >
+                    <Icon className="w-[20px] h-[20px]" strokeWidth={active ? 2.2 : 1.75} />
                     {showMineDot && (
                       <span
                         aria-hidden="true"
-                        className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full"
+                        className="absolute top-0 right-2 w-2 h-2 rounded-full"
                         style={{
                           backgroundColor:
                             syncStatus === 'conflict'

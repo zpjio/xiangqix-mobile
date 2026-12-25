@@ -71,11 +71,10 @@ export const OpeningMobileStepBar: React.FC<OpeningMobileStepBarProps> = ({
       : primaryKind === 'report'
       ? BarChart3
       : Sparkles;
-  const effectiveSubLabel =
-    primarySubLabel ?? (primaryKind === 'review' && movesLength >= 2 ? '本局已解锁' : undefined);
+  const effectiveSubLabel = primarySubLabel;
 
   return (
-    <div className="lg:hidden xq-board-stage grid grid-cols-4 gap-1.5">
+    <div className="lg:hidden xq-board-stage grid grid-cols-[0.85fr_0.85fr_1.45fr_0.85fr] gap-1.5">
       <button
         type="button"
         disabled={activePly === 0}
@@ -108,26 +107,20 @@ export const OpeningMobileStepBar: React.FC<OpeningMobileStepBarProps> = ({
         type="button"
         disabled={primaryDisabled || isReviewing}
         onClick={onPrimary}
-        className={`${baseClass} ${!isReviewing && effectiveSubLabel ? 'flex-col gap-0.5 py-1' : ''} ${
-          primaryDisabled && !isReviewing
-            ? 'xq-surface xq-text-muted border border-[var(--xq-border-subtle)] font-medium opacity-55 cursor-not-allowed'
-            : 'xq-btn-primary font-bold disabled:opacity-50'
+        className={`${baseClass} px-2 ${
+          primaryDisabled || isReviewing
+            ? 'xq-btn-disabled font-medium'
+            : 'xq-btn-primary font-bold'
         }`}
       >
-        {!isReviewing && effectiveSubLabel ? (
-          <>
-            <span className="inline-flex items-center justify-center gap-1 leading-tight">
-              <PrimaryIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>{primaryLabel}</span>
-            </span>
-            <span className="text-xs font-medium opacity-80 leading-none">{effectiveSubLabel}</span>
-          </>
-        ) : (
-          <>
-            <PrimaryIcon className="w-3.5 h-3.5 shrink-0" />
-            <span>{isReviewing ? '分析中' : primaryLabel}</span>
-          </>
-        )}
+        <PrimaryIcon className="w-3.5 h-3.5 shrink-0" />
+        <span className="truncate">
+          {isReviewing
+            ? '分析中…'
+            : effectiveSubLabel
+            ? `${primaryLabel} (${effectiveSubLabel})`
+            : primaryLabel}
+        </span>
       </button>
       <button
         type="button"
@@ -192,9 +185,7 @@ export const OpeningDesktopStepBar: React.FC<OpeningDesktopStepBarProps> = ({
         disabled={movesLength < 2 || isReviewing}
         onClick={onRunReview}
         className={`${baseClass} ${
-          movesLength < 2 && !isReviewing
-            ? 'xq-surface xq-text-muted border border-[var(--xq-border-subtle)] font-medium opacity-55 cursor-not-allowed'
-            : 'xq-btn-primary font-semibold disabled:opacity-50'
+          movesLength < 2 || isReviewing ? 'xq-btn-disabled font-medium' : 'xq-btn-primary font-semibold'
         }`}
       >
         <Sparkles className="w-4 h-4" />

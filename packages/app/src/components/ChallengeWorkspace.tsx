@@ -1782,7 +1782,10 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 </div>
                 <div
                   className="w-full h-[3px] rounded-full overflow-hidden"
-                  style={{ display: tile.pct > 0 ? undefined : 'none', backgroundColor: 'var(--xq-border-subtle)' }}
+                  style={{
+                    backgroundColor: 'var(--xq-border-subtle)',
+                    opacity: tile.pct > 0 ? 1 : 0.45,
+                  }}
                 >
                   <div
                     className="h-full rounded-full transition-[width] duration-300"

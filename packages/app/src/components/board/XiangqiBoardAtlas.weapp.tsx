@@ -3,7 +3,7 @@ import Taro from '@tarojs/taro';
 import { Canvas, Image, Text, View } from '@tarojs/components';
 import { FontScheme, iccsToCoords, XiangqiThemeId } from '@xiangqix/core';
 import { preloadWeappBoardSfx } from '@/adapters/soundEffects';
-import { setLastMoveFlightMs } from '@/adapters/sound/moveTempo';
+import { computeMoveFlightMs, setLastMoveFlightMs } from '@/adapters/sound/moveTempo';
 import { getTaroSystemSafeInsets, invalidateSystemSafeInsets } from '@/adapters/taroAdapter';
 import { useAppStoreSelector } from '@/store/appStore';
 import { compositeXiangqiFrame } from '@/xiangqi-kit/raster/atlasCompositor';
@@ -423,9 +423,8 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
     const gridDist = lastMove
       ? Math.hypot(lastMove.from.col - lastMove.to.col, lastMove.from.row - lastMove.to.row)
       : 0;
-    const baseMs = Math.min(340, Math.max(225, 210 + gridDist * 22));
-    const glideMs = Math.round((baseMs + (impactEffect.isCapture ? 16 : 0)) * 1.5);
-    impactStartRef.current = matchesGlide ? now + Math.max(0, glideMs - 28) : now;
+    const glideMs = computeMoveFlightMs(gridDist, impactEffect.isCapture === true);
+    impactStartRef.current = matchesGlide ? now + Math.max(0, glideMs - 22) : now;
   }, [impactEffect?.id]);
   useEffect(() => {
     if (combatEffect) combatStartRef.current = nowMonotonicMs();
@@ -445,8 +444,7 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
       const gridDist = lastMove
         ? Math.hypot(lastMove.from.col - lastMove.to.col, lastMove.from.row - lastMove.to.row)
         : 0;
-      const baseMs = Math.min(340, Math.max(225, 210 + gridDist * 22));
-      const glideMs = Math.round((baseMs + (impactEffect?.isCapture ? 16 : 0)) * 1.5);
+      const glideMs = computeMoveFlightMs(gridDist, impactEffect?.isCapture === true);
       moveDurationRef.current = glideMs;
       moveStartRef.current = nowMonotonicMs();
       setLastMoveFlightMs(glideMs);

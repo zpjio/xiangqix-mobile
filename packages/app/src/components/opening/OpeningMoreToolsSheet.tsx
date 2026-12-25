@@ -8,7 +8,6 @@ import {
   PenTool,
   RotateCcw,
   Settings,
-  Sparkles,
   Swords,
 } from 'lucide-react';
 import { setActiveTab, setSettingsOpen } from '@/store/appStore';
@@ -156,38 +155,14 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
           </div>
         )}
 
-        {/* 分组 3：分析与导出 */}
+        {/* 分组 3：导出与设置 */}
         <div className="flex flex-col gap-2">
-          <div className="text-xs font-semibold xq-text-muted">分析与导出</div>
+          <div className="text-xs font-semibold xq-text-muted">导出与设置</div>
           <div className="grid grid-cols-2 gap-2">
-            {!hasReviewed && (
-              <button
-                type="button"
-                disabled={!canRunReview || isReviewing}
-                onClick={bind(onRunReview)}
-                className={`${actionClass} ${
-                  !canRunReview || isReviewing
-                    ? 'xq-btn-disabled font-medium'
-                    : 'xq-btn-secondary font-semibold'
-                }`}
-              >
-                <Sparkles
-                  className="w-4 h-4 shrink-0"
-                  style={canRunReview && !isReviewing ? { color: 'var(--xq-accent-gold)' } : undefined}
-                />
-                <span>
-                  {isReviewing
-                    ? '正在分析…'
-                    : canRunReview
-                    ? `全盘分析 · ${reviewCostSubLabel || '本局已解锁'}`
-                    : '全盘分析'}
-                </span>
-              </button>
-            )}
             <button
               type="button"
               onClick={bind(onDesktopHandoff)}
-              className={`${actionClass} ${hasReviewed ? 'col-span-2' : ''} xq-btn-secondary font-medium`}
+              className={`${actionClass} xq-btn-secondary font-medium`}
             >
               <Monitor className="w-4 h-4 shrink-0" />
               <span>电脑续拆</span>
@@ -195,10 +170,10 @@ export const OpeningMoreToolsSheet: React.FC<OpeningMoreToolsSheetProps> = ({
             <button
               type="button"
               onClick={bind(() => setSettingsOpen(true))}
-              className={`${actionClass} col-span-2 xq-btn-secondary font-medium`}
+              className={`${actionClass} xq-btn-secondary font-medium`}
             >
               <Settings className="w-4 h-4 shrink-0" />
-              <span>音效与外观</span>
+              <span>全局设置</span>
             </button>
             {canExportKillPoster && (
               <button

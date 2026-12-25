@@ -37,6 +37,14 @@ export interface XiangqiBoardProps {
   disabled?: boolean;
   className?: string;
   onSelectIntersection?: (row: number, col: number) => void;
+  /** 判定棋子是否允许拖拽（默认允许） */
+  canDragPiece?: (piece: Piece) => boolean;
+  /** 拖拽首次滑入新的合法目标交点时回调（用于磁吸轻触感 Detent） */
+  onDragHoverLegal?: (row: number, col: number) => void;
+  /** 拖拽松手落至合法目标交点时回调（不传则回退 onSelectIntersection） */
+  onDragDropMove?: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
+  /** 拖拽松手落至非法交点时回调（用于非法触感与诊断提示） */
+  onIllegalDrop?: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
 }
 
 // 紧凑化棋盘几何常量：在不裁切边路棋子的前提下最大化盘面有效占比
@@ -316,6 +324,10 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
   disabled = false,
   className = '',
   onSelectIntersection,
+  canDragPiece,
+  onDragHoverLegal,
+  onDragDropMove,
+  onIllegalDrop,
 }) => {
   const uid = useId().replace(/:/g, '');
   const surfaceGradId = `xq-surface-${uid}`;
@@ -378,7 +390,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
   } | null>(null);
 
   const readMotionPrefs = React.useCallback(() => {
-    const tempoMult = 1.5;
+    const tempoMult = 1.0;
     let reduced = false;
     if (typeof window !== 'undefined') {
       try {
@@ -390,9 +402,18 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
     return { tempoMult, reduced };
   }, []);
 
-  // 同步计算落点特效延迟（不依赖额外 setState，避免触发二次渲染）
+  // 同步计算落点特效延迟（拖拽落子即时触发 0ms；点选/AI 滑行对齐到落木帧）
   const impactDelayMs = React.useMemo(() => {
     if (!lastMove) return 0;
+    const dropInfo = recentDragDropRef.current;
+    if (
+      dropInfo &&
+      dropInfo.toRow === lastMove.to.row &&
+      dropInfo.toCol === lastMove.to.col &&
+      Date.now() - dropInfo.ts < 800
+    ) {
+      return 0;
+    }
     const { tempoMult, reduced } = readMotionPrefs();
     if (reduced) return 0;
     const gridDist = Math.hypot(
@@ -400,8 +421,8 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
       lastMove.from.row - lastMove.to.row
     );
     if (gridDist < 0.1) return 0;
-    const baseMs = Math.min(340, Math.max(225, 210 + gridDist * 22));
-    return Math.max(0, Math.round(baseMs * tempoMult) - 28);
+    const baseMs = Math.min(235, Math.max(155, 145 + gridDist * 16));
+    return Math.max(0, Math.round(baseMs * tempoMult) - 22);
   }, [lastMove, readMotionPrefs]);
 
   React.useLayoutEffect(() => {
@@ -472,11 +493,11 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
             const settleAnim = el.animate(
               [
                 { transform: 'translate3d(-50%, -50%, 0) scale(1.07)', offset: 0 },
-                { transform: 'translate3d(-50%, calc(-50% + 1.5px), 0) scale(0.98)', offset: 0.58 },
+                { transform: 'translate3d(-50%, calc(-50% + 1.5px), 0) scale(0.975)', offset: 0.56 },
                 { transform: 'translate3d(-50%, -50%, 0) scale(1)', offset: 1 },
               ],
               {
-                duration: 120,
+                duration: 110,
                 easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
                 fill: 'none',
               }
@@ -493,8 +514,8 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
           } else {
             const dxPct = ((dCol * STEP) / PIECE_DIAMETER) * 100;
             const dyPct = ((dRow * STEP) / PIECE_DIAMETER) * 100;
-            const baseMs = Math.min(340, Math.max(225, 210 + gridDist * 22));
-            const durationMs = Math.round((baseMs + (isCaptureMove ? 22 : 0)) * tempoMult);
+            const baseMs = Math.min(235, Math.max(155, 145 + gridDist * 16));
+            const durationMs = Math.round((baseMs + (isCaptureMove ? 14 : 0)) * tempoMult);
             const peakScale = isCaptureMove ? 1.16 : 1.11;
             const liftPx = isCaptureMove ? -12 : -8;
             const wasSelected = Boolean(
@@ -588,10 +609,12 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
     };
   }, []);
 
-  // 拖拽走子状态（App/H5 端支持，与点选走子共存；触屏拖动时向上偏移 32px 避开拇指遮挡）
+  // 拖拽走子状态（App/H5 端支持，与点选走子共存；触屏抬升 46px 避开拇指遮挡，rAF 直写浮子 DOM 零逐帧重渲染）
   const boardGridRef = React.useRef<HTMLDivElement | null>(null);
+  const floatingPieceRef = React.useRef<HTMLDivElement | null>(null);
+  const dragRafRef = React.useRef<number | null>(null);
   const suppressNextClickRef = React.useRef<boolean>(false);
-  const [dragState, setDragState] = useState<{
+  const dragSessionRef = React.useRef<{
     piece: Piece;
     fromRow: number;
     fromCol: number;
@@ -604,78 +627,157 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
     isDragging: boolean;
     hoverRow: number;
     hoverCol: number;
+    boardRect: DOMRect | null;
   } | null>(null);
+  const [dragRender, setDragRender] = useState<{
+    piece: Piece;
+    fromRow: number;
+    fromCol: number;
+    hoverRow: number;
+    hoverCol: number;
+    initLeftPct: number;
+    initTopPct: number;
+  } | null>(null);
+  const [dragActiveToken, setDragActiveToken] = useState(0);
 
   const dragCallbacksRef = React.useRef({
     onSelectIntersection,
+    onDragHoverLegal,
+    onDragDropMove,
+    onIllegalDrop,
     legalMoves,
     selectedPieceId,
     offsetY,
     viewH,
+    readMotionPrefs,
   });
   dragCallbacksRef.current = {
     onSelectIntersection,
+    onDragHoverLegal,
+    onDragDropMove,
+    onIllegalDrop,
     legalMoves,
     selectedPieceId,
     offsetY,
     viewH,
+    readMotionPrefs,
   };
 
   useEffect(() => {
-    if (!dragState || typeof window === 'undefined') return;
+    if (dragActiveToken === 0 || !dragSessionRef.current || typeof window === 'undefined') return;
 
-    const mapClientToGrid = (clientX: number, clientY: number, pointerType: string) => {
+    const getBoardRect = () => {
+      const s = dragSessionRef.current;
+      if (s?.boardRect && s.boardRect.width > 0 && s.boardRect.height > 0) return s.boardRect;
       const el = boardGridRef.current;
       if (!el) return null;
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return null;
-      const liftOffset = pointerType === 'touch' ? 32 : 0;
+      if (s) s.boardRect = rect;
+      return rect;
+    };
+
+    const mapClientToGrid = (clientX: number, clientY: number, pointerType: string) => {
+      const rect = getBoardRect();
+      if (!rect) return null;
+      const liftOffset = pointerType === 'touch' ? 46 : 0;
       const visualY = clientY - liftOffset;
       const { offsetY: curOffsetY, viewH: curViewH } = dragCallbacksRef.current;
       const svgX = ((clientX - rect.left) / rect.width) * VIEW_W;
       const svgY = ((visualY - rect.top) / rect.height) * curViewH;
       const col = Math.max(0, Math.min(8, Math.round((svgX - OFFSET_X) / STEP)));
       const row = Math.max(0, Math.min(9, Math.round((svgY - curOffsetY) / STEP)));
-      return { row, col };
+      const leftPct = ((clientX - rect.left) / rect.width) * 100;
+      const topPct = ((visualY - rect.top) / rect.height) * 100;
+      return { row, col, leftPct, topPct, rect, visualY };
+    };
+
+    const flushFloatingPosition = () => {
+      dragRafRef.current = null;
+      const s = dragSessionRef.current;
+      const node = floatingPieceRef.current;
+      if (!s || !s.isDragging || !node) return;
+      const rect = getBoardRect();
+      if (!rect) return;
+      const liftOffset = s.pointerType === 'touch' ? 46 : 0;
+      const leftPct = ((s.clientX - rect.left) / rect.width) * 100;
+      const topPct = ((s.clientY - liftOffset - rect.top) / rect.height) * 100;
+      node.style.left = `${leftPct}%`;
+      node.style.top = `${topPct}%`;
     };
 
     const handlePointerMove = (e: PointerEvent) => {
-      if (e.pointerId !== dragState.pointerId) return;
-      const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
-      const becameDragging = dragState.isDragging || dist >= 8;
+      const s = dragSessionRef.current;
+      if (!s || e.pointerId !== s.pointerId) return;
+      const dist = Math.hypot(e.clientX - s.startX, e.clientY - s.startY);
+      const becameDragging = s.isDragging || dist >= 8;
       if (!becameDragging) return;
       if (e.cancelable) e.preventDefault();
 
-      if (!dragState.isDragging && dragCallbacksRef.current.selectedPieceId !== dragState.piece.id) {
-        dragCallbacksRef.current.onSelectIntersection?.(dragState.fromRow, dragState.fromCol);
+      s.clientX = e.clientX;
+      s.clientY = e.clientY;
+      const mapped = mapClientToGrid(e.clientX, e.clientY, s.pointerType);
+
+      if (!s.isDragging) {
+        s.isDragging = true;
+        if (dragCallbacksRef.current.selectedPieceId !== s.piece.id) {
+          dragCallbacksRef.current.onSelectIntersection?.(s.fromRow, s.fromCol);
+        }
+        const nextRow = mapped ? mapped.row : s.fromRow;
+        const nextCol = mapped ? mapped.col : s.fromCol;
+        s.hoverRow = nextRow;
+        s.hoverCol = nextCol;
+        setDragRender({
+          piece: s.piece,
+          fromRow: s.fromRow,
+          fromCol: s.fromCol,
+          hoverRow: nextRow,
+          hoverCol: nextCol,
+          initLeftPct: mapped ? mapped.leftPct : ((OFFSET_X + s.fromCol * STEP) / VIEW_W) * 100,
+          initTopPct: mapped
+            ? mapped.topPct
+            : ((dragCallbacksRef.current.offsetY + s.fromRow * STEP) / dragCallbacksRef.current.viewH) * 100,
+        });
+        return;
       }
 
-      const mapped = mapClientToGrid(e.clientX, e.clientY, dragState.pointerType);
-      setDragState((prev) =>
-        prev
-          ? {
-              ...prev,
-              isDragging: true,
-              clientX: e.clientX,
-              clientY: e.clientY,
-              hoverRow: mapped ? mapped.row : prev.hoverRow,
-              hoverCol: mapped ? mapped.col : prev.hoverCol,
-            }
-          : null
-      );
+      if (dragRafRef.current === null && typeof window.requestAnimationFrame === 'function') {
+        dragRafRef.current = window.requestAnimationFrame(flushFloatingPosition);
+      } else if (typeof window.requestAnimationFrame !== 'function') {
+        flushFloatingPosition();
+      }
+
+      if (mapped && (mapped.row !== s.hoverRow || mapped.col !== s.hoverCol)) {
+        s.hoverRow = mapped.row;
+        s.hoverCol = mapped.col;
+        const isLegal = dragCallbacksRef.current.legalMoves.some(
+          (m) => m.row === mapped.row && m.col === mapped.col
+        );
+        if (isLegal) {
+          dragCallbacksRef.current.onDragHoverLegal?.(mapped.row, mapped.col);
+        }
+        setDragRender((prev) =>
+          prev ? { ...prev, hoverRow: mapped.row, hoverCol: mapped.col } : prev
+        );
+      }
     };
 
     const handlePointerEnd = (e: PointerEvent) => {
-      if (e.pointerId !== dragState.pointerId) return;
-      if (dragState.isDragging) {
+      const s = dragSessionRef.current;
+      if (!s || e.pointerId !== s.pointerId) return;
+      if (dragRafRef.current !== null && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = null;
+      }
+      if (s.isDragging) {
         suppressNextClickRef.current = true;
         window.setTimeout(() => {
           suppressNextClickRef.current = false;
         }, 80);
-        const mapped = mapClientToGrid(e.clientX, e.clientY, dragState.pointerType);
-        const dropRow = mapped ? mapped.row : dragState.hoverRow;
-        const dropCol = mapped ? mapped.col : dragState.hoverCol;
-        const isSameSpot = dropRow === dragState.fromRow && dropCol === dragState.fromCol;
+        const mapped = mapClientToGrid(e.clientX, e.clientY, s.pointerType);
+        const dropRow = mapped ? mapped.row : s.hoverRow;
+        const dropCol = mapped ? mapped.col : s.hoverCol;
+        const isSameSpot = dropRow === s.fromRow && dropCol === s.fromCol;
         const isLegal = dragCallbacksRef.current.legalMoves.some(
           (m) => m.row === dropRow && m.col === dropCol
         );
@@ -685,21 +787,67 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
             toCol: dropCol,
             ts: Date.now(),
           };
-          dragCallbacksRef.current.onSelectIntersection?.(dropRow, dropCol);
+          if (dragCallbacksRef.current.onDragDropMove) {
+            dragCallbacksRef.current.onDragDropMove(s.fromRow, s.fromCol, dropRow, dropCol);
+          } else {
+            dragCallbacksRef.current.onSelectIntersection?.(dropRow, dropCol);
+          }
+        } else if (!isSameSpot && !isLegal) {
+          dragCallbacksRef.current.onIllegalDrop?.(s.fromRow, s.fromCol, dropRow, dropCol);
+          // 非法落点弹性回弹归位，替代凭空闪回
+          const originEl = pieceElsRef.current.get(s.piece.id);
+          const { reduced } = dragCallbacksRef.current.readMotionPrefs();
+          if (originEl && !reduced && typeof originEl.animate === 'function' && mapped?.rect) {
+            const originCenterX =
+              mapped.rect.left + ((OFFSET_X + s.fromCol * STEP) / VIEW_W) * mapped.rect.width;
+            const originCenterY =
+              mapped.rect.top +
+              ((dragCallbacksRef.current.offsetY + s.fromRow * STEP) / dragCallbacksRef.current.viewH) *
+                mapped.rect.height;
+            const dxPx = e.clientX - originCenterX;
+            const dyPx = mapped.visualY - originCenterY;
+            if (Math.hypot(dxPx, dyPx) >= 8) {
+              originEl.style.zIndex = '35';
+              const bounce = originEl.animate(
+                [
+                  {
+                    transform: `translate3d(calc(-50% + ${dxPx.toFixed(1)}px), calc(-50% + ${dyPx.toFixed(1)}px), 0) scale(1.12)`,
+                  },
+                  { transform: 'translate3d(-50%, -50%, 0) scale(1)' },
+                ],
+                {
+                  duration: 165,
+                  easing: 'cubic-bezier(0.22, 1.28, 0.36, 1)',
+                  fill: 'none',
+                }
+              );
+              const restore = () => {
+                originEl.style.zIndex = '';
+              };
+              bounce.onfinish = restore;
+              bounce.oncancel = restore;
+            }
+          }
         }
       }
-      setDragState(null);
+      dragSessionRef.current = null;
+      setDragRender(null);
+      setDragActiveToken(0);
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: false });
     window.addEventListener('pointerup', handlePointerEnd);
     window.addEventListener('pointercancel', handlePointerEnd);
     return () => {
+      if (dragRafRef.current !== null && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = null;
+      }
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerEnd);
       window.removeEventListener('pointercancel', handlePointerEnd);
     };
-  }, [dragState]);
+  }, [dragActiveToken]);
 
   const handleBoardClick = (row: number, col: number) => {
     if (disabled || suppressNextClickRef.current) return;
@@ -1303,7 +1451,8 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                     !disabled && !isLegalTarget && process.env.TARO_ENV !== 'weapp'
                       ? (e) => {
                           if (e.button !== 0 && e.pointerType === 'mouse') return;
-                          setDragState({
+                          if (canDragPiece && !canDragPiece(piece)) return;
+                          dragSessionRef.current = {
                             piece,
                             fromRow: row,
                             fromCol: col,
@@ -1316,7 +1465,9 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                             isDragging: false,
                             hoverRow: row,
                             hoverCol: col,
-                          });
+                            boardRect: boardGridRef.current?.getBoundingClientRect() ?? null,
+                          };
+                          setDragActiveToken((t) => t + 1);
                         }
                       : undefined
                   }
@@ -1325,7 +1476,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                   } ${
                     !disabled && !isLegalTarget && process.env.TARO_ENV !== 'weapp' ? 'touch-none' : ''
                   } ${
-                    dragState?.isDragging && dragState.piece.id === piece.id ? 'opacity-30' : ''
+                    dragRender && dragRender.piece.id === piece.id ? 'opacity-30' : ''
                   }`}
                 >
                   <XiangqiPiece
@@ -1359,17 +1510,12 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                 </div>
               );
             })}
-            {dragState?.isDragging && (() => {
-              const rect = boardGridRef.current?.getBoundingClientRect();
-              if (!rect || rect.width <= 0 || rect.height <= 0) return null;
-              const liftOffset = dragState.pointerType === 'touch' ? 32 : 0;
-              const floatLeftPct = ((dragState.clientX - rect.left) / rect.width) * 100;
-              const floatTopPct = ((dragState.clientY - liftOffset - rect.top) / rect.height) * 100;
+            {dragRender && (() => {
               const isHoverLegal = legalMoves.some(
-                (m) => m.row === dragState.hoverRow && m.col === dragState.hoverCol
+                (m) => m.row === dragRender.hoverRow && m.col === dragRender.hoverCol
               );
-              const snapLeftPct = ((OFFSET_X + dragState.hoverCol * STEP) / VIEW_W) * 100;
-              const snapTopPct = ((offsetY + dragState.hoverRow * STEP) / viewH) * 100;
+              const snapLeftPct = ((OFFSET_X + dragRender.hoverCol * STEP) / VIEW_W) * 100;
+              const snapTopPct = ((offsetY + dragRender.hoverRow * STEP) / viewH) * 100;
 
               return (
                 <>
@@ -1379,26 +1525,28 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                       style={{
                         left: `${snapLeftPct}%`,
                         top: `${snapTopPct}%`,
-                        width: `${pieceWidthPct * 1.12}%`,
-                        height: `${pieceHeightPct * 1.12}%`,
+                        width: `${pieceWidthPct * 1.14}%`,
+                        height: `${pieceHeightPct * 1.14}%`,
                       }}
-                      className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-40 rounded-full border-2 border-[#D4AA61] bg-[#D4AA61]/15 shadow-[0_0_12px_rgba(212,170,97,0.45)]"
+                      className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-40 rounded-full border-2 border-[#D4AA61] bg-[#D4AA61]/18 shadow-[0_0_14px_rgba(212,170,97,0.5)]"
                     />
                   )}
                   <div
+                    ref={floatingPieceRef}
                     aria-hidden="true"
                     style={{
-                      left: `${floatLeftPct}%`,
-                      top: `${floatTopPct}%`,
+                      left: `${dragRender.initLeftPct}%`,
+                      top: `${dragRender.initTopPct}%`,
                       width: `${pieceWidthPct}%`,
                       height: `${pieceHeightPct}%`,
-                      transform: 'translate(-50%, -50%) scale(1.14)',
-                      filter: 'drop-shadow(0 12px 14px rgba(0,0,0,0.45))',
+                      transform: 'translate3d(-50%, -50%, 0) scale(1.15)',
+                      filter: 'drop-shadow(0 14px 16px rgba(0,0,0,0.48))',
+                      willChange: 'left, top',
                     }}
                     className="absolute pointer-events-none z-40 flex items-center justify-center"
                   >
                     <XiangqiPiece
-                      piece={dragState.piece}
+                      piece={dragRender.piece}
                       isSelected={true}
                       isLastMove={false}
                       isChecked={false}

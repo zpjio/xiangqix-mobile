@@ -557,9 +557,10 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
         </div>
         </div>
 
-        {/* 棋盘下极简讲解条（按答错/回执切换语义色框） */}
+        {/* 棋盘下极简讲解条（按答错/回执切换语义色框，与棋盘同宽对齐） */}
+        <div className="xq-chrome-drill w-full">
         <div
-          className="rounded-xl border xq-elevated px-3.5 py-2.5 text-[12.5px] leading-relaxed transition-colors"
+          className="xq-board-stage mx-auto rounded-xl border xq-elevated px-3.5 py-2.5 text-[12.5px] leading-relaxed transition-colors"
           style={{
             borderColor:
               (stage === 'solve' && Boolean(wrongMoveIccs)) || (stage === 'receipt' && lostByCheckmate && !isMistakeTask)
@@ -616,23 +617,25 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
             </div>
           )}
         </div>
+        </div>
 
-        {/* 底部拇指操作栏 */}
+        {/* 底部拇指操作栏（移除与左上返回重复的「稍后再练」，聚焦双键主次） */}
         {stage !== 'receipt' ? (
-          <div className="grid grid-cols-3 gap-2">
+          <div className="xq-chrome-drill w-full">
+          <div className="xq-board-stage mx-auto grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={resetRunner}
-              className="min-h-[44px] rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[46px] rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
-              <RotateCcw className="w-4 h-4" />
-              重练本局
+              <RotateCcw className="w-4 h-4 shrink-0" />
+              <span>重练本局</span>
             </button>
             {stage === 'sparring' && bonusSparring ? (
               <button
                 type="button"
                 onClick={endBonusSparringEarly}
-                className="min-h-[44px] rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] rounded-xl xq-btn-primary text-[13px] font-semibold inline-flex items-center justify-center whitespace-nowrap cursor-pointer"
               >
                 结束加练
               </button>
@@ -682,29 +685,34 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
                     ? `今日剩余 ${puzzleQuota.freeRemaining} 次免费残局提示`
                     : `本次提示消耗 ${puzzleQuota.cost} 积分（当前余额 ${puzzleQuota.balance}）`
                 }
-                className="min-h-[44px] px-2 rounded-xl xq-btn-secondary text-xs font-semibold disabled:opacity-40 inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                className={`min-h-[46px] px-3 rounded-xl text-[13px] inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                  stage !== 'solve'
+                    ? 'xq-btn-disabled font-medium'
+                    : showHintArrow
+                    ? 'xq-btn-engine-on font-semibold cursor-pointer'
+                    : 'xq-btn-secondary font-semibold cursor-pointer'
+                }`}
               >
-                <Eye className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+                <Eye
+                  className="w-4 h-4 shrink-0"
+                  style={stage === 'solve' && !showHintArrow ? { color: 'var(--xq-accent-jade)' } : undefined}
+                />
                 <span>
                   {showHintArrow
                     ? '隐藏正着'
                     : isCurrentStepHintUnlocked || !onConsumeFeature
                     ? '看提示'
                     : puzzleQuota.freeRemaining > 0
-                    ? `提示 · 免${puzzleQuota.freeRemaining}`
-                    : `提示 · ${puzzleQuota.cost}分`}
+                    ? `提示 (免${puzzleQuota.freeRemaining})`
+                    : `提示 (${puzzleQuota.cost}分)`}
                 </span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={onExit}
-              className="min-h-[44px] rounded-xl xq-btn-secondary text-[13px] font-medium xq-text-secondary inline-flex items-center justify-center whitespace-nowrap cursor-pointer"
-            >
-              稍后再练
-            </button>
+          </div>
           </div>
         ) : (
+          <div className="xq-chrome-drill w-full">
+          <div className="xq-board-stage mx-auto">
           <MicroPracticeReceiptView
             task={task}
             isMistakeTask={isMistakeTask}
@@ -724,6 +732,8 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
             onNextTask={onNextTask}
             onExit={onExit}
           />
+          </div>
+          </div>
         )}
       </div>
 

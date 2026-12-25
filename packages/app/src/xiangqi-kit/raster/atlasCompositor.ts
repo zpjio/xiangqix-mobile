@@ -326,8 +326,8 @@ export function compositeXiangqiFrame(
   const moveGridDist = lastMove
     ? Math.hypot(lastMove.from.col - lastMove.to.col, lastMove.from.row - lastMove.to.row)
     : 0;
-  const moveBaseMs = Math.min(340, Math.max(225, 210 + moveGridDist * 22));
-  const MOVE_GLIDE_MS = Math.round((moveBaseMs + (impactEffect?.isCapture ? 16 : 0)) * 1.5);
+  const moveBaseMs = Math.min(235, Math.max(155, 145 + moveGridDist * 16));
+  const MOVE_GLIDE_MS = Math.round(moveBaseMs + (impactEffect?.isCapture ? 14 : 0));
   const glideElapsed =
     !reducedMotion && lastMove && moveStartMs > 0 ? nowMs - moveStartMs : -1;
   const isGlideActive = glideElapsed >= 0 && glideElapsed < MOVE_GLIDE_MS;

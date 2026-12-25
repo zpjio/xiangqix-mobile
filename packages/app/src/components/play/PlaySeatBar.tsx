@@ -156,8 +156,16 @@ export const PlaySeatBar: React.FC<PlaySeatBarProps> = React.memo(({
               被将军
             </span>
           ) : isOpponentThinking ? (
-            <span className="text-xs font-medium whitespace-nowrap shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
-              思考中…
+            <span
+              className="inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap shrink-0"
+              style={{ color: 'var(--xq-accent-gold)' }}
+            >
+              <span>思考中</span>
+              <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                <span className="w-1 h-1 rounded-full bg-current xq-thinking-dot" style={{ animationDelay: '0ms' }} />
+                <span className="w-1 h-1 rounded-full bg-current xq-thinking-dot" style={{ animationDelay: '180ms' }} />
+                <span className="w-1 h-1 rounded-full bg-current xq-thinking-dot" style={{ animationDelay: '360ms' }} />
+              </span>
             </span>
           ) : opponentMode === 'local-pvp' && isActiveTurn ? (
             <span className="text-xs font-medium whitespace-nowrap shrink-0" style={{ color: 'var(--xq-accent-gold)' }}>
@@ -192,7 +200,9 @@ export const PlaySeatBar: React.FC<PlaySeatBarProps> = React.memo(({
           )}
           {showClock && (
             <span
-              className="font-mono-tabular text-xs sm:text-sm font-bold px-2 py-0.5 rounded-md border xq-elevated whitespace-nowrap"
+              className={`font-mono-tabular text-xs sm:text-sm font-bold px-2 py-0.5 rounded-md border xq-elevated whitespace-nowrap ${
+                lowTime && isActiveTurn && !isEndState ? 'xq-clock-urgent' : ''
+              }`}
               style={{
                 color: lowTime ? 'var(--xq-eval-red)' : isActiveTurn ? 'var(--xq-text-primary)' : 'var(--xq-text-muted)',
                 borderColor: lowTime
@@ -200,6 +210,9 @@ export const PlaySeatBar: React.FC<PlaySeatBarProps> = React.memo(({
                   : isActiveTurn
                   ? 'var(--xq-accent-gold)'
                   : 'var(--xq-border-subtle)',
+                ...(lowTime && isActiveTurn && !isEndState
+                  ? { backgroundColor: 'var(--xq-crimson-soft-bg)' }
+                  : {}),
               }}
             >
               {formatClock(clockMs)}

@@ -1929,15 +1929,15 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (hasReviewed) setStudyDockTab('review');
-                      setMobileSheetMode('analysis');
-                    }}
-                    className="flex-1 min-w-0 min-h-[40px] sm:min-h-[36px] text-left flex items-center gap-2 cursor-pointer"
-                  >
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (hasReviewed) setStudyDockTab('review');
+                    setMobileSheetMode('analysis');
+                  }}
+                  className="w-full min-h-[40px] sm:min-h-[36px] text-left flex items-center justify-between gap-2 cursor-pointer"
+                >
+                  <span className="flex-1 min-w-0 flex items-center gap-2">
                     {!analysisEnabled ? (
                       <span className="text-xs xq-text-muted truncate">引擎已关闭 · 点击查看分析与复盘</span>
                     ) : evaluation?.pvs?.[0] ? (
@@ -1953,7 +1953,7 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                           {(evaluation.pvs[0].scoreCp / 100).toFixed(1)}
                         </span>
                         <span className="text-xs font-serif-sc xq-text-primary truncate">
-                          {evaluation.pvs[0].movesNotation.slice(0, 5).join(' ')}
+                          {evaluation.pvs[0].movesNotation.slice(0, 6).join(' ')}
                         </span>
                       </>
                     ) : (
@@ -1963,26 +1963,18 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                           : bookLookup.currentOpening?.name || '点击查看分析与复盘'}
                       </span>
                     )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (hasReviewed) setStudyDockTab('review');
-                      setMobileSheetMode('analysis');
-                    }}
-                    className="min-h-[36px] px-2.5 rounded-lg xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Maximize2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 text-xs font-semibold xq-text-secondary whitespace-nowrap shrink-0">
+                    <span style={mistakeList.length > 0 ? { color: 'var(--xq-accent-crimson)' } : undefined}>
                       {mistakeList.length > 0
                         ? `失着 ${mistakeList.length}`
                         : hasReviewed
                         ? '报告'
-                        : '分析'}
+                        : '详情'}
                     </span>
-                  </button>
-                </div>
+                    <ChevronRight className="w-3.5 h-3.5 xq-text-muted shrink-0" />
+                  </span>
+                </button>
               )}
             </div>
 
@@ -2002,9 +1994,9 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
               primarySubLabel={
                 !hasReviewed && moves.length >= 2
                   ? reviewCostState.paidCost > 0
-                    ? `${reviewCostState.paidCost} 积分`
+                    ? `${reviewCostState.paidCost}分`
                     : reviewCostState.freeRemaining > 0
-                    ? `免费剩${reviewCostState.freeRemaining}次`
+                    ? `免${reviewCostState.freeRemaining}`
                     : undefined
                   : undefined
               }

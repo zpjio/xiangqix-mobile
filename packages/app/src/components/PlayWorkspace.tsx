@@ -1597,6 +1597,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         setPendingTapTarget(null);
         setPendingBlunderGuard(null);
         setBlockedHint(null);
+        triggerHapticFeedback('select', prefs.hapticsEnabled);
       } else if (selectedSquare) {
         if (radarEnabled) {
           const diag = diagnoseBlockedMove(
@@ -1787,7 +1788,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         if (isLowClock) {
           targetThinkMs = 320 + Math.floor(Math.random() * 220);
         } else if (res.fromBook || moves.length < 4) {
-          targetThinkMs = 360 + Math.floor(Math.random() * 220);
+          targetThinkMs = 520 + Math.floor(Math.random() * 260);
         } else {
           const previewCoords = res.iccs ? iccsToCoords(res.iccs) : null;
           const previewTarget = previewCoords
@@ -1810,16 +1811,17 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             : false;
 
           if (previewCheck || isMajorCapture) {
-            targetThinkMs = 760 + Math.floor(Math.random() * 400);
+            targetThinkMs = 840 + Math.floor(Math.random() * 420);
           } else if (moves.length >= 10 && moves.length <= 44) {
-            targetThinkMs = 560 + Math.floor(Math.random() * 320);
+            targetThinkMs = 680 + Math.floor(Math.random() * 360);
           } else {
-            targetThinkMs = 460 + Math.floor(Math.random() * 280);
+            targetThinkMs = 560 + Math.floor(Math.random() * 300);
           }
         }
 
         // 若上一手（玩家刚走的棋）是吃子/将军、处于开局库秒回阶段，或开启了「完整报谱」，
-        // 预留自然的语音播报与视觉呼吸窗口，避免 AI 在玩家还没播完前抢先落子打断语音
+        // 预留自然的语音播报与视觉呼吸窗口，避免 AI 在玩家还没播完前抢先落子打断语音；
+        // 同时配合更利落的走子动画，保持人机对战从容思考的呼吸感，避免秒回带来的心理压迫
         const prevHumanMove = moves[moves.length - 1];
         const voiceMode =
           process.env.TARO_ENV !== 'weapp' && prefs.voiceEnabled !== false
@@ -1838,7 +1840,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           ? 420
           : isFullVoiceActive
           ? 1100
-          : 560;
+          : 680;
         const effectiveThinkMs = Math.max(targetThinkMs, minReplyFloorMs);
 
         const remainingDelay = Math.max(0, effectiveThinkMs - (Date.now() - thinkStartAt));

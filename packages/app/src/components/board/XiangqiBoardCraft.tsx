@@ -2,7 +2,13 @@ import React, { useEffect, useMemo } from 'react';
 import { View, Text } from '@tarojs/components';
 import { FontScheme, iccsToCoords, XiangqiThemeId } from '@xiangqix/core';
 import { useAppStoreSelector } from '@/store/appStore';
-import { computeMoveFlightMs, setLastMoveFlightMs } from '@/adapters/sound/moveTempo';
+import {
+  computeMoveFlightMs,
+  consumeImmediateDropTouchdown,
+  markImmediateDropTouchdown,
+  setLastMoveFlightMs,
+} from '@/adapters/sound/moveTempo';
+import { triggerHapticFeedback } from '@/adapters/sound/haptics';
 import {
   BOARD_OFFSET_X,
   BOARD_PIECE_DIAMETER,
@@ -48,6 +54,9 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
     pendingConfirmTarget,
     sealStamp,
     onDismissSeal,
+    canDragPiece,
+    onDropMove,
+    onIllegalDrop,
     onSquareClick,
     radarThreatSquares = [],
     radarUnsafeTargets,
@@ -59,6 +68,7 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
   const prefsThemeId = useAppStoreSelector((s) => s.prefs.boardThemeId || s.prefs.themeId);
   const prefsFontScheme = useAppStoreSelector((s) => s.prefs.fontScheme);
   const useTraditionalChar = useAppStoreSelector((s) => s.prefs.useTraditionalChar !== false);
+  const hapticsEnabled = useAppStoreSelector((s) => s.prefs.hapticsEnabled);
   const themeId = (prefsThemeId || themeIdProp) as XiangqiThemeId;
   const fontScheme = (prefsFontScheme || fontSchemeProp || 'kaiti-serif') as FontScheme;
 
@@ -84,9 +94,13 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
     [sealStamp, moveEffect, inkEffectsEnabled, board, flipped],
   );
 
-  // 将本步真实滑行时长同步给落木声/震动/语音对齐器，消除长距离跨盘吃子时声画早响 150-200ms 的偏差
+  // 将本步真实滑行时长同步给落木声/震动/语音对齐器（拖拽松手保持 0ms 即时触发，点选/AI 按实际飞行时长合拍）
   useEffect(() => {
     if (!lastMove) return;
+    if (consumeImmediateDropTouchdown()) {
+      setLastMoveFlightMs(0);
+      return;
+    }
     const gridDist = Math.hypot(
       lastMove.fromCol - lastMove.toCol,
       lastMove.fromRow - lastMove.toRow,
@@ -105,6 +119,39 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
     const logical = flipCoord(row, col, flipped);
     onSquareClick(logical.row, logical.col);
   };
+
+  const handleCanDragPiece = canDragPiece
+    ? (craftPiece: { row: number; col: number }) => {
+        const logical = flipCoord(craftPiece.row, craftPiece.col, flipped);
+        const corePiece = board[logical.row]?.[logical.col];
+        return Boolean(corePiece && canDragPiece(corePiece));
+      }
+    : undefined;
+
+  const handleDragHoverLegal = () => {
+    triggerHapticFeedback('select', hapticsEnabled);
+  };
+
+  const handleDragDropMove = (fromRow: number, fromCol: number, toRow: number, toCol: number) => {
+    markImmediateDropTouchdown();
+    const fromLogical = flipCoord(fromRow, fromCol, flipped);
+    const toLogical = flipCoord(toRow, toCol, flipped);
+    if (onDropMove) {
+      onDropMove(fromLogical.row, fromLogical.col, toLogical.row, toLogical.col);
+    } else {
+      onSquareClick(toLogical.row, toLogical.col);
+    }
+  };
+
+  const handleIllegalDrop = onIllegalDrop
+    ? (fromRow: number, fromCol: number, toRow: number, toCol: number) => {
+        const fromLogical = flipCoord(fromRow, fromCol, flipped);
+        const toLogical = flipCoord(toRow, toCol, flipped);
+        onIllegalDrop(fromLogical.row, fromLogical.col, toLogical.row, toLogical.col);
+      }
+    : () => {
+        triggerHapticFeedback('invalid', hapticsEnabled);
+      };
 
   const pieceWidthPct = (BOARD_PIECE_DIAMETER / BOARD_VIEW_W) * 100;
   const viewH = getBoardLogicalHeight(showCoordinates);
@@ -359,6 +406,10 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
         compact
         frameless
         onSelectIntersection={handleSelect}
+        canDragPiece={handleCanDragPiece}
+        onDragHoverLegal={handleDragHoverLegal}
+        onDragDropMove={handleDragDropMove}
+        onIllegalDrop={handleIllegalDrop}
       />
       <View className="absolute inset-0 pointer-events-none z-10 xq-board-night-veil" />
       <View className="absolute inset-0 pointer-events-none z-20">
