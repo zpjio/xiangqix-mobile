@@ -78,6 +78,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [sendingOtp, setSendingOtp] = useState(false);
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [otpNotice, setOtpNotice] = useState<string | null>(null);
+  const [otpSentEmail, setOtpSentEmail] = useState<string | null>(null);
+  const hasRequestedOtpForCurrentEmail = Boolean(
+    otpSentEmail && otpSentEmail === email.trim().toLowerCase()
+  );
 
   const [meta, setMeta] = useState<MetaResponse | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -103,6 +107,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       setDeviceLimitContext(null);
       setOtp('');
       setOtpNotice(null);
+      setOtpSentEmail(null);
       if (shakeTimerRef.current) {
         clearTimeout(shakeTimerRef.current);
         shakeTimerRef.current = null;
@@ -180,6 +185,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     try {
       const res = await sendEmailOtp(cleanEmail, 'login');
       const ttlMin = Math.max(1, Math.round((res.expiresInSec || 300) / 60));
+      setOtpSentEmail(cleanEmail.toLowerCase());
       setOtpCooldown(res.cooldownSec || 60);
       setOtpNotice(`验证码已发送至 ${cleanEmail}（约 ${ttlMin} 分钟内有效，如未收到请留意垃圾邮件箱）`);
     } catch (err) {
@@ -197,6 +203,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     const cleanOtp = otp.trim();
     if (!isValidEmailAddress(cleanEmail)) {
       setErrorText('请输入有效的邮箱地址');
+      return;
+    }
+    if (!hasRequestedOtpForCurrentEmail) {
+      setErrorText('请先点击「获取验证码」获取邮箱验证码');
       return;
     }
     if (!isValidEmailOtpCode(cleanOtp)) {
@@ -373,13 +383,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={8}
+                  disabled={!hasRequestedOtpForCurrentEmail || isSubmitting}
                   value={otp}
                   onChange={(e) => {
                     setOtp(e.target.value);
                     if (errorText) setErrorText(null);
                   }}
-                  placeholder="输入 6 位验证码"
-                  className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
+                  placeholder={hasRequestedOtpForCurrentEmail ? '输入 6 位验证码' : '请先点击右侧获取验证码'}
+                  className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)] disabled:opacity-60 disabled:cursor-not-allowed"
                   style={{ borderColor: 'var(--xq-border-strong)' }}
                 />
                 <button
@@ -408,8 +419,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full min-h-[48px] mt-0.5 px-4 rounded-2xl xq-btn-primary text-[14.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 shadow-sm"
+              disabled={isSubmitting || !hasRequestedOtpForCurrentEmail}
+              className="w-full min-h-[48px] mt-0.5 px-4 rounded-2xl xq-btn-primary text-[14.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
             >
               <KeyRound className="w-4 h-4 shrink-0" />
               <span>{isSubmitting ? '正在验证并同步…' : '登录并启用云同步'}</span>

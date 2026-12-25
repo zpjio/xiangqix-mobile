@@ -19,6 +19,7 @@ import {
   ImageDown,
   Lightbulb,
   ListOrdered,
+  Loader2,
   MessageSquareQuote,
   MoreHorizontal,
   Pause,
@@ -316,9 +317,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [clockRunning, setClockRunning] = useState(false);
   const [clockPaused, setClockPaused] = useState(false);
 
-  // 分析、雷达（仅当前页面独立控制，默认关闭）、复盘与战报状态
+  // 分析、雷达（持久化至 prefs.radarEnabled，评测局强制关闭）、复盘与战报状态
   const [analysisEnabled, setAnalysisEnabled] = useState(false);
-  const [radarEnabled, setRadarEnabled] = useState(false);
+  const radarEnabled = !isRatedExam && Boolean(prefs.radarEnabled);
+  const blunderGuardActive = !isRatedExam && !guardMutedForGame && (escortMode || Boolean(prefs.blunderGuardEnabled));
   const [evaluation, setEvaluation] = useState<EngineEvaluation | null>(null);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [isExportingReport, setIsExportingReport] = useState(false);
@@ -354,11 +356,32 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   }, []);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [setupSheetOpen, setSetupSheetOpen] = useState(false);
-  const [setupDraftMode, setSetupDraftMode] = useState<PlayOpponentMode>('ai');
+  const [setupDraft, setSetupDraft] = useState<{
+    opponentMode: PlayOpponentMode;
+    humanCamp: Camp;
+    handicap: HandicapMode;
+    difficulty: DifficultyLevel;
+    autoMatchDifficulty: boolean;
+    clockPreset: ClockPresetId;
+  }>({
+    opponentMode: 'ai',
+    humanCamp: 'red',
+    handicap: 'none',
+    difficulty: activeAiDifficulty,
+    autoMatchDifficulty: autoMatchEnabled,
+    clockPreset: prefs.clockPreset,
+  });
   const openSetupSheet = useCallback(() => {
-    setSetupDraftMode(opponentMode);
+    setSetupDraft({
+      opponentMode,
+      humanCamp,
+      handicap,
+      difficulty: activeAiDifficulty,
+      autoMatchDifficulty: autoMatchEnabled,
+      clockPreset: prefs.clockPreset,
+    });
     setSetupSheetOpen(true);
-  }, [opponentMode]);
+  }, [opponentMode, humanCamp, handicap, activeAiDifficulty, autoMatchEnabled, prefs.clockPreset]);
   const [pendingConfirm, setPendingConfirm] = useState<PlayPendingConfirm | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -529,6 +552,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const {
     activeHint,
     setActiveHint,
+    hintVisible,
+    isHintLoading,
+    dismissHint,
     hintsUsedInGame,
     hintQuota,
     hintLimitReached,
@@ -649,7 +675,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setIsPromotionTrial(!!externalLoad.isPromotionTrial);
     if (nextRatedExam) {
       setAnalysisEnabled(false);
-      setRadarEnabled(false);
       if (!extEnd) {
         showToast(
           externalLoad.isPromotionTrial
@@ -672,6 +697,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     const prefsPatch: Partial<UserPreferences> = {};
     if (externalLoad.difficulty) prefsPatch.difficulty = externalLoad.difficulty;
     if (externalLoad.enableBlunderGuard !== undefined) prefsPatch.blunderGuardEnabled = externalLoad.enableBlunderGuard;
+    if (externalLoad.enableRadar !== undefined && !nextRatedExam) prefsPatch.radarEnabled = externalLoad.enableRadar;
     if (Object.keys(prefsPatch).length > 0) {
       onUpdatePrefs(prefsPatch);
     }
@@ -846,7 +872,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         setIsPromotionTrial(false);
       } else {
         setAnalysisEnabled(false);
-        setRadarEnabled(false);
         setGuardMutedForGame(true);
       }
 
@@ -2231,7 +2256,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       }
       return [];
     }
-    if (activeHint && activeHint.fen === currentPosition.fen && activeHint.evaluation.bestMoveIccs) {
+    if (hintVisible && activeHint && activeHint.fen === currentPosition.fen && activeHint.evaluation.bestMoveIccs) {
       const bestIccs = activeHint.evaluation.bestMoveIccs;
       const bestCoords = iccsToCoords(bestIccs);
       const isDimmed = Boolean(
@@ -2307,7 +2332,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       });
     }
     return arr;
-  }, [pendingBlunderGuard, guidedActive, currentGuidedNode, guidedReplay?.status, activeHint, currentPosition.fen, selectedSquare, showHintThreat, analysisEnabled, prefs.showThreatArrow, evaluation, endState, isExploringVariation]);
+  }, [pendingBlunderGuard, guidedActive, currentGuidedNode, guidedReplay?.status, hintVisible, activeHint, currentPosition.fen, selectedSquare, showHintThreat, analysisEnabled, prefs.showThreatArrow, evaluation, endState, isExploringVariation]);
 
   const handlePlayPvMove = (iccs: string) => {
     if ((endState && !isExploringVariation) || isBotThinking) return;
@@ -3007,19 +3032,20 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             {
               id: 'hint-card',
               priority: PLAY_BANNER_PRIORITY.HINT_CARD,
-              active: Boolean(activeHint && activeHint.fen === currentPosition.fen && !endState),
-              node: activeHint && activeHint.fen === currentPosition.fen && !endState && (
+              active: Boolean(hintVisible && activeHint && activeHint.fen === currentPosition.fen && !endState),
+              node: hintVisible && activeHint && activeHint.fen === currentPosition.fen && !endState && (
                 <HintCardBanner
                   hint={activeHint}
                   onClose={() => {
                     setShowHintThreat(false);
-                    setActiveHint(null);
+                    dismissHint();
                   }}
                   onApplyHint={() => {
                     const iccs = activeHint.evaluation.bestMoveIccs;
                     const coords = iccs ? iccsToCoords(iccs) : null;
                     if (!coords) return;
                     setShowHintThreat(false);
+                    dismissHint();
                     setActiveHint(null);
                     setSelectedSquare(null);
                     commitMove(coords.fromRow, coords.fromCol, coords.toRow, coords.toCol);
@@ -3213,19 +3239,30 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             </button>
           </div>
         ) : (
+          (() => {
+            const hasHintForCurrentFen = Boolean(activeHint && activeHint.fen === currentPosition.fen);
+            const hintShownForCurrentFen = hintVisible && hasHintForCurrentFen;
+            const hintDisabled =
+              guidedActive ||
+              isHintLoading ||
+              (hintLimitReached && !hasHintForCurrentFen) ||
+              (!!endState && !isExploringVariation) ||
+              isBotThinking ||
+              (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation);
+            return (
           <div className="xq-board-stage grid grid-cols-3 gap-2">
             <button
               type="button"
-              disabled={
-                guidedActive ||
-                hintLimitReached ||
-                (!!endState && !isExploringVariation) ||
-                isBotThinking ||
-                (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)
-              }
+              disabled={hintDisabled}
               onClick={handleHint}
               title={
-                hintLimitReached
+                isHintLoading
+                  ? '正在计算最佳支招…'
+                  : hintShownForCurrentFen
+                  ? '收起当前支招提示'
+                  : hasHintForCurrentFen
+                  ? '重新展开当前支招（不重复扣分）'
+                  : hintLimitReached
                   ? `本局支招次数已用完（${MAX_HINTS_PER_GAME}/${MAX_HINTS_PER_GAME}）`
                   : escortMode
                   ? '护航首战支招免扣积分'
@@ -3234,35 +3271,39 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                   : `每次支招消耗 ${hintQuota.cost} 积分（本局 ${hintsUsedInGame}/${MAX_HINTS_PER_GAME}）`
               }
               className={`min-h-[46px] px-2 rounded-xl flex items-center justify-center gap-1 text-xs whitespace-nowrap ${
-                guidedActive ||
-                hintLimitReached ||
-                (!!endState && !isExploringVariation) ||
-                isBotThinking ||
-                (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)
+                hintDisabled
                   ? 'xq-btn-disabled font-medium'
+                  : hintShownForCurrentFen
+                  ? 'xq-btn-engine-on font-semibold cursor-pointer'
                   : 'xq-btn-secondary font-semibold cursor-pointer'
               }`}
             >
-              <Lightbulb
-                className="w-4 h-4 shrink-0"
-                style={
-                  guidedActive ||
-                  hintLimitReached ||
-                  (!!endState && !isExploringVariation) ||
-                  isBotThinking ||
-                  (opponentMode === 'ai' && currentPosition.turn !== humanCamp && !isExploringVariation)
-                    ? undefined
-                    : { color: 'var(--xq-accent-gold)' }
-                }
-              />
+              {isHintLoading ? (
+                <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+              ) : (
+                <Lightbulb
+                  className="w-4 h-4 shrink-0"
+                  style={
+                    hintDisabled || hintShownForCurrentFen
+                      ? undefined
+                      : { color: 'var(--xq-accent-gold)' }
+                  }
+                />
+              )}
               <span>
-                {hintLimitReached
+                {isHintLoading
+                  ? '算招中…'
+                  : hintShownForCurrentFen
+                  ? '收起支招'
+                  : hasHintForCurrentFen
+                  ? '查看支招'
+                  : hintLimitReached
                   ? `支招 ${MAX_HINTS_PER_GAME}/${MAX_HINTS_PER_GAME}`
                   : escortMode
-                  ? '支招 · 免费'
+                  ? '支招'
                   : hintQuota.freeRemaining > 0
-                  ? `支招 · 免${hintQuota.freeRemaining}`
-                  : `支招 · ${hintQuota.cost}分`}
+                  ? `支招 (免${hintQuota.freeRemaining})`
+                  : `支招 (${hintQuota.cost}分)`}
               </span>
             </button>
             <button
@@ -3289,10 +3330,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 {sandboxBranch
                   ? '退步'
                   : escortMode
-                  ? '悔一步'
+                  ? '悔棋'
                   : undoLimitReached
                   ? `悔棋 ${MAX_UNDOS_PER_GAME}/${MAX_UNDOS_PER_GAME}`
-                  : `悔一步 · 剩${undosRemaining}`}
+                  : `悔棋 (${undosRemaining})`}
               </span>
             </button>
             <button
@@ -3304,6 +3345,8 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               <span>更多</span>
             </button>
           </div>
+            );
+          })()
         )}
         </div>
       </div>
@@ -3438,70 +3481,81 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       <PlaySetupSheetModal
         open={setupSheetOpen}
         onClose={() => setSetupSheetOpen(false)}
-        opponentMode={setupDraftMode}
-        humanCamp={humanCamp}
-        handicap={handicap}
-        difficulty={activeAiDifficulty}
-        autoMatchDifficulty={autoMatchEnabled}
-        clockPreset={prefs.clockPreset}
+        opponentMode={setupDraft.opponentMode}
+        humanCamp={setupDraft.humanCamp}
+        handicap={setupDraft.handicap}
+        difficulty={setupDraft.difficulty}
+        autoMatchDifficulty={setupDraft.autoMatchDifficulty}
+        clockPreset={setupDraft.clockPreset}
         clockPresetLabels={CLOCK_PRESETS}
         rankProfile={rankProfile}
         currentRankInfo={currentRankInfo}
         engineLastDepth={activeHint?.evaluation.depth ?? evaluation?.depth}
         engineLastNodes={activeHint?.evaluation.nodes ?? evaluation?.nodes}
         engineLastBackend={activeHint?.evaluation.engineBackend ?? evaluation?.engineBackend}
-        onSelectOpponentMode={setSetupDraftMode}
-        onSelectHumanCamp={setHumanCamp}
-        onSelectDifficulty={(diff) => {
-          setIsPromotionTrial(false);
-          onUpdatePrefs({ difficulty: diff, autoMatchAiDifficulty: false });
-        }}
-        onToggleAutoMatchDifficulty={(enabled) => {
-          onUpdatePrefs({
-            autoMatchAiDifficulty: enabled,
-            ...(enabled ? { difficulty: matchedDifficulty } : {}),
-          });
-        }}
-        onSelectHandicap={(nextHandicap) => {
-          if (nextHandicap !== 'none') setIsPromotionTrial(false);
-          setHandicap(nextHandicap);
-        }}
-        onSelectClockPreset={(cid) => onUpdatePrefs({ clockPreset: cid })}
+        onSelectOpponentMode={(mode) => setSetupDraft((d) => ({ ...d, opponentMode: mode }))}
+        onSelectHumanCamp={(camp) => setSetupDraft((d) => ({ ...d, humanCamp: camp }))}
+        onSelectDifficulty={(diff) =>
+          setSetupDraft((d) => ({ ...d, difficulty: diff, autoMatchDifficulty: false }))
+        }
+        onToggleAutoMatchDifficulty={(enabled) =>
+          setSetupDraft((d) => ({
+            ...d,
+            autoMatchDifficulty: enabled,
+            difficulty: enabled ? matchedDifficulty : d.difficulty,
+          }))
+        }
+        onSelectHandicap={(nextHandicap) =>
+          setSetupDraft((d) => ({ ...d, handicap: nextHandicap }))
+        }
+        onSelectClockPreset={(cid) => setSetupDraft((d) => ({ ...d, clockPreset: cid }))}
         onStartPromotionTrial={(nextTier) => {
           const recDiff = nextTier.recommendedDifficulty;
           const trialCamp: Camp = Math.random() < 0.5 ? 'red' : 'black';
           setSetupSheetOpen(false);
-          setOpponentMode('ai');
-          setSetupDraftMode('ai');
-          setHumanCamp(trialCamp);
-          setHandicap('none');
-          setIsPromotionTrial(true);
-          onUpdatePrefs({ difficulty: recDiff });
           requestSafeReset(
             `开启「${nextTier.name}」晋级赛`,
             `本局分先战胜「${AI_PROFILE_MAP[recDiff].name}」电脑即可晋级（本局执${trialCamp === 'red' ? '红先' : '黑后'}）。`,
             '开始晋级赛',
             () => {
+              setOpponentMode('ai');
+              setHumanCamp(trialCamp);
+              setHandicap('none');
+              setIsPromotionTrial(true);
               setEscortMode(false);
-              startNewGame('ai', trialCamp, 'none', prefs.clockPreset, recDiff, true, false, true);
+              onUpdatePrefs({ difficulty: recDiff });
+              startNewGame('ai', trialCamp, 'none', setupDraft.clockPreset, recDiff, true, false, true);
               showToast('晋级守关赛已开始 · 禁悔棋 / 禁支招');
             }
           );
         }}
         onApplyAndStart={() => {
           setSetupSheetOpen(false);
-          const targetMode = setupDraftMode;
-          const targetCamp: Camp = targetMode === 'local-pvp' ? 'red' : humanCamp;
+          const draft = setupDraft;
+          const targetMode = draft.opponentMode;
+          const targetCamp: Camp = targetMode === 'local-pvp' ? 'red' : draft.humanCamp;
+          const targetDiff =
+            targetMode === 'ai' && draft.autoMatchDifficulty ? matchedDifficulty : draft.difficulty;
           requestSafeReset('应用设置并开新局', '将清空当前棋盘开始新局，确定继续吗？', '开始新局', () => {
+            onUpdatePrefs({
+              difficulty: targetDiff,
+              autoMatchAiDifficulty: draft.autoMatchDifficulty,
+              clockPreset: draft.clockPreset,
+            });
             setOpponentMode(targetMode);
-            const keepEscort = targetMode === 'ai' && handicap === 'double-horse' ? escortMode : false;
+            setHumanCamp(targetCamp);
+            setHandicap(draft.handicap);
+            if (draft.handicap !== 'none' || !draft.autoMatchDifficulty) {
+              setIsPromotionTrial(false);
+            }
+            const keepEscort = targetMode === 'ai' && draft.handicap === 'double-horse' ? escortMode : false;
             startNewGame(
               targetMode,
               targetCamp,
-              handicap,
-              prefs.clockPreset,
-              activeAiDifficulty,
-              targetMode === 'ai' ? isPromotionTrial : false,
+              draft.handicap,
+              draft.clockPreset,
+              targetDiff,
+              targetMode === 'ai' && draft.handicap === 'none' ? isPromotionTrial : false,
               keepEscort,
               false
             );
@@ -3515,8 +3569,18 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         onClose={() => setMoreSheetOpen(false)}
         isRatedExam={isRatedExam}
         endState={endState}
+        blunderGuardActive={blunderGuardActive}
+        onToggleBlunderGuard={() => {
+          if (blunderGuardActive) {
+            onUpdatePrefs({ blunderGuardEnabled: false });
+            if (escortMode) setGuardMutedForGame(true);
+          } else {
+            setGuardMutedForGame(false);
+            onUpdatePrefs({ blunderGuardEnabled: true, confirmMove: false });
+          }
+        }}
         radarEnabled={radarEnabled}
-        onToggleRadar={() => setRadarEnabled((v) => !v)}
+        onToggleRadar={() => onUpdatePrefs({ radarEnabled: !prefs.radarEnabled })}
         onTransferToStudy={
           onTransferToStudy
             ? () =>
@@ -3535,9 +3599,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         movesLength={moves.length}
         onOpenMoveSheet={() => setMobileSheetOpen(true)}
         onToggleFlip={() => setFlipped((f) => !f)}
-        isStarred={isCurrentGameStarred}
-        onSaveToArchive={handleSaveToArchive}
-        onCopyNotation={() => void handleCopyNotation()}
         isExportingReport={isExportingReport}
         onExportReport={() => void handleExportReport()}
         hasClock={prefs.clockPreset !== 'none'}
@@ -3581,6 +3642,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         }}
         isStarred={isCurrentGameStarred}
         onSaveToArchive={handleSaveToArchive}
+        onCopyNotation={() => void handleCopyNotation()}
         onStepPrev={() => {
           setPendingTapTarget(null);
           if (sandboxBranch) {

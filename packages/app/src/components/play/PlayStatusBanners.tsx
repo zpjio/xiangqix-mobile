@@ -3,6 +3,8 @@ import { Button as TaroButton } from '@tarojs/components';
 import {
   AlertTriangle,
   Award,
+  ChevronDown,
+  ChevronUp,
   GitBranch,
   GraduationCap,
   ImageDown,
@@ -117,18 +119,8 @@ export const BlunderGuardBanner: React.FC<{
             {guard.coachHeadline}
           </div>
           <p className="text-xs xq-text-secondary leading-relaxed mt-0.5">
-            {guard.reason}（再点原落点可直接照走）
+            {guard.reason}
           </p>
-          {guard.safeSuggestions.length > 0 && (
-            <div className="text-xs mt-1 leading-snug">
-              <span className="font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
-                安全参考：
-              </span>
-              <span className="font-serif-sc font-medium xq-text-primary">
-                {guard.safeSuggestions.join(' · ')}
-              </span>
-            </div>
-          )}
         </div>
       </div>
       <button
@@ -402,96 +394,130 @@ export const HintCardBanner: React.FC<{
   onApplyHint?: () => void;
   showThreatOverlay?: boolean;
   onToggleThreatOverlay?: () => void;
-}> = ({ hint, onClose, onApplyHint, showThreatOverlay = false, onToggleThreatOverlay }) => (
-  <div
-    className="xq-board-stage rounded-xl border p-3 xq-elevated flex flex-col gap-1.5"
-    style={{
-      borderColor: 'var(--xq-jade-border)',
-      backgroundColor: 'var(--xq-jade-soft-bg)',
-    }}
-  >
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-        <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
-        <span className="text-xs font-serif-sc font-bold xq-text-primary">
-          支招：{hint.evaluation.bestMoveNotation || hint.evaluation.bestMoveIccs}
-        </span>
-        {hint.explanation?.tags.map((tag) => (
-          <span
-            key={tag}
-            className="px-1.5 py-0.5 rounded-md text-xs font-semibold"
-            style={{
-              backgroundColor: 'var(--xq-jade-soft-bg)',
-              color: 'var(--xq-accent-jade)',
-            }}
-          >
-            {tag}
+}> = ({ hint, onClose, onApplyHint, showThreatOverlay = false, onToggleThreatOverlay }) => {
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [hint.fen]);
+
+  const hasDetail = Boolean(hint.explanation?.detail);
+  const hasPv = Boolean(hint.explanation && hint.explanation.pvNotation.length >= 2);
+  const hasExtraDetails = hasDetail || hasPv;
+  const showThreatButton = Boolean(hint.threatIsSerious && hint.threatMoveIccs && onToggleThreatOverlay);
+  const primaryTag = hint.explanation?.tags[0];
+
+  return (
+    <div
+      className="xq-board-stage rounded-xl border p-3 xq-elevated flex flex-col gap-1.5"
+      style={{
+        borderColor: 'var(--xq-jade-border)',
+        backgroundColor: 'var(--xq-jade-soft-bg)',
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+          <Lightbulb className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+          <span className="text-sm font-serif-sc font-bold xq-text-primary">
+            {hint.evaluation.bestMoveNotation || hint.evaluation.bestMoveIccs}
           </span>
-        ))}
-        <span className="text-xs font-mono-tabular xq-text-muted">D{hint.evaluation.depth}</span>
-      </div>
-      <div className="flex items-center gap-1.5 shrink-0">
-        {hint.evaluation.bestMoveIccs && onApplyHint && (
+          {primaryTag && (
+            <span
+              className="px-1.5 py-0.5 rounded-md text-xs font-semibold"
+              style={{
+                backgroundColor: 'var(--xq-jade-soft-bg)',
+                color: 'var(--xq-accent-jade)',
+              }}
+            >
+              {primaryTag}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          {hint.evaluation.bestMoveIccs && onApplyHint && (
+            <button
+              type="button"
+              onClick={onApplyHint}
+              className="min-h-[34px] px-2.5 rounded-lg text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+              style={{ backgroundColor: 'var(--xq-accent-jade)' }}
+            >
+              照此落子
+            </button>
+          )}
           <button
             type="button"
-            onClick={onApplyHint}
-            className="px-2.5 py-1 rounded-lg text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-            style={{ backgroundColor: 'var(--xq-accent-jade)' }}
+            onClick={onClose}
+            aria-label="关闭支招提示"
+            className="min-w-[32px] min-h-[32px] rounded-lg flex items-center justify-center xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer shrink-0"
           >
-            照此落子
+            <X className="w-3.5 h-3.5" />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="关闭支招提示"
-          className="p-1 rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer shrink-0"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      </div>
-    </div>
-    {hint.explanation && (
-      <>
-        <div className="text-xs leading-relaxed xq-text-primary">{hint.explanation.headline}</div>
-        {hint.explanation.detail && (
-          <div className="text-xs leading-snug xq-text-secondary">{hint.explanation.detail}</div>
-        )}
-      </>
-    )}
-    <div className="flex items-center justify-between gap-2">
-      {hint.explanation && hint.explanation.pvNotation.length >= 2 ? (
-        <div className="text-xs font-serif-sc xq-text-muted truncate min-w-0">
-          后续主变：{hint.explanation.pvNotation.slice(0, 5).join(' → ')}
         </div>
-      ) : (
-        <span />
+      </div>
+      {hint.explanation && (
+        <div className="text-xs leading-relaxed xq-text-primary">{hint.explanation.headline}</div>
       )}
-      {hint.threatIsSerious && hint.threatMoveIccs && onToggleThreatOverlay && (
-        <button
-          type="button"
-          onClick={onToggleThreatOverlay}
-          aria-pressed={showThreatOverlay}
-          className="px-2 py-0.5 rounded-md border text-xs font-medium cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-          style={
-            showThreatOverlay
-              ? {
-                  borderColor: 'var(--xq-eval-red)',
-                  color: 'var(--xq-eval-red)',
-                  backgroundColor: 'rgba(181, 61, 51, 0.1)',
-                }
-              : {
-                  borderColor: 'var(--xq-border-subtle)',
-                  color: 'var(--xq-text-secondary)',
-                }
-          }
+      {expanded && hasExtraDetails && (
+        <div
+          className="pt-1.5 border-t flex flex-col gap-1"
+          style={{ borderColor: 'var(--xq-jade-border)' }}
         >
-          {showThreatOverlay ? '隐藏对方威胁' : '看对方威胁'}
-        </button>
+          {hasDetail && (
+            <div className="text-xs leading-snug xq-text-secondary">{hint.explanation?.detail}</div>
+          )}
+          {hasPv && (
+            <div className="text-xs font-serif-sc xq-text-muted truncate min-w-0">
+              后续主变：{hint.explanation!.pvNotation.slice(0, 5).join(' → ')}
+            </div>
+          )}
+        </div>
+      )}
+      {(hasExtraDetails || showThreatButton) && (
+        <div className="flex items-center justify-between gap-2">
+          {hasExtraDetails ? (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((v) => !v)}
+              className="inline-flex items-center gap-0.5 text-xs font-medium xq-text-secondary hover:text-[var(--xq-text-primary)] cursor-pointer whitespace-nowrap"
+            >
+              <span>{expanded ? '收起主变' : '主变与对比'}</span>
+              {expanded ? (
+                <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+              )}
+            </button>
+          ) : (
+            <span />
+          )}
+          {showThreatButton && (
+            <button
+              type="button"
+              onClick={onToggleThreatOverlay}
+              aria-pressed={showThreatOverlay}
+              className="px-2 py-0.5 rounded-md border text-xs font-medium cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              style={
+                showThreatOverlay
+                  ? {
+                      borderColor: 'var(--xq-eval-red)',
+                      color: 'var(--xq-eval-red)',
+                      backgroundColor: 'rgba(181, 61, 51, 0.1)',
+                    }
+                  : {
+                      borderColor: 'var(--xq-border-subtle)',
+                      color: 'var(--xq-text-secondary)',
+                    }
+              }
+            >
+              {showThreatOverlay ? '隐藏威胁' : '看对方威胁'}
+            </button>
+          )}
+        </div>
       )}
     </div>
-  </div>
-);
+  );
+};
 
 function calcCampAccuracy(reviewed: MoveRecord[], camp: 'red' | 'black'): number {
   const list = reviewed.filter((m) => m.camp === camp);

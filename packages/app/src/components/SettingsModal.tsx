@@ -395,7 +395,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 ))}
               </div>
-
+              <p className="text-xs xq-text-muted leading-snug">
+                {prefs.confirmMove
+                  ? '每步棋需二次点击确认，适合防手滑'
+                  : prefs.blunderGuardEnabled
+                    ? '常规步直接落子，大子白送或一步被杀时弹窗提醒'
+                    : '点击即落子，不做任何拦截'}
+              </p>
             </div>
 
             <GroupedCard>

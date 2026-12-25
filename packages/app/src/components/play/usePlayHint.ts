@@ -61,6 +61,8 @@ export function usePlayHint({
   showToast,
 }: UsePlayHintParams) {
   const [activeHint, setActiveHint] = useState<ActiveHintState | null>(null);
+  const [hintVisible, setHintVisible] = useState(false);
+  const [isHintLoading, setIsHintLoading] = useState(false);
   const [hintsUsedInGame, setHintsUsedInGame] = useState(0);
 
   // 局面变化时自动收起旧支招锦囊，并同步追踪最新 FEN 防止异步支招结果回写到过期局面
@@ -70,7 +72,13 @@ export function usePlayHint({
   onFenChangeRef.current = onFenChange;
 
   useEffect(() => {
-    setActiveHint((prev) => (prev && prev.fen !== currentFen ? null : prev));
+    setActiveHint((prev) => {
+      if (prev && prev.fen !== currentFen) {
+        setHintVisible(false);
+        return null;
+      }
+      return prev;
+    });
     onFenChangeRef.current?.();
   }, [currentFen]);
 
@@ -79,16 +87,22 @@ export function usePlayHint({
 
   const resetHintsUsed = useCallback(() => {
     setHintsUsedInGame(0);
+    setHintVisible(false);
+  }, []);
+
+  const dismissHint = useCallback(() => {
+    setHintVisible(false);
   }, []);
 
   const handleHint = async () => {
+    if (isHintLoading) return;
     if (endState && !isExploringVariation) return;
     if (isBotThinking || (opponentMode === 'ai' && currentTurn !== humanCamp && !isExploringVariation)) {
       showToast('请等待电脑应手后再使用支招');
       return;
     }
     if (activeHint && activeHint.fen === currentFen) {
-      showToast('当前局面已给出支招提示，不重复扣分');
+      setHintVisible((v) => !v);
       return;
     }
     if (hintLimitReached) {
@@ -110,6 +124,7 @@ export function usePlayHint({
       return;
     }
     const targetFen = currentFen;
+    setIsHintLoading(true);
     onSetIsEvaluating(true);
     try {
       const res = await engineClient.analyze(targetFen, {
@@ -201,6 +216,7 @@ export function usePlayHint({
         threatMoveNotation: nullMoveThreat?.bestMoveNotation ?? null,
         threatIsSerious,
       });
+      setHintVisible(true);
       if (preCheck.willSpendPoints && preCheck.cost > 0) {
         showToast(
           res.bestMoveNotation
@@ -213,6 +229,7 @@ export function usePlayHint({
     } catch {
       showToast('支招计算超时，请稍后重试');
     } finally {
+      setIsHintLoading(false);
       onSetIsEvaluating(false);
     }
   };
@@ -220,6 +237,10 @@ export function usePlayHint({
   return {
     activeHint,
     setActiveHint,
+    hintVisible,
+    setHintVisible,
+    isHintLoading,
+    dismissHint,
     hintsUsedInGame,
     hintQuota,
     hintLimitReached,

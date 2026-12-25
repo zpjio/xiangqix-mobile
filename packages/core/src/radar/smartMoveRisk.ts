@@ -109,8 +109,8 @@ export function evaluateSmartMoveRisk(
       const isSharp = coachPersona === 'sharp';
       return {
         riskKind: 'king-danger',
-        headline: isSharp ? '等等，这步走完老将要没命啦！' : '将帅险招：防对手一步绝杀',
-        reason: `走「${moveNotation}」后，对手可借${killerLabel}走「${killerNotation}」直接绝杀（盘面红虚线已标出）。`,
+        headline: isSharp ? '等等，这步走完老将要没命啦！' : `将帅险招：走「${moveNotation}」恐被绝杀`,
+        reason: `对手可「${killerNotation}」一步绝杀`,
         pieceLabel: PIECE_DISPLAY_NAME[piece.type],
         moveNotation,
         threatArrowIccs: coordsToIccs(em.fromRow, em.fromCol, em.toRow, em.toCol),
@@ -154,15 +154,15 @@ export function evaluateSmartMoveRisk(
           defenders.length === 0
             ? isSharp
               ? `手滑了吧？这步等于白送${myName}！`
-              : `大子送吃提醒：${myName}恐白送`
+              : `走「${moveNotation}」恐白送${myName}`
             : isSharp
               ? `这笔买卖血亏，拿${myName}去换对方${attackerName}？`
-              : `子力亏损提醒：${myName}落点吃亏`;
+              : `走「${moveNotation}」换子吃亏`;
 
         const reason =
           defenders.length === 0
-            ? `走「${moveNotation}」后此格无己方根子保护，对手${attackerName}可直接白吃（红虚线已标出）。`
-            : `走「${moveNotation}」落入对手${attackerName}火力，即使兑子也净亏约 ${(netLoss / 100).toFixed(1)} 兵。`;
+            ? `此格无根，对手${attackerName}可直接吃`
+            : `对手${attackerName}可吃，兑子净亏约 ${(netLoss / 100).toFixed(1)} 兵`;
 
         return {
           riskKind: 'major-hang',

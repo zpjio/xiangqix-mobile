@@ -221,7 +221,7 @@ export function explainBestMove(input: ExplainBestMoveInput): BestMoveExplanatio
     const motifText = topMotif ? `，借「${topMotif.name}」直取九宫` : '';
     return {
       tags: tags.slice(0, 2),
-      headline: `「${bestNotation}」形成 ${evaluation.mateIn} 步强制绝杀${motifText}，对手无解。`,
+      headline: `形成 ${evaluation.mateIn} 步强制绝杀${motifText}，对手无解。`,
       detail: altDetail,
       pvNotation,
       pvIccs,
@@ -246,7 +246,7 @@ export function explainBestMove(input: ExplainBestMoveInput): BestMoveExplanatio
           : '';
     return {
       tags: tags.slice(0, 2),
-      headline: `「${bestNotation}」${topMotif.summary}${materialSuffix}。`,
+      headline: `${topMotif.summary}${materialSuffix}。`,
       detail: altDetail,
       pvNotation,
       pvIccs,
@@ -261,8 +261,8 @@ export function explainBestMove(input: ExplainBestMoveInput): BestMoveExplanatio
     if (isUnique) tags.push('唯一正着');
     const isDelayedGain = !firstCaptured || PIECE_VAL[firstCaptured.type] < netMaterialGain - 120;
     const headline = isDelayedGain
-      ? `「${bestNotation}」看似平缓实则暗藏先手，沿主变强制推进后可净得${gainedName || '大子'}（约 +${(netMaterialGain / 100).toFixed(1)} 兵）。`
-      : `「${bestNotation}」果断得子，兑子清算后净赚${gainedName || '子力'}（约 +${(netMaterialGain / 100).toFixed(1)} 兵）。`;
+      ? `看似平缓实则暗藏先手，沿主变推进可净得${gainedName || '大子'}（约 +${(netMaterialGain / 100).toFixed(1)} 兵）。`
+      : `果断得子，兑子清算后净赚${gainedName || '子力'}（约 +${(netMaterialGain / 100).toFixed(1)} 兵）。`;
     return {
       tags: tags.slice(0, 2),
       headline,
@@ -280,7 +280,7 @@ export function explainBestMove(input: ExplainBestMoveInput): BestMoveExplanatio
     if (isUnique) tags.push('唯一解着');
     return {
       tags,
-      headline: `「${bestNotation}」妥善化解当前将军并保住阵型，避免被对方连续借将夺势。`,
+      headline: '稳健应将并保住阵型，避免被对方连续借将夺势。',
       detail: altDetail,
       pvNotation,
       pvIccs,
@@ -313,7 +313,7 @@ export function explainBestMove(input: ExplainBestMoveInput): BestMoveExplanatio
       if (isUnique) tags.push('唯一正着');
       return {
         tags: tags.slice(0, 2),
-        headline: `「${bestNotation}」精准化解对方「${threatNotation}」的${threatIsFatal ? '杀棋威胁' : '凶悍进攻'}，稳住局面。`,
+        headline: `精准化解对方「${threatNotation}」的${threatIsFatal ? '杀棋威胁' : '凶悍进攻'}，稳住局面。`,
         detail: altDetail,
         pvNotation,
         pvIccs,
@@ -338,7 +338,7 @@ export function explainBestMove(input: ExplainBestMoveInput): BestMoveExplanatio
       if (isUnique) tags.push('唯一正着');
       return {
         tags,
-        headline: `「${bestNotation}」及时将受攻的「${pieceLabel}」移至安全要位，化解丢子危机并保持反击余地。`,
+        headline: `及时将受攻的「${pieceLabel}」移至安全要位，化解丢子危机。`,
         detail: altDetail,
         pvNotation,
         pvIccs,
@@ -352,7 +352,7 @@ export function explainBestMove(input: ExplainBestMoveInput): BestMoveExplanatio
     const posIdea = describePositionalIdea(boardBefore, bestIccs, turn);
     return {
       tags: ['唯一正着'],
-      headline: `「${bestNotation}」为当前局面关键正着，${posIdea}。`,
+      headline: `当前局面关键正着，${posIdea}。`,
       detail: altDetail,
       pvNotation,
       pvIccs,
@@ -370,11 +370,8 @@ export function explainBestMove(input: ExplainBestMoveInput): BestMoveExplanatio
         : '先手优选';
   return {
     tags: [stanceTag],
-    headline: `「${bestNotation}」${posIdea}。`,
-    detail:
-      pvNotation.length >= 2
-        ? `推荐主变：${pvNotation.slice(0, 4).join(' → ')}`
-        : undefined,
+    headline: `${posIdea}。`,
+    detail: undefined,
     pvNotation,
     pvIccs,
     kind: 'positional',

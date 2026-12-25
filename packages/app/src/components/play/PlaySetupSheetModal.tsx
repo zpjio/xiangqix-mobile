@@ -73,7 +73,6 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
   onStartPromotionTrial,
   onApplyAndStart,
 }) => {
-  const [showDifficultyList, setShowDifficultyList] = useState(false);
   const [showMoreRules, setShowMoreRules] = useState(false);
   const activeProfile = AI_PROFILE_MAP[difficulty] ?? AI_DIFFICULTY_PROFILES[2];
   const handicapLabel = HANDICAP_OPTIONS.find(([id]) => id === handicap)?.[1] ?? '分先';
@@ -166,15 +165,10 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
             <div
               className="rounded-xl xq-surface border overflow-hidden"
               style={{
-                borderColor: showDifficultyList ? 'var(--xq-gold-border)' : 'var(--xq-border-subtle)',
+                borderColor: !autoMatchDifficulty ? 'var(--xq-gold-border)' : 'var(--xq-border-subtle)',
               }}
             >
-              <button
-                type="button"
-                aria-expanded={showDifficultyList}
-                onClick={() => setShowDifficultyList((v) => !v)}
-                className="w-full min-h-[48px] px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-[var(--xq-bg-hover)] transition-colors"
-              >
+              <div className="w-full min-h-[48px] px-3 py-2 flex items-center justify-between gap-2">
                 <div className="min-w-0 flex flex-col gap-0.5">
                   <div className="flex items-center gap-1.5">
                     <span className="text-[13px] font-semibold xq-text-primary">
@@ -187,16 +181,15 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                       {activeProfile.elo}
                     </span>
                   </div>
-                  <div className="text-xs xq-text-muted truncate">{activeProfile.persona}</div>
+                  <div className="text-xs xq-text-muted truncate">
+                    {autoMatchDifficulty
+                      ? `${activeProfile.persona}（随段位自动匹配）`
+                      : activeProfile.persona}
+                  </div>
                 </div>
-                {showDifficultyList ? (
-                  <ChevronUp className="w-4 h-4 xq-text-muted shrink-0" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 xq-text-muted shrink-0" />
-                )}
-              </button>
+              </div>
 
-              {showDifficultyList && (
+              {!autoMatchDifficulty && (
                 <div
                   className="p-2.5 border-t"
                   style={{ borderColor: 'var(--xq-border-subtle)' }}
@@ -209,14 +202,9 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                           key={profile.id}
                           type="button"
                           aria-pressed={active}
-                          onClick={() => {
-                            onSelectDifficulty(profile.id);
-                            setShowDifficultyList(false);
-                          }}
+                          onClick={() => onSelectDifficulty(profile.id)}
                           className={`min-h-[40px] py-1 px-1 rounded-xl text-center cursor-pointer transition-[background-color,border-color,opacity] ${
-                            active
-                              ? 'xq-option-selected font-semibold'
-                              : `xq-btn-secondary ${autoMatchDifficulty ? 'opacity-65' : ''}`
+                            active ? 'xq-option-selected font-semibold' : 'xq-btn-secondary'
                           }`}
                         >
                           <div className="text-[13px] leading-tight whitespace-nowrap">{profile.shortName}</div>

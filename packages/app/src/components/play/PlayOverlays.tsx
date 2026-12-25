@@ -4,6 +4,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Copy,
 } from 'lucide-react';
 import { ActiveMatchDraft, MoveRecord, SandboxBranch } from '@xiangqix/core';
 import { decrementOpenModalCount, incrementOpenModalCount } from '@/store/appStore';
@@ -28,6 +29,7 @@ export interface PlayOverlaysProps {
   onTransferToStudyClick: () => void;
   isStarred?: boolean;
   onSaveToArchive: () => void;
+  onCopyNotation?: () => void;
   onStepPrev: () => void;
   onStepNext: () => void;
   onSelectMovePlyMobile: (ply: number) => void;
@@ -50,6 +52,7 @@ export const PlayOverlays: React.FC<PlayOverlaysProps> = ({
   onTransferToStudyClick,
   isStarred = false,
   onSaveToArchive,
+  onCopyNotation,
   onStepPrev,
   onStepNext,
   onSelectMovePlyMobile,
@@ -104,6 +107,17 @@ export const PlayOverlays: React.FC<PlayOverlaysProps> = ({
               />
               <span>{isStarred ? '已收藏' : '收藏'}</span>
             </button>
+            {onCopyNotation && (
+              <button
+                type="button"
+                disabled={moves.length === 0}
+                onClick={onCopyNotation}
+                className="min-h-[38px] px-2.5 rounded-lg xq-btn-secondary text-xs flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>复制</span>
+              </button>
+            )}
           </div>
         }
       >

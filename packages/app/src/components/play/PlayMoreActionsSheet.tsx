@@ -1,10 +1,7 @@
 import React from 'react';
 import {
   ArrowUpDown,
-  BookMarked,
   BookOpen,
-  Star,
-  Copy,
   Flag,
   Handshake,
   ImageDown,
@@ -14,27 +11,26 @@ import {
   Radar,
   RotateCcw,
   Settings,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import type { GameEndState, PlayOpponentMode } from '@xiangqix/core';
 import { BottomSheetModal } from '../ui';
-import { handleOpenStudioShortcut, setSettingsOpen } from '@/store/appStore';
-import { setStudioReturnTab } from '@/store/navUiStore';
+import { setSettingsOpen } from '@/store/appStore';
 
 export interface PlayMoreActionsSheetProps {
   open: boolean;
   onClose: () => void;
   isRatedExam: boolean;
   endState: GameEndState | null;
+  blunderGuardActive: boolean;
+  onToggleBlunderGuard: () => void;
   radarEnabled: boolean;
   onToggleRadar: () => void;
   onTransferToStudy?: () => void;
   movesLength: number;
   onOpenMoveSheet: () => void;
   onToggleFlip: () => void;
-  isStarred?: boolean;
-  onSaveToArchive: () => void;
-  onCopyNotation: () => void;
   isExportingReport: boolean;
   onExportReport: () => void;
   hasClock: boolean;
@@ -49,22 +45,21 @@ export interface PlayMoreActionsSheetProps {
 }
 
 /**
- * 通用「对局菜单」抽屉：按功能分组收拢低频动作，评测局与自由切磋自适应。
+ * 通用「对局菜单」抽屉：按功能分组精简高频与低频动作，评测局与自由切磋自适应。
  */
 export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
   open,
   onClose,
   isRatedExam,
   endState,
+  blunderGuardActive,
+  onToggleBlunderGuard,
   radarEnabled,
   onToggleRadar,
   onTransferToStudy,
   movesLength,
   onOpenMoveSheet,
   onToggleFlip,
-  isStarred = false,
-  onSaveToArchive,
-  onCopyNotation,
   isExportingReport,
   onExportReport,
   hasClock,
@@ -78,6 +73,8 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
   onRestartGame,
 }) => {
   const examInProgress = isRatedExam && !endState;
+  const canReview = Boolean(onTransferToStudy) && movesLength >= 2;
+
   return (
     <BottomSheetModal
       open={open}
@@ -93,48 +90,49 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
             <div className="text-xs font-semibold xq-text-muted">对局辅助</div>
             <button
               type="button"
+              aria-pressed={blunderGuardActive}
+              onClick={onToggleBlunderGuard}
+              className={`w-full min-h-[52px] px-3.5 py-2 rounded-xl text-left flex items-center justify-between gap-2 cursor-pointer ${
+                blunderGuardActive ? 'xq-btn-engine-on' : 'xq-btn-secondary'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span className="flex flex-col min-w-0">
+                  <span className="text-xs font-semibold leading-snug">送吃防误触</span>
+                  <span className="text-xs opacity-75 leading-tight truncate">大子白送或被杀时提醒</span>
+                </span>
+              </span>
+              <span className="text-xs font-medium opacity-85 shrink-0">
+                {blunderGuardActive ? '已开启' : '已关闭'}
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={radarEnabled}
               onClick={onToggleRadar}
-              className={`w-full min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer ${
+              className={`w-full min-h-[52px] px-3.5 py-2 rounded-xl text-left flex items-center justify-between gap-2 cursor-pointer ${
                 radarEnabled ? 'xq-btn-engine-on' : 'xq-btn-secondary'
               }`}
             >
-              <span className="flex items-center gap-2">
+              <span className="flex items-center gap-2.5 min-w-0">
                 <Radar className="w-4 h-4 shrink-0" />
-                <span>丢子受攻预警</span>
+                <span className="flex flex-col min-w-0">
+                  <span className="text-xs font-semibold leading-snug">盘面威胁雷达</span>
+                  <span className="text-xs opacity-75 leading-tight truncate">高亮受攻棋子与危险落点</span>
+                </span>
               </span>
-              <span className="text-xs opacity-85">{radarEnabled ? '已开启' : '已关闭'}</span>
+              <span className="text-xs font-medium opacity-85 shrink-0">
+                {radarEnabled ? '已开启' : '已关闭'}
+              </span>
             </button>
-            {onTransferToStudy && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onTransferToStudy();
-                }}
-                className="w-full min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <BookOpen className="w-4 h-4" style={{ color: 'var(--xq-accent-gold)' }} />
-                <span>去复盘（{movesLength} 手）</span>
-              </button>
-            )}
           </div>
         )}
 
-        {/* 分组 2：棋谱与视角 */}
+        {/* 分组 2：常用操作 */}
         <div className="flex flex-col gap-2">
-          <div className="text-xs font-semibold xq-text-muted">棋谱与视角</div>
+          <div className="text-xs font-semibold xq-text-muted">常用操作</div>
           <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenMoveSheet();
-              }}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <ListOrdered className="w-4 h-4 shrink-0" />
-              <span>{movesLength > 0 ? `查看棋谱 (${movesLength})` : '查看棋谱'}</span>
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -149,51 +147,40 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
             <button
               type="button"
               onClick={() => {
-                onSaveToArchive();
                 onClose();
+                onOpenMoveSheet();
               }}
               className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Star
-                className="w-4 h-4 shrink-0"
-                fill={isStarred ? 'currentColor' : 'none'}
-                style={isStarred ? { color: 'var(--xq-accent-gold)' } : undefined}
-              />
-              <span>{isStarred ? '已收藏' : '收藏本局'}</span>
+              <ListOrdered className="w-4 h-4 shrink-0" />
+              <span>{movesLength > 0 ? `查看棋谱 (${movesLength})` : '查看棋谱'}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onCopyNotation();
-              }}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Copy className="w-4 h-4 shrink-0" />
-              <span>复制棋谱</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                setStudioReturnTab('play');
-                handleOpenStudioShortcut('archive');
-              }}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <BookMarked className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-              <span>棋谱库</span>
-            </button>
+            {onTransferToStudy && (
+              <button
+                type="button"
+                disabled={!canReview}
+                onClick={() => {
+                  onClose();
+                  onTransferToStudy();
+                }}
+                className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <BookOpen className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                <span>去复盘</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 onClose();
                 setSettingsOpen(true);
               }}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+              className={`${
+                onTransferToStudy ? '' : 'col-span-2'
+              } min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer`}
             >
               <Settings className="w-4 h-4 shrink-0" />
-              <span>音效与外观</span>
+              <span>全局设置</span>
             </button>
             {Boolean(endState) && movesLength > 0 && (
               <button
@@ -212,48 +199,50 @@ export const PlayMoreActionsSheet: React.FC<PlayMoreActionsSheetProps> = ({
           </div>
         </div>
 
-        {/* 分组 3：对局控制 */}
+        {/* 分组 3：本局控制 */}
         <div className="flex flex-col gap-2">
-          <div className="text-xs font-semibold xq-text-muted">对局控制</div>
+          <div className="text-xs font-semibold xq-text-muted">本局控制</div>
           <div className="grid grid-cols-2 gap-2">
-            {hasClock && clockRunning && !endState && (
-              <button
-                type="button"
-                onClick={() => {
-                  onToggleClockPause();
-                  onClose();
-                }}
-                className="col-span-2 min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {clockPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-                <span>{clockPaused ? '继续计时' : '暂停计时'}</span>
-              </button>
-            )}
+            {!endState && (
+              <>
+                {hasClock && clockRunning && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToggleClockPause();
+                      onClose();
+                    }}
+                    className="col-span-2 min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {clockPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+                    <span>{clockPaused ? '继续计时' : '暂停计时'}</span>
+                  </button>
+                )}
 
-            <button
-              type="button"
-              disabled={!!endState}
-              onClick={() => {
-                onClose();
-                onOfferDraw();
-              }}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
-            >
-              <Handshake className="w-4 h-4 shrink-0" />
-              <span>{opponentMode === 'ai' ? '提和' : '双方议和'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={!!endState}
-              onClick={() => {
-                onClose();
-                onResign();
-              }}
-              className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
-            >
-              <Flag className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
-              <span>认输</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOfferDraw();
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Handshake className="w-4 h-4 shrink-0" />
+                  <span>{opponentMode === 'ai' ? '提和' : '双方议和'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onResign();
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Flag className="w-4 h-4 shrink-0" style={{ color: 'var(--xq-eval-red)' }} />
+                  <span>认输</span>
+                </button>
+              </>
+            )}
 
             {examInProgress ? (
               <button

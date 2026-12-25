@@ -132,6 +132,38 @@ describe('explainBestMove', () => {
     expect(exp?.tags.some((t) => t.includes('车'))).toBe(true);
     expect(exp?.detail).toContain('车五平六');
   });
+
+  it('does not duplicate PV inside detail for positional moves', () => {
+    const fen = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+    const evalMock: EngineEvaluation = {
+      fen,
+      depth: 8,
+      nodes: 15000,
+      timeMs: 60,
+      scoreCp: 25,
+      winRateRed: 52,
+      bestMoveIccs: 'h2e2',
+      bestMoveNotation: '炮二平五',
+      threatMoveIccs: null,
+      threatMoveNotation: null,
+      mateIn: null,
+      pvs: [
+        {
+          rank: 1,
+          scoreCp: 25,
+          winRateRed: 52,
+          movesIccs: ['h2e2', 'h9g7', 'h0g2'],
+          movesNotation: ['炮二平五', '马8进7', '马二进三'],
+        },
+      ],
+    };
+    const exp = explainBestMove({ fen, evaluation: evalMock });
+    expect(exp).not.toBeNull();
+    expect(exp?.kind).toBe('positional');
+    expect(exp?.detail).toBeUndefined();
+    expect(exp?.pvNotation).toEqual(['炮二平五', '马8进7', '马二进三']);
+    expect(exp?.headline).not.toMatch(/^「炮二平五」/);
+  });
 });
 
 describe('pickReviewLandingPly', () => {
