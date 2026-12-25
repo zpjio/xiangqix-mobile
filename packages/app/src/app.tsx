@@ -102,6 +102,45 @@ export default function App({ children }: PropsWithChildren) {
         warmupEngineAsync();
       }, 1800);
     }
+
+    // 微信小程序版本更新守卫：体验版/开发版新包就绪后自动重启生效，避免旧主包与新分包图集资源失配导致必须删包重进
+    if (process.env.TARO_ENV === 'weapp' && typeof Taro.getUpdateManager === 'function') {
+      try {
+        const updateManager = Taro.getUpdateManager();
+        updateManager.onUpdateReady(() => {
+          try {
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const { clearWeappAtlasCache } = require('@/components/board/atlas/loadWeappAtlas') as typeof import('@/components/board/atlas/loadWeappAtlas');
+            clearWeappAtlasCache();
+          } catch {
+            // ignore
+          }
+          let envVersion = 'release';
+          try {
+            envVersion = Taro.getAccountInfoSync?.()?.miniProgram?.envVersion || 'release';
+          } catch {
+            // ignore
+          }
+          if (envVersion === 'trial' || envVersion === 'develop') {
+            updateManager.applyUpdate();
+            return;
+          }
+          Taro.showModal({
+            title: '发现新版本',
+            content: '新版本已准备就绪，重启后即可体验最新棋盘与优化。',
+            confirmText: '立即更新',
+            cancelText: '稍后',
+            success: (res) => {
+              if (res.confirm) {
+                updateManager.applyUpdate();
+              }
+            },
+          });
+        });
+      } catch {
+        // ignore unsupported update manager environments
+      }
+    }
   });
 
   useDidShow(() => {
