@@ -70,6 +70,9 @@ export interface ActiveHintState {
   fen: string;
   evaluation: EngineEvaluation;
   explanation: BestMoveExplanation | null;
+  threatMoveIccs?: string | null;
+  threatMoveNotation?: string | null;
+  threatIsSerious?: boolean;
 }
 
 export interface SandboxBannerState {
@@ -113,7 +116,9 @@ export const BlunderGuardBanner: React.FC<{
           <div className="text-[13px] font-serif-sc font-bold xq-text-primary leading-snug">
             {guard.coachHeadline}
           </div>
-          <p className="text-xs xq-text-secondary leading-relaxed mt-0.5">{guard.reason}</p>
+          <p className="text-xs xq-text-secondary leading-relaxed mt-0.5">
+            {guard.reason}（再点原落点可直接照走）
+          </p>
           {guard.safeSuggestions.length > 0 && (
             <div className="text-xs mt-1 leading-snug">
               <span className="font-semibold" style={{ color: 'var(--xq-accent-jade)' }}>
@@ -148,7 +153,7 @@ export const BlunderGuardBanner: React.FC<{
         onClick={onProceed}
         className="min-h-[44px] px-3 rounded-xl xq-btn-secondary text-xs font-medium cursor-pointer whitespace-nowrap"
       >
-        照走
+        仍要照走
       </button>
       <button
         type="button"
@@ -391,10 +396,13 @@ export const PromotedBanner: React.FC<{
   </div>
 );
 
-export const HintCardBanner: React.FC<{ hint: ActiveHintState; onClose: () => void }> = ({
-  hint,
-  onClose,
-}) => (
+export const HintCardBanner: React.FC<{
+  hint: ActiveHintState;
+  onClose: () => void;
+  onApplyHint?: () => void;
+  showThreatOverlay?: boolean;
+  onToggleThreatOverlay?: () => void;
+}> = ({ hint, onClose, onApplyHint, showThreatOverlay = false, onToggleThreatOverlay }) => (
   <div
     className="xq-board-stage rounded-xl border p-3 xq-elevated flex flex-col gap-1.5"
     style={{
@@ -422,14 +430,26 @@ export const HintCardBanner: React.FC<{ hint: ActiveHintState; onClose: () => vo
         ))}
         <span className="text-xs font-mono-tabular xq-text-muted">D{hint.evaluation.depth}</span>
       </div>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="关闭支招提示"
-        className="p-1 rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer shrink-0"
-      >
-        <X className="w-3.5 h-3.5" />
-      </button>
+      <div className="flex items-center gap-1.5 shrink-0">
+        {hint.evaluation.bestMoveIccs && onApplyHint && (
+          <button
+            type="button"
+            onClick={onApplyHint}
+            className="px-2.5 py-1 rounded-lg text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+            style={{ backgroundColor: 'var(--xq-accent-jade)' }}
+          >
+            照此落子
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="关闭支招提示"
+          className="p-1 rounded-lg xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer shrink-0"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
     </div>
     {hint.explanation && (
       <>
@@ -439,11 +459,37 @@ export const HintCardBanner: React.FC<{ hint: ActiveHintState; onClose: () => vo
         )}
       </>
     )}
-    {hint.explanation && hint.explanation.pvNotation.length >= 2 && (
-      <div className="text-xs font-serif-sc xq-text-muted truncate">
-        后续主变：{hint.explanation.pvNotation.slice(0, 5).join(' → ')}
-      </div>
-    )}
+    <div className="flex items-center justify-between gap-2">
+      {hint.explanation && hint.explanation.pvNotation.length >= 2 ? (
+        <div className="text-xs font-serif-sc xq-text-muted truncate min-w-0">
+          后续主变：{hint.explanation.pvNotation.slice(0, 5).join(' → ')}
+        </div>
+      ) : (
+        <span />
+      )}
+      {hint.threatIsSerious && hint.threatMoveIccs && onToggleThreatOverlay && (
+        <button
+          type="button"
+          onClick={onToggleThreatOverlay}
+          aria-pressed={showThreatOverlay}
+          className="px-2 py-0.5 rounded-md border text-xs font-medium cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+          style={
+            showThreatOverlay
+              ? {
+                  borderColor: 'var(--xq-eval-red)',
+                  color: 'var(--xq-eval-red)',
+                  backgroundColor: 'rgba(181, 61, 51, 0.1)',
+                }
+              : {
+                  borderColor: 'var(--xq-border-subtle)',
+                  color: 'var(--xq-text-secondary)',
+                }
+          }
+        >
+          {showThreatOverlay ? '隐藏对方威胁' : '看对方威胁'}
+        </button>
+      )}
+    </div>
   </div>
 );
 

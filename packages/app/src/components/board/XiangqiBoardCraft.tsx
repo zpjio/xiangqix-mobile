@@ -14,6 +14,7 @@ import {
 import { XiangqiBoard as CraftXiangqiBoard } from '@/xiangqi-kit/components/XiangqiBoard';
 import '@/xiangqi-kit/styles/xiangqi-kit.css';
 import type { XiangqiBoardProps } from './XiangqiBoard.types';
+import { computeBoardArrowGeometry } from './arrowGeometry';
 import {
   boardToCraftPieces,
   flipCoord,
@@ -165,76 +166,116 @@ export const XiangqiBoardCraft: React.FC<XiangqiBoardProps> = React.memo((props)
           {arrows.map((arrow, idx) => {
             const coords = iccsToCoords(arrow.iccs);
             if (!coords) return null;
-            const from = flipCoord(coords.fromRow, coords.fromCol, flipped);
-            const to = flipCoord(coords.toRow, coords.toCol, flipped);
-            const offsetY = getBoardOffsetY(showCoordinates);
-            const x1 = BOARD_OFFSET_X + from.col * BOARD_STEP;
-            const y1 = offsetY + from.row * BOARD_STEP;
-            const x2 = BOARD_OFFSET_X + to.col * BOARD_STEP;
-            const y2 = offsetY + to.row * BOARD_STEP;
-            const angle = Math.atan2(y2 - y1, x2 - x1);
-            const headLen = 18;
-            const lineEndX = x2 - Math.cos(angle) * headLen * 0.55;
-            const lineEndY = y2 - Math.sin(angle) * headLen * 0.55;
-            const tip1X = x2 - headLen * Math.cos(angle - Math.PI / 6);
-            const tip1Y = y2 - headLen * Math.sin(angle - Math.PI / 6);
-            const tip2X = x2 - headLen * Math.cos(angle + Math.PI / 6);
-            const tip2Y = y2 - headLen * Math.sin(angle + Math.PI / 6);
-            const hasTargetPiece = Boolean(board[coords.toRow]?.[coords.toCol]);
-            const pillW = arrow.label
-              ? hasTargetPiece
-                ? Math.max(32, arrow.label.length * 17 + 14)
-                : Math.max(46, arrow.label.length * 19 + 18)
-              : 0;
-            const pillH = hasTargetPiece ? 24 : 26;
-            const badgeCx = hasTargetPiece ? x2 + BOARD_PIECE_DIAMETER * 0.34 : x2;
-            const badgeCy = hasTargetPiece ? y2 - BOARD_PIECE_DIAMETER * 0.34 : y2;
+            const geom = computeBoardArrowGeometry({
+              arrow,
+              flipped,
+              showCoordinates,
+              hasOriginPiece: Boolean(board[coords.fromRow]?.[coords.fromCol]),
+              hasTargetPiece: Boolean(board[coords.toRow]?.[coords.toCol]),
+            });
+            if (!geom) return null;
+            const dashArr = arrow.dashed ? '11 7' : undefined;
             return (
-              <g key={`arrow-${idx}-${arrow.iccs}`} opacity={arrow.dashed ? 0.88 : 0.94}>
+              <g key={`arrow-${idx}-${arrow.iccs}`} opacity={geom.opacity}>
+                {arrow.showOriginRing && (
+                  <>
+                    <circle
+                      cx={geom.ox}
+                      cy={geom.oy}
+                      r={geom.originRingR + 3}
+                      fill="none"
+                      stroke={arrow.color}
+                      strokeWidth={5}
+                      opacity={0.22}
+                    />
+                    <circle
+                      cx={geom.ox}
+                      cy={geom.oy}
+                      r={geom.originRingR}
+                      fill="none"
+                      stroke={arrow.color}
+                      strokeWidth={2.8}
+                      opacity={0.92}
+                    />
+                  </>
+                )}
+                {/* 深色外描边提升明暗盘面对比度 */}
                 <line
-                  x1={x1}
-                  y1={y1}
-                  x2={lineEndX}
-                  y2={lineEndY}
-                  stroke={arrow.color}
-                  strokeWidth={6}
+                  x1={geom.startX}
+                  y1={geom.startY}
+                  x2={geom.lineEndX}
+                  y2={geom.lineEndY}
+                  stroke="#15110E"
+                  strokeOpacity={0.34}
+                  strokeWidth={geom.haloWidth}
                   strokeLinecap="round"
-                  strokeDasharray={arrow.dashed ? '12 8' : undefined}
+                  strokeDasharray={dashArr}
                 />
                 <polygon
-                  points={`${x2},${y2} ${tip1X},${tip1Y} ${tip2X},${tip2Y}`}
+                  points={`${geom.tipX},${geom.tipY} ${geom.tip1X},${geom.tip1Y} ${geom.tip2X},${geom.tip2Y}`}
+                  fill="#15110E"
+                  fillOpacity={0.34}
+                  stroke="#15110E"
+                  strokeOpacity={0.34}
+                  strokeWidth={2.5}
+                  strokeLinejoin="round"
+                />
+                <line
+                  x1={geom.startX}
+                  y1={geom.startY}
+                  x2={geom.lineEndX}
+                  y2={geom.lineEndY}
+                  stroke={arrow.color}
+                  strokeWidth={geom.strokeWidth}
+                  strokeLinecap="round"
+                  strokeDasharray={dashArr}
+                />
+                <polygon
+                  points={`${geom.tipX},${geom.tipY} ${geom.tip1X},${geom.tip1Y} ${geom.tip2X},${geom.tip2Y}`}
                   fill={arrow.color}
                 />
                 <circle
-                  cx={x2}
-                  cy={y2}
-                  r={BOARD_PIECE_DIAMETER * 0.46}
+                  cx={geom.tx}
+                  cy={geom.ty}
+                  r={geom.targetRingR}
+                  fill="none"
+                  stroke="#15110E"
+                  strokeOpacity={0.28}
+                  strokeWidth={5}
+                  strokeDasharray={arrow.dashed ? '7 5' : undefined}
+                />
+                <circle
+                  cx={geom.tx}
+                  cy={geom.ty}
+                  r={geom.targetRingR}
                   fill="none"
                   stroke={arrow.color}
-                  strokeWidth={3}
+                  strokeWidth={2.8}
+                  strokeDasharray={arrow.dashed ? '7 5' : undefined}
                 />
-                {arrow.label && (
+                {geom.badge && (
                   <g>
                     <rect
-                      x={badgeCx - pillW / 2}
-                      y={badgeCy - pillH / 2}
-                      width={pillW}
-                      height={pillH}
-                      rx={pillH / 2}
+                      x={geom.badge.cx - geom.badge.width / 2}
+                      y={geom.badge.cy - geom.badge.height / 2}
+                      width={geom.badge.width}
+                      height={geom.badge.height}
+                      rx={geom.badge.height / 2}
                       fill={arrow.color}
-                      stroke={hasTargetPiece ? '#15110E' : undefined}
-                      strokeWidth={hasTargetPiece ? 2 : undefined}
+                      stroke="#15110E"
+                      strokeOpacity={0.78}
+                      strokeWidth={1.8}
                     />
                     <text
-                      x={badgeCx}
-                      y={badgeCy + 1}
+                      x={geom.badge.cx}
+                      y={geom.badge.cy + 0.5}
                       textAnchor="middle"
                       dominantBaseline="central"
                       fill="#FFFFFF"
-                      fontSize={hasTargetPiece ? 16 : 18}
+                      fontSize={geom.badge.fontSize}
                       fontWeight={700}
                     >
-                      {arrow.label}
+                      {geom.badge.text}
                     </text>
                   </g>
                 )}

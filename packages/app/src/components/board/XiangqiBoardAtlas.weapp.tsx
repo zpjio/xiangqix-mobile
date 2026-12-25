@@ -26,6 +26,7 @@ import type {
   Position,
 } from '@/xiangqi-kit/core';
 import type { BoardArrow, SealStampInfo, XiangqiBoardProps } from './XiangqiBoard.types';
+import { computeBoardArrowGeometry } from './arrowGeometry';
 import {
   boardToCraftPieces,
   flipCoord,
@@ -483,61 +484,99 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
 
     if (snap.arrows.length > 0) {
       const scale = atlasKey.scale;
-      const offsetY = getBoardOffsetY(showCoordinates);
       const isFlipped = Boolean(snap.flipped);
       for (const arrow of snap.arrows) {
         const coords = iccsToCoords(arrow.iccs);
         if (!coords) continue;
         const from = flipCoord(coords.fromRow, coords.fromCol, isFlipped);
         const to = flipCoord(coords.toRow, coords.toCol, isFlipped);
-        const x1 = (BOARD_OFFSET_X + from.col * BOARD_STEP) * scale;
-        const y1 = (offsetY + from.row * BOARD_STEP) * scale;
-        const x2 = (BOARD_OFFSET_X + to.col * BOARD_STEP) * scale;
-        const y2 = (offsetY + to.row * BOARD_STEP) * scale;
-        const angle = Math.atan2(y2 - y1, x2 - x1);
-        const headLen = 18 * scale;
+        const hasOriginPiece = snap.pieces.some((p) => p.row === from.row && p.col === from.col);
+        const hasTargetPiece = snap.pieces.some((p) => p.row === to.row && p.col === to.col);
+        const geom = computeBoardArrowGeometry({
+          arrow,
+          flipped: isFlipped,
+          showCoordinates,
+          hasOriginPiece,
+          hasTargetPiece,
+        });
+        if (!geom) continue;
 
         ctx.save();
-        ctx.strokeStyle = arrow.color;
-        ctx.fillStyle = arrow.color;
-        ctx.lineWidth = 6 * scale;
         ctx.lineCap = 'round';
-        ctx.globalAlpha = arrow.dashed ? 0.78 : 0.92;
-        if (arrow.dashed) {
-          ctx.setLineDash([12 * scale, 8 * scale]);
+        ctx.lineJoin = 'round';
+
+        // Origin highlight ring
+        if (arrow.showOriginRing) {
+          ctx.globalAlpha = geom.opacity * 0.24;
+          ctx.strokeStyle = arrow.color;
+          ctx.lineWidth = 5 * scale;
+          ctx.beginPath();
+          ctx.arc(geom.ox * scale, geom.oy * scale, (geom.originRingR + 3) * scale, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.globalAlpha = geom.opacity * 0.94;
+          ctx.lineWidth = 2.8 * scale;
+          ctx.beginPath();
+          ctx.arc(geom.ox * scale, geom.oy * scale, geom.originRingR * scale, 0, Math.PI * 2);
+          ctx.stroke();
         }
+
+        // Subtle dark outer halo for crisp contrast on light/dark boards
+        ctx.globalAlpha = geom.opacity * 0.34;
+        ctx.strokeStyle = '#15110E';
+        ctx.fillStyle = '#15110E';
+        ctx.lineWidth = geom.haloWidth * scale;
+        ctx.setLineDash(arrow.dashed ? [11 * scale, 7 * scale] : []);
         ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2 - Math.cos(angle) * headLen * 0.55, y2 - Math.sin(angle) * headLen * 0.55);
+        ctx.moveTo(geom.startX * scale, geom.startY * scale);
+        ctx.lineTo(geom.lineEndX * scale, geom.lineEndY * scale);
         ctx.stroke();
 
-        // Arrowhead
+        // Main colored shaft
+        ctx.globalAlpha = geom.opacity;
+        ctx.strokeStyle = arrow.color;
+        ctx.fillStyle = arrow.color;
+        ctx.lineWidth = geom.strokeWidth * scale;
+        ctx.beginPath();
+        ctx.moveTo(geom.startX * scale, geom.startY * scale);
+        ctx.lineTo(geom.lineEndX * scale, geom.lineEndY * scale);
+        ctx.stroke();
+
+        // Arrowhead (halo + fill)
         ctx.setLineDash([]);
         ctx.beginPath();
-        ctx.moveTo(x2, y2);
-        ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
-        ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+        ctx.moveTo(geom.tipX * scale, geom.tipY * scale);
+        ctx.lineTo(geom.tip1X * scale, geom.tip1Y * scale);
+        ctx.lineTo(geom.tip2X * scale, geom.tip2Y * scale);
         ctx.closePath();
+        ctx.lineWidth = 2.5 * scale;
+        ctx.strokeStyle = 'rgba(21, 17, 14, 0.34)';
+        ctx.stroke();
         ctx.fill();
 
         // Destination ring
-        ctx.lineWidth = 3 * scale;
+        ctx.strokeStyle = arrow.color;
+        ctx.lineWidth = 2.8 * scale;
+        if (arrow.dashed) {
+          ctx.setLineDash([7 * scale, 5 * scale]);
+        }
         ctx.beginPath();
-        ctx.arc(x2, y2, BOARD_PIECE_DIAMETER * 0.46 * scale, 0, Math.PI * 2);
+        ctx.arc(geom.tx * scale, geom.ty * scale, geom.targetRingR * scale, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.setLineDash([]);
 
-        // Label badge (e.g. 实着 / 正着)
-        if (arrow.label) {
-          ctx.globalAlpha = 0.96;
-          const fontSize = Math.round(20 * scale);
+        // Clamped label badge
+        if (geom.badge) {
+          const b = geom.badge;
+          ctx.globalAlpha = Math.min(0.96, geom.opacity + 0.06);
+          const fontSize = Math.round(b.fontSize * scale);
           ctx.font = `bold ${fontSize}px sans-serif`;
-          const textW = ctx.measureText(arrow.label).width;
-          const padX = 10 * scale;
-          const boxW = textW + padX * 2;
-          const boxH = 28 * scale;
-          const bx = x2 - boxW / 2;
-          const by = y2 - boxH / 2;
+          const boxW = b.width * scale;
+          const boxH = b.height * scale;
+          const bx = b.cx * scale - boxW / 2;
+          const by = b.cy * scale - boxH / 2;
           const r = boxH / 2;
+          ctx.fillStyle = arrow.color;
           ctx.beginPath();
           ctx.moveTo(bx + r, by);
           ctx.lineTo(bx + boxW - r, by);
@@ -546,11 +585,14 @@ const WeappAtlasCanvas: React.FC<WeappAtlasCanvasProps> = ({
           ctx.arc(bx + r, by + r, r, Math.PI / 2, -Math.PI / 2);
           ctx.closePath();
           ctx.fill();
+          ctx.strokeStyle = 'rgba(21, 17, 14, 0.78)';
+          ctx.lineWidth = 1.8 * scale;
+          ctx.stroke();
 
           ctx.fillStyle = '#FFFFFF';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(arrow.label, x2, y2 + scale);
+          ctx.fillText(b.text, b.cx * scale, b.cy * scale + 0.5 * scale);
         }
         ctx.restore();
       }

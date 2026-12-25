@@ -120,44 +120,13 @@ export function evaluateSmartMoveRisk(
     }
   }
 
-  // 若直接动将/帅，且落点会立即遭到敌方照将并只剩 <= 1 步应着，给出险招提示
-  if (piece.type === 'general') {
-    for (const em of enemyAllMoves) {
-      const { nextBoard: afterEnemyCheck } = applyMoveOnBoard(
-        nextBoard,
-        em.fromRow,
-        em.fromCol,
-        em.toRow,
-        em.toCol
-      );
-      if (!isCampInCheck(afterEnemyCheck, turn)) continue;
-      const myReplies = getAllLegalMoves(afterEnemyCheck, turn);
-      if (myReplies.length <= 1) {
-        const killerPiece = nextBoard[em.fromRow]?.[em.fromCol];
-        const killerLabel = killerPiece ? PIECE_DISPLAY_NAME[killerPiece.type] : '敌子';
-        const killerNotation = formatChineseMove(
-          nextBoard,
-          em.fromRow,
-          em.fromCol,
-          em.toRow,
-          em.toCol
-        );
-        return {
-          riskKind: 'king-danger',
-          headline: '将帅险招：出宫恐遭紧逼',
-          reason: `走「${moveNotation}」后，对手${killerLabel}「${killerNotation}」照将仅余唯一应手，极易陷入被动。`,
-          pieceLabel: PIECE_DISPLAY_NAME[piece.type],
-          moveNotation,
-          threatArrowIccs: coordsToIccs(em.fromRow, em.fromCol, em.toRow, em.toCol),
-          intendedArrowIccs,
-          safeSuggestions: pickSafeAlternatives(),
-        };
-      }
-    }
-  }
-
-  // 2) 大子白送检测（车、马、炮）
-  if (piece.type === 'rook' || piece.type === 'horse' || piece.type === 'cannon') {
+  // 2) 大子白送检测（车、马、炮）：
+  // 本手直接将军（弃子攻杀 / 将军抽子）不打断；正常兑子交换不误报
+  const deliversCheck = isCampInCheck(nextBoard, enemy);
+  if (
+    !deliversCheck &&
+    (piece.type === 'rook' || piece.type === 'horse' || piece.type === 'cannon')
+  ) {
     const pseudoAttackers = getAttackersOnSquare(nextBoard, toRow, toCol, enemy);
     // 过滤出真正合法可吃子的敌方攻击者（排除被牵制不能动的伪攻击）
     const legalAttackers = pseudoAttackers.filter((a) =>
@@ -173,7 +142,11 @@ export function evaluateSmartMoveRisk(
       const netLoss =
         defenders.length === 0 ? myVal - capVal : myVal - primaryAttacker.value - capVal;
 
-      if (netLoss >= 350) {
+      // 仅对明显白送/严重亏损拦截：
+      // - 有吃子（兑子）或有根子保护时提高阈值至 450（避免马炮吃兵/士象、正常兑子误报）
+      // - 无根白送非吃子（如把车/马/炮直接送到敌方嘴边）阈值 400
+      const lossThreshold = captured || defenders.length > 0 ? 450 : 400;
+      if (netLoss >= lossThreshold) {
         const myName = PIECE_DISPLAY_NAME[piece.type];
         const attackerName = PIECE_DISPLAY_NAME[primaryAttacker.piece.type];
         const isSharp = coachPersona === 'sharp';

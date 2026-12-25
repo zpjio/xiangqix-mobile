@@ -185,7 +185,22 @@ export function usePlayHint({
       if (analysisEnabled) {
         onSetEvaluation(res);
       }
-      setActiveHint({ fen: targetFen, evaluation: res, explanation });
+      const threatIsSerious = Boolean(
+        nullMoveThreat?.bestMoveIccs &&
+          (nullMoveThreat.mateIn != null ||
+            (currentTurn === 'red'
+              ? res.scoreCp - nullMoveThreat.scoreCp >= 180
+              : nullMoveThreat.scoreCp - res.scoreCp >= 180))
+      );
+
+      setActiveHint({
+        fen: targetFen,
+        evaluation: res,
+        explanation,
+        threatMoveIccs: nullMoveThreat?.bestMoveIccs ?? null,
+        threatMoveNotation: nullMoveThreat?.bestMoveNotation ?? null,
+        threatIsSerious,
+      });
       if (preCheck.willSpendPoints && preCheck.cost > 0) {
         showToast(
           res.bestMoveNotation

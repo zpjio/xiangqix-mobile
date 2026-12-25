@@ -5,6 +5,12 @@ export interface BoardArrow {
   color: string;
   label?: string;
   dashed?: boolean;
+  /** 是否在起手棋子外圈叠加柔光定位环 */
+  showOriginRing?: boolean;
+  /** 视觉权重：主推 primary 更醒目，备选 secondary 偏细更克制 */
+  weight?: 'primary' | 'secondary';
+  /** 玩家改选其他棋子时降低支招箭头存在感 */
+  dimmed?: boolean;
 }
 
 export interface BoardMoveEffect {

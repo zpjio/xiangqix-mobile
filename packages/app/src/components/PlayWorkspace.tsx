@@ -524,6 +524,8 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     },
   });
 
+  const [showHintThreat, setShowHintThreat] = useState(false);
+
   const {
     activeHint,
     setActiveHint,
@@ -547,7 +549,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     onConsumeFeature,
     onSetIsEvaluating: setIsEvaluating,
     onSetEvaluation: setEvaluation,
-    onFenChange: () => setPendingBlunderGuard(null),
+    onFenChange: () => {
+      setPendingBlunderGuard(null);
+      setShowHintThreat(false);
+    },
     showToast,
   });
 
@@ -1540,6 +1545,20 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             }
           }
           setPendingTapTarget(null);
+          const isConfirmingSameBlunder =
+            pendingBlunderGuard !== null &&
+            pendingBlunderGuard.fromRow === selectedSquare.row &&
+            pendingBlunderGuard.fromCol === selectedSquare.col &&
+            pendingBlunderGuard.toRow === row &&
+            pendingBlunderGuard.toCol === col;
+          if (isConfirmingSameBlunder) {
+            setPendingBlunderGuard(null);
+            commitMove(selectedSquare.row, selectedSquare.col, row, col);
+            return;
+          }
+          if (pendingBlunderGuard) {
+            setPendingBlunderGuard(null);
+          }
           if (tryInterceptBlunder(selectedSquare.row, selectedSquare.col, row, col)) {
             return;
           }
@@ -1551,6 +1570,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       if (clickedPiece && clickedPiece.camp === currentPosition.turn) {
         setSelectedSquare({ row, col });
         setPendingTapTarget(null);
+        setPendingBlunderGuard(null);
         setBlockedHint(null);
       } else if (selectedSquare) {
         if (radarEnabled) {
@@ -1590,6 +1610,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       prefs.soundEnabled,
       prefs.hapticsEnabled,
       pendingTapTarget,
+      pendingBlunderGuard,
       tryInterceptBlunder,
       commitMove,
       showToast,
@@ -1605,6 +1626,20 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       if ((endState && !isExploringVariation) || isBotThinking) return;
       if (!isExploringVariation && opponentMode === 'ai' && currentPosition.turn !== humanCamp) return;
       setPendingTapTarget(null);
+      const isConfirmingSameBlunder =
+        pendingBlunderGuard !== null &&
+        pendingBlunderGuard.fromRow === fromRow &&
+        pendingBlunderGuard.fromCol === fromCol &&
+        pendingBlunderGuard.toRow === toRow &&
+        pendingBlunderGuard.toCol === toCol;
+      if (isConfirmingSameBlunder) {
+        setPendingBlunderGuard(null);
+        commitMove(fromRow, fromCol, toRow, toCol);
+        return;
+      }
+      if (pendingBlunderGuard) {
+        setPendingBlunderGuard(null);
+      }
       if (tryInterceptBlunder(fromRow, fromCol, toRow, toCol)) {
         setSelectedSquare({ row: fromRow, col: fromCol });
         return;
@@ -1620,6 +1655,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       opponentMode,
       currentPosition.turn,
       humanCamp,
+      pendingBlunderGuard,
       tryInterceptBlunder,
       commitMove,
     ]
@@ -2196,19 +2232,50 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       return [];
     }
     if (activeHint && activeHint.fen === currentPosition.fen && activeHint.evaluation.bestMoveIccs) {
+      const bestIccs = activeHint.evaluation.bestMoveIccs;
+      const bestCoords = iccsToCoords(bestIccs);
+      const isDimmed = Boolean(
+        selectedSquare &&
+          bestCoords &&
+          (selectedSquare.row !== bestCoords.fromRow || selectedSquare.col !== bestCoords.fromCol)
+      );
+      const pv1 = activeHint.evaluation.pvs[0];
+      const pv2 = activeHint.evaluation.pvs[1];
+      const pv2Move = pv2?.movesIccs[0];
+      const showPv2 = Boolean(
+        pv2Move &&
+          pv2Move !== bestIccs &&
+          activeHint.evaluation.mateIn == null &&
+          pv1 &&
+          Math.abs(pv1.scoreCp - pv2.scoreCp) <= 40
+      );
       const hintArrows: BoardArrow[] = [
         {
-          iccs: activeHint.evaluation.bestMoveIccs,
+          iccs: bestIccs,
           color: '#2A7053',
-          label: activeHint.evaluation.bestMoveNotation || '支招',
+          showOriginRing: true,
+          weight: 'primary',
+          dimmed: isDimmed,
+          label: showPv2 ? '1' : undefined,
         },
       ];
-      if (activeHint.evaluation.pvs[1]?.movesIccs[0] && activeHint.evaluation.pvs[1].movesIccs[0] !== activeHint.evaluation.bestMoveIccs) {
+      if (showPv2 && pv2Move) {
         hintArrows.push({
-          iccs: activeHint.evaluation.pvs[1].movesIccs[0],
+          iccs: pv2Move,
           color: '#3B6896',
           dashed: true,
-          label: '备选',
+          weight: 'secondary',
+          dimmed: isDimmed,
+          label: '2',
+        });
+      }
+      if (showHintThreat && activeHint.threatMoveIccs) {
+        hintArrows.push({
+          iccs: activeHint.threatMoveIccs,
+          color: '#B53D33',
+          dashed: true,
+          weight: 'secondary',
+          label: '威胁',
         });
       }
       return hintArrows;
@@ -2219,13 +2286,16 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       arr.push({
         iccs: evaluation.bestMoveIccs,
         color: '#2A7053',
-        label: evaluation.bestMoveNotation || undefined,
+        showOriginRing: true,
+        weight: 'primary',
       });
     }
     if (evaluation.pvs[1]?.movesIccs[0]) {
       arr.push({
         iccs: evaluation.pvs[1].movesIccs[0],
         color: '#3B6896',
+        dashed: true,
+        weight: 'secondary',
       });
     }
     if (prefs.showThreatArrow && evaluation.threatMoveIccs) {
@@ -2233,10 +2303,11 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         iccs: evaluation.threatMoveIccs,
         color: '#A3332C',
         dashed: true,
+        weight: 'secondary',
       });
     }
     return arr;
-  }, [pendingBlunderGuard, guidedActive, currentGuidedNode, guidedReplay?.status, analysisEnabled, prefs.showThreatArrow, evaluation, endState, isExploringVariation]);
+  }, [pendingBlunderGuard, guidedActive, currentGuidedNode, guidedReplay?.status, activeHint, currentPosition.fen, selectedSquare, showHintThreat, analysisEnabled, prefs.showThreatArrow, evaluation, endState, isExploringVariation]);
 
   const handlePlayPvMove = (iccs: string) => {
     if ((endState && !isExploringVariation) || isBotThinking) return;
@@ -2762,7 +2833,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 radarUnsafeTargets={tacticalOverlay?.unsafeDropTargets}
                 radarCaptureTargets={tacticalOverlay?.captureTargets}
                 blockedHintSquare={memoizedBlockedHintSquare}
-                pendingConfirmTarget={pendingTapTarget}
+                pendingConfirmTarget={pendingTapTarget || (pendingBlunderGuard ? { row: pendingBlunderGuard.toRow, col: pendingBlunderGuard.toCol } : null)}
                 sealStamp={sealStamp}
                 onDismissSeal={handleDismissSeal}
                 canDragPiece={canDragPiece}
@@ -2938,7 +3009,24 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               priority: PLAY_BANNER_PRIORITY.HINT_CARD,
               active: Boolean(activeHint && activeHint.fen === currentPosition.fen && !endState),
               node: activeHint && activeHint.fen === currentPosition.fen && !endState && (
-                <HintCardBanner hint={activeHint} onClose={() => setActiveHint(null)} />
+                <HintCardBanner
+                  hint={activeHint}
+                  onClose={() => {
+                    setShowHintThreat(false);
+                    setActiveHint(null);
+                  }}
+                  onApplyHint={() => {
+                    const iccs = activeHint.evaluation.bestMoveIccs;
+                    const coords = iccs ? iccsToCoords(iccs) : null;
+                    if (!coords) return;
+                    setShowHintThreat(false);
+                    setActiveHint(null);
+                    setSelectedSquare(null);
+                    commitMove(coords.fromRow, coords.fromCol, coords.toRow, coords.toCol);
+                  }}
+                  showThreatOverlay={showHintThreat}
+                  onToggleThreatOverlay={() => setShowHintThreat((v) => !v)}
+                />
               ),
             },
             {
