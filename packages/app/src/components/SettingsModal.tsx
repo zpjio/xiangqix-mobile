@@ -465,6 +465,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           type="button"
                           onClick={() => {
                             triggerHapticFeedback('select', prefs.hapticsEnabled);
+                            stopSpeech();
+                            unlockAudioContext();
                             setVoiceMode(opt.id);
                             setVoiceAnnounceMode(opt.id);
                           }}

@@ -492,7 +492,10 @@ const H5_VOICE_CLIP_URLS: Record<'jiangjun' | 'juesha' | 'chizi', string> = {
 };
 const h5VoiceAudioCache = new Map<'jiangjun' | 'juesha' | 'chizi', HTMLAudioElement>();
 
-function playH5BundledVoiceClip(key: 'jiangjun' | 'juesha' | 'chizi'): boolean {
+function playH5BundledVoiceClip(
+  key: 'jiangjun' | 'juesha' | 'chizi',
+  onPlayFailed?: () => void
+): boolean {
   if (process.env.TARO_ENV === 'weapp' || typeof Audio === 'undefined') return false;
   try {
     let el = h5VoiceAudioCache.get(key);
@@ -504,7 +507,9 @@ function playH5BundledVoiceClip(key: 'jiangjun' | 'juesha' | 'chizi'): boolean {
     el.currentTime = 0;
     const playPromise = el.play();
     if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {});
+      playPromise.catch(() => {
+        onPlayFailed?.();
+      });
     }
     return true;
   } catch {
@@ -723,20 +728,7 @@ export function speakXiangqiMove(
     pendingVoiceTimer = null;
     pendingVoicePriority = 1;
 
-    // 1. 绝杀 / 将军 / 事件模式吃子优先尝试离线精品短音频（零延迟、音色统一）
-    if (options.isMate || options.isCheck || (options.isCapture && mode !== 'full')) {
-      const clipKey: 'jiangjun' | 'juesha' | 'chizi' = options.isMate
-        ? 'juesha'
-        : options.isCheck
-        ? 'jiangjun'
-        : 'chizi';
-      if (playH5BundledVoiceClip(clipKey)) {
-        markExternalSpeechBusy(clipKey === 'chizi' ? 520 : 920);
-        return;
-      }
-    }
-
-    // 2. 组装口语化文本（修正多音字「車 -> 居」）
+    // 1. 组装口语化文本（修正多音字「車 -> 居」），供原生/Web TTS 播报或离线短音频播放失败时无缝回退
     const spokenNotation = normalizeXiangqiSpokenNotation(notation);
     let spoken = '';
     if (options.isMate) {
@@ -748,26 +740,49 @@ export function speakXiangqiMove(
     } else if (mode === 'full' && spokenNotation) {
       spoken = spokenNotation;
     }
-    if (!spoken) {
-      notifySpeechIdleIfReady();
-      return;
+
+    const dispatchTtsFallback = () => {
+      if (!spoken) {
+        notifySpeechIdleIfReady();
+        return;
+      }
+      if (speakViaNativeBridge(spoken, shouldInterrupt)) {
+        markExternalSpeechBusy(Math.min(2000, Math.max(700, spoken.length * 260 + 280)));
+        return;
+      }
+      const queued = enqueueSpeech(spoken, {
+        rate: priority >= 3 ? 1.08 : 1.04,
+        pitch: priority >= 3 ? 1.02 : 1.0,
+        volume: 0.95,
+        interrupt: shouldInterrupt,
+      });
+      if (!queued) {
+        notifySpeechIdleIfReady();
+      }
+    };
+
+    // 2. 绝杀 / 将军 / 事件模式吃子优先尝试离线精品短音频（零延迟、音色统一）；若 WebKit 策略或音频中断拒绝播放则自动回退 TTS
+    if (options.isMate || options.isCheck || (options.isCapture && mode !== 'full')) {
+      const clipKey: 'jiangjun' | 'juesha' | 'chizi' = options.isMate
+        ? 'juesha'
+        : options.isCheck
+        ? 'jiangjun'
+        : 'chizi';
+      let fellBack = false;
+      const onClipFail = () => {
+        if (fellBack) return;
+        fellBack = true;
+        clearExternalSpeechBusy();
+        dispatchTtsFallback();
+      };
+      if (playH5BundledVoiceClip(clipKey, onClipFail)) {
+        markExternalSpeechBusy(clipKey === 'chizi' ? 520 : 920);
+        return;
+      }
     }
 
-    // 3. 优先原生 TTS 桥接（Android TextToSpeech / iOS AVSpeechSynthesizer），否则回退 Web speechSynthesis
-    if (speakViaNativeBridge(spoken, shouldInterrupt)) {
-      markExternalSpeechBusy(Math.min(2000, Math.max(700, spoken.length * 260 + 280)));
-      return;
-    }
-
-    const queued = enqueueSpeech(spoken, {
-      rate: priority >= 3 ? 1.08 : 1.04,
-      pitch: priority >= 3 ? 1.02 : 1.0,
-      volume: 0.95,
-      interrupt: shouldInterrupt,
-    });
-    if (!queued) {
-      notifySpeechIdleIfReady();
-    }
+    // 3. 优先原生 TTS 桥接（Android TextToSpeech / 鸿蒙 / iOS AVSpeechSynthesizer），否则回退 Web speechSynthesis
+    dispatchTtsFallback();
   };
 
   if (typeof setTimeout === 'undefined' || voiceDelayMs <= 0) {
