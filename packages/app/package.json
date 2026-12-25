@@ -1,6 +1,6 @@
 {
   "name": "@xiangqix/app",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "象棋X (XiangqiX) 移动端跨端客户端 — Taro 4 (微信小程序 + H5/PWA)",
   "scripts": {

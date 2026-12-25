@@ -15,7 +15,7 @@ def releaseKeyPassword = System.getenv('ANDROID_KEY_PASSWORD') ?: keystoreProper
 def hasReleaseSigning = releaseStoreFile != null && !releaseStoreFile.trim().isEmpty()
 
 def resolvedVersionCode = (System.getenv('ANDROID_VERSION_CODE') ?: '1').toInteger()
-def resolvedVersionName = System.getenv('ANDROID_VERSION_NAME') ?: '1.0.0'
+def resolvedVersionName = System.getenv('ANDROID_VERSION_NAME') ?: '1.0.1'
 
 android {
     namespace = "com.xiangqix.app"
