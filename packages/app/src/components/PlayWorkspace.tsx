@@ -2206,7 +2206,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           iccs: pendingBlunderGuard.intendedArrowIccs,
           color: '#C4862A',
           dashed: true,
-          label: '待确认',
+          weight: 'secondary',
         });
       }
       if (pendingBlunderGuard.threatArrowIccs) {
@@ -2833,7 +2833,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 radarUnsafeTargets={tacticalOverlay?.unsafeDropTargets}
                 radarCaptureTargets={tacticalOverlay?.captureTargets}
                 blockedHintSquare={memoizedBlockedHintSquare}
-                pendingConfirmTarget={pendingTapTarget || (pendingBlunderGuard ? { row: pendingBlunderGuard.toRow, col: pendingBlunderGuard.toCol } : null)}
+                pendingConfirmTarget={pendingTapTarget}
                 sealStamp={sealStamp}
                 onDismissSeal={handleDismissSeal}
                 canDragPiece={canDragPiece}

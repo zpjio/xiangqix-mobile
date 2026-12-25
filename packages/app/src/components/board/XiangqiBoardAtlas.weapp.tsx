@@ -166,6 +166,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
               top: pct.top,
               width: `${pieceWidthPct * 0.85}%`,
               aspectRatio: '1',
+              transform: 'translate(-50%, -50%)',
               borderColor: t.severity === 'high' ? 'rgba(200,55,45,0.85)' : 'rgba(232,197,90,0.75)',
             }}
           />
@@ -178,7 +179,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
           return (
             <View
               className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#3E6B52]"
-              style={{ left: pct.left, top: pct.top, width: `${pieceWidthPct}%`, aspectRatio: '1' }}
+              style={{ left: pct.left, top: pct.top, width: `${pieceWidthPct}%`, aspectRatio: '1', transform: 'translate(-50%, -50%)' }}
             />
           );
         })()}
@@ -189,7 +190,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
           return (
             <View
               className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#E8C55A]"
-              style={{ left: pct.left, top: pct.top, width: `${pieceWidthPct}%`, aspectRatio: '1' }}
+              style={{ left: pct.left, top: pct.top, width: `${pieceWidthPct}%`, aspectRatio: '1', transform: 'translate(-50%, -50%)' }}
             />
           );
         })()}
@@ -203,7 +204,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
             <View
               key={`foul-${key}`}
               className="absolute -translate-x-1/2 -translate-y-1/2"
-              style={{ left: pct.left, top: pct.top }}
+              style={{ left: pct.left, top: pct.top, transform: 'translate(-50%, -50%)' }}
             >
               <Text className="text-xs font-bold text-[var(--xq-foul-text)]">
                 {info.level === 'loss' ? '禁' : '危'}
@@ -221,7 +222,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
             <View
               key={`unsafe-${key}`}
               className="absolute -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-[#C8372D]/70"
-              style={{ left: pct.left, top: pct.top }}
+              style={{ left: pct.left, top: pct.top, transform: 'translate(-50%, -50%)' }}
             />
           );
         })}
@@ -243,7 +244,7 @@ export const XiangqiBoardAtlas: React.FC<XiangqiBoardProps> = React.memo((props)
             <View
               key={`cap-${key}`}
               className="absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border border-[#F4EFE6]"
-              style={{ left: pct.left, top: pct.top, backgroundColor: color }}
+              style={{ left: pct.left, top: pct.top, backgroundColor: color, transform: 'translate(-50%, -50%)' }}
             />
           );
         })}
