@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Eye, RotateCcw, Sparkles, Swords } from 'lucide-react';
+import { Eye, RotateCcw, Sparkles, Swords } from 'lucide-react';
 import { Camp, getFeatureQuotaInfo } from '@xiangqix/core';
 import { engineClient } from '@/adapters/engineClient';
 import { openPointsInsufficientPrompt } from '@/store/appStore';
@@ -14,7 +14,12 @@ import {
   parseFen,
   serializeFen,
 } from '@xiangqix/core';
-import { playInvalidTapSound, playWoodClackSound, triggerHapticFeedback } from '@/adapters/soundEffects';
+import {
+  playGuidedSuccessSound,
+  playInvalidTapSound,
+  playWoodClackSound,
+  triggerHapticFeedback,
+} from '@/adapters/soundEffects';
 import { BoardArrow, XiangqiBoard } from '@/components/board/XiangqiBoard';
 import { MicroPracticeHeader } from './microPractice/MicroPracticeHeader';
 import { MicroPracticeReceiptView } from './microPractice/MicroPracticeReceiptView';
@@ -40,6 +45,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
   hasNextTask,
   nextTaskLabel,
   sessionProgress,
+  onSendToAnalysis,
 }) => {
   const isMistakeTask = task.sourceKind === 'mistake';
   const initialParsed = useMemo(() => parseFen(task.fen), [task.fen]);
@@ -346,6 +352,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
 
         const status = directWinStatus;
         if (status && status.winner === task.camp) {
+          playGuidedSuccessSound(prefs.soundEnabled);
           setStatusMessage(`正着「${notation}」一击绝杀！`);
           void finishWithReceipt(nextBoard, nextTurn, targetRounds, true);
           return;
@@ -394,17 +401,20 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
         }
 
         if (targetRounds <= 0) {
+          playGuidedSuccessSound(prefs.soundEnabled);
           void finishWithReceipt(nextBoard, nextTurn, 0, false);
           return;
         }
         if (isMistakeTask) {
           // 走出正着即巩固成立：立即记录间隔复习（reviewBox +1），
           // 微实战降级为「可选加练」，只作为优势转化的质量信号。
+          playGuidedSuccessSound(prefs.soundEnabled);
           setSparringOutcome('pending');
           setStatusMessage(`正着「${notation}」命中！本轮巩固已记录，可选加练 ${targetRounds} 回合稳守。`);
           void finishWithReceipt(nextBoard, nextTurn, 0, false);
           return;
         }
+        playGuidedSuccessSound(prefs.soundEnabled);
         setStage('sparring');
         setSparringRound(0);
         setStatusMessage(`找到正着「${notation}」！进入 ${targetRounds} 回合微实战：稳守胜势。`);
@@ -510,6 +520,12 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
     return list;
   }, [showHintArrow, solutionCursor, stage, task.badMoveIccs, task.solutionIccs, wrongMoveIccs]);
 
+  const handleIllegalDrop = useCallback(() => {
+    if (stage === 'receipt' || aiThinking) return;
+    playInvalidTapSound(prefs.soundEnabled);
+    triggerHapticFeedback('invalid', prefs.hapticsEnabled);
+  }, [aiThinking, prefs.hapticsEnabled, prefs.soundEnabled, stage]);
+
   const flipped = task.camp === 'black';
 
   return (
@@ -552,21 +568,21 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
               legalMoves.filter((m) => m.fromRow === r && m.fromCol === c).map((m) => ({ toRow: m.toRow, toCol: m.toCol }))
             }
             onDropMove={executeHumanMove}
+            onIllegalDrop={handleIllegalDrop}
             onSquareClick={handleSquareClick}
           />
         </div>
         </div>
 
-        {/* 棋盘下极简讲解条（按答错/回执切换语义色框，与棋盘同宽对齐） */}
+        {/* 棋盘下极简讲解条（仅答题/对练态展示；结算态隐藏避免与下方成长回执卡重复叠加挤出小屏） */}
+        {stage !== 'receipt' && (
         <div className="xq-chrome-drill w-full">
         <div
           className="xq-board-stage mx-auto rounded-xl border xq-elevated px-3.5 py-2.5 text-[12.5px] leading-relaxed transition-colors"
           style={{
             borderColor:
-              (stage === 'solve' && Boolean(wrongMoveIccs)) || (stage === 'receipt' && lostByCheckmate && !isMistakeTask)
+              stage === 'solve' && Boolean(wrongMoveIccs)
                 ? 'var(--xq-accent-crimson)'
-                : stage === 'receipt'
-                ? 'var(--xq-accent-jade)'
                 : 'var(--xq-border-subtle)',
           }}
         >
@@ -574,22 +590,16 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
             <span className="font-semibold xq-text-primary inline-flex items-center gap-1.5">
               {stage === 'sparring' ? (
                 <Swords className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-gold)' }} />
-              ) : stage === 'receipt' ? (
-                <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-jade)' }} />
               ) : (
                 <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--xq-accent-crimson)' }} />
               )}
               {stage === 'solve'
                 ? '破招指引'
-                : stage === 'sparring'
-                ? aiThinking
-                  ? '引擎思考应对中…'
-                  : bonusSparring
-                    ? `可选加练（第 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds} 回合）`
-                    : `微实战巩固（第 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds} 回合）`
-                : isMistakeTask && sparringOutcome === 'pending'
-                ? '本轮巩固已记录'
-                : '本次巩固完成'}
+                : aiThinking
+                ? '引擎思考应对中…'
+                : bonusSparring
+                ? `可选加练（第 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds} 回合）`
+                : `实战稳守（第 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds} 回合）`}
             </span>
             {typeof task.lossCp === 'number' && task.lossCp > 0 && stage === 'solve' && (
               <span
@@ -618,6 +628,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
           )}
         </div>
         </div>
+        )}
 
         {/* 底部拇指操作栏（移除与左上返回重复的「稍后再练」，聚焦双键主次） */}
         {stage !== 'receipt' ? (
@@ -731,6 +742,7 @@ export const MicroPracticeRunner: React.FC<MicroPracticeRunnerProps> = ({
             resetRunner={resetRunner}
             onNextTask={onNextTask}
             onExit={onExit}
+            onSendToAnalysis={onSendToAnalysis}
           />
           </div>
           </div>

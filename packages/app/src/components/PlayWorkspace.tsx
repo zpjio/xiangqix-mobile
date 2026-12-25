@@ -32,9 +32,7 @@ import {
 } from 'lucide-react';
 import { updateStyleProfileFromGame } from '@xiangqix/core/data/chessMbti';
 import { identifyOpeningName } from '@xiangqix/core/data/openingBook';
-import { ALL_BUILTIN_REPERTOIRE_TREES } from '@xiangqix/core/data/proRepertoires';
 import { AI_PROFILE_MAP, getRankForElo } from '@xiangqix/core/data/rankSystem';
-import { detectOpeningDeviation } from '@xiangqix/core';
 import {
   clearActiveMatchDraft,
 } from '@xiangqix/core';
@@ -62,7 +60,6 @@ import {
   UserPreferences,
 } from '@xiangqix/core';
 import { engineClient, extractMistakeCandidates } from '@/adapters/engineClient';
-import { detectGameHighlights } from '@xiangqix/core';
 import {
 
   QuotaFeatureId,
@@ -102,12 +99,9 @@ import {
 import {
   analyzeBoardTactics,
   BlockedSquareFeedback,
-  CoachCommentary,
   diagnoseBlockedMove,
   evaluateSmartMoveRisk,
-  generateCoachComment,
 } from '@xiangqix/core';
-import { CapturedPiecesBar } from './CapturedPiecesBar';
 import { PlaySeatBar } from './play/PlaySeatBar';
 import { PlaySetupSheetModal } from './play/PlaySetupSheetModal';
 import { PlayMoveList } from './play/PlayMoveList';
@@ -273,26 +267,15 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     engineClient.warmup();
   }, []);
 
-  // 危险雷达、白话教练、护航防白送拦截与棋风 MBTI 状态
-  const [coachComment, setCoachComment] = useState<CoachCommentary | null>(null);
+  // 危险雷达、护航防白送拦截与棋风 MBTI 状态
   const [blockedHint, setBlockedHint] = useState<BlockedSquareFeedback | null>(null);
   const [escortMode, setEscortMode] = useState(false);
-  const [guardSavesCount, setGuardSavesCount] = useState(0);
   const [guardMutedForGame, setGuardMutedForGame] = useState(false);
   const [pendingBlunderGuard, setPendingBlunderGuard] = useState<PendingBlunderGuard | null>(null);
+  const [guestBannerDismissed, setGuestBannerDismissed] = useState(false);
   const turnStartTimeRef = useRef<number>(Date.now());
   const humanThinkMsRef = useRef<number[]>([]);
   const styleRecordedRef = useRef<boolean>(false);
-  const evalScoreByPlyRef = useRef<Map<number, number>>(new Map());
-  const lastHumanMoveForEvalRef = useRef<{
-    ply: number;
-    fen: string;
-    boardBefore: BoardMatrix;
-    boardAfter: BoardMatrix;
-    move: MoveRecord;
-    immediateTag?: string;
-    isMate: boolean;
-  } | null>(null);
 
   useEffect(() => {
     if (isActive) {
@@ -325,19 +308,8 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [isExportingReport, setIsExportingReport] = useState(false);
 
-  // P0-A 带教复盘（错招原局重走）与 P1-B AI 拟人短语气泡
+  // P0-A 带教复盘（错招原局重走）
   const [guidedReplay, setGuidedReplay] = useState<GuidedReplayState | null>(null);
-  const [aiBanterText, setAiBanterText] = useState<string | null>(null);
-  const lastBanterPlyRef = useRef<number>(-10);
-  const banterTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (banterTimerRef.current !== null) {
-        window.clearTimeout(banterTimerRef.current);
-      }
-    };
-  }, []);
 
   // 移动端抽屉与防误触确认弹窗
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
@@ -639,13 +611,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     playMatchRewardedRef.current = !!extEnd;
     recentArchivedRef.current = !!extEnd;
     humanThinkMsRef.current = [];
-    evalScoreByPlyRef.current.clear();
-    lastHumanMoveForEvalRef.current = null;
     turnStartTimeRef.current = Date.now();
     const nextRatedExam = !!externalLoad.isRatedExam || !!externalLoad.isPromotionTrial;
     setBlockedHint(null);
     setPendingBlunderGuard(null);
-    setGuardSavesCount(0);
     setGuardMutedForGame(nextRatedExam);
     setEscortMode(!!externalLoad.escortMode && !nextRatedExam);
     setIsRatedExam(nextRatedExam);
@@ -657,12 +626,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setActivePly(builtMoves.length);
     setSandboxBranch(null);
     setGuidedReplay(null);
-    if (banterTimerRef.current !== null) {
-      window.clearTimeout(banterTimerRef.current);
-      banterTimerRef.current = null;
-    }
-    setAiBanterText(null);
-    lastBanterPlyRef.current = -10;
     setSelectedSquare(null);
     setPendingTapTarget(null);
     setMoveEffect(null);
@@ -686,7 +649,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setClockRunning(false);
     setClockPaused(false);
     setIsBotThinking(false);
-    setCoachComment(null);
 
     if (externalLoad.opponentMode) {
       setOpponentMode(externalLoad.opponentMode);
@@ -757,8 +719,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     playMatchRewardedRef.current = !!restoredEnd;
     recentArchivedRef.current = !!restoredEnd;
     humanThinkMsRef.current = [];
-    evalScoreByPlyRef.current.clear();
-    lastHumanMoveForEvalRef.current = null;
     turnStartTimeRef.current = Date.now();
     setOpponentMode(resumeDraft.opponentMode);
     setHumanCamp(resumeDraft.humanCamp);
@@ -828,13 +788,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       playMatchRewardedRef.current = false;
       recentArchivedRef.current = false;
       humanThinkMsRef.current = [];
-      evalScoreByPlyRef.current.clear();
-      lastHumanMoveForEvalRef.current = null;
       turnStartTimeRef.current = Date.now();
-      setCoachComment(null);
       setBlockedHint(null);
       setPendingBlunderGuard(null);
-      setGuardSavesCount(0);
       setGuardMutedForGame(false);
       setEscortMode(nextMode === 'ai' && nextEscortMode);
       setBaseFen(nextFen);
@@ -842,12 +798,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       setActivePly(0);
       setSandboxBranch(null);
       setGuidedReplay(null);
-      if (banterTimerRef.current !== null) {
-        window.clearTimeout(banterTimerRef.current);
-        banterTimerRef.current = null;
-      }
-      setAiBanterText(null);
-      lastBanterPlyRef.current = -10;
       setSelectedSquare(null);
       setPendingTapTarget(null);
       setMoveEffect(null);
@@ -1137,7 +1087,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         prefs.hapticsEnabled
       );
 
-      // 记录人类思考耗时与触发本地双语态教练点评
+      // 记录人类思考耗时（用于棋风画像统计）
       if (!enteringSandbox) {
         const isHumanTurnMove = opponentMode !== 'ai' || moving.camp === humanCamp;
         if (isHumanTurnMove) {
@@ -1145,32 +1095,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           humanThinkMsRef.current.push(thinkMs);
         }
         turnStartTimeRef.current = Date.now();
-
-        const commentary = generateCoachComment({
-          boardBefore: board,
-          boardAfter: nextBoard,
-          move: newRecord,
-          humanCamp,
-          isAiMode: opponentMode === 'ai',
-          persona: prefs.coachPersona || 'sharp',
-          isMate,
-        });
-        if (commentary) {
-          setCoachComment(commentary);
-        }
-        if (isHumanTurnMove) {
-          lastHumanMoveForEvalRef.current = {
-            ply: plyNumber,
-            fen: nextFen,
-            boardBefore: board,
-            boardAfter: nextBoard,
-            move: newRecord,
-            immediateTag: commentary?.tag,
-            isMate,
-          };
-        } else {
-          lastHumanMoveForEvalRef.current = null;
-        }
       }
 
       if (enteringSandbox) {
@@ -1694,16 +1618,16 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
   const handleBoardSwipeStep = useCallback(
     (dir: 'prev' | 'next') => {
       setSelectedSquare(null);
+      setPendingTapTarget(null);
       if (sandboxBranch) {
-        if (dir === 'prev' && sandboxBranch.moves.length > 0) {
-          setSandboxBranch((prev) =>
-            prev
-              ? prev.moves.length <= 1
-                ? null
-                : { ...prev, moves: prev.moves.slice(0, -1) }
-              : null
-          );
-        }
+        setSandboxBranch((prev) => {
+          if (!prev) return null;
+          const nextPly =
+            dir === 'prev'
+              ? Math.max(0, prev.activePly - 1)
+              : Math.min(prev.moves.length, prev.activePly + 1);
+          return { ...prev, activePly: nextPly };
+        });
         return;
       }
       if (dir === 'prev') {
@@ -1867,42 +1791,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
           const coords = iccsToCoords(res.iccs);
           if (coords) {
             const targetPiece = currentPosition.board[coords.toRow][coords.toCol];
-            const { nextBoard } = applyMoveOnBoard(
-              currentPosition.board,
-              coords.fromRow,
-              coords.fromCol,
-              coords.toRow,
-              coords.toCol
-            );
-            const givesCheck = isCampInCheck(nextBoard, humanCamp);
             commitMove(coords.fromRow, coords.fromCol, coords.toRow, coords.toCol);
-
-            if (prefs.aiBanterEnabled !== false && !prefs.zenModeEnabled) {
-              const plyGap = moves.length - lastBanterPlyRef.current;
-              let banter: string | null = null;
-              if (res.fromBook && moves.length <= 4 && lastBanterPlyRef.current < 0) {
-                banter = '按开局定式应对，请先走稳阵脚';
-              } else if (givesCheck && plyGap >= 6) {
-                banter = '这一手将军，请留神老将退路！';
-              } else if (
-                targetPiece &&
-                (targetPiece.type === 'rook' || targetPiece.type === 'horse' || targetPiece.type === 'cannon') &&
-                plyGap >= 6
-              ) {
-                banter = '收下这枚大子，中局节奏要收紧了';
-              }
-              if (banter) {
-                lastBanterPlyRef.current = moves.length;
-                setAiBanterText(banter);
-                if (banterTimerRef.current !== null) {
-                  window.clearTimeout(banterTimerRef.current);
-                }
-                banterTimerRef.current = window.setTimeout(() => {
-                  setAiBanterText((cur) => (cur === banter ? null : cur));
-                  banterTimerRef.current = null;
-                }, 3600);
-              }
-            }
           }
         }
       } catch {
@@ -1928,8 +1817,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     humanCamp,
     prefs.difficulty,
     prefs.clockPreset,
-    prefs.aiBanterEnabled,
-    prefs.zenModeEnabled,
     autoMatchEnabled,
     matchedDifficulty,
     isRatedExam,
@@ -2083,14 +1970,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     };
   }, [shouldKeepScreenOn]);
 
-  // 实时本地引擎分析（顺便为白话教练提供局面胜率波动 deltaCp）
-  const coachPersonaRef = useRef(prefs.coachPersona);
-  coachPersonaRef.current = prefs.coachPersona;
-  const humanCampRef = useRef(humanCamp);
-  humanCampRef.current = humanCamp;
-  const isAiModeRef = useRef(opponentMode === 'ai');
-  isAiModeRef.current = opponentMode === 'ai';
-
+  // 实时本地引擎分析
   useEffect(() => {
     if (!analysisEnabled) {
       setEvaluation(null);
@@ -2099,9 +1979,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     }
     let cancelled = false;
     const snapFen = currentPosition.fen;
-    const snapPly = activePly;
-    const inVariation = isExploringVariation;
-    const isEnded = !!endState;
 
     setIsEvaluating(true);
     const timer = setTimeout(async () => {
@@ -2110,34 +1987,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
         if (cancelled) return;
         setEvaluation(res);
         setIsEvaluating(false);
-
-        if (!inVariation && !isEnded) {
-          evalScoreByPlyRef.current.set(snapPly, res.scoreCp);
-          const pending = lastHumanMoveForEvalRef.current;
-          if (pending && pending.ply === snapPly && pending.fen === snapFen) {
-            const prevCp = evalScoreByPlyRef.current.get(snapPly - 1);
-            if (prevCp !== undefined) {
-              const campSign = pending.move.camp === 'red' ? 1 : -1;
-              const deltaCp = (res.scoreCp - prevCp) * campSign;
-              if (deltaCp < -220 && (!pending.immediateTag || pending.immediateTag === '开局布阵')) {
-                const evalCoach = generateCoachComment({
-                  boardBefore: pending.boardBefore,
-                  boardAfter: pending.boardAfter,
-                  move: pending.move,
-                  humanCamp: humanCampRef.current,
-                  isAiMode: isAiModeRef.current,
-                  persona: coachPersonaRef.current || 'sharp',
-                  deltaCp,
-                  isMate: pending.isMate,
-                });
-                if (evalCoach) {
-                  setCoachComment(evalCoach);
-                }
-              }
-            }
-            lastHumanMoveForEvalRef.current = null;
-          }
-        }
       } catch {
         if (!cancelled) setIsEvaluating(false);
       }
@@ -2147,7 +1996,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [analysisEnabled, currentPosition.fen, activePly, isExploringVariation, endState]);
+  }, [analysisEnabled, currentPosition.fen]);
 
   // 悔棋（沙盒内先退沙盒步，主线退至己方上一步；300ms 防连点误触；常规局每局限 3 次，护航与沙盒不限）
   const MAX_UNDOS_PER_GAME = 3;
@@ -2165,6 +2014,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     setPendingTapTarget(null);
     setPendingBlunderGuard(null);
     if (sandboxBranch) {
+      triggerHapticFeedback('select', prefs.hapticsEnabled);
       if (sandboxBranch.activePly > 1) {
         const nextMoves = sandboxBranch.moves.slice(0, sandboxBranch.activePly - 1);
         setSandboxBranch({ ...sandboxBranch, moves: nextMoves, activePly: nextMoves.length });
@@ -2179,13 +2029,12 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
       showToast(`本局悔棋已达上限（${MAX_UNDOS_PER_GAME}/${MAX_UNDOS_PER_GAME}）`);
       return;
     }
+    triggerHapticFeedback('select', prefs.hapticsEnabled);
     if (!escortMode) {
       setUndosUsedInGame((c) => c + 1);
     }
     const step = opponentMode === 'ai' && currentPosition.turn === humanCamp && activePly >= 2 ? 2 : 1;
     const targetPly = Math.max(0, activePly - step);
-    lastHumanMoveForEvalRef.current = null;
-    setCoachComment(null);
     setBlockedHint(null);
     setMoves((prev) => prev.slice(0, targetPly));
     setActivePly(targetPly);
@@ -2672,80 +2521,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     showToast,
   ]);
 
-  // 实战开局脱谱诊断（对比内置 12 套 + 自建多分支谱库）
-  const openingDeviation = useMemo(() => {
-    if (!endState && !analysisEnabled) return null;
-    if (moves.length < 3) return null;
-    const allReps = [...ALL_BUILTIN_REPERTOIRE_TREES, ...customRepertoires];
-    return detectOpeningDeviation({
-      baseFen,
-      moves,
-      playerCamp: opponentMode === 'ai' ? humanCamp : undefined,
-      repertoires: allReps,
-    });
-  }, [endState, analysisEnabled, moves, customRepertoires, baseFen, opponentMode, humanCamp]);
-
-  const highlights = useMemo(() => detectGameHighlights(moves, endState), [moves, endState]);
-
-  const reviewCostHint = '全盘深度复盘免费';
-
-  // 一键将本局前序开局（含谱库正着纠偏分支）转存至个人自建背谱树
-  const handleConvertOpeningToRepertoire = useCallback(() => {
-    if (!onSaveCustomRepertoire || moves.length < 4) return;
-    const maxPlies = Math.min(moves.length, 16);
-    const slice = moves.slice(0, maxPlies);
-    const pgnTokens: string[] = [];
-
-    for (let i = 0; i < slice.length; i++) {
-      const m = slice[i];
-      const moveNum = Math.floor(i / 2) + 1;
-      if (i % 2 === 0) {
-        pgnTokens.push(`${moveNum}. ${m.notation}`);
-      } else {
-        pgnTokens.push(m.notation);
-      }
-
-      // 若当前步恰为脱谱步，自动把谱库推荐正着写入主变注解与括号分支，方便后续多分支背谱
-      if (openingDeviation && openingDeviation.divergePly === i + 1) {
-        pgnTokens.push(
-          `{实战走 ${m.notation}，谱库正着推荐 ${openingDeviation.expectedNotation}${
-            openingDeviation.expectedComment ? `：${openingDeviation.expectedComment}` : ''
-          }}`
-        );
-        const varPrefix = i % 2 === 0 ? `${moveNum}. ` : `${moveNum}... `;
-        pgnTokens.push(`(${varPrefix}${openingDeviation.expectedNotation} {谱库正着修正路线})`);
-      }
-    }
-
-    const titleBase = openingMatch?.name || openingDeviation?.repertoireTitle || '实战提炼定式';
-    const title = `实战订正 · ${titleBase.slice(0, 12)}`;
-    const pgnText = `[Event "${title}"]\n[Red "${redName}"]\n[Black "${blackName}"]\n[Result "*"]\n\n${pgnTokens.join(' ')} *`;
-
-    onSaveCustomRepertoire({
-      id: `custom-rep-play-${Date.now()}`,
-      title,
-      subtitle: `${redName} vs ${blackName} · 前 ${maxPlies} 手${openingDeviation ? '（含正着修正分支）' : ''}`,
-      category: '自建谱库',
-      recommendedCamp: opponentMode === 'ai' ? humanCamp : 'red',
-      difficulty: '进阶',
-      pgnText,
-      tags: ['实战订正', openingDeviation ? '脱谱纠偏' : '前序提炼'],
-      isCustom: true,
-      createdAt: Date.now(),
-    });
-    showToast(`已将前 ${maxPlies} 手（含正着修正）转存至「开局 · 自建谱库」！`);
-  }, [
-    onSaveCustomRepertoire,
-    moves,
-    openingDeviation,
-    openingMatch?.name,
-    redName,
-    blackName,
-    opponentMode,
-    humanCamp,
-    showToast,
-  ]);
-
   // 终局印章
   const sealStamp: SealStampInfo | null = useMemo(() => {
     if (!endState || sealDismissed || sandboxBranch || activePly < moves.length) return null;
@@ -2780,36 +2555,60 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
     };
   }, [endState, sealDismissed, sandboxBranch, activePly, moves.length]);
 
+  // 终局印章 2.6 秒自动收起，既保留仪式感又不长期遮挡绝杀棋型（点击棋盘仍可随时提前收起）
+  useEffect(() => {
+    if (!sealStamp) return;
+    const timer = window.setTimeout(() => {
+      setSealDismissed(true);
+    }, 2600);
+    return () => window.clearTimeout(timer);
+  }, [sealStamp]);
+
   const topCamp: Camp = flipped ? 'red' : 'black';
   const bottomCamp: Camp = flipped ? 'black' : 'red';
 
-  const renderSeatBar = (camp: Camp, isTopSeat = false) => (
-    <PlaySeatBar
-      camp={camp}
-      isTopSeat={isTopSeat}
-      name={camp === 'red' ? redName : blackName}
-      clockMs={camp === 'red' ? redClockMs : blackClockMs}
-      clockPreset={prefs.clockPreset}
-      opponentMode={opponentMode}
-      humanCamp={humanCamp}
-      handicap={handicap}
-      isActiveTurn={!endState && currentPosition.turn === camp}
-      isChecked={!endState && currentPosition.inCheckCamp === camp}
-      isBotThinking={isBotThinking}
-      isEndState={Boolean(endState)}
-      isRatedExam={isRatedExam}
-      isPromotionTrial={isPromotionTrial}
-      analysisEnabled={analysisEnabled}
-      isEvaluating={isEvaluating}
-      evalScoreCp={evaluation?.scoreCp}
-      evalMateIn={evaluation?.mateIn}
-      evalWinRateRed={evaluation?.winRateRed}
-      hasEvaluation={Boolean(evaluation)}
-      onOpenSetup={openSetupSheet}
-      onOpenMobileAnalysis={() => setMobileSheetOpen(true)}
-      onExitRatedExam={handleExitRatedExam}
-    />
-  );
+  const renderSeatBar = (camp: Camp, isTopSeat = false) => {
+    const capturedPieces =
+      camp === 'red' ? currentPosition.material.capturedByRed : currentPosition.material.capturedByBlack;
+    const rawLead =
+      camp === 'red'
+        ? currentPosition.material.netRedAdvantage
+        : -currentPosition.material.netRedAdvantage;
+    const materialLead = rawLead >= 0.5 ? Math.round(rawLead * 10) / 10 : 0;
+
+    return (
+      <PlaySeatBar
+        camp={camp}
+        isTopSeat={isTopSeat}
+        name={camp === 'red' ? redName : blackName}
+        clockMs={camp === 'red' ? redClockMs : blackClockMs}
+        clockPreset={prefs.clockPreset}
+        opponentMode={opponentMode}
+        humanCamp={humanCamp}
+        handicap={handicap}
+        isActiveTurn={!endState && currentPosition.turn === camp}
+        isChecked={!endState && currentPosition.inCheckCamp === camp}
+        isBotThinking={isBotThinking}
+        isEndState={Boolean(endState)}
+        isRatedExam={isRatedExam}
+        isPromotionTrial={isPromotionTrial}
+        analysisEnabled={analysisEnabled}
+        isEvaluating={isEvaluating}
+        evalScoreCp={evaluation?.scoreCp}
+        evalMateIn={evaluation?.mateIn}
+        evalWinRateRed={evaluation?.winRateRed}
+        hasEvaluation={Boolean(evaluation)}
+        capturedPieces={capturedPieces}
+        materialLead={materialLead}
+        openingName={openingMatch?.name}
+        movesCount={moves.length}
+        onOpenSetup={openSetupSheet}
+        onOpenMobileAnalysis={() => setMobileSheetOpen(true)}
+        onOpenMoveList={() => setMobileSheetOpen(true)}
+        onExitRatedExam={handleExitRatedExam}
+      />
+    );
+  };
 
   return (
     <div className="xq-chrome-play w-full flex-1 min-w-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,600px)_minmax(0,1fr)] gap-4 lg:gap-5 lg:items-start">
@@ -2898,7 +2697,6 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 <BlunderGuardBanner
                   guard={pendingBlunderGuard}
                   onRechoose={() => {
-                    setGuardSavesCount((c) => c + 1);
                     setSelectedSquare({
                       row: pendingBlunderGuard.fromRow,
                       col: pendingBlunderGuard.fromCol,
@@ -3164,26 +2962,40 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => setMobileSheetOpen(true)}
-              className="flex lg:hidden min-w-0 min-h-[46px] px-2 rounded-xl xq-btn-secondary items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap cursor-pointer"
-            >
-              <ListOrdered className="w-4 h-4 shrink-0" />
-              <span className="truncate">{moves.length > 0 ? `棋谱 ${moves.length}` : '棋谱'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveToArchive}
-              className="hidden lg:flex min-h-[46px] rounded-xl xq-btn-secondary items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
-            >
-              <Star
-                className="w-4 h-4 shrink-0"
-                fill={isCurrentGameStarred ? 'currentColor' : 'none'}
-                style={isCurrentGameStarred ? { color: 'var(--xq-accent-gold)' } : undefined}
-              />
-              <span>{isCurrentGameStarred ? '已收藏' : '收藏本局'}</span>
-            </button>
+            {opponentMode === 'ai' && !isRatedExam ? (
+              <button
+                type="button"
+                onClick={() => startNewGame('ai', humanCamp === 'red' ? 'black' : 'red')}
+                title={humanCamp === 'red' ? '改执黑后手再来一局' : '改执红先手再来一局'}
+                className="min-w-0 min-h-[46px] px-2 rounded-xl xq-btn-secondary flex items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap cursor-pointer"
+              >
+                <ArrowUpDown className="w-4 h-4 shrink-0" />
+                <span className="truncate">换边再来</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setMobileSheetOpen(true)}
+                  className="flex lg:hidden min-w-0 min-h-[46px] px-2 rounded-xl xq-btn-secondary items-center justify-center gap-1 text-xs font-semibold whitespace-nowrap cursor-pointer"
+                >
+                  <ListOrdered className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{moves.length > 0 ? `棋谱 ${moves.length}` : '棋谱'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveToArchive}
+                  className="hidden lg:flex min-h-[46px] rounded-xl xq-btn-secondary items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
+                >
+                  <Star
+                    className="w-4 h-4 shrink-0"
+                    fill={isCurrentGameStarred ? 'currentColor' : 'none'}
+                    style={isCurrentGameStarred ? { color: 'var(--xq-accent-gold)' } : undefined}
+                  />
+                  <span>{isCurrentGameStarred ? '已收藏' : '收藏本局'}</span>
+                </button>
+              </>
+            )}
 
             <button
               type="button"
@@ -3199,9 +3011,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
               <span>{isRatedExam ? '继续评测' : '再来一局'}</span>
             </button>
           </div>
-          {!isLoggedIn && (
+          {!isLoggedIn && !guestBannerDismissed && !isPostGameScanning && (
             <div
-              className="xq-board-stage mt-2 px-3 py-2 rounded-xl border flex items-center justify-between gap-2.5 text-[12px]"
+              className="xq-board-stage mt-2 px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-xs"
               style={{
                 borderColor: 'var(--xq-border-subtle)',
                 background: 'var(--xq-bg-surface)',
@@ -3209,17 +3021,27 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
             >
               <span className="xq-text-secondary truncate">
                 {isRatedExam
-                  ? '登录即可云端保存段位与本局复盘，换机清缓存不丢失'
-                  : '登录自动同步对弈棋谱与错题档案，换机不丢失'}
+                  ? '登录即可云端保存段位与本局复盘'
+                  : '登录同步对弈棋谱与错题档案，换机不丢失'}
               </span>
-              <button
-                type="button"
-                onClick={() => setLoginModalOpen(true)}
-                className="font-semibold hover:underline shrink-0 whitespace-nowrap cursor-pointer"
-                style={{ color: 'var(--xq-accent-gold)' }}
-              >
-                登录保存
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setLoginModalOpen(true)}
+                  className="font-semibold hover:underline whitespace-nowrap cursor-pointer"
+                  style={{ color: 'var(--xq-accent-gold)' }}
+                >
+                  登录保存
+                </button>
+                <button
+                  type="button"
+                  aria-label="关闭登录提示"
+                  onClick={() => setGuestBannerDismissed(true)}
+                  className="p-0.5 rounded-md xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           )}
           </>
@@ -3355,65 +3177,90 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
       {/* 桌面端右侧纯净着法棋谱与拆棋衔接栏 (>=1024px) */}
       <aside className="hidden lg:flex flex-col gap-3 rounded-2xl p-4 xq-card">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <h2 className="text-sm font-bold font-serif-sc xq-text-primary whitespace-nowrap">着法棋谱</h2>
-            <span className="text-xs font-mono-tabular xq-text-muted whitespace-nowrap">
-              {activePly}/{moves.length}
-            </span>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              aria-label="上一步"
-              disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)}
-              onClick={() => {
-                setPendingTapTarget(null);
-                if (sandboxBranch) {
-                  setSandboxBranch((sb) => (sb ? { ...sb, activePly: Math.max(0, sb.activePly - 1) } : null));
-                } else {
-                  setActivePly((p) => Math.max(0, p - 1));
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="text-sm font-bold font-serif-sc xq-text-primary whitespace-nowrap">着法棋谱</h2>
+              <span className="text-xs font-mono-tabular xq-text-muted whitespace-nowrap">
+                {activePly}/{moves.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                aria-label="上一步"
+                disabled={guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)}
+                onClick={() => {
+                  setPendingTapTarget(null);
+                  if (sandboxBranch) {
+                    setSandboxBranch((sb) => (sb ? { ...sb, activePly: Math.max(0, sb.activePly - 1) } : null));
+                  } else {
+                    setActivePly((p) => Math.max(0, p - 1));
+                  }
+                }}
+                className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center ${
+                  guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)
+                    ? 'xq-btn-disabled'
+                    : 'xq-btn-secondary cursor-pointer'
+                }`}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="下一步"
+                disabled={
+                  guidedActive ||
+                  (sandboxBranch
+                    ? sandboxBranch.activePly >= sandboxBranch.moves.length
+                    : activePly >= moves.length)
                 }
-              }}
-              className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center ${
-                guidedActive || (sandboxBranch ? sandboxBranch.activePly === 0 : activePly === 0)
-                  ? 'xq-btn-disabled'
-                  : 'xq-btn-secondary cursor-pointer'
-              }`}
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="下一步"
-              disabled={
-                guidedActive ||
-                (sandboxBranch
-                  ? sandboxBranch.activePly >= sandboxBranch.moves.length
-                  : activePly >= moves.length)
-              }
-              onClick={() => {
-                setPendingTapTarget(null);
-                if (sandboxBranch) {
-                  setSandboxBranch((sb) =>
-                    sb ? { ...sb, activePly: Math.min(sb.moves.length, sb.activePly + 1) } : null
-                  );
-                } else {
-                  setActivePly((p) => Math.min(moves.length, p + 1));
-                }
-              }}
-              className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center ${
-                guidedActive ||
-                (sandboxBranch
-                  ? sandboxBranch.activePly >= sandboxBranch.moves.length
-                  : activePly >= moves.length)
-                  ? 'xq-btn-disabled'
-                  : 'xq-btn-secondary cursor-pointer'
-              }`}
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+                onClick={() => {
+                  setPendingTapTarget(null);
+                  if (sandboxBranch) {
+                    setSandboxBranch((sb) =>
+                      sb ? { ...sb, activePly: Math.min(sb.moves.length, sb.activePly + 1) } : null
+                    );
+                  } else {
+                    setActivePly((p) => Math.min(moves.length, p + 1));
+                  }
+                }}
+                className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center ${
+                  guidedActive ||
+                  (sandboxBranch
+                    ? sandboxBranch.activePly >= sandboxBranch.moves.length
+                    : activePly >= moves.length)
+                    ? 'xq-btn-disabled'
+                    : 'xq-btn-secondary cursor-pointer'
+                }`}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
+
+          {(openingMatch?.name || Math.abs(currentPosition.material.netRedAdvantage) >= 0.5) && (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-serif-sc xq-text-secondary truncate" title={openingMatch?.name}>
+                {openingMatch?.name ? `定式 · ${openingMatch.name}` : '中局对抗'}
+              </span>
+              {Math.abs(currentPosition.material.netRedAdvantage) >= 0.5 && (
+                <span
+                  className="font-mono-tabular font-semibold whitespace-nowrap shrink-0"
+                  style={{
+                    color:
+                      currentPosition.material.netRedAdvantage > 0
+                        ? 'var(--xq-eval-red)'
+                        : 'var(--xq-text-primary)',
+                  }}
+                >
+                  {currentPosition.material.netRedAdvantage > 0
+                    ? `红优 +${Math.round(currentPosition.material.netRedAdvantage * 10) / 10}`
+                    : `黑优 +${Math.round(Math.abs(currentPosition.material.netRedAdvantage) * 10) / 10}`}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         <div
@@ -3449,10 +3296,12 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
                 autoRunReview: moves.length >= 2,
               })
             }
-            className="w-full min-h-[44px] px-3.5 rounded-xl xq-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className={`w-full min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              endState ? 'xq-btn-secondary' : 'xq-btn-primary'
+            }`}
           >
             <BookOpen className="w-4 h-4 shrink-0" />
-            <span>复盘本局</span>
+            <span>{endState ? '转入完整复盘室' : '复盘本局'}</span>
           </button>
         )}
 

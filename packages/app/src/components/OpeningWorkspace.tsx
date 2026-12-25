@@ -1566,14 +1566,16 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setLibraryModal({ open: true, tab: 'all' })}
-                  className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-xl xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
-                >
-                  <BookMarked className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
-                  <span>棋谱库</span>
-                </button>
+                {moves.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setLibraryModal({ open: true, tab: 'all' })}
+                    className="min-h-[40px] sm:min-h-[36px] px-2.5 rounded-xl xq-btn-secondary text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
+                  >
+                    <BookMarked className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                    <span>棋谱库</span>
+                  </button>
+                )}
               </div>
             </div>
 

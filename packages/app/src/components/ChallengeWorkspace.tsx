@@ -156,7 +156,14 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     progress.mistakeBook.length > 0 ? 'due' : 'all'
   );
   const [confirmClearMastered, setConfirmClearMastered] = useState(false);
+  const [pendingDeleteMistakeId, setPendingDeleteMistakeId] = useState<string | null>(null);
   const [subView, setSubView] = useState<SubView>('hub');
+
+  useEffect(() => {
+    if (!pendingDeleteMistakeId) return;
+    const timer = window.setTimeout(() => setPendingDeleteMistakeId(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [pendingDeleteMistakeId]);
   /** 微实战结束后回到发起它的那一层（首页 / 专题列表） */
   const [practiceOrigin, setPracticeOrigin] = useState<'hub' | 'topics'>('hub');
   const [fullQueue, setFullQueue] = useState<MicroPracticeTask[]>([]);
@@ -268,15 +275,12 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     setTopicTab(nextTab);
     setTopicFilter(nextTab === 'mistakes' ? 'due' : 'all');
     setConfirmClearMastered(false);
+    setPendingDeleteMistakeId(null);
   };
 
-  // 棋盘沉浸态同步：进入微实战/3分钟快测/入门教学时隐藏底部 Tab 栏，释放 64px 棋盘视野
+  // 单顶栏沉浸态同步：进入专项列表/微实战/3分钟快测/入门教学时隐藏全局顶栏与底部 Tab，消除二级页双顶栏并释放视口空间
   useEffect(() => {
-    const isBoardRunner =
-      subView === 'micro-practice' ||
-      subView === 'quick-test' ||
-      subView === 'onboarding';
-    setChallengeImmersive(isBoardRunner);
+    setChallengeImmersive(subView !== 'hub');
     return () => setChallengeImmersive(false);
   }, [subView]);
 
@@ -498,18 +502,31 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       launchMicroPractice(dueMistakes.map(mistakeToTask), 0);
       return;
     }
+    // 无待巩固错题时，按未通关优先级自动续练：防飞刀 → 杀法直觉 → 残局赢棋 → 已有错题复盘
+    const pendingAntiTraps = ANTI_TRAP_SCENARIOS.filter(
+      (a) => !Boolean(progress.antiTrapClears?.[a.id] || localClearedAntiTrapIds[a.id])
+    ).sort((a, b) => extractOpeningRound(a.openingFamily) - extractOpeningRound(b.openingFamily));
+    if (pendingAntiTraps.length > 0) {
+      launchMicroPractice(pendingAntiTraps.map(antiTrapToTask), 0);
+      return;
+    }
+    const pendingTactics = TACTIC_ENCYCLOPEDIA.filter((t) => !progress.masteredTactics?.[t.id]).sort(
+      (a, b) => a.expectedSteps - b.expectedSteps
+    );
+    if (pendingTactics.length > 0) {
+      launchMicroPractice(pendingTactics.map(tacticToTask), 0);
+      return;
+    }
+    const pendingEndgames = ENDGAME_THEORY_LIST.filter((e) => !progress.endgameClears?.[e.id]);
+    if (pendingEndgames.length > 0) {
+      launchMicroPractice(pendingEndgames.map(endgameToTask), 0);
+      return;
+    }
     if (sortedMistakes.length > 0) {
       launchMicroPractice(sortedMistakes.map(mistakeToTask), 0);
       return;
     }
-    // 新棋友暂无错题时，默认推荐「防飞刀」未通关且回合最浅的陷阱局
-    const orderedAntiTraps = [...ANTI_TRAP_SCENARIOS].sort((a, b) => {
-      const aDone = Number(Boolean(progress.antiTrapClears?.[a.id] || localClearedAntiTrapIds[a.id]));
-      const bDone = Number(Boolean(progress.antiTrapClears?.[b.id] || localClearedAntiTrapIds[b.id]));
-      if (aDone !== bDone) return aDone - bDone;
-      return extractOpeningRound(a.openingFamily) - extractOpeningRound(b.openingFamily);
-    });
-    launchMicroPractice(orderedAntiTraps.map(antiTrapToTask), 0);
+    launchMicroPractice(ANTI_TRAP_SCENARIOS.map(antiTrapToTask), 0);
   };
 
   const handleCompleteMicroPractice = (receipt: MicroPracticeReceipt) => {
@@ -709,8 +726,8 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             />
           )}
 
-          <div className={`grid gap-2.5 pt-1 ${remainingInFull > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
-            {remainingInFull > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            {remainingInFull > 0 ? (
               <button
                 type="button"
                 onClick={() => {
@@ -722,6 +739,20 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 <Play className="w-4 h-4" />
                 再来一组（剩 {remainingInFull} 题）
               </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  tryPiggybackWeappSubscribe('daily_train');
+                  setSessionSummary(null);
+                  setSubView('hub');
+                  onGoToPlay();
+                }}
+                className="min-h-[46px] rounded-xl xq-btn-primary text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <Swords className="w-4 h-4" />
+                打一盘实战检验
+              </button>
             )}
             <button
               type="button"
@@ -730,9 +761,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 setSessionSummary(null);
                 setSubView(practiceOrigin);
               }}
-              className={`min-h-[46px] rounded-xl text-[13.5px] inline-flex items-center justify-center whitespace-nowrap cursor-pointer ${
-                remainingInFull > 0 ? 'xq-btn-secondary font-semibold' : 'xq-btn-primary font-bold'
-              }`}
+              className="min-h-[46px] rounded-xl xq-btn-secondary text-[13.5px] font-semibold inline-flex items-center justify-center whitespace-nowrap cursor-pointer"
             >
               返回练棋中心
             </button>
@@ -796,6 +825,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
         }}
         onComplete={handleCompleteMicroPractice}
         onBonusSparringOutcome={onMistakeSparringOutcome}
+        onSendToAnalysis={() => {
+          setSessionSummary(null);
+          setSubView('hub');
+          onSendToAnalysis({
+            baseFen: activeTask.fen,
+            movesIccs: [],
+            title: activeTask.title,
+          });
+        }}
         hasNextTask={true}
         nextTaskLabel={hasMoreInSession ? '进入下一题' : '查看本组小结'}
         sessionProgress={{
@@ -899,6 +937,11 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             label: '棋力评测',
             onClick: handleStartExam,
           }
+      : !promotionTarget
+      ? {
+          label: '专项微实战',
+          onClick: handleLaunchTodayRecommended,
+        }
       : null;
 
   const PrimaryActionIcon = primaryAction.icon;
@@ -953,20 +996,27 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
     },
   ];
 
-  // 二级页：专题列表（原首页题库整体下沉，功能不变）
+  // 二级页：专题列表（移动端走干净单顶栏并避让微信胶囊；顶部安全区由 NavigationShell 统一承接，勿叠加 pt-safe）
   if (subView === 'topics') {
     return (
-      <div className="w-full max-w-5xl mx-auto flex flex-col gap-3 sm:gap-4 pb-4">
-        <div className="flex items-center gap-2 -ml-1">
+      <div className="w-full max-w-5xl mx-auto flex flex-col gap-3 sm:gap-4 py-1 pb-6 px-3 sm:px-0">
+        <div
+          className="flex items-center justify-between gap-2 min-h-[44px]"
+          style={{ paddingRight: 'var(--xq-capsule-right-inset, 0px)' }}
+        >
           <button
             type="button"
             onClick={() => setSubView('hub')}
             aria-label="返回练棋首页"
-            className="min-w-[40px] min-h-[40px] rounded-xl inline-flex items-center justify-center xq-text-secondary hover:bg-[var(--xq-bg-hover)] cursor-pointer"
+            className="min-h-[44px] px-2.5 -ml-2 rounded-xl inline-flex items-center gap-1 text-[13.5px] font-semibold xq-text-secondary hover:text-[var(--xq-text-primary)] hover:bg-[var(--xq-bg-hover)] cursor-pointer whitespace-nowrap shrink-0"
           >
-            <ArrowLeft className="w-[18px] h-[18px]" />
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span>返回</span>
           </button>
-          <h2 className="text-[20px] font-bold font-serif-sc xq-text-primary leading-tight">专项训练</h2>
+          <h2 className="text-[16px] sm:text-[18px] font-bold font-serif-sc xq-text-primary leading-tight truncate">
+            专项训练
+          </h2>
+          <span className="w-12 shrink-0" aria-hidden="true" />
         </div>
       {/* 专题列表（二级页）：分类 Tab + 进度摘要 + 筛选 + 双列卡片 */}
       {(() => {
@@ -1099,6 +1149,17 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                 accent: 'var(--xq-accent-jade)',
               };
 
+        const currentTopicTasks: MicroPracticeTask[] =
+          topicTab === 'mistakes'
+            ? filteredMistakes.map(mistakeToTask)
+            : topicTab === 'antitrap'
+            ? filteredAntiTraps.map(antiTrapToTask)
+            : topicTab === 'tactics'
+            ? filteredTactics.map(tacticToTask)
+            : filteredEndgames.map(endgameToTask);
+
+        const quickBatchSize = Math.min(SESSION_BATCH_SIZE, currentTopicTasks.length);
+
         return (
           <section className="flex flex-col gap-2.5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -1120,24 +1181,37 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
               />
             </div>
 
-            {/* 紧凑进度摘要 + 语义分类筛选条（无嵌套重边框，筛选激活态克制不抢主 CTA） */}
-            <div className="px-0.5 py-1 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="text-xs font-semibold xq-text-primary font-mono-tabular whitespace-nowrap">
-                  {progressSummary.label}
-                </span>
-                <div
-                  className="w-24 sm:w-28 h-1.5 rounded-full overflow-hidden shrink-0"
-                  style={{ backgroundColor: 'var(--xq-bg-hover)' }}
-                >
+            {/* 紧凑进度摘要 + 一键连刷主按钮 + 语义分类筛选条 */}
+            <div className="px-0.5 py-1 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="text-xs font-semibold xq-text-primary font-mono-tabular whitespace-nowrap">
+                    {progressSummary.label}
+                  </span>
                   <div
-                    className="h-full rounded-full transition-[width] duration-300"
-                    style={{
-                      width: `${progressSummary.pct}%`,
-                      backgroundColor: progressSummary.accent,
-                    }}
-                  />
+                    className="w-20 sm:w-28 h-1.5 rounded-full overflow-hidden shrink-0"
+                    style={{ backgroundColor: 'var(--xq-bg-hover)' }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-[width] duration-300"
+                      style={{
+                        width: `${progressSummary.pct}%`,
+                        backgroundColor: progressSummary.accent,
+                      }}
+                    />
+                  </div>
                 </div>
+
+                {currentTopicTasks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => launchMicroPractice(currentTopicTasks, 0)}
+                    className="h-8 px-3 rounded-full xq-btn-primary text-xs font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer active:scale-[0.97] transition-transform"
+                  >
+                    <Play className="w-3.5 h-3.5 shrink-0" />
+                    <span>继续特训 ({quickBatchSize}题)</span>
+                  </button>
+                )}
               </div>
 
               <div
@@ -1154,6 +1228,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                       onClick={() => {
                         setTopicFilter(opt.id);
                         setConfirmClearMastered(false);
+                        setPendingDeleteMistakeId(null);
                       }}
                       className={`min-h-[36px] px-2.5 rounded-lg text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                         active
@@ -1334,8 +1409,16 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                                 )}
                               </div>
                               <div className="mt-1 text-[12px] xq-text-muted font-mono-tabular truncate w-full">
-                                {phase} · 实着 {m.badMoveNotation} → 正着 {m.bestMoveNotation} · 亏{' '}
-                                {(m.lossCp / 100).toFixed(1)} 兵
+                                {isDue ? (
+                                  <>
+                                    {phase} · 实着 {m.badMoveNotation} · 亏 {(m.lossCp / 100).toFixed(1)} 兵 · 待破招
+                                  </>
+                                ) : (
+                                  <>
+                                    {phase} · 实着 {m.badMoveNotation} → 正着 {m.bestMoveNotation} · 亏{' '}
+                                    {(m.lossCp / 100).toFixed(1)} 兵
+                                  </>
+                                )}
                               </div>
                             </button>
 
@@ -1355,15 +1438,33 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                               >
                                 <BookOpen className="w-3.5 h-3.5" />
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => onDeleteMistake(m.id)}
-                                title="移出错题档案"
-                                aria-label="移出错题档案"
-                                className="min-w-[40px] min-h-[40px] rounded-lg xq-btn-secondary flex items-center justify-center xq-text-muted hover:text-[var(--xq-accent-crimson)] cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              {pendingDeleteMistakeId === m.id ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onDeleteMistake(m.id);
+                                    setPendingDeleteMistakeId(null);
+                                  }}
+                                  aria-label="确认移出错题档案"
+                                  className="min-h-[40px] px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer"
+                                  style={{
+                                    backgroundColor: 'var(--xq-accent-crimson)',
+                                    color: 'var(--xq-text-on-accent)',
+                                  }}
+                                >
+                                  确认删？
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setPendingDeleteMistakeId(m.id)}
+                                  title="移出错题档案"
+                                  aria-label="移出错题档案"
+                                  className="min-w-[40px] min-h-[40px] rounded-lg xq-btn-secondary flex items-center justify-center xq-text-muted hover:text-[var(--xq-accent-crimson)] cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -1578,7 +1679,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
             </button>
             <button
               type="button"
-              onClick={handleStartExam}
+              onClick={onGoToPlay}
               className="min-h-[46px] px-3 rounded-xl xq-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 shrink-0" />
@@ -1763,10 +1864,15 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
                   </span>
                   {tile.alert ? (
                     <span
-                      aria-label="有待巩固错题"
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: 'var(--xq-accent-crimson)' }}
-                    />
+                      aria-label={`${dueMistakes.length} 题待巩固`}
+                      className="text-xs font-bold font-mono-tabular px-2 py-0.5 rounded-full whitespace-nowrap shrink-0"
+                      style={{
+                        backgroundColor: 'var(--xq-crimson-soft-bg)',
+                        color: 'var(--xq-accent-crimson)',
+                      }}
+                    >
+                      {dueMistakes.length} 题
+                    </span>
                   ) : (
                     <ChevronRight className="w-4 h-4 xq-text-muted shrink-0" />
                   )}

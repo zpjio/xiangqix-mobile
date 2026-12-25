@@ -831,7 +831,7 @@ export const EndgameSummaryBanner: React.FC<{
               {onJumpToReviewPly && (
                 <button
                   type="button"
-                  onClick={() => onJumpToReviewPly(analysisDigest.keyMove!.ply)}
+                  onClick={() => onJumpToReviewPly(Math.max(0, analysisDigest.keyMove!.ply - 1))}
                   className="font-semibold shrink-0 cursor-pointer whitespace-nowrap"
                   style={{ color: 'var(--xq-accent-gold)' }}
                 >
@@ -847,50 +847,52 @@ export const EndgameSummaryBanner: React.FC<{
               全盘发挥稳健 · 未出现明显大漏
             </div>
           )}
+
+          {postGameMistakeCount > 0 && onOpenMistakeBook && (
+            <div
+              className="pt-1.5 border-t flex items-center justify-between gap-2 text-xs"
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              <span className="xq-text-muted truncate">
+                已收录 {postGameMistakeCount} 处本方失着至错题本
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                {showDailyTrainSubscribe && !hasDailyTrainSubscribed && !dailyTrainRemindDone && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void requestWeappSubscribe(['daily_train']).then((res) => {
+                        if (res.acceptedScenes.includes('daily_train')) {
+                          setDailyTrainRemindDone(true);
+                        }
+                      });
+                    }}
+                    className="xq-text-secondary hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    明日提醒
+                  </button>
+                )}
+                {dailyTrainRemindDone && (
+                  <span className="whitespace-nowrap" style={{ color: 'var(--xq-accent-jade)' }}>
+                    已设提醒
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    tryPiggybackWeappSubscribe('daily_train');
+                    onOpenMistakeBook();
+                  }}
+                  className="font-semibold cursor-pointer whitespace-nowrap"
+                  style={{ color: 'var(--xq-accent-gold)' }}
+                >
+                  去练错题 →
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       ) : null}
-
-      {/* 第三层：错题闭环入口（仅发现本方失着时展示） */}
-      {!isPostGameScanning && hasPostGameReviewed && postGameMistakeCount > 0 && onOpenMistakeBook && (
-        <div className="flex items-center justify-between gap-2 text-xs px-0.5">
-          <span className="xq-text-muted truncate">
-            已自动收录 {postGameMistakeCount} 处本方失着至「错题档案」
-          </span>
-          <div className="flex items-center gap-2.5 shrink-0">
-            {showDailyTrainSubscribe && !hasDailyTrainSubscribed && !dailyTrainRemindDone && (
-              <button
-                type="button"
-                onClick={() => {
-                  void requestWeappSubscribe(['daily_train']).then((res) => {
-                    if (res.acceptedScenes.includes('daily_train')) {
-                      setDailyTrainRemindDone(true);
-                    }
-                  });
-                }}
-                className="xq-text-secondary hover:underline cursor-pointer whitespace-nowrap"
-              >
-                明日提醒复盘
-              </button>
-            )}
-            {dailyTrainRemindDone && (
-              <span className="whitespace-nowrap" style={{ color: 'var(--xq-accent-jade)' }}>
-                已设提醒
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                tryPiggybackWeappSubscribe('daily_train');
-                onOpenMistakeBook();
-              }}
-              className="font-semibold cursor-pointer whitespace-nowrap"
-              style={{ color: 'var(--xq-accent-gold)' }}
-            >
-              去练错题 →
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

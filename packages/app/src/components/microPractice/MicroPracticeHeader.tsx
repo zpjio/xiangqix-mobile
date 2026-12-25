@@ -24,7 +24,9 @@ export const MicroPracticeHeader: React.FC<MicroPracticeHeaderProps> = ({
   sparringOutcome,
   sessionProgress,
   onExit,
-}) => (
+}) => {
+  const isRedCamp = task.camp === 'red';
+  return (
   <>
         <div
           className="flex items-center justify-between gap-2 min-h-[44px]"
@@ -43,22 +45,31 @@ export const MicroPracticeHeader: React.FC<MicroPracticeHeaderProps> = ({
             <div className="text-[13.5px] font-bold xq-text-primary truncate">{task.title}</div>
             <div className="text-xs xq-text-muted truncate font-mono-tabular">
               {stage === 'solve'
-                ? '第 1 幕 · 找关键正着'
+                ? '找关键正着'
                 : stage === 'sparring'
                 ? bonusSparring
                   ? `可选加练 · 稳守 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds}`
-                  : `第 2 幕 · 稳守胜势 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds}`
+                  : `实战稳守 ${Math.min(sparringRound + 1, targetRounds)}/${targetRounds}`
                 : isMistakeTask && sparringOutcome === 'pending'
                 ? '巩固回执 · 加练可选'
-                : '第 3 幕 · 成长回执'}
+                : '巩固回执'}
             </div>
           </div>
 
           <span
-            className="text-xs font-semibold font-mono-tabular whitespace-nowrap shrink-0"
-            style={{ color: 'var(--xq-accent-gold)' }}
+            className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap shrink-0"
+            style={{
+              borderColor: isRedCamp ? 'rgba(181, 46, 37, 0.32)' : 'var(--xq-border-strong)',
+              backgroundColor: isRedCamp ? 'rgba(181, 46, 37, 0.08)' : 'var(--xq-bg-surface)',
+              color: isRedCamp ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)',
+            }}
           >
-            {stage === 'solve' ? '1/3' : stage === 'sparring' ? '2/3' : '3/3'}
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: isRedCamp ? 'var(--xq-eval-red)' : 'var(--xq-text-primary)' }}
+              aria-hidden="true"
+            />
+            {isRedCamp ? '执红' : '执黑'}
           </span>
         </div>
 
@@ -118,4 +129,5 @@ export const MicroPracticeHeader: React.FC<MicroPracticeHeaderProps> = ({
           </div>
         )}
   </>
-);
+  );
+};

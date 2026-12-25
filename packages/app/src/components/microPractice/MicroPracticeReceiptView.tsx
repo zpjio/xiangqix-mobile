@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, CheckCircle2, RotateCcw, Swords, XCircle } from 'lucide-react';
+import { ArrowRight, BookOpen, CheckCircle2, RotateCcw, Swords, XCircle } from 'lucide-react';
 import { formatPawnScore } from './types';
 import type { MicroPracticeSessionProgress, MicroPracticeTask } from './types';
 
@@ -21,6 +21,7 @@ export interface MicroPracticeReceiptViewProps {
   resetRunner: () => void;
   onNextTask?: () => void;
   onExit: () => void;
+  onSendToAnalysis?: () => void;
 }
 
 export const MicroPracticeReceiptView: React.FC<MicroPracticeReceiptViewProps> = ({
@@ -41,26 +42,32 @@ export const MicroPracticeReceiptView: React.FC<MicroPracticeReceiptViewProps> =
   resetRunner,
   onNextTask,
   onExit,
+  onSendToAnalysis,
 }) => (
           <div
-            className="rounded-xl border xq-elevated p-4 flex flex-col gap-3"
+            className="rounded-xl border xq-elevated p-3.5 flex flex-col gap-2.5"
             style={{
               borderColor:
                 lostByCheckmate && !isMistakeTask ? 'var(--xq-accent-crimson)' : 'var(--xq-accent-jade)',
             }}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="min-w-0 flex-1">
                 <div
-                  className="text-xs font-semibold"
+                  className="text-xs font-semibold inline-flex items-center gap-1"
                   style={{
                     color:
                       lostByCheckmate && !isMistakeTask ? 'var(--xq-accent-crimson)' : 'var(--xq-accent-jade)',
                   }}
                 >
-                  {lostByCheckmate && !isMistakeTask ? '实战未通过' : '成长回执'}
+                  {lostByCheckmate && !isMistakeTask ? (
+                    <XCircle className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>{lostByCheckmate && !isMistakeTask ? '实战未通过' : '巩固回执'}</span>
                 </div>
-                <div className="text-[16px] font-bold xq-text-primary mt-0.5">
+                <div className="text-[15px] font-bold xq-text-primary mt-0.5 leading-snug">
                   {wonByCheckmate
                     ? '绝杀通关 · 棋感已巩固'
                     : lostByCheckmate
@@ -74,15 +81,21 @@ export const MicroPracticeReceiptView: React.FC<MicroPracticeReceiptViewProps> =
                     : '成功稳守胜势 · 训练完成'}
                 </div>
               </div>
-              {lostByCheckmate && !isMistakeTask ? (
-                <XCircle className="w-6 h-6 shrink-0" style={{ color: 'var(--xq-accent-crimson)' }} />
-              ) : (
-                <CheckCircle2 className="w-6 h-6 shrink-0" style={{ color: 'var(--xq-accent-jade)' }} />
+              {onSendToAnalysis && (
+                <button
+                  type="button"
+                  onClick={onSendToAnalysis}
+                  title="转入复盘室深度拆解此局面"
+                  className="h-8 px-2.5 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--xq-accent-gold)' }} />
+                  <span>深拆</span>
+                </button>
               )}
             </div>
 
             <div
-              className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] xq-text-secondary font-mono-tabular border-y py-2.5"
+              className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs xq-text-secondary font-mono-tabular border-y py-2"
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               {typeof task.lossCp === 'number' && task.lossCp > 0 ? (

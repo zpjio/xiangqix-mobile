@@ -57,6 +57,7 @@ export interface MicroPracticeRunnerProps {
   hasNextTask?: boolean;
   nextTaskLabel?: string;
   sessionProgress?: MicroPracticeSessionProgress;
+  onSendToAnalysis?: () => void;
 }
 
 export type RunnerStage = 'solve' | 'sparring' | 'receipt';
