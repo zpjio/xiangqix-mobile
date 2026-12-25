@@ -97,6 +97,40 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
   const [tasksExpanded, setTasksExpanded] = useState(false);
   const [ledgerExpanded, setLedgerExpanded] = useState(false);
 
+  if (isPro) {
+    return (
+      <div
+        className="px-3.5 sm:px-4 py-3 border-t flex items-center justify-between gap-2.5"
+        style={{ borderColor: 'var(--xq-border-subtle)' }}
+      >
+        <div className="flex items-start gap-2 min-w-0">
+          <Sparkles
+            className="w-4 h-4 shrink-0 mt-0.5"
+            style={{ color: 'var(--xq-accent-gold)' }}
+          />
+          <div className="min-w-0">
+            <div className="text-xs font-semibold xq-text-primary leading-snug">
+              已同步专业权益
+            </div>
+            <div className="text-xs xq-text-secondary mt-0.5 leading-snug">
+              支招 / 复盘 / 残局提示免积分
+            </div>
+          </div>
+        </div>
+        <span
+          className="px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border"
+          style={{
+            color: 'var(--xq-accent-gold)',
+            borderColor: 'var(--xq-accent-gold)',
+            backgroundColor: 'rgba(212, 161, 72, 0.12)',
+          }}
+        >
+          全免积分
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div
       className="px-3.5 sm:px-4 py-3 border-t flex flex-col gap-2"
@@ -145,29 +179,16 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
 
       {/* 今日免费额度透明化展示 */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {isPro ? (
+        {quotaPills.map(({ key, label, info }) => (
           <span
-            className="px-2 py-0.5 rounded-lg text-xs font-semibold whitespace-nowrap border"
-            style={{
-              color: 'var(--xq-accent-gold)',
-              borderColor: 'var(--xq-accent-gold)',
-              backgroundColor: 'rgba(212, 161, 72, 0.12)',
-            }}
+            key={key}
+            className="px-2 py-0.5 rounded-lg xq-elevated text-xs font-mono-tabular xq-text-secondary whitespace-nowrap"
           >
-            Pro 会员 · 支招/复盘/提示免积分
+            {info.freeRemaining > 0
+              ? `${label}免 ${info.freeRemaining}/${info.freeLimit}`
+              : `${label} -${info.cost}分`}
           </span>
-        ) : (
-          quotaPills.map(({ key, label, info }) => (
-            <span
-              key={key}
-              className="px-2 py-0.5 rounded-lg xq-elevated text-xs font-mono-tabular xq-text-secondary whitespace-nowrap"
-            >
-              {info.freeRemaining > 0
-                ? `${label}免 ${info.freeRemaining}/${info.freeLimit}`
-                : `${label} -${info.cost}分`}
-            </span>
-          ))
-        )}
+        ))}
       </div>
 
       {checkInNotice && (

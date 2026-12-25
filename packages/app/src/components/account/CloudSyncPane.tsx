@@ -100,7 +100,11 @@ export const CloudSyncPane: React.FC<CloudSyncPaneProps> = ({
             {entitlements && (
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold xq-text-primary truncate min-w-0">{entitlements.planName}</span>
+                  <span className="font-semibold xq-text-primary truncate min-w-0">
+                    {!canShowH5Billing && entitlements.planCode !== 'free'
+                      ? '云端专业权益'
+                      : entitlements.planName}
+                  </span>
                   {entitlements.planCode !== 'free' && (
                     <span className="text-xs px-2 py-0.5 rounded-full xq-elevated xq-text-secondary font-mono-tabular whitespace-nowrap shrink-0">
                       {entitlements.expiresAt ? `${formatExpiryDate(entitlements.expiresAt)} 到期` : '永久有效'}
@@ -149,9 +153,27 @@ export const CloudSyncPane: React.FC<CloudSyncPaneProps> = ({
                     <div>• 云同步棋谱上限：{entitlements.features.maxSyncedGames} 局（本机无限保存）</div>
                     <div>• 同时登录设备数：{entitlements.features.maxDevices} 台</div>
                     <div>• 整局引擎复盘同步：{entitlements.features.syncReview ? '已开启（桌面→手机）' : '仅本机保留'}</div>
-                    <div>• 精选谱库频道：{entitlements.features.cloudBookChannel === 'pro' ? 'Pro 专业频道' : '基础频道'}</div>
-                    <div>• 手机/小程序支招、复盘、残局提示：{entitlements.planCode !== 'free' ? 'Pro 专享免积分' : '每日免费额度 + 积分'}</div>
-                    <div>• 桌面端连线自动走棋：{entitlements.features.linkAutoPlay ? '已解锁' : '未解锁（观棋模式可用）'}</div>
+                    <div>
+                      • 精选谱库频道：
+                      {entitlements.features.cloudBookChannel === 'pro'
+                        ? canShowH5Billing
+                          ? 'Pro 专业频道'
+                          : '专业频道'
+                        : '基础频道'}
+                    </div>
+                    <div>
+                      • 手机/小程序支招、复盘、残局提示：
+                      {entitlements.planCode !== 'free'
+                        ? canShowH5Billing
+                          ? 'Pro 专享免积分'
+                          : '已同步专业权益（免积分）'
+                        : '每日免费额度 + 积分'}
+                    </div>
+                    {(canShowH5Billing || entitlements.features.linkAutoPlay) && (
+                      <div>
+                        • 桌面端连线自动走棋：{entitlements.features.linkAutoPlay ? '已解锁' : '未解锁（观棋模式可用）'}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
