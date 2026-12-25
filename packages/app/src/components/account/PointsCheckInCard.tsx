@@ -25,6 +25,7 @@ export interface PointsCheckInCardProps {
     rewardAmount: number;
   };
   checkInNotice: string | null;
+  isPro?: boolean;
   onDailyCheckIn: () => void;
   onGoDailyTask?: (target: DailyTaskTarget) => void;
 }
@@ -43,6 +44,7 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
   consecutiveDays,
   nextCheckIn,
   checkInNotice,
+  isPro = false,
   onDailyCheckIn,
   onGoDailyTask,
 }) => {
@@ -143,16 +145,29 @@ export const PointsCheckInCard: React.FC<PointsCheckInCardProps> = ({
 
       {/* 今日免费额度透明化展示 */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {quotaPills.map(({ key, label, info }) => (
+        {isPro ? (
           <span
-            key={key}
-            className="px-2 py-0.5 rounded-lg xq-elevated text-xs font-mono-tabular xq-text-secondary whitespace-nowrap"
+            className="px-2 py-0.5 rounded-lg text-xs font-semibold whitespace-nowrap border"
+            style={{
+              color: 'var(--xq-accent-gold)',
+              borderColor: 'var(--xq-accent-gold)',
+              backgroundColor: 'rgba(212, 161, 72, 0.12)',
+            }}
           >
-            {info.freeRemaining > 0
-              ? `${label}免 ${info.freeRemaining}/${info.freeLimit}`
-              : `${label} -${info.cost}分`}
+            Pro 会员 · 支招/复盘/提示免积分
           </span>
-        ))}
+        ) : (
+          quotaPills.map(({ key, label, info }) => (
+            <span
+              key={key}
+              className="px-2 py-0.5 rounded-lg xq-elevated text-xs font-mono-tabular xq-text-secondary whitespace-nowrap"
+            >
+              {info.freeRemaining > 0
+                ? `${label}免 ${info.freeRemaining}/${info.freeLimit}`
+                : `${label} -${info.cost}分`}
+            </span>
+          ))
+        )}
       </div>
 
       {checkInNotice && (

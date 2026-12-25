@@ -563,6 +563,15 @@ export function handleJumpToRepertoire(payload: {
   if (originTab) setState({ returnTab: originTab });
 }
 
+export function isCloudProAccount(
+  session = state.accountSession,
+  entitlements = state.cloudEntitlements
+): boolean {
+  return Boolean(
+    session.isLoggedIn && entitlements?.planCode && entitlements.planCode !== 'free'
+  );
+}
+
 export function handleCanConsumeFeature(params: {
   feature: 'ai_hint' | 'game_review' | 'puzzle_hint';
   gameFingerprint?: string;
@@ -573,7 +582,7 @@ export function handleCanConsumeFeature(params: {
     {
       feature: params.feature,
       gameFingerprint: params.gameFingerprint,
-      isExemptFree: params.isExemptFree,
+      isExemptFree: Boolean(params.isExemptFree || isCloudProAccount()),
     },
     state.dayKey || getLocalDateKey()
   );
@@ -591,7 +600,7 @@ export function handleConsumeFeatureDetailed(params: {
     {
       feature: params.feature,
       gameFingerprint: params.gameFingerprint,
-      isExemptFree: params.isExemptFree,
+      isExemptFree: Boolean(params.isExemptFree || isCloudProAccount()),
       customTitle: params.customTitle,
     },
     state.dayKey || getLocalDateKey()

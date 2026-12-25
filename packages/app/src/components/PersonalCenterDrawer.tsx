@@ -583,6 +583,9 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
               consecutiveDays={consecutiveDays}
               nextCheckIn={nextCheckIn}
               checkInNotice={checkInNotice}
+              isPro={Boolean(
+                session.isLoggedIn && entitlements?.planCode && entitlements.planCode !== 'free'
+              )}
               onDailyCheckIn={handleDailyCheckInClick}
               onGoDailyTask={(target) => {
                 onClose();

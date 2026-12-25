@@ -150,6 +150,7 @@ export const CloudSyncPane: React.FC<CloudSyncPaneProps> = ({
                     <div>• 同时登录设备数：{entitlements.features.maxDevices} 台</div>
                     <div>• 整局引擎复盘同步：{entitlements.features.syncReview ? '已开启（桌面→手机）' : '仅本机保留'}</div>
                     <div>• 精选谱库频道：{entitlements.features.cloudBookChannel === 'pro' ? 'Pro 专业频道' : '基础频道'}</div>
+                    <div>• 手机/小程序支招、复盘、残局提示：{entitlements.planCode !== 'free' ? 'Pro 专享免积分' : '每日免费额度 + 积分'}</div>
                     <div>• 桌面端连线自动走棋：{entitlements.features.linkAutoPlay ? '已解锁' : '未解锁（观棋模式可用）'}</div>
                   </div>
                 )}
@@ -180,7 +181,7 @@ export const CloudSyncPane: React.FC<CloudSyncPaneProps> = ({
                 <span>
                   {entitlements?.planCode && entitlements.planCode !== 'free'
                     ? '续费 / 升级 Pro（双端通用）'
-                    : '升级象棋X Pro（限时5折）'}
+                    : '升级象棋X Pro（双端通用）'}
                 </span>
               </Button>
             )}

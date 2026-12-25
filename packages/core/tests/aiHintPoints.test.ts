@@ -172,6 +172,32 @@ describe('通用积分消费（局后复盘 game_review 与残局提示 puzzle_h
     expect(r3.nextWallet.balance).toBe(wallet.balance - POINTS_CONFIG.FEATURE_COSTS.puzzle_hint);
     expect(r3.nextWallet.ledger[0]?.action).toBe('puzzle_hint');
   });
+
+  it('Pro 会员（isExemptFree）超出每日免费额度后仍全功能免积分放行且不改动余额', () => {
+    const day = '2026-12-20';
+    const exhaustedWallet = {
+      ...createDefaultPointsWallet(false),
+      welcomeClaimed: true,
+      balance: 0,
+      dailyQuota: {
+        dateKey: day,
+        hintUsed: POINTS_CONFIG.DAILY_FREE_QUOTAS.ai_hint + 5,
+        reviewUsed: POINTS_CONFIG.DAILY_FREE_QUOTAS.game_review + 5,
+        puzzleHintUsed: POINTS_CONFIG.DAILY_FREE_QUOTAS.puzzle_hint + 5,
+      },
+    };
+
+    for (const feature of ['ai_hint', 'game_review', 'puzzle_hint'] as const) {
+      const res = consumeFeaturePoints(
+        exhaustedWallet,
+        { feature, gameFingerprint: `fp-pro-${feature}`, isExemptFree: true },
+        day
+      );
+      expect(res.allowed).toBe(true);
+      expect(res.cost).toBe(0);
+      expect(res.nextWallet.balance).toBe(0);
+    }
+  });
 });
 
 describe('每日赚分任务与 dailyTasksClaimed 跨天清理', () => {
