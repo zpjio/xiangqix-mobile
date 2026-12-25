@@ -71,6 +71,9 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         webView?.scrollView.backgroundColor = darkBg
         configureAudioSessionForBackgroundMix()
         observeAudioSessionInterruptions()
+        if #available(iOS 13.0, *) {
+            speechSynthesizer.usesApplicationAudioSession = true
+        }
         speechSynthesizer.delegate = self
         registerBridgeHandlersIfNeeded()
     }
@@ -350,12 +353,14 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         guard utterance === activeUtterance else { return }
         activeUtterance = nil
+        configureAudioSessionForBackgroundMix()
         notifyNativeSpeechDone()
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         guard utterance === activeUtterance else { return }
         activeUtterance = nil
+        configureAudioSessionForBackgroundMix()
         notifyNativeSpeechDone()
     }
 

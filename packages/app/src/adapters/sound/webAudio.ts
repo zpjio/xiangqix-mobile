@@ -29,7 +29,7 @@ export function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctx) return null;
-  if (!sharedAudioCtx) {
+  if (!sharedAudioCtx || (sharedAudioCtx.state as string) === 'closed') {
     sharedAudioCtx = new Ctx();
   }
   bindAudioVisibilityRecovery();
@@ -189,7 +189,7 @@ export function playWoodClackSound(
     }
   };
 
-  if (ctx.state === 'suspended') {
+  if ((ctx.state as string) !== 'running') {
     // 移动端 Safari/WebView 必须在用户手势内同步触发一次极短静音脉冲并等待 resume 完成后再排程，避免未来时间点被静默吞掉
     try {
       const unlockBuf = ctx.createBuffer(1, 1, 22050);
