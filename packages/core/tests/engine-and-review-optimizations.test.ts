@@ -25,9 +25,14 @@ describe('Engine strength & 3-tier fallback', () => {
       expect(profiles[i].timeLimitMs).toBeGreaterThanOrEqual(profiles[i - 1].timeLimitMs);
     }
     expect(resolveDifficultySearchProfile('am-6').rankedCount).toBe(1);
+    expect(resolveDifficultySearchProfile('am-6').randomnessCp).toBe(0);
+    expect(resolveDifficultySearchProfile('pro-2').skill).toBeLessThan(20);
     expect(resolveDifficultySearchProfile('pro-3').rankedCount).toBe(1);
     expect(resolveDifficultySearchProfile('pro-3').skill).toBe(20);
     expect(resolveDifficultySearchProfile('pro-3').wasmDepth).toBe(0);
+    expect(resolveDifficultySearchProfile('pro-3').bookProb).toBe(0);
+    expect(resolveDifficultySearchProfile('pro-3').randomnessCp).toBe(0);
+    expect(resolveDifficultySearchProfile('pro-3').timeLimitMs).toBeGreaterThanOrEqual(2500);
   });
 
   it('TS engine does not let fail-low blunders tie the best move in rankedMoves', () => {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Award, ChevronDown, ChevronUp } from 'lucide-react';
+import { Award, ChevronDown, ChevronUp, Cpu, RefreshCw } from 'lucide-react';
 import { AI_DIFFICULTY_PROFILES, AI_PROFILE_MAP } from '@xiangqix/core/data/rankSystem';
+import type { NnueBackendStatus } from '@xiangqix/core/engine';
 import {
   Camp,
   ClockPresetId,
@@ -35,6 +36,8 @@ interface PlaySetupSheetModalProps {
   engineLastDepth?: number;
   engineLastNodes?: number;
   engineLastBackend?: 'nnue' | 'wasm-hce' | 'ts';
+  nnueStatus?: NnueBackendStatus;
+  onRetryNnueLoad?: () => void;
   onSelectOpponentMode: (mode: PlayOpponentMode) => void;
   onSelectHumanCamp: (camp: Camp) => void;
   onSelectDifficulty: (diff: DifficultyLevel) => void;
@@ -64,6 +67,11 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
   clockPresetLabels,
   rankProfile,
   currentRankInfo,
+  engineLastDepth,
+  engineLastNodes,
+  engineLastBackend,
+  nnueStatus,
+  onRetryNnueLoad,
   onSelectOpponentMode,
   onSelectHumanCamp,
   onSelectDifficulty,
@@ -75,9 +83,19 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
 }) => {
   const [showMoreRules, setShowMoreRules] = useState(false);
   const activeProfile = AI_PROFILE_MAP[difficulty] ?? AI_DIFFICULTY_PROFILES[2];
+  const isFullStrengthTier = activeProfile.id === 'pro-3';
   const handicapLabel = HANDICAP_OPTIONS.find(([id]) => id === handicap)?.[1] ?? '分先';
   const clockLabel = clockPresetLabels[clockPreset]?.label ?? '不限时';
   const hasCustomRules = handicap !== 'none' || clockPreset !== 'none';
+  const resolvedBackend = nnueStatus?.backend ?? engineLastBackend ?? 'ts';
+  const isNnueReady = resolvedBackend === 'nnue';
+  const isNnueLoading = nnueStatus?.state === 'loading' || (nnueStatus?.state === 'wasm-hce' && resolvedBackend !== 'nnue');
+  const formattedNodes =
+    typeof engineLastNodes === 'number' && engineLastNodes > 0
+      ? engineLastNodes >= 10000
+        ? `${(engineLastNodes / 10000).toFixed(1)}万节点`
+        : `${engineLastNodes}节点`
+      : null;
 
   return (
     <BottomSheetModal
@@ -95,7 +113,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
             className="w-full min-h-[40px] px-3 rounded-xl xq-btn-accent text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Award className="w-4 h-4 shrink-0" />
-            <span>开启「{currentRankInfo.next.name}」晋级赛</span>
+            <span>开启「{currentRankInfo.next.name}」晋级评测</span>
           </button>
         )}
 
@@ -170,7 +188,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
             >
               <div className="w-full min-h-[48px] px-3 py-2 flex items-center justify-between gap-2">
                 <div className="min-w-0 flex flex-col gap-0.5">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-[13px] font-semibold xq-text-primary">
                       {activeProfile.name}
                     </span>
@@ -178,7 +196,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                       className="text-xs font-mono-tabular font-medium"
                       style={{ color: 'var(--xq-accent-gold)' }}
                     >
-                      {activeProfile.elo}
+                      {isFullStrengthTier ? `${activeProfile.elo} · 全力` : activeProfile.elo}
                     </span>
                   </div>
                   <div className="text-xs xq-text-muted truncate">
@@ -187,6 +205,15 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                       : activeProfile.persona}
                   </div>
                 </div>
+                {autoMatchDifficulty && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleAutoMatchDifficulty(false)}
+                    className="min-h-[32px] px-2.5 rounded-lg xq-btn-secondary text-xs font-medium shrink-0 whitespace-nowrap cursor-pointer"
+                  >
+                    自选棋力
+                  </button>
+                )}
               </div>
 
               {!autoMatchDifficulty && (
@@ -197,6 +224,7 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                   <div className="grid grid-cols-4 gap-1.5">
                     {AI_DIFFICULTY_PROFILES.map((profile) => {
                       const active = difficulty === profile.id;
+                      const isPeak = profile.id === 'pro-3';
                       return (
                         <button
                           key={profile.id}
@@ -210,10 +238,11 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                           <div className="text-[13px] leading-tight whitespace-nowrap">{profile.shortName}</div>
                           <div
                             className={`text-xs mt-0.5 font-mono-tabular whitespace-nowrap ${
-                              active ? 'opacity-90' : 'xq-text-muted'
+                              active ? 'opacity-90' : isPeak ? '' : 'xq-text-muted'
                             }`}
+                            style={!active && isPeak ? { color: 'var(--xq-accent-gold)' } : undefined}
                           >
-                            {profile.elo}
+                            {isPeak ? '全力' : profile.elo}
                           </div>
                         </button>
                       );
@@ -221,6 +250,49 @@ export const PlaySetupSheetModal: React.FC<PlaySetupSheetModalProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* 实时引擎与 NNUE 权重状态条：方便确认当前是否已启用神经网络权重 */}
+              <div
+                className="px-3 py-2 border-t flex items-center justify-between gap-2 text-xs"
+                style={{
+                  borderColor: 'var(--xq-border-subtle)',
+                  backgroundColor: 'var(--xq-bg-surface)',
+                }}
+              >
+                <div className="min-w-0 flex items-center gap-1.5">
+                  <Cpu
+                    className="w-3.5 h-3.5 shrink-0"
+                    style={{
+                      color: isNnueReady
+                        ? 'var(--xq-accent-jade)'
+                        : isNnueLoading
+                          ? 'var(--xq-accent-gold)'
+                          : 'var(--xq-text-muted)',
+                    }}
+                  />
+                  <span className="truncate xq-text-secondary">
+                    {isNnueReady
+                      ? `NNUE 权重就绪（v6_0_small）${
+                          engineLastDepth && formattedNodes
+                            ? ` · 上步 d${engineLastDepth} / ${formattedNodes}`
+                            : ''
+                        }`
+                      : isNnueLoading
+                        ? 'WASM-HCE 运行中 · NNUE 权重加载中'
+                        : '当前为内置 TS 引擎（未启用 NNUE 权重）'}
+                  </span>
+                </div>
+                {!isNnueReady && !isNnueLoading && onRetryNnueLoad && (
+                  <button
+                    type="button"
+                    onClick={onRetryNnueLoad}
+                    className="min-h-[28px] px-2 rounded-lg xq-btn-secondary text-xs font-medium inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3 shrink-0" />
+                    <span>重试</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}

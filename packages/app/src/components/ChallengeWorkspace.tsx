@@ -930,7 +930,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = React.memo(
   // 已定级态动态计算唯一主推荐动作；仅在存在待巩固错题时展示次按钮，避免与下方专题重复
   const primaryAction = promotionTarget
     ? {
-        label: '开始晋级守关赛',
+        label: '开始棋力评测',
         icon: Play,
         onClick: handleStartExam,
       }
@@ -1777,7 +1777,7 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = React.memo(
                 <span className="truncate">
                   {promotionTarget ? (
                     <span className="font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
-                      已解锁「{promotionTarget.name}」晋级守关赛
+                      已达「{promotionTarget.name}」晋级评测门槛
                     </span>
                   ) : rankInfo.next ? (
                     `距 ${rankInfo.next.name} 差 ${rankInfo.pointsToNext} 分`

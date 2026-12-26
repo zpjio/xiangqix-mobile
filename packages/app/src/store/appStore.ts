@@ -1379,7 +1379,7 @@ export function handleStartRatedExam(): void {
   const rankInfo = getRankForElo(rankProfile.elo);
   const tier = rankInfo.current;
   const isPromotionTrial = Boolean(promotionReadyTierId && rankInfo.next?.id === promotionReadyTierId);
-  // 晋级守关赛真正派出目标段位考官把关，常规评测匹配当前段位考官
+  // 晋级评测真正派出目标段位考官把关，常规评测匹配当前段位考官
   const recDiff =
     isPromotionTrial && rankInfo.next
       ? rankInfo.next.recommendedDifficulty
@@ -1395,7 +1395,7 @@ export function handleStartRatedExam(): void {
       : 'red';
   lastRatedExamCamp = humanCamp;
   const examinerName = isPromotionTrial
-    ? `晋级守关 · ${rankInfo.next?.name ?? '冲段'}`
+    ? `晋级评测 · ${rankInfo.next?.name ?? '定级'}`
     : `${tier.name}考官 · ${examiner?.elo ?? 1400}`;
   handleUpdatePrefs({ difficulty: recDiff });
   handleRouteToPlay({

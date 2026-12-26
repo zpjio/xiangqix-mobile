@@ -108,6 +108,16 @@ class XiangqiEngineClient {
     this.ensureTransport();
   }
 
+  /** 新对局开始时清空引擎置换表并解除潜在限力状态，避免跨局/跨难度残留 */
+  newGame(): void {
+    if (!this.transport) return;
+    try {
+      this.transport.postMessage({ type: 'newGame', requestId: -1 });
+    } catch {
+      // ignore
+    }
+  }
+
   /** 手动重试加载/校验 NNUE 权重 */
   retryNnueLoad(): void {
     if (this.usingInlineTransport) {
@@ -615,7 +625,15 @@ class XiangqiEngineClient {
     fen: string,
     difficulty: DifficultyLevel,
     recentFens: string[]
-  ): { iccs: string | null; scoreCp: number; fromBook?: boolean } | null {
+  ): {
+    iccs: string | null;
+    scoreCp: number;
+    fromBook?: boolean;
+    depth?: number;
+    nodes?: number;
+    timeMs?: number;
+    engineBackend?: EngineBackendKind;
+  } | null {
     try {
       const holder: { value: EngineWorkerOutboundMessage | null } = { value: null };
       handleEngineWorkerMessage(
@@ -637,6 +655,10 @@ class XiangqiEngineClient {
           iccs: out.iccs ?? null,
           scoreCp: out.scoreCp ?? 0,
           fromBook: !!out.fromBook,
+          depth: out.depth,
+          nodes: out.nodes,
+          timeMs: out.timeMs,
+          engineBackend: out.engineBackend,
         };
       }
     } catch {
@@ -649,20 +671,44 @@ class XiangqiEngineClient {
     fen: string,
     difficulty: DifficultyLevel,
     recentFens: string[] = []
-  ): Promise<{ iccs: string | null; scoreCp: number; fromBook?: boolean }> {
+  ): Promise<{
+    iccs: string | null;
+    scoreCp: number;
+    fromBook?: boolean;
+    depth?: number;
+    nodes?: number;
+    timeMs?: number;
+    engineBackend?: EngineBackendKind;
+  }> {
     const requestId = this.reqCounter++;
     try {
       const msg = (await this.send(
         { type: 'playMove', requestId, fen, difficulty, recentFens },
         PLAY_MOVE_TIMEOUT_MS
-      )) as { iccs: string | null; scoreCp: number; fromBook?: boolean };
-      return { iccs: msg.iccs, scoreCp: msg.scoreCp, fromBook: !!msg.fromBook };
+      )) as {
+        iccs: string | null;
+        scoreCp: number;
+        fromBook?: boolean;
+        depth?: number;
+        nodes?: number;
+        timeMs?: number;
+        engineBackend?: EngineBackendKind;
+      };
+      return {
+        iccs: msg.iccs,
+        scoreCp: msg.scoreCp,
+        fromBook: !!msg.fromBook,
+        depth: msg.depth,
+        nodes: msg.nodes,
+        timeMs: msg.timeMs,
+        engineBackend: msg.engineBackend || this.nnueStatus.backend,
+      };
     } catch {
       // Worker 不可用/超时：改用主线程内核限时算一步，保证对局不会卡在「电脑思考中」
       this.useInlineTransport();
       const fallback = this.computeInlineBotMove(fen, difficulty, recentFens);
       if (fallback) return fallback;
-      return { iccs: null, scoreCp: 0 };
+      return { iccs: null, scoreCp: 0, engineBackend: this.nnueStatus.backend };
     }
   }
 

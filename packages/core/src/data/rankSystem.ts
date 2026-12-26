@@ -24,7 +24,7 @@ export const AI_DIFFICULTY_PROFILES: AiDifficultyProfile[] = [
   { id: 'am-9', name: '业余9级', shortName: '业9', rankHint: '2000分', elo: 2000, persona: '业余顶尖水准，布局严密且少有低级失误' },
   { id: 'pro-1', name: '专业1级', shortName: '专1', rankHint: '2140分', elo: 2140, persona: '专业级算路精度，中残局反击犀利' },
   { id: 'pro-2', name: '专业2级', shortName: '专2', rankHint: '2280分', elo: 2280, persona: '深层迭代计算，高强度全域攻防压制' },
-  { id: 'pro-3', name: '专业3级', shortName: '专3', rankHint: '2420分', elo: 2420, persona: '满血引擎算力，极致精准的巅峰挑战' },
+  { id: 'pro-3', name: '专业3级', shortName: '专3', rankHint: '2420分', elo: 2420, persona: '移动端全力引擎算力，无削弱纯权重直算（约 2.8s/步）' },
 ];
 
 export const AI_PROFILE_MAP: Record<DifficultyLevel, AiDifficultyProfile> = AI_DIFFICULTY_PROFILES.reduce(
@@ -183,7 +183,7 @@ export function applyRankedMatchOutcome(
       promotedTo = targetTier;
       promotedHistory.unshift({ rankName: targetTier.name, achievedAt: Date.now() });
     } else if (outcome === 0.5) {
-      // 守关和棋保留冲段资格且不倒扣分数，降低挫败感
+      // 晋级评测和棋保留冲段资格且不倒扣分数，降低挫败感
       nextElo = Math.max(profile.elo, nextElo);
       if (beforeRank.next && nextElo >= beforeRank.next.minElo) {
         nextElo = beforeRank.next.minElo - 1;

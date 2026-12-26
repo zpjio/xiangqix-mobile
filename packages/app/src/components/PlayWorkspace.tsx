@@ -60,6 +60,7 @@ import {
   UserPreferences,
 } from '@xiangqix/core';
 import { engineClient, extractMistakeCandidates } from '@/adapters/engineClient';
+import type { EngineBackendKind, NnueBackendStatus } from '@xiangqix/core/engine';
 import {
 
   QuotaFeatureId,
@@ -264,9 +265,18 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
   const [isPostGameScanning, setIsPostGameScanning] = useState<boolean>(false);
   const postGameScanTokenRef = useRef<number>(0);
 
-  // 进入实战页即预热 Worker 与 WASM/NNUE 权重，减少首步等待
+  // 进入实战页即预热 Worker 与 WASM/NNUE 权重，并订阅引擎内核状态供「对局设定」透明展示
+  const [nnueStatus, setNnueStatus] = useState<NnueBackendStatus>(() => engineClient.getNnueStatus());
+  const [lastBotSearchStats, setLastBotSearchStats] = useState<{
+    depth?: number;
+    nodes?: number;
+    timeMs?: number;
+    backend?: EngineBackendKind;
+  } | null>(null);
+
   useEffect(() => {
     engineClient.warmup();
+    return engineClient.subscribeNnueStatus(setNnueStatus);
   }, []);
 
   // 危险雷达、护航防白送拦截与棋风 MBTI 状态
@@ -285,7 +295,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     }
   }, [isActive]);
 
-  // 段位评测、晋级守关与战绩反馈
+  // 段位评测、晋级评测与战绩反馈
   const [isRatedExam, setIsRatedExam] = useState(false);
   const [isPromotionTrial, setIsPromotionTrial] = useState(false);
   const [lastMatchDelta, setLastMatchDelta] = useState<number | null>(null);
@@ -644,7 +654,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
       if (!extEnd) {
         showToast(
           externalLoad.isPromotionTrial
-            ? '晋级守关赛已开始 · 禁悔棋 / 禁支招'
+            ? '晋级评测已开始 · 禁悔棋 / 禁支招'
             : '正式评测已开始 · 禁悔棋 / 禁支招'
         );
       }
@@ -785,6 +795,8 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
       const concededBy: Camp = nextMode === 'ai' && nextHumanCamp === 'black' ? 'red' : 'black';
       const { board, turn } = createInitialBoardForHandicap(nextHandicap, concededBy);
       const nextFen = serializeFen(board, turn, 0, 1);
+      engineClient.newGame();
+      setLastBotSearchStats(null);
       stopSpeech();
       clearActiveMatchDraft();
       setResumeDraft(null);
@@ -835,7 +847,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
       const aiLabel = AI_PROFILE_MAP[resolvedDifficulty]?.name ?? '业余3级';
       if (nextMode === 'ai') {
         const aiTitle = nextPromotion && nextRated
-          ? `晋级守关 · ${aiLabel}`
+          ? `晋级评测 · ${aiLabel}`
           : nextRated
           ? `考官 · ${aiLabel}`
           : `电脑 · ${aiLabel}`;
@@ -1168,7 +1180,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
     return () => window.clearTimeout(t);
   }, [blockedHint]);
 
-  // 终局后结算段位 ELO 与晋级赛（严格仅正式评测 / 晋级守关计分，自由切磋不污染正式段位分）
+  // 终局后结算段位 ELO 与晋级评测（严格仅正式评测 / 晋级评测计分，自由切磋不污染正式段位分）
   useEffect(() => {
     if (!endState || rankedRecordedRef.current) return;
     if (!isRatedExam || opponentMode !== 'ai' || handicap !== 'none') return;
@@ -1716,6 +1728,14 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
       try {
         const res = await engineClient.pickBotMove(currentPosition.fen, botDifficulty, recentFens);
         if (cancelled) return;
+        if (!res.fromBook && (res.depth || res.nodes || res.engineBackend)) {
+          setLastBotSearchStats({
+            depth: res.depth,
+            nodes: res.nodes,
+            timeMs: res.timeMs,
+            backend: res.engineBackend,
+          });
+        }
         let targetThinkMs: number;
         if (isLowClock) {
           targetThinkMs = 320 + Math.floor(Math.random() * 220);
@@ -3034,7 +3054,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
               <span>
                 {isRatedExam
                   ? rankProfile.promotionReadyTierId && !isPromotionTrial
-                    ? '挑战晋级守关'
+                    ? '开始晋级评测'
                     : '继续评测'
                   : '再来一局'}
               </span>
@@ -3083,10 +3103,10 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
               {isPromotionTrial && ratedPreview?.promotionTargetName ? (
                 <>
                   <span className="font-semibold" style={{ color: 'var(--xq-accent-gold)' }}>
-                    晋级守关
+                    晋级评测
                   </span>
                   <span>
-                    {' '}· 赢即荣升{ratedPreview.promotionTargetName} · 第 {Math.floor(moves.length / 2) + 1} 回合
+                    {' '}· 通过即晋升{ratedPreview.promotionTargetName} · 第 {Math.floor(moves.length / 2) + 1} 回合
                   </span>
                 </>
               ) : ratedPreview ? (
@@ -3391,9 +3411,16 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
         clockPresetLabels={CLOCK_PRESETS}
         rankProfile={rankProfile}
         currentRankInfo={currentRankInfo}
-        engineLastDepth={activeHint?.evaluation.depth ?? evaluation?.depth}
-        engineLastNodes={activeHint?.evaluation.nodes ?? evaluation?.nodes}
-        engineLastBackend={activeHint?.evaluation.engineBackend ?? evaluation?.engineBackend}
+        engineLastDepth={lastBotSearchStats?.depth ?? activeHint?.evaluation.depth ?? evaluation?.depth}
+        engineLastNodes={lastBotSearchStats?.nodes ?? activeHint?.evaluation.nodes ?? evaluation?.nodes}
+        engineLastBackend={
+          nnueStatus.backend ??
+          lastBotSearchStats?.backend ??
+          activeHint?.evaluation.engineBackend ??
+          evaluation?.engineBackend
+        }
+        nnueStatus={nnueStatus}
+        onRetryNnueLoad={() => engineClient.retryNnueLoad()}
         onSelectOpponentMode={(mode) => setSetupDraft((d) => ({ ...d, opponentMode: mode }))}
         onSelectHumanCamp={(camp) => setSetupDraft((d) => ({ ...d, humanCamp: camp }))}
         onSelectDifficulty={(diff) =>
@@ -3415,9 +3442,9 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
           const trialCamp: Camp = Math.random() < 0.5 ? 'red' : 'black';
           setSetupSheetOpen(false);
           requestSafeReset(
-            `开启「${nextTier.name}」晋级赛`,
+            `开启「${nextTier.name}」晋级评测`,
             `本局分先战胜「${AI_PROFILE_MAP[recDiff].name}」电脑即可晋级（本局执${trialCamp === 'red' ? '红先' : '黑后'}）。`,
-            '开始晋级赛',
+            '开始评测',
             () => {
               setOpponentMode('ai');
               setHumanCamp(trialCamp);
@@ -3426,7 +3453,7 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
               setEscortMode(false);
               onUpdatePrefs({ difficulty: recDiff });
               startNewGame('ai', trialCamp, 'none', setupDraft.clockPreset, recDiff, true, false, true);
-              showToast('晋级守关赛已开始 · 禁悔棋 / 禁支招');
+              showToast('晋级评测已开始 · 禁悔棋 / 禁支招');
             }
           );
         }}

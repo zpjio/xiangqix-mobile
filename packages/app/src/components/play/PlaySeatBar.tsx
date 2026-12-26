@@ -524,7 +524,7 @@ export const PlaySeatBar: React.FC<PlaySeatBarProps> = React.memo(({
                 style={{ color: 'var(--xq-accent-gold)' }}
               >
                 <Award className="w-3.5 h-3.5 shrink-0" />
-                <span>{isPromotionTrial ? '晋级守关' : '正式评测'}</span>
+                <span>{isPromotionTrial ? '晋级评测' : '正式评测'}</span>
               </span>
             )
           )}

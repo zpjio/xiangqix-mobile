@@ -1,7 +1,7 @@
 import type { EngineBackendKind, NnueBackendStatus } from "./nnueBackend";
 
 export interface EngineWorkerInboundMessage {
-  type: "analyze" | "playMove" | "reviewGame" | "ping" | "initNnue";
+  type: "analyze" | "playMove" | "reviewGame" | "ping" | "initNnue" | "newGame";
   requestId: number;
   fen?: string;
   maxDepth?: number;
@@ -28,6 +28,9 @@ export interface EngineWorkerOutboundMessage {
   result?: unknown;
   iccs?: string | null;
   scoreCp?: number;
+  depth?: number;
+  nodes?: number;
+  timeMs?: number;
   fromBook?: boolean;
   engineBackend?: EngineBackendKind;
   completed?: number;

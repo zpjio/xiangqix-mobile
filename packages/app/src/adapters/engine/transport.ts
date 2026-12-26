@@ -25,9 +25,10 @@ export interface PendingRequest {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
-// 微信小程序 Worker 偶发首包消息丢失 / Worker 被系统回收，任何请求都不能无限等待
+// 微信小程序 Worker 偶发首包消息丢失 / Worker 被系统回收，任何请求都不能无限等待；
+// pro-3 全力档单步搜索预算为 2.8s，留足低端机 GC/切后台抖动余量（8.5s），避免误判超时永久降级 TS。
 export const WORKER_READY_TIMEOUT_MS = 1600;
-export const PLAY_MOVE_TIMEOUT_MS = 5200;
+export const PLAY_MOVE_TIMEOUT_MS = 8500;
 export const ANALYZE_TIMEOUT_MS = 5500;
 export const REVIEW_TIMEOUT_MS = 32000;
 export const INLINE_MOVE_TIME_BUDGET_MS = 220;

@@ -22,7 +22,12 @@ export interface DifficultySearchProfile {
   rankedCount: number;
 }
 
-/** 精细化 12 级棋力配置：WASM 启用原生 skill_level(0..20) + 时间驱动深搜，高段位单 PV 发挥全算力 */
+/**
+ * 精细化 12 级棋力配置（基于 WASM 原生 skill 0..20 实测节点梯度校准）：
+ * - am-1..pro-2：skill 2 → 19 阶梯递增，保持平滑 Elo 跨度与开局库变化；
+ * - pro-3：唯一 skill=20 全力无削弱档，关闭手写小开局库（bookProb=0），2.8s 单 PV 纯权重直算，
+ *   完整释放移动端 NNUE 默认权重（xiangqix_v6_0_small.xqnn）的真实棋力上限。
+ */
 export function resolveDifficultySearchProfile(diff: string): DifficultySearchProfile {
   switch (diff) {
     case 'am-1':
@@ -33,30 +38,30 @@ export function resolveDifficultySearchProfile(diff: string): DifficultySearchPr
       return { skill: 4, wasmDepth: 4, tsDepth: 3, timeLimitMs: 250, bookProb: 0.35, bookMaxPly: 6, randomnessCp: 100, rankedCount: 3 };
     case 'am-3':
     case 'casual':
-      return { skill: 7, wasmDepth: 0, tsDepth: 3, timeLimitMs: 320, bookProb: 0.7, bookMaxPly: 6, randomnessCp: 55, rankedCount: 3 };
+      return { skill: 6, wasmDepth: 0, tsDepth: 3, timeLimitMs: 320, bookProb: 0.6, bookMaxPly: 6, randomnessCp: 55, rankedCount: 3 };
     case 'am-4':
     case 'amateur':
-      return { skill: 9, wasmDepth: 0, tsDepth: 4, timeLimitMs: 420, bookProb: 0.78, bookMaxPly: 8, randomnessCp: 35, rankedCount: 3 };
+      return { skill: 8, wasmDepth: 0, tsDepth: 4, timeLimitMs: 420, bookProb: 0.7, bookMaxPly: 8, randomnessCp: 35, rankedCount: 3 };
     case 'am-5':
     case 'club':
-      return { skill: 11, wasmDepth: 0, tsDepth: 4, timeLimitMs: 520, bookProb: 0.85, bookMaxPly: 10, randomnessCp: 20, rankedCount: 2 };
+      return { skill: 10, wasmDepth: 0, tsDepth: 4, timeLimitMs: 520, bookProb: 0.8, bookMaxPly: 10, randomnessCp: 20, rankedCount: 2 };
     case 'am-6':
     case 'advanced':
-      return { skill: 13, wasmDepth: 0, tsDepth: 5, timeLimitMs: 650, bookProb: 1, bookMaxPly: 99, randomnessCp: 10, rankedCount: 1 };
+      return { skill: 12, wasmDepth: 0, tsDepth: 5, timeLimitMs: 650, bookProb: 0.9, bookMaxPly: 10, randomnessCp: 0, rankedCount: 1 };
     case 'am-7':
-      return { skill: 15, wasmDepth: 0, tsDepth: 5, timeLimitMs: 800, bookProb: 1, bookMaxPly: 99, randomnessCp: 8, rankedCount: 1 };
+      return { skill: 14, wasmDepth: 0, tsDepth: 5, timeLimitMs: 800, bookProb: 1, bookMaxPly: 12, randomnessCp: 0, rankedCount: 1 };
     case 'am-8':
     case 'provincial':
-      return { skill: 17, wasmDepth: 0, tsDepth: 5, timeLimitMs: 950, bookProb: 1, bookMaxPly: 99, randomnessCp: 5, rankedCount: 1 };
+      return { skill: 15, wasmDepth: 0, tsDepth: 5, timeLimitMs: 950, bookProb: 1, bookMaxPly: 12, randomnessCp: 0, rankedCount: 1 };
     case 'am-9':
-      return { skill: 18, wasmDepth: 0, tsDepth: 6, timeLimitMs: 1100, bookProb: 1, bookMaxPly: 99, randomnessCp: 0, rankedCount: 1 };
+      return { skill: 16, wasmDepth: 0, tsDepth: 6, timeLimitMs: 1150, bookProb: 1, bookMaxPly: 12, randomnessCp: 0, rankedCount: 1 };
     case 'pro-1':
-      return { skill: 19, wasmDepth: 0, tsDepth: 6, timeLimitMs: 1300, bookProb: 1, bookMaxPly: 99, randomnessCp: 0, rankedCount: 1 };
+      return { skill: 17, wasmDepth: 0, tsDepth: 6, timeLimitMs: 1350, bookProb: 1, bookMaxPly: 12, randomnessCp: 0, rankedCount: 1 };
     case 'pro-2':
-      return { skill: 20, wasmDepth: 0, tsDepth: 6, timeLimitMs: 1600, bookProb: 1, bookMaxPly: 99, randomnessCp: 0, rankedCount: 1 };
+      return { skill: 19, wasmDepth: 0, tsDepth: 6, timeLimitMs: 1700, bookProb: 0.85, bookMaxPly: 10, randomnessCp: 0, rankedCount: 1 };
     case 'pro-3':
     default:
-      return { skill: 20, wasmDepth: 0, tsDepth: 6, timeLimitMs: 2000, bookProb: 1, bookMaxPly: 99, randomnessCp: 0, rankedCount: 1 };
+      return { skill: 20, wasmDepth: 0, tsDepth: 6, timeLimitMs: 2800, bookProb: 0, bookMaxPly: 0, randomnessCp: 0, rankedCount: 1 };
   }
 }
 
@@ -69,6 +74,20 @@ export function handleEngineWorkerMessage(
   // 握手探针：小程序 Worker 在脚本初始化完成前可能丢弃首批消息，主线程据此确认 Worker 已就绪
   if (msg.type === 'ping') {
     postMessage({ type: 'pong', requestId: msg.requestId });
+    return;
+  }
+
+  // 新对局重置：清空 WASM 置换表并解除任何潜在限力状态，避免跨局/跨难度缓存污染
+  if (msg.type === 'newGame') {
+    const backend = getNnueBackend();
+    if (backend) {
+      try {
+        backend.clearHash();
+        backend.setLimitStrength(false, 2800);
+      } catch {
+        // ignore
+      }
+    }
     return;
   }
 
@@ -154,7 +173,16 @@ export function handleEngineWorkerMessage(
       }
     }
 
-    const usingWasm = getNnueBackend() !== null;
+    const nnueBackend = getNnueBackend();
+    const usingWasm = nnueBackend !== null;
+    if (nnueBackend) {
+      try {
+        // 确保原生 limit_strength 不残留干扰；由 skill(0..20) 与时间预算统一控力
+        nnueBackend.setLimitStrength(false, 2800);
+      } catch {
+        // ignore
+      }
+    }
     const cfg = {
       maxDepth: usingWasm ? profile.wasmDepth : profile.tsDepth,
       timeLimitMs: profile.timeLimitMs,
@@ -257,6 +285,9 @@ export function handleEngineWorkerMessage(
       requestId: msg.requestId,
       iccs: chosenIccs,
       scoreCp: res.scoreCp,
+      depth: res.depth,
+      nodes: res.nodes,
+      timeMs: res.timeMs,
       fromBook: false,
       engineBackend: res.engineBackend || getEngineBackendKind(),
     });
