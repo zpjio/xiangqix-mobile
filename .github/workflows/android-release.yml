@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: "显示版本号（如 1.0.1）"
+        description: "显示版本号（如 1.1.0）"
         type: string
-        default: "1.0.1"
+        default: "1.1.0"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

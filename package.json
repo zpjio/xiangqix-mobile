@@ -1,6 +1,6 @@
 {
   "name": "xiangqix-mobile",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "象棋X (XiangqiX) 移动端跨端项目 — Taro 4 (微信小程序 + H5/PWA + 未来多端)",
   "packageManager": "pnpm@10.32.1",
