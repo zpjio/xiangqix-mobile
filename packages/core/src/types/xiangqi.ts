@@ -505,7 +505,7 @@ export interface UserPreferences {
   clockPreset: ClockPresetId;
 }
 
-export type AccountAuthMethod = 'wechat' | 'phone' | 'email' | 'desktop-qr' | 'weapp';
+export type AccountAuthMethod = 'wechat' | 'phone' | 'email' | 'desktop-qr' | 'weapp' | 'apple';
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'conflict' | 'offline';
 export type DevicePlatform = 'web' | 'desktop-mac' | 'desktop-win' | 'mobile';
 

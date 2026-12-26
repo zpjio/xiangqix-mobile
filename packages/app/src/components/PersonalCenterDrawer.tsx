@@ -35,7 +35,7 @@ import {
   buildLocalArchiveDigest,
   formatSyncRelativeTime,
 } from '@xiangqix/core';
-import { detectPlatformEnvironment } from '@/adapters/platformBridge';
+import { canUseNativeAppleSignIn, detectPlatformEnvironment } from '@/adapters/platformBridge';
 import {
   getConfiguredWeappSubscribeScenes,
   requestWeappSubscribe,
@@ -80,6 +80,7 @@ interface PersonalCenterDrawerProps {
   onOpenLogin: () => void;
   onUpdateProfile: (patch: { nickname: string; sealChar: string }) => void;
   onBindEmail?: (email: string, code: string) => Promise<void>;
+  onBindApple?: () => Promise<void>;
   onSendBindCode?: (email: string) => Promise<number>;
   onUpdatePrefs?: (patch: Partial<UserPreferences>) => void;
   onTriggerSync: () => void;
@@ -122,6 +123,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   onOpenLogin,
   onUpdateProfile,
   onBindEmail,
+  onBindApple,
   onSendBindCode,
   onTriggerSync,
   onRefreshCloud,
@@ -150,6 +152,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [checkInNotice, setCheckInNotice] = useState<string | null>(null);
   const [emailBindEnabled, setEmailBindEnabled] = useState<boolean | null>(null);
+  const [appleLoginEnabled, setAppleLoginEnabled] = useState<boolean | null>(null);
   const [redeemUiEnabled, setRedeemUiEnabled] = useState<boolean>(() => process.env.TARO_ENV !== 'weapp');
   const [billingEnabled, setBillingEnabled] = useState(false);
   const [showMembershipSheet, setShowMembershipSheet] = useState(false);
@@ -163,6 +166,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
   const hasWeappSubscribed = useHasAcceptedWeappSubscribe();
 
   const showEmailBind = emailBindEnabled !== false;
+  const showAppleBind = canUseNativeAppleSignIn() && appleLoginEnabled !== false;
 
   const digest = useMemo(() => buildLocalArchiveDigest(progress), [progress]);
   const isCalibrated =
@@ -208,6 +212,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       void fetchServerMeta().then((m) => {
         if (!alive || !m) return;
         setEmailBindEnabled(m.features.emailBindEnabled ?? true);
+        setAppleLoginEnabled(m.features.appleLoginEnabled ?? true);
         setRedeemUiEnabled(Boolean(m.features.redeemUiEnabled));
         setBillingEnabled(Boolean(m.features.billingEnabled));
       });
@@ -938,8 +943,10 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
             <SecurityHelpPane
               session={session}
               showEmailBind={showEmailBind}
+              showAppleBind={showAppleBind}
               redeemUiEnabled={redeemUiEnabled}
               onBindEmail={onBindEmail}
+              onBindApple={onBindApple}
               onSendBindCode={onSendBindCode}
               onRedeemCode={onRedeemCode}
               onRedeemSuccessNotice={setSyncNotice}
@@ -1035,7 +1042,7 @@ export const PersonalCenterDrawer: React.FC<PersonalCenterDrawerProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="个人中心"
-      className="fixed inset-0 z-[var(--xq-z-drawer,50)] flex items-end lg:items-stretch lg:justify-end animate-backdrop-fade backdrop-blur-[2px]"
+      className={`fixed inset-0 z-[var(--xq-z-drawer,50)] flex items-end lg:items-stretch lg:justify-end animate-backdrop-fade ${process.env.TARO_ENV === 'weapp' ? '' : 'backdrop-blur-[2px]'}`}
       style={{ backgroundColor: 'var(--xq-bg-backdrop)' }}
       onClick={onClose}
     >

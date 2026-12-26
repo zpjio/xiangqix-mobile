@@ -52,6 +52,7 @@ import { canConsumeFeaturePoints, consumeFeaturePoints, getLocalDateKey, grantId
 import { initTaroPlatformAdapter, showWeappToast } from '@/adapters/taroAdapter';
 import { getPaletteKey, getPaletteSwatch, resolveMode } from '@/styles/appearance';
 import {
+  bindApple,
   bindEmail,
   buildAccountSessionFromAuth,
   clearAuthToken,
@@ -1675,6 +1676,32 @@ export async function handleBindEmail(email: string, code: string): Promise<void
       providers: nextProviders,
       // 绑定/换绑成功后，用服务端返回的权威掩码邮箱回填，供「找回邮箱」卡片直接展示。
       maskedEmail: profile.maskedEmail || maskIdentifier('email', email),
+    },
+  };
+  setState({ accountSession: nextSession });
+  scheduleSaveSession(nextSession);
+}
+
+export async function handleBindApple(): Promise<void> {
+  const profile = await bindApple();
+  const prev = state.accountSession;
+  const nextProviders =
+    profile.providers && profile.providers.length > 0
+      ? profile.providers
+      : Array.from(new Set([...(prev.profile?.providers || []), 'apple']));
+  const nextSession: AccountSessionState = {
+    ...prev,
+    profile: {
+      ...(prev.profile || {
+        uid: profile.userId,
+        nickname: profile.nickname,
+        sealChar: '棋',
+        authMethod: 'apple' as const,
+        identifierMask: 'Apple 账号登录',
+        createdAt: profile.createdAt || Date.now(),
+      }),
+      providers: nextProviders,
+      ...(profile.maskedEmail !== undefined ? { maskedEmail: profile.maskedEmail } : {}),
     },
   };
   setState({ accountSession: nextSession });

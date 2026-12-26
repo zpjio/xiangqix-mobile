@@ -12,9 +12,10 @@ import {
   AccountSessionState,
   isValidEmailAddress,
   isValidEmailOtpCode,
+  mapAppleAuthErrorCode,
   mapEmailAuthErrorCode,
 } from '@xiangqix/core';
-import { ApiProblemError } from '@/adapters/backendApi';
+import { ApiProblemError, AppleSignInCanceledError } from '@/adapters/backendApi';
 import { detectPlatformEnvironment, openExternalUrlCrossPlatform } from '@/adapters/platformBridge';
 import { copyTextCrossPlatform } from '@/adapters/taroAdapter';
 import { Button, GroupedCard } from '../ui';
@@ -24,8 +25,10 @@ import { EngineStatusBadge } from '../EngineStatusBadge';
 export interface SecurityHelpPaneProps {
   session: AccountSessionState;
   showEmailBind: boolean;
+  showAppleBind?: boolean;
   redeemUiEnabled: boolean;
   onBindEmail?: (email: string, code: string) => Promise<void>;
+  onBindApple?: () => Promise<void>;
   onSendBindCode?: (email: string) => Promise<number>;
   onRedeemCode?: (code: string) => Promise<{ planCode: string; expiresAt?: number | null }>;
   onRedeemSuccessNotice: (notice: string) => void;
@@ -37,6 +40,16 @@ export interface SecurityHelpPaneProps {
 function formatBindEmailError(err: unknown, fallback: string): string {
   if (err instanceof ApiProblemError) {
     return mapEmailAuthErrorCode(err.code, err.status) || err.detail || err.message || fallback;
+  }
+  if (err instanceof Error) {
+    return err.message || fallback;
+  }
+  return fallback;
+}
+
+function formatBindAppleError(err: unknown, fallback: string): string {
+  if (err instanceof ApiProblemError) {
+    return mapAppleAuthErrorCode(err.code, err.status) || err.detail || err.message || fallback;
   }
   if (err instanceof Error) {
     return err.message || fallback;
@@ -104,8 +117,10 @@ function formatRedeemError(err: unknown, fallback = '兑换失败，请稍后重
 export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
   session,
   showEmailBind,
+  showAppleBind = false,
   redeemUiEnabled,
   onBindEmail,
+  onBindApple,
   onSendBindCode,
   onRedeemCode,
   onRedeemSuccessNotice,
@@ -128,6 +143,9 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
   const [bindCooldown, setBindCooldown] = useState(0);
   const [bindError, setBindError] = useState<string | null>(null);
   const [bindSuccess, setBindSuccess] = useState<string | null>(null);
+  const [appleBinding, setAppleBinding] = useState(false);
+  const [appleBindError, setAppleBindError] = useState<string | null>(null);
+  const [appleBindSuccess, setAppleBindSuccess] = useState<string | null>(null);
   const [copiedDesktopUrl, setCopiedDesktopUrl] = useState(false);
   const [showEngineDiagnostics, setShowEngineDiagnostics] = useState(false);
 
@@ -138,6 +156,7 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
   const icpFilingNo = (process.env.TARO_APP_ICP_FILING_NO || '').trim();
   const profile = session.profile;
   const emailBound = Boolean(profile?.providers?.includes('email'));
+  const appleBound = Boolean(profile?.providers?.includes('apple') || profile?.authMethod === 'apple');
   const boundEmailMask =
     profile?.authMethod === 'email'
       ? profile.identifierMask
@@ -146,7 +165,25 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
   useEffect(() => {
     if (bindCooldown <= 0) return;
     const timer = setTimeout(() => setBindCooldown((v) => Math.max(0, v - 1)), 1000);
-    return () => clearTimeout(timer);
+    const handleBindAppleClick = async () => {
+    if (!onBindApple || appleBinding || appleBound) return;
+    setAppleBindError(null);
+    setAppleBindSuccess(null);
+    setAppleBinding(true);
+    try {
+      await onBindApple();
+      setAppleBindSuccess('已绑定 Apple ID，后续可直接使用「通过 Apple 登录」一键登录。');
+    } catch (err) {
+      if (err instanceof AppleSignInCanceledError) {
+        return;
+      }
+      setAppleBindError(formatBindAppleError(err, '绑定 Apple ID 失败，请稍后重试'));
+    } finally {
+      setAppleBinding(false);
+    }
+  };
+
+  return () => clearTimeout(timer);
   }, [bindCooldown]);
 
   const normalizedBindEmail = bindEmailInput.trim().toLowerCase();
@@ -213,6 +250,24 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
     }
   };
 
+  const handleBindAppleClick = async () => {
+    if (!onBindApple || appleBinding || appleBound) return;
+    setAppleBindError(null);
+    setAppleBindSuccess(null);
+    setAppleBinding(true);
+    try {
+      await onBindApple();
+      setAppleBindSuccess('已绑定 Apple ID，后续可直接使用「通过 Apple 登录」一键登录。');
+    } catch (err) {
+      if (err instanceof AppleSignInCanceledError) {
+        return;
+      }
+      setAppleBindError(formatBindAppleError(err, '绑定 Apple ID 失败，请稍后重试'));
+    } finally {
+      setAppleBinding(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-3.5">
       {!session.isLoggedIn && (
@@ -232,8 +287,11 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
         </div>
       )}
 
-      {/* 找回邮箱绑定 & 激活码兑换 */}
-      {session.isLoggedIn && ((onBindEmail && showEmailBind) || (onRedeemCode && effectiveRedeemUiEnabled)) && (
+      {/* 找回邮箱绑定、Apple ID 绑定 & 激活码兑换 */}
+      {session.isLoggedIn &&
+        ((onBindEmail && showEmailBind) ||
+          (onBindApple && showAppleBind) ||
+          (onRedeemCode && effectiveRedeemUiEnabled)) && (
         <div
           className="rounded-2xl xq-surface border overflow-hidden"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
@@ -257,7 +315,9 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
                     {profile?.authMethod === 'email'
                       ? `已关联 ${profile.identifierMask} · 可随时换绑新邮箱`
                       : emailBound
-                      ? `${boundEmailMask ? `已绑定 ${boundEmailMask} · ` : '已绑定 · '}换设备或微信变动时可换绑新邮箱`
+                      ? `${boundEmailMask ? `已绑定 ${boundEmailMask} · ` : '已绑定 · '}换设备或登录方式变动时可换绑新邮箱`
+                      : profile?.authMethod === 'apple'
+                      ? '可选绑定常用邮箱，以便在电脑端、安卓或微信小程序登录同一账号'
                       : '可选绑定常用邮箱，换设备或微信变动时找回云端棋谱'}
                   </div>
                 </div>
@@ -333,9 +393,48 @@ export const SecurityHelpPane: React.FC<SecurityHelpPaneProps> = ({
             </div>
           )}
 
-          {onRedeemCode && effectiveRedeemUiEnabled && (
+          {onBindApple && showAppleBind && (
             <div
               className={`px-4 py-3 flex flex-col gap-2 ${onBindEmail && showEmailBind ? 'border-t' : ''}`}
+              style={{ borderColor: 'var(--xq-border-subtle)' }}
+            >
+              <button
+                type="button"
+                disabled={appleBound || appleBinding}
+                onClick={() => void handleBindAppleClick()}
+                className="w-full flex items-center justify-between gap-3 text-left min-h-[44px] cursor-pointer disabled:cursor-default"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-medium xq-text-primary">Apple ID 一键登录</div>
+                  <div className="text-xs xq-text-muted mt-0.5">
+                    {appleBound
+                      ? '已关联 Apple ID · 可在 iOS 端直接一键登录'
+                      : '关联后可在 iPhone / iPad 通过面容或触控 ID 一键登录'}
+                  </div>
+                </div>
+                <span
+                  className="text-xs whitespace-nowrap shrink-0"
+                  style={{ color: appleBound ? 'var(--xq-accent-jade)' : 'var(--xq-accent-gold)' }}
+                >
+                  {appleBound ? '已绑定' : appleBinding ? '授权中…' : '去绑定'}
+                </span>
+              </button>
+              {appleBindSuccess && (
+                <div className="text-xs" style={{ color: 'var(--xq-accent-jade)' }}>
+                  {appleBindSuccess}
+                </div>
+              )}
+              {appleBindError && (
+                <div className="text-xs" style={{ color: 'var(--xq-accent-crimson)' }}>
+                  {appleBindError}
+                </div>
+              )}
+            </div>
+          )}
+
+          {onRedeemCode && effectiveRedeemUiEnabled && (
+            <div
+              className={`px-4 py-3 flex flex-col gap-2 ${(onBindEmail && showEmailBind) || (onBindApple && showAppleBind) ? 'border-t' : ''}`}
               style={{ borderColor: 'var(--xq-border-subtle)' }}
             >
               <button

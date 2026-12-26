@@ -4,6 +4,7 @@ import {
   buildLocalArchiveDigest,
   isValidEmailAddress,
   isValidEmailOtpCode,
+  mapAppleAuthErrorCode,
   mapDeleteAccountErrorCode,
   mapEmailAuthErrorCode,
   maskIdentifier,
@@ -62,6 +63,20 @@ describe('accountSession email auth helpers', () => {
     expect(maskIdentifier('email', 'zhangsan@example.com')).toBe('zha***@example.com');
     expect(maskIdentifier('email', 'ab@example.com')).toBe('ab***@example.com');
     expect(maskIdentifier('email', '')).toBe('chess***@xiangqix.app');
+  });
+
+  it('masks apple identifiers and maps Apple auth error codes', () => {
+    expect(maskIdentifier('apple', '')).toBe('Apple 账号登录');
+    expect(maskIdentifier('apple', 'player@icloud.com')).toBe('pla***@icloud.com');
+    expect(mapAppleAuthErrorCode('apple_login_disabled')).toBe(
+      '当前服务器暂未开放 Apple 一键登录，请使用邮箱登录或稍后再试'
+    );
+    expect(mapAppleAuthErrorCode('apple_token_reused')).toBe('Apple 授权凭证已过期，请重新授权登录');
+    expect(mapAppleAuthErrorCode('apple_already_bound')).toBe(
+      '该 Apple ID 已绑定其他象棋X账号，请直接用 Apple 登录或更换账号'
+    );
+    expect(mapAppleAuthErrorCode('unknown_apple_err', 429)).toBe('当前操作过于频繁，请稍后再试');
+    expect(mapAppleAuthErrorCode('unknown_apple_err', 500)).toBeNull();
   });
 
   it('maps account deletion error codes and status codes', () => {

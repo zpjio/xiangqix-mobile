@@ -53,6 +53,16 @@ interface NativeJsTransport {
   openNativeAbout?: () => void;
 }
 
+export interface AppleSignInNativeResult {
+  ok: boolean;
+  canceled?: boolean;
+  identityToken?: string;
+  authorizationCode?: string;
+  nonce?: string;
+  email?: string;
+  error?: string;
+}
+
 interface IosMessageHandler<T = unknown> {
   postMessage: (payload: T) => void;
 }
@@ -79,6 +89,7 @@ declare global {
         expectedBytes: number
       ) => Promise<string | null>;
       removeCachedFile?: (filename: string) => void;
+      signInWithApple?: () => Promise<AppleSignInNativeResult>;
     };
     __xiangqiAndroidBridge?: NativeJsTransport;
     __xiangqiOhosBridge?: NativeJsTransport;
@@ -103,6 +114,7 @@ declare global {
         xiangqiSystemBar?: IosMessageHandler<{ isLight: boolean; bgHex: string }>;
         xiangqiKeepScreenOn?: IosMessageHandler<{ enabled: boolean }>;
         xiangqiSpeak?: IosMessageHandler<{ text: string; interrupt: boolean } | { stop: boolean }>;
+        xiangqiAppleSignIn?: IosMessageHandler<{ reqId: string }>;
       };
     };
   }
@@ -162,6 +174,7 @@ export function ensureNativeBridge(): void {
       iosHandlers?.xiangqiReadClipboard ||
       iosHandlers?.xiangqiOpenUrl ||
       iosHandlers?.xiangqiShareText ||
+      iosHandlers?.xiangqiAppleSignIn ||
       androidBridge ||
       ohosBridge
   );
@@ -295,7 +308,32 @@ export function ensureNativeBridge(): void {
     };
   }
 
+  if (!next.signInWithApple && iosHandlers?.xiangqiAppleSignIn) {
+    next.signInWithApple = () =>
+      dispatchNativeRequest<AppleSignInNativeResult>(
+        'apple',
+        120000,
+        { ok: false, error: 'Apple 登录超时，请重试' },
+        (reqId) => {
+          iosHandlers.xiangqiAppleSignIn?.postMessage({ reqId });
+        }
+      ).then((v) =>
+        v && typeof v === 'object'
+          ? v
+          : { ok: false, error: 'Apple 授权返回格式异常，请重试' }
+      );
+  }
+
   window.XiangqiNativeBridge = next;
+}
+
+export function canUseNativeAppleSignIn(): boolean {
+  if (process.env.TARO_ENV === 'weapp' || typeof window === 'undefined') return false;
+  ensureNativeBridge();
+  return (
+    detectPlatformEnvironment().isIosNative &&
+    typeof window.XiangqiNativeBridge?.signInWithApple === 'function'
+  );
 }
 
 /** 保持旧导出名兼容 */

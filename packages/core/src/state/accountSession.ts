@@ -148,6 +148,16 @@ export function maskIdentifier(method: AccountAuthMethod, raw: string): string {
   if (method === 'weapp') {
     return clean ? `微信棋友(${clean.slice(-4)})` : '微信一键登录';
   }
+  if (method === 'apple') {
+    if (clean && clean.includes('@')) {
+      const [local, domain] = clean.split('@');
+      if (local && domain) {
+        const prefix = local.slice(0, Math.min(3, local.length));
+        return `${prefix}***@${domain}`;
+      }
+    }
+    return 'Apple 账号登录';
+  }
   return '桌面端扫码授权';
 }
 
@@ -188,6 +198,41 @@ export function mapEmailAuthErrorCode(code?: string, status?: number): string | 
     default:
       if (status === 429) {
         return '发送或尝试过于频繁，请稍后再试';
+      }
+      return null;
+  }
+}
+
+export function mapAppleAuthErrorCode(code?: string, status?: number): string | null {
+  const normalized = (code || '').trim().toLowerCase();
+  switch (normalized) {
+    case 'apple_login_disabled':
+    case 'apple_not_configured':
+      return '当前服务器暂未开放 Apple 一键登录，请使用邮箱登录或稍后再试';
+    case 'invalid_apple_token':
+    case 'apple_nonce_mismatch':
+    case 'apple_nonce_required':
+    case 'apple_code_exchange_failed':
+      return 'Apple 授权校验失败，请重新点击「通过 Apple 登录」重试';
+    case 'apple_token_expired':
+    case 'apple_token_reused':
+      return 'Apple 授权凭证已过期，请重新授权登录';
+    case 'apple_upstream_unavailable':
+      return 'Apple 认证服务暂时不可用，请稍后重试';
+    case 'apple_already_bound':
+      return '该 Apple ID 已绑定其他象棋X账号，请直接用 Apple 登录或更换账号';
+    case 'account_already_has_apple':
+      return '当前账号已绑定其他 Apple ID';
+    case 'reg_ip_rate_limited':
+    case 'reg_device_rate_limited':
+    case 'rate_limited':
+    case 'too_many_requests':
+      return '当前操作过于频繁，请稍后再试';
+    case 'account_disabled':
+      return '该账号当前状态异常，请联系客服协助处理';
+    default:
+      if (status === 429) {
+        return '当前操作过于频繁，请稍后再试';
       }
       return null;
   }

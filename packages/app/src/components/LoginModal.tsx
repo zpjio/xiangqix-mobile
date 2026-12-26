@@ -11,21 +11,25 @@ import {
 } from 'lucide-react';
 import {
   ApiProblemError,
+  AppleSignInCanceledError,
   type DeviceLimitPayload,
   fetchServerMeta,
   getBackendConnectionInfo,
   getCloudApiBase,
+  loginWithApple,
   loginWithWeappCode,
   sendEmailOtp,
   setCloudApiBaseOverride,
   verifyEmailOtp,
 } from '@/adapters/backendApi';
+import { canUseNativeAppleSignIn } from '@/adapters/platformBridge';
 import {
   AccountAuthMethod,
   AuthResponse,
   buildLocalArchiveDigest,
   isValidEmailAddress,
   isValidEmailOtpCode,
+  mapAppleAuthErrorCode,
   mapEmailAuthErrorCode,
   MetaResponse,
   UserProgress,
@@ -50,6 +54,16 @@ interface LoginModalProps {
 function formatEmailAuthError(err: unknown, fallback: string): string {
   if (err instanceof ApiProblemError) {
     return mapEmailAuthErrorCode(err.code, err.status) || err.detail || err.message || fallback;
+  }
+  if (err instanceof Error) {
+    return err.message || fallback;
+  }
+  return fallback;
+}
+
+function formatAppleAuthError(err: unknown, fallback: string): string {
+  if (err instanceof ApiProblemError) {
+    return mapAppleAuthErrorCode(err.code, err.status) || err.detail || err.message || fallback;
   }
   if (err instanceof Error) {
     return err.message || fallback;
@@ -85,6 +99,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   const [meta, setMeta] = useState<MetaResponse | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isAppleSubmitting, setIsAppleSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
 
   const [showAdvancedServer, setShowAdvancedServer] = useState(false);
@@ -101,6 +116,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     if (!open) {
       setErrorText(null);
       setIsSubmitting(false);
+      setIsAppleSubmitting(false);
       setSendingOtp(false);
       setAgreeShake(false);
       setPolicyDoc(null);
@@ -242,6 +258,39 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     }
   };
 
+  const handleAppleLogin = async () => {
+    if (isSubmitting || isAppleSubmitting) return;
+    if (!ensureAgreed()) return;
+    setErrorText(null);
+    setIsAppleSubmitting(true);
+    try {
+      const { auth, email: appleEmail } = await loginWithApple({
+        agreedLegalVersion: LEGAL_VERSION,
+      });
+      onLoginSuccess({
+        authMethod: 'apple',
+        rawIdentifier: appleEmail,
+        auth,
+      });
+    } catch (err) {
+      if (err instanceof AppleSignInCanceledError) {
+        return;
+      }
+      if (err instanceof ApiProblemError && err.code === 'device_limit' && err.deviceLimit) {
+        setDeviceLimitContext({
+          payload: err.deviceLimit,
+          authMethod: 'apple',
+          rawIdentifier: '',
+        });
+        setErrorText(null);
+      } else {
+        setErrorText(formatAppleAuthError(err, 'Apple 登录失败，请稍后重试'));
+      }
+    } finally {
+      setIsAppleSubmitting(false);
+    }
+  };
+
   const handleSaveServerUrl = () => {
     setErrorText(null);
     try {
@@ -258,6 +307,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   };
 
   const weappLoginAllowed = isWeapp && (meta?.features.weappLoginEnabled ?? true);
+  const appleLoginAllowed =
+    !isWeapp &&
+    canUseNativeAppleSignIn() &&
+    (meta?.features.appleLoginEnabled ?? true);
   const emailLoginAllowed = !isWeapp && (meta?.features.emailLoginEnabled ?? true);
 
   const archiveParts = [isCalibrated ? `${digest.rankName}（${digest.elo}分）` : '待定级'];
@@ -322,7 +375,44 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               本地功能永久离线免费 · 登录后可按需绑定邮箱跨端互通
             </p>
           </>
-        ) : emailLoginAllowed ? (
+        ) : appleLoginAllowed || emailLoginAllowed ? (
+          <div className="flex flex-col gap-3">
+            {appleLoginAllowed && (
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  disabled={isSubmitting || isAppleSubmitting}
+                  onClick={() => void handleAppleLogin()}
+                  className="w-full min-h-[48px] px-4 rounded-2xl text-[15px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-opacity active:opacity-90 disabled:opacity-60 shadow-sm border"
+                  style={{
+                    backgroundColor: '#000000',
+                    color: '#FFFFFF',
+                    borderColor: 'var(--xq-border-strong)',
+                  }}
+                >
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 17 20"
+                    fill="currentColor"
+                    aria-hidden="true"
+                    className="shrink-0 -mt-0.5"
+                  >
+                    <path d="M13.54 10.58c-.02-2.16 1.77-3.2 1.85-3.25-1.01-1.48-2.58-1.68-3.14-1.7-1.33-.14-2.61.79-3.29.79-.68 0-1.72-.77-2.83-.75-1.45.02-2.8.85-3.55 2.15-1.52 2.63-.39 6.53 1.09 8.67.72 1.04 1.58 2.21 2.71 2.17 1.09-.04 1.5-.7 2.82-.7 1.32 0 1.69.7 2.84.68 1.17-.02 1.91-1.06 2.63-2.11.83-1.21 1.17-2.38 1.19-2.44-.03-.01-2.29-.88-2.32-3.51zM11.38 3.92c.6-.73 1.01-1.74.9-2.75-.87.04-1.93.58-2.55 1.31-.56.64-1.05 1.68-.92 2.67.97.08 1.97-.49 2.57-1.23z" />
+                  </svg>
+                  <span>{isAppleSubmitting ? '正在通过 Apple 登录…' : '通过 Apple 登录'}</span>
+                </button>
+                {emailLoginAllowed && (
+                  <div className="flex items-center gap-2.5 pt-0.5">
+                    <div className="flex-1 h-px" style={{ backgroundColor: 'var(--xq-border-subtle)' }} />
+                    <span className="text-xs xq-text-muted whitespace-nowrap">或使用邮箱验证码登录</span>
+                    <div className="flex-1 h-px" style={{ backgroundColor: 'var(--xq-border-subtle)' }} />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {emailLoginAllowed && (
           <form onSubmit={(e) => void handleEmailLogin(e)}>
             <div className="flex flex-col gap-3">
             {/* 防账号分裂引导卡 */}
@@ -383,7 +473,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={8}
-                  disabled={!hasRequestedOtpForCurrentEmail || isSubmitting}
+                  disabled={!hasRequestedOtpForCurrentEmail || isSubmitting || isAppleSubmitting}
                   value={otp}
                   onChange={(e) => {
                     setOtp(e.target.value);
@@ -395,7 +485,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 />
                 <button
                   type="button"
-                  disabled={sendingOtp || isSubmitting || otpCooldown > 0 || !email.trim()}
+                  disabled={sendingOtp || isSubmitting || isAppleSubmitting || otpCooldown > 0 || !email.trim()}
                   onClick={() => void handleSendEmailOtp()}
                   className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
@@ -419,7 +509,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
             <button
               type="submit"
-              disabled={isSubmitting || !hasRequestedOtpForCurrentEmail}
+              disabled={isSubmitting || isAppleSubmitting || !hasRequestedOtpForCurrentEmail}
               className="w-full min-h-[48px] mt-0.5 px-4 rounded-2xl xq-btn-primary text-[14.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
             >
               <KeyRound className="w-4 h-4 shrink-0" />
@@ -427,6 +517,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </button>
             </div>
           </form>
+            )}
+          </div>
         ) : (
           <div
             className="p-3.5 rounded-2xl xq-surface border text-xs leading-relaxed xq-text-secondary"

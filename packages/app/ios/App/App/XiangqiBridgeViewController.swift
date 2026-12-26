@@ -3,6 +3,9 @@ import WebKit
 import Photos
 import Capacitor
 import AVFoundation
+import AuthenticationServices
+import CryptoKit
+import Security
 
 /// 弱引用代理，切断 WKUserContentController -> ViewController 的强引用循环。
 private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
@@ -25,7 +28,8 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
 ///    - xiangqiReadClipboard: 读取系统剪贴板文本 (UIPasteboard)
 ///    - xiangqiOpenUrl: 校验协议后拉起系统浏览器
 ///    - xiangqiShareText: 调起系统分享面板 (UIActivityViewController)
-class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpeechSynthesizerDelegate {
+///    - xiangqiAppleSignIn: 调起原生 Sign in with Apple (AuthenticationServices)
+class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandler, AVSpeechSynthesizerDelegate, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     private static let saveImageHandlerName = "xiangqiSaveImage"
     private static let vibrateHandlerName = "xiangqiVibrate"
     private static let readClipboardHandlerName = "xiangqiReadClipboard"
@@ -34,6 +38,7 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
     private static let speakHandlerName = "xiangqiSpeak"
     private static let systemBarHandlerName = "xiangqiSystemBar"
     private static let keepScreenOnHandlerName = "xiangqiKeepScreenOn"
+    private static let appleSignInHandlerName = "xiangqiAppleSignIn"
 
     private static let allHandlerNames = [
         saveImageHandlerName,
@@ -44,12 +49,15 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         speakHandlerName,
         systemBarHandlerName,
         keepScreenOnHandlerName,
+        appleSignInHandlerName,
     ]
 
     private let darkBg = UIColor(red: 21.0 / 255.0, green: 17.0 / 255.0, blue: 14.0 / 255.0, alpha: 1.0)
     private var handlersRegistered = false
     private let speechSynthesizer = AVSpeechSynthesizer()
     private weak var activeUtterance: AVSpeechUtterance?
+    private var pendingAppleSignInReqId: String?
+    private var pendingAppleRawNonce: String?
     private var audioInterruptionObserver: NSObjectProtocol?
     private var willResignActiveObserver: NSObjectProtocol?
     private var didBecomeActiveObserver: NSObjectProtocol?
@@ -201,6 +209,8 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
             handleSystemBar(message.body)
         case Self.keepScreenOnHandlerName:
             handleKeepScreenOn(message.body)
+        case Self.appleSignInHandlerName:
+            handleAppleSignIn(message.body)
         default:
             break
         }
@@ -441,8 +451,152 @@ class XiangqiBridgeViewController: CAPBridgeViewController, WKScriptMessageHandl
         }
     }
 
+    private func generateSecureRawNonce(byteCount: Int = 32) -> String? {
+        var bytes = [UInt8](repeating: 0, count: byteCount)
+        let status = SecRandomCopyBytes(kSecRandomDefault, byteCount, &bytes)
+        guard status == errSecSuccess else { return nil }
+        return Data(bytes)
+            .base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    private func sha256LowerHex(_ input: String) -> String {
+        let digest = SHA256.hash(data: Data(input.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func handleAppleSignIn(_ rawBody: Any) {
+        guard let body = rawBody as? [String: Any],
+              let reqId = body["reqId"] as? String,
+              isValidReqId(reqId) else {
+            return
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if let prevReqId = self.pendingAppleSignInReqId {
+                self.pendingAppleSignInReqId = nil
+                self.pendingAppleRawNonce = nil
+                self.resolveJsObject(reqId: prevReqId, payload: ["ok": false, "canceled": true])
+            }
+            guard let rawNonce = self.generateSecureRawNonce() else {
+                self.resolveJsObject(reqId: reqId, payload: [
+                    "ok": false,
+                    "error": "无法生成安全随机凭证，请重试",
+                ])
+                return
+            }
+
+            self.pendingAppleSignInReqId = reqId
+            self.pendingAppleRawNonce = rawNonce
+
+            let provider = ASAuthorizationAppleIDProvider()
+            let request = provider.createRequest()
+            // 遵循最小必要权限原则：仅请求邮箱（不索取姓名），降低隐私暴露并避免隐私清单冗余声明
+            request.requestedScopes = [.email]
+            request.nonce = self.sha256LowerHex(rawNonce)
+
+            let controller = ASAuthorizationController(authorizationRequests: [request])
+            controller.delegate = self
+            controller.presentationContextProvider = self
+            controller.performRequests()
+        }
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        if let win = self.view.window {
+            return win
+        }
+        for scene in UIApplication.shared.connectedScenes {
+            if let windowScene = scene as? UIWindowScene {
+                if let keyWindow = windowScene.windows.first(where: { $0.isKeyWindow }) {
+                    return keyWindow
+                }
+                if let first = windowScene.windows.first {
+                    return first
+                }
+            }
+        }
+        return UIWindow()
+    }
+
+    func authorizationController(
+        controller: ASAuthorizationController,
+        didCompleteWithAuthorization authorization: ASAuthorization
+    ) {
+        guard let reqId = pendingAppleSignInReqId else { return }
+        let rawNonce = pendingAppleRawNonce ?? ""
+        pendingAppleSignInReqId = nil
+        pendingAppleRawNonce = nil
+
+        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let tokenData = credential.identityToken,
+              let identityToken = String(data: tokenData, encoding: .utf8),
+              !identityToken.isEmpty else {
+            resolveJsObject(reqId: reqId, payload: [
+                "ok": false,
+                "error": "未能获取 Apple 身份令牌，请稍后重试",
+            ])
+            return
+        }
+
+        let authorizationCode: String
+        if let codeData = credential.authorizationCode,
+           let codeStr = String(data: codeData, encoding: .utf8) {
+            authorizationCode = codeStr
+        } else {
+            authorizationCode = ""
+        }
+
+        var payload: [String: Any] = [
+            "ok": true,
+            "identityToken": identityToken,
+            "nonce": rawNonce,
+        ]
+        if !authorizationCode.isEmpty {
+            payload["authorizationCode"] = authorizationCode
+        }
+        if let email = credential.email, !email.isEmpty {
+            payload["email"] = email
+        }
+        resolveJsObject(reqId: reqId, payload: payload)
+    }
+
+    func authorizationController(
+        controller: ASAuthorizationController,
+        didCompleteWithError error: Error
+    ) {
+        guard let reqId = pendingAppleSignInReqId else { return }
+        pendingAppleSignInReqId = nil
+        pendingAppleRawNonce = nil
+
+        if let authErr = error as? ASAuthorizationError, authErr.code == .canceled {
+            resolveJsObject(reqId: reqId, payload: ["ok": false, "canceled": true])
+            return
+        }
+        resolveJsObject(reqId: reqId, payload: [
+            "ok": false,
+            "error": error.localizedDescription,
+        ])
+    }
+
     private func isValidReqId(_ reqId: String) -> Bool {
         return reqId.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil
+    }
+
+    private func resolveJsObject(reqId: String, payload: [String: Any]) {
+        guard isValidReqId(reqId) else { return }
+        guard let encoded = try? JSONSerialization.data(withJSONObject: payload, options: []),
+              let jsonText = String(data: encoded, encoding: .utf8) else {
+            resolveJsBool(reqId: reqId, ok: false)
+            return
+        }
+        let js = "window.__xqNativeResolve && window.__xqNativeResolve('\(reqId)', \(jsonText));"
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+        }
     }
 
     private func resolveJsBool(reqId: String, ok: Bool) {

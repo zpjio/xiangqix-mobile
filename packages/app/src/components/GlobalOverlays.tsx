@@ -5,6 +5,7 @@ import {
   clearIncomingMbtiModal,
   closePointsInsufficientPrompt,
   getAppStoreSnapshot,
+  handleBindApple,
   handleBindEmail,
   handleCheckIn,
   handleOpenAccount,
@@ -140,6 +141,7 @@ export const GlobalOverlays: React.FC = React.memo(() => {
             onOpenLogin={openLoginModal}
             onUpdateProfile={handleUpdateAccountProfile}
             onBindEmail={handleBindEmail}
+            onBindApple={handleBindApple}
             onSendBindCode={handleSendBindCode}
             onUpdatePrefs={handleUpdatePrefs}
             onUpdateStyleProfile={handleUpdateStyleProfile}

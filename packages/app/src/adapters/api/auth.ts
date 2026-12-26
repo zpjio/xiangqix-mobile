@@ -19,6 +19,7 @@ import {
   TokenPair,
   UserProfile,
 } from '@xiangqix/core';
+import { ensureNativeBridge } from '../platformBridge';
 import { httpRequestCrossPlatform } from '../taroAdapter';
 import {
   APP_VERSION,
@@ -194,6 +195,82 @@ export async function bindEmail(params: {
       code: params.code.trim(),
     },
     fallbackError: '邮箱绑定失败',
+  });
+}
+
+export class AppleSignInCanceledError extends Error {
+  constructor() {
+    super('已取消 Apple 登录');
+    this.name = 'AppleSignInCanceledError';
+  }
+}
+
+async function requestNativeAppleCredential(): Promise<{
+  identityToken: string;
+  authorizationCode?: string;
+  nonce?: string;
+  email: string;
+}> {
+  if (typeof window === 'undefined') {
+    throw new Error('当前环境不支持 Apple 一键登录');
+  }
+  ensureNativeBridge();
+  const fn = window.XiangqiNativeBridge?.signInWithApple;
+  if (typeof fn !== 'function') {
+    throw new Error('当前版本暂不支持原生 Apple 登录，请升级至最新 iOS App 版本');
+  }
+  const nativeRes = await fn();
+  if (nativeRes.canceled) {
+    throw new AppleSignInCanceledError();
+  }
+  if (!nativeRes.ok || !nativeRes.identityToken) {
+    throw new Error(nativeRes.error || '未能获取 Apple 授权凭证，请重试');
+  }
+  return {
+    identityToken: nativeRes.identityToken,
+    authorizationCode: nativeRes.authorizationCode || undefined,
+    nonce: nativeRes.nonce || undefined,
+    email: (nativeRes.email || '').trim(),
+  };
+}
+
+export async function loginWithApple(params: {
+  agreedLegalVersion?: string;
+}): Promise<{ auth: AuthResponse; email: string }> {
+  const cred = await requestNativeAppleCredential();
+  const res = await httpRequestCrossPlatform<AuthResponse>({
+    url: buildCloudUrl('/v1/auth/apple/login'),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    data: {
+      identityToken: cred.identityToken,
+      authorizationCode: cred.authorizationCode,
+      nonce: cred.nonce,
+      deviceId: getOrCreateCloudDeviceId(),
+      deviceName: getEffectiveDeviceName(),
+      platform: getClientPlatform(),
+      appVersion: APP_VERSION,
+      agreedLegalVersion: params.agreedLegalVersion,
+    },
+  });
+  if (!res.ok || !res.data?.tokens?.accessToken) {
+    throw parseProblemError(res.status, res.data, 'Apple 一键登录失败');
+  }
+  saveTokenPair(res.data.tokens, res.data.sessionId);
+  return { auth: res.data, email: cred.email };
+}
+
+export async function bindApple(): Promise<UserProfile> {
+  const cred = await requestNativeAppleCredential();
+  return await authorizedJson<UserProfile>({
+    path: '/v1/me/apple/bind',
+    method: 'POST',
+    data: {
+      identityToken: cred.identityToken,
+      authorizationCode: cred.authorizationCode,
+      nonce: cred.nonce,
+    },
+    fallbackError: '绑定 Apple ID 失败',
   });
 }
 

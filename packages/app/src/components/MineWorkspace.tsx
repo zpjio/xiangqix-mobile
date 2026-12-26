@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  handleBindApple,
   handleBindEmail,
   handleCheckIn,
   handleDeleteAccount,
@@ -54,6 +55,7 @@ export const MineWorkspace: React.FC = React.memo(() => {
       onOpenLogin={openLoginModal}
       onUpdateProfile={handleUpdateAccountProfile}
       onBindEmail={handleBindEmail}
+      onBindApple={handleBindApple}
       onSendBindCode={handleSendBindCode}
       onUpdatePrefs={handleUpdatePrefs}
       onUpdateStyleProfile={handleUpdateStyleProfile}
