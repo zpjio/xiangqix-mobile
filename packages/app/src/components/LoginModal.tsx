@@ -98,6 +98,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   );
 
   const [meta, setMeta] = useState<MetaResponse | null>(null);
+  const [showEmailForm, setShowEmailForm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAppleSubmitting, setIsAppleSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -115,6 +116,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   useEffect(() => {
     if (!open) {
       setErrorText(null);
+      setShowEmailForm(false);
       setIsSubmitting(false);
       setIsAppleSubmitting(false);
       setSendingOtp(false);
@@ -325,24 +327,19 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       closeLabel="关闭登录窗口"
       maxWidthClass="sm:max-w-[420px]"
     >
-      <div className="flex flex-col gap-3.5 pt-0.5">
-        {/* 本机档案同步摘要卡 */}
+      <div className="flex flex-col gap-3 pt-0.5">
+        {/* 精简本机档案同步摘要条 */}
         <div
-          className="rounded-2xl border px-3.5 py-3 xq-surface flex items-start gap-2.5"
+          className="rounded-xl border px-3 py-2 xq-surface flex items-center gap-2 text-xs"
           style={{ borderColor: 'var(--xq-border-subtle)' }}
         >
           <Cloud
-            className="w-4 h-4 shrink-0 mt-0.5"
+            className="w-3.5 h-3.5 shrink-0"
             style={{ color: 'var(--xq-accent-gold)' }}
           />
-          <div className="min-w-0 flex-1">
-            <div className="text-[13.5px] font-semibold xq-text-primary leading-snug">
-              登录后自动云端同步棋谱与段位
-            </div>
-            <div className="text-xs xq-text-secondary font-mono-tabular mt-1 leading-relaxed">
-              将同步本机数据：{archiveParts.join(' · ')}
-            </div>
-          </div>
+          <span className="min-w-0 flex-1 truncate xq-text-secondary font-mono-tabular">
+            云端同步：{archiveParts.join(' · ')}
+          </span>
         </div>
 
         {deviceLimitContext ? (
@@ -376,147 +373,140 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </p>
           </>
         ) : appleLoginAllowed || emailLoginAllowed ? (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2.5">
             {appleLoginAllowed && (
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  disabled={isSubmitting || isAppleSubmitting}
-                  onClick={() => void handleAppleLogin()}
-                  className="w-full min-h-[48px] px-4 rounded-2xl text-[15px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-opacity active:opacity-90 disabled:opacity-60 shadow-sm border"
-                  style={{
-                    backgroundColor: '#000000',
-                    color: '#FFFFFF',
-                    borderColor: 'var(--xq-border-strong)',
-                  }}
+              <button
+                type="button"
+                disabled={isSubmitting || isAppleSubmitting}
+                onClick={() => void handleAppleLogin()}
+                className="w-full min-h-[48px] px-4 rounded-2xl text-[15px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-opacity active:opacity-90 disabled:opacity-60 shadow-sm border"
+                style={{
+                  backgroundColor: '#000000',
+                  color: '#FFFFFF',
+                  borderColor: 'var(--xq-border-strong)',
+                }}
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 17 20"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  className="shrink-0 -mt-0.5"
                 >
-                  <svg
-                    width="17"
-                    height="17"
-                    viewBox="0 0 17 20"
-                    fill="currentColor"
-                    aria-hidden="true"
-                    className="shrink-0 -mt-0.5"
-                  >
-                    <path d="M13.54 10.58c-.02-2.16 1.77-3.2 1.85-3.25-1.01-1.48-2.58-1.68-3.14-1.7-1.33-.14-2.61.79-3.29.79-.68 0-1.72-.77-2.83-.75-1.45.02-2.8.85-3.55 2.15-1.52 2.63-.39 6.53 1.09 8.67.72 1.04 1.58 2.21 2.71 2.17 1.09-.04 1.5-.7 2.82-.7 1.32 0 1.69.7 2.84.68 1.17-.02 1.91-1.06 2.63-2.11.83-1.21 1.17-2.38 1.19-2.44-.03-.01-2.29-.88-2.32-3.51zM11.38 3.92c.6-.73 1.01-1.74.9-2.75-.87.04-1.93.58-2.55 1.31-.56.64-1.05 1.68-.92 2.67.97.08 1.97-.49 2.57-1.23z" />
-                  </svg>
-                  <span>{isAppleSubmitting ? '正在通过 Apple 登录…' : '通过 Apple 登录'}</span>
-                </button>
-                {emailLoginAllowed && (
-                  <div className="flex items-center gap-2.5 pt-0.5">
-                    <div className="flex-1 h-px" style={{ backgroundColor: 'var(--xq-border-subtle)' }} />
-                    <span className="text-xs xq-text-muted whitespace-nowrap">或使用邮箱验证码登录</span>
-                    <div className="flex-1 h-px" style={{ backgroundColor: 'var(--xq-border-subtle)' }} />
-                  </div>
-                )}
-              </div>
+                  <path d="M13.54 10.58c-.02-2.16 1.77-3.2 1.85-3.25-1.01-1.48-2.58-1.68-3.14-1.7-1.33-.14-2.61.79-3.29.79-.68 0-1.72-.77-2.83-.75-1.45.02-2.8.85-3.55 2.15-1.52 2.63-.39 6.53 1.09 8.67.72 1.04 1.58 2.21 2.71 2.17 1.09-.04 1.5-.7 2.82-.7 1.32 0 1.69.7 2.84.68 1.17-.02 1.91-1.06 2.63-2.11.83-1.21 1.17-2.38 1.19-2.44-.03-.01-2.29-.88-2.32-3.51zM11.38 3.92c.6-.73 1.01-1.74.9-2.75-.87.04-1.93.58-2.55 1.31-.56.64-1.05 1.68-.92 2.67.97.08 1.97-.49 2.57-1.23z" />
+                </svg>
+                <span>{isAppleSubmitting ? '正在通过 Apple 登录…' : '通过 Apple 登录'}</span>
+              </button>
             )}
 
-            {emailLoginAllowed && (
-          <form onSubmit={(e) => void handleEmailLogin(e)}>
-            <div className="flex flex-col gap-3">
-            {/* 防账号分裂引导卡 */}
-            <div
-              className="rounded-2xl border px-3.5 py-2.5 flex items-start gap-2.5 text-xs leading-relaxed"
-              style={{
-                borderColor: 'rgba(196, 134, 42, 0.36)',
-                backgroundColor: 'rgba(196, 134, 42, 0.08)',
-              }}
-            >
-              <Mail
-                className="w-4 h-4 shrink-0 mt-0.5"
-                style={{ color: 'var(--xq-accent-gold)' }}
-              />
-              <div className="min-w-0 xq-text-secondary">
-                <span className="font-semibold xq-text-primary">已在微信小程序用过？</span>
-                请先在小程序「个人中心 → 账号安全与帮助」绑定邮箱，再用
-                <span className="font-semibold xq-text-primary">同一邮箱</span>
-                登录即可自动互通棋谱与权益；未绑定过的新邮箱将直接创建云端账号。
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="xqx-login-email"
-                className="text-xs font-medium xq-text-secondary block mb-1.5"
-              >
-                邮箱地址
-              </label>
-              <input
-                id="xqx-login-email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (otpNotice) setOtpNotice(null);
-                  if (errorText) setErrorText(null);
+            {appleLoginAllowed && emailLoginAllowed && !showEmailForm && (
+              <button
+                type="button"
+                disabled={isSubmitting || isAppleSubmitting}
+                onClick={() => {
+                  setShowEmailForm(true);
+                  setErrorText(null);
                 }}
-                placeholder="name@example.com"
-                className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
-                style={{ borderColor: 'var(--xq-border-strong)' }}
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="xqx-login-otp"
-                className="text-xs font-medium xq-text-secondary block mb-1.5"
+                className="w-full min-h-[44px] px-4 rounded-xl xq-btn-secondary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
-                邮箱验证码
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  id="xqx-login-otp"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={8}
-                  disabled={!hasRequestedOtpForCurrentEmail || isSubmitting || isAppleSubmitting}
-                  value={otp}
-                  onChange={(e) => {
-                    setOtp(e.target.value);
-                    if (errorText) setErrorText(null);
-                  }}
-                  placeholder={hasRequestedOtpForCurrentEmail ? '输入 6 位验证码' : '请先点击右侧获取验证码'}
-                  className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)] disabled:opacity-60 disabled:cursor-not-allowed"
-                  style={{ borderColor: 'var(--xq-border-strong)' }}
-                />
-                <button
-                  type="button"
-                  disabled={sendingOtp || isSubmitting || isAppleSubmitting || otpCooldown > 0 || !email.trim()}
-                  onClick={() => void handleSendEmailOtp()}
-                  className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {otpCooldown > 0
-                    ? `${otpCooldown}s 后重发`
-                    : sendingOtp
-                    ? '发送中…'
-                    : '获取验证码'}
-                </button>
-              </div>
-              {otpNotice && (
-                <div
-                  className="mt-1.5 text-xs flex items-start gap-1.5 leading-relaxed"
-                  style={{ color: 'var(--xq-accent-jade)' }}
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  <span>{otpNotice}</span>
-                </div>
-              )}
-            </div>
+                <Mail className="w-3.5 h-3.5 shrink-0" />
+                <span>使用邮箱验证码登录</span>
+              </button>
+            )}
 
-            <button
-              type="submit"
-              disabled={isSubmitting || isAppleSubmitting || !hasRequestedOtpForCurrentEmail}
-              className="w-full min-h-[48px] mt-0.5 px-4 rounded-2xl xq-btn-primary text-[14.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-            >
-              <KeyRound className="w-4 h-4 shrink-0" />
-              <span>{isSubmitting ? '正在验证并同步…' : '登录并启用云同步'}</span>
-            </button>
-            </div>
-          </form>
+            {emailLoginAllowed && (!appleLoginAllowed || showEmailForm) && (
+              <form onSubmit={(e) => void handleEmailLogin(e)}>
+                <div className="flex flex-col gap-2.5">
+                  {appleLoginAllowed && (
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="text-xs font-medium xq-text-secondary">邮箱验证码登录</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowEmailForm(false);
+                          setErrorText(null);
+                        }}
+                        className="text-xs xq-text-muted hover:text-[var(--xq-text-primary)] cursor-pointer"
+                      >
+                        收起
+                      </button>
+                    </div>
+                  )}
+
+                  <input
+                    id="xqx-login-email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    aria-label="邮箱地址"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (otpNotice) setOtpNotice(null);
+                      if (errorText) setErrorText(null);
+                    }}
+                    placeholder="输入邮箱地址（name@example.com）"
+                    className="w-full min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)]"
+                    style={{ borderColor: 'var(--xq-border-strong)' }}
+                  />
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="xqx-login-otp"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      aria-label="邮箱验证码"
+                      maxLength={8}
+                      disabled={!hasRequestedOtpForCurrentEmail || isSubmitting || isAppleSubmitting}
+                      value={otp}
+                      onChange={(e) => {
+                        setOtp(e.target.value);
+                        if (errorText) setErrorText(null);
+                      }}
+                      placeholder={hasRequestedOtpForCurrentEmail ? '输入 6 位验证码' : '点击右侧获取验证码'}
+                      className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl xq-elevated border text-sm xq-text-primary font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[var(--xq-accent-gold)] disabled:opacity-60 disabled:cursor-not-allowed"
+                      style={{ borderColor: 'var(--xq-border-strong)' }}
+                    />
+                    <button
+                      type="button"
+                      disabled={sendingOtp || isSubmitting || isAppleSubmitting || otpCooldown > 0 || !email.trim()}
+                      onClick={() => void handleSendEmailOtp()}
+                      className="min-h-[44px] px-3.5 rounded-xl xq-btn-secondary text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {otpCooldown > 0
+                        ? `${otpCooldown}s 后重发`
+                        : sendingOtp
+                        ? '发送中…'
+                        : '获取验证码'}
+                    </button>
+                  </div>
+
+                  {otpNotice && (
+                    <div
+                      className="text-xs flex items-start gap-1.5 leading-relaxed"
+                      style={{ color: 'var(--xq-accent-jade)' }}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{otpNotice}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || isAppleSubmitting || !hasRequestedOtpForCurrentEmail}
+                    className="w-full min-h-[46px] px-4 rounded-2xl xq-btn-primary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                  >
+                    <KeyRound className="w-4 h-4 shrink-0" />
+                    <span>{isSubmitting ? '正在验证并同步…' : '登录并启用云同步'}</span>
+                  </button>
+
+                  <p className="text-xs xq-text-muted text-center leading-relaxed">
+                    小程序老用户用已绑定邮箱登录即可自动互通棋谱
+                  </p>
+                </div>
+              </form>
             )}
           </div>
         ) : (
