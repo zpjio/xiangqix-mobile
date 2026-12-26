@@ -42,8 +42,10 @@ function loadImageToSrgbCanvas(
       const canvas = document.createElement('canvas');
       canvas.width = img.naturalWidth || img.width;
       canvas.height = img.naturalHeight || img.height;
+      // 离屏图集画布仅作为 drawImage() 纹理源使用，绝不调用 getImageData()；
+      // 禁用 willReadFrequently 以保持 GPU 显存纹理驻留，避免每帧 CPU→GPU 回传掉帧。
       const ctx =
-        canvas.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true }) ||
+        canvas.getContext('2d', { colorSpace: 'srgb' }) ||
         canvas.getContext('2d');
       if (!ctx) {
         reject(new Error('Unable to acquire 2D context for prebaked atlas'));

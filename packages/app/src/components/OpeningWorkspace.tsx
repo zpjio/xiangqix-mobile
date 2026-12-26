@@ -219,7 +219,7 @@ interface StudyBranch {
   moves: MoveRecord[];
 }
 
-export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
+export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = React.memo(({
   isActive = true,
   prefs,
   progress,
@@ -2147,4 +2147,4 @@ export const OpeningWorkspace: React.FC<OpeningWorkspaceProps> = ({
       />
     </div>
   );
-};
+});

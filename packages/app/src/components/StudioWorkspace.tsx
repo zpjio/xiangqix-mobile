@@ -186,7 +186,7 @@ async function compressBoardImageFile(file: File): Promise<string> {
   });
 }
 
-export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
+export const StudioWorkspace: React.FC<StudioWorkspaceProps> = React.memo(({
   prefs,
   progress,
   accountSession,
@@ -1764,4 +1764,4 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       )}
     </div>
   );
-};
+});

@@ -1,5 +1,5 @@
 import Taro from '@tarojs/taro';
-import QRCode from 'qrcode';
+import type QRCodeType from 'qrcode';
 import {
   blobToDataUrl,
   detectPlatformEnvironment,
@@ -24,7 +24,20 @@ export {
   roundRectPath,
 };
 
-import { STATIC_WEAPP_SUN_CODE_DATA_URL } from './weappSunCodeAsset';
+let cachedQrCodeMod: typeof QRCodeType | null = null;
+
+async function loadQrCodeModule(): Promise<typeof QRCodeType> {
+  if (cachedQrCodeMod) return cachedQrCodeMod;
+  const mod = await import('qrcode');
+  cachedQrCodeMod = (mod.default ?? mod) as unknown as typeof QRCodeType;
+  return cachedQrCodeMod;
+}
+
+async function getWeappStaticSunCodeDataUrl(): Promise<string | null> {
+  if (process.env.TARO_ENV !== 'weapp') return null;
+  const mod = await import('./weappSunCodeAsset');
+  return mod.STATIC_WEAPP_SUN_CODE_DATA_URL;
+}
 
 function encodeUtf8Bytes(input: string): Uint8Array {
   const bytes: number[] = [];
@@ -81,6 +94,7 @@ async function drawQrToContext(
   light: string
 ): Promise<void> {
   ensureTextEncoderPolyfill();
+  const QRCode = await loadQrCodeModule();
   let qr: ReturnType<typeof QRCode.create>;
   try {
     qr = QRCode.create(text, { errorCorrectionLevel: 'M' });
@@ -143,7 +157,7 @@ export async function resolvePosterShareCode(
   }
 
   if (isWeapp && !sunCodeUrl) {
-    sunCodeUrl = STATIC_WEAPP_QR_URL || STATIC_WEAPP_SUN_CODE_DATA_URL;
+    sunCodeUrl = STATIC_WEAPP_QR_URL || (await getWeappStaticSunCodeDataUrl());
   }
 
   return {
@@ -252,8 +266,11 @@ export async function drawPosterCodeBox(
   const isWeapp = process.env.TARO_ENV === 'weapp';
   const candidates: string[] = [];
   if (opts.qrImageDataUrl) candidates.push(opts.qrImageDataUrl);
-  if (isWeapp && opts.qrImageDataUrl !== STATIC_WEAPP_SUN_CODE_DATA_URL) {
-    candidates.push(STATIC_WEAPP_SUN_CODE_DATA_URL);
+  if (isWeapp) {
+    const staticSunCode = await getWeappStaticSunCodeDataUrl();
+    if (staticSunCode && opts.qrImageDataUrl !== staticSunCode) {
+      candidates.push(staticSunCode);
+    }
   }
   for (const candidate of candidates) {
     const img = await loadImageForPosterCanvas(canvas, candidate);
@@ -292,6 +309,7 @@ export async function renderQrDataUrlCrossPlatform(
   light = '#FAF6EE'
 ): Promise<string> {
   if (process.env.TARO_ENV !== 'weapp' && typeof document !== 'undefined') {
+    const QRCode = await loadQrCodeModule();
     return await QRCode.toDataURL(text, {
       width: size,
       margin: 2,

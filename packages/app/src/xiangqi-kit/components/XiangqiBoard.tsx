@@ -307,7 +307,343 @@ const CombatSealOverlay: React.FC<{
   );
 };
 
-export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
+interface BoardStaticGridLayerProps {
+  surfaceGradId: string;
+  paperGrainId: string;
+  riverWaveId: string;
+  board: ReturnType<typeof getXiangqiTheme>['board'];
+  offsetY: number;
+  viewH: number;
+  showCoordinates: boolean;
+  useTraditionalChar: boolean;
+}
+
+/**
+ * 棋盘静态底层 SVG（底色渐变、轻量细纹、九路十线、九宫斜线、星位折角与楚河汉界）：
+ * 1. 用轻量 96×96 静态 <pattern> 替代实时 <feTurbulence numOctaves="4">，消除移动端 WebView CPU 软光栅化掉帧；
+ * 2. 独立 React.memo 隔离，选子/拖拽/落子时不参与 React 重渲染。
+ */
+const BoardStaticGridLayer: React.FC<BoardStaticGridLayerProps> = React.memo(({
+  surfaceGradId,
+  paperGrainId,
+  riverWaveId,
+  board,
+  offsetY,
+  viewH,
+  showCoordinates,
+  useTraditionalChar,
+}) => (
+  <>
+    <defs>
+      <radialGradient id={surfaceGradId} cx="50%" cy="48%" r="65%">
+        <stop offset="0%" stopColor={board.surfaceStart} />
+        <stop offset="65%" stopColor={board.surfaceMid} />
+        <stop offset="100%" stopColor={board.surfaceEnd} />
+      </radialGradient>
+
+      <pattern
+        id={paperGrainId}
+        x="0"
+        y="0"
+        width="96"
+        height="96"
+        patternUnits="userSpaceOnUse"
+      >
+        <path
+          d="M 0 12 Q 24 10, 48 12 T 96 12 M 0 36 Q 24 38, 48 36 T 96 36 M 0 62 Q 24 60, 48 62 T 96 62 M 0 86 Q 24 88, 48 86 T 96 86"
+          fill="none"
+          stroke="#5C4028"
+          strokeWidth="0.7"
+          strokeOpacity="0.06"
+        />
+        <circle cx="14" cy="22" r="0.8" fill="#5C4028" fillOpacity="0.06" />
+        <circle cx="52" cy="48" r="0.9" fill="#5C4028" fillOpacity="0.05" />
+        <circle cx="80" cy="28" r="0.7" fill="#5C4028" fillOpacity="0.06" />
+        <circle cx="30" cy="74" r="0.85" fill="#5C4028" fillOpacity="0.05" />
+        <circle cx="72" cy="78" r="0.75" fill="#5C4028" fillOpacity="0.06" />
+      </pattern>
+
+      <pattern
+        id={riverWaveId}
+        x="0"
+        y="0"
+        width="60"
+        height="30"
+        patternUnits="userSpaceOnUse"
+      >
+        <path
+          d="M 0 15 Q 15 5, 30 15 T 60 15"
+          fill="none"
+          stroke={board.inkLine}
+          strokeWidth="1"
+          strokeOpacity="0.1"
+        />
+      </pattern>
+    </defs>
+
+    <rect width={VIEW_W} height={viewH} fill={`url(#${surfaceGradId})`} />
+    <rect width={VIEW_W} height={viewH} fill={`url(#${paperGrainId})`} />
+
+    {/* 顶部黑方九路数字坐标与底部红方汉字路标 */}
+    {showCoordinates &&
+      Array.from({ length: 9 }).map((_, col) => {
+        const x = OFFSET_X + col * STEP;
+        return (
+          <g key={`coord-${col}`}>
+            <text
+              x={x}
+              y={21}
+              textAnchor="middle"
+              fill={board.coordText}
+              fillOpacity="0.7"
+              className="xq-font-serif text-[18px] font-bold"
+            >
+              {BLACK_ROAD_NUMERALS[col]}
+            </text>
+            <text
+              x={x}
+              y={viewH - 7}
+              textAnchor="middle"
+              fill={board.coordText}
+              fillOpacity="0.76"
+              className="xq-font-serif text-[18px] font-bold"
+            >
+              {RED_ROAD_NUMERALS[col]}
+            </text>
+          </g>
+        );
+      })}
+
+    {/* 外围双层重框 */}
+    <rect
+      x={OFFSET_X - 10}
+      y={offsetY - 10}
+      width={STEP * 8 + 20}
+      height={STEP * 9 + 20}
+      fill="none"
+      stroke={board.inkLine}
+      strokeWidth="4.2"
+      strokeOpacity="0.9"
+    />
+    <rect
+      x={OFFSET_X}
+      y={offsetY}
+      width={STEP * 8}
+      height={STEP * 9}
+      fill="none"
+      stroke={board.inkLine}
+      strokeWidth="2.2"
+    />
+
+    {/* 楚河汉界水波暗纹 */}
+    <rect
+      x={OFFSET_X}
+      y={offsetY + 4 * STEP}
+      width={STEP * 8}
+      height={STEP}
+      fill={`url(#${riverWaveId})`}
+    />
+
+    {/* 十条横线 */}
+    {Array.from({ length: 10 }).map((_, row) => {
+      const y = offsetY + row * STEP;
+      return (
+        <line
+          key={`rank-${row}`}
+          x1={OFFSET_X}
+          y1={y}
+          x2={OFFSET_X + 8 * STEP}
+          y2={y}
+          stroke={board.inkLine}
+          strokeWidth={row === 0 || row === 9 || row === 4 || row === 5 ? '2.5' : '1.8'}
+          strokeOpacity="0.88"
+        />
+      );
+    })}
+
+    {/* 九条纵线（中七路在河界断开） */}
+    {Array.from({ length: 9 }).map((_, col) => {
+      const x = OFFSET_X + col * STEP;
+      if (col === 0 || col === 8) {
+        return (
+          <line
+            key={`file-edge-${col}`}
+            x1={x}
+            y1={offsetY}
+            x2={x}
+            y2={offsetY + 9 * STEP}
+            stroke={board.inkLine}
+            strokeWidth="2.5"
+            strokeOpacity="0.9"
+          />
+        );
+      }
+      return (
+        <g key={`file-inner-${col}`}>
+          <line
+            x1={x}
+            y1={offsetY}
+            x2={x}
+            y2={offsetY + 4 * STEP}
+            stroke={board.inkLine}
+            strokeWidth="1.8"
+            strokeOpacity="0.85"
+          />
+          <line
+            x1={x}
+            y1={offsetY + 5 * STEP}
+            x2={x}
+            y2={offsetY + 9 * STEP}
+            stroke={board.inkLine}
+            strokeWidth="1.8"
+            strokeOpacity="0.85"
+          />
+        </g>
+      );
+    })}
+
+    {/* 北方黑营九宫米字斜线 */}
+    <g stroke={board.inkLine} strokeWidth="1.8" strokeDasharray="6 3" strokeOpacity="0.8">
+      <line
+        x1={OFFSET_X + 3 * STEP}
+        y1={offsetY + 0 * STEP}
+        x2={OFFSET_X + 5 * STEP}
+        y2={offsetY + 2 * STEP}
+      />
+      <line
+        x1={OFFSET_X + 5 * STEP}
+        y1={offsetY + 0 * STEP}
+        x2={OFFSET_X + 3 * STEP}
+        y2={offsetY + 2 * STEP}
+      />
+    </g>
+
+    {/* 南方红营九宫米字斜线 */}
+    <g stroke={board.inkLine} strokeWidth="1.8" strokeDasharray="6 3" strokeOpacity="0.8">
+      <line
+        x1={OFFSET_X + 3 * STEP}
+        y1={offsetY + 7 * STEP}
+        x2={OFFSET_X + 5 * STEP}
+        y2={offsetY + 9 * STEP}
+      />
+      <line
+        x1={OFFSET_X + 5 * STEP}
+        y1={offsetY + 7 * STEP}
+        x2={OFFSET_X + 3 * STEP}
+        y2={offsetY + 9 * STEP}
+      />
+    </g>
+
+    {/* 九宫中军宝座菱形花饰 */}
+    {[1, 8].map((centerRow) => {
+      const cx = OFFSET_X + 4 * STEP;
+      const cy = offsetY + centerRow * STEP;
+      return (
+        <polygon
+          key={`palace-gem-${centerRow}`}
+          points={`${cx},${cy - 8} ${cx + 8},${cy} ${cx},${cy + 8} ${cx - 8},${cy}`}
+          fill={board.inkLine}
+          fillOpacity="0.32"
+        />
+      );
+    })}
+
+    {/* 十四星位直角折角标 */}
+    {FIDUCIAL_POSITIONS.map(([row, col]) => {
+      const cx = OFFSET_X + col * STEP;
+      const cy = offsetY + row * STEP;
+      const gap = 7;
+      const len = 16;
+      const paths: string[] = [];
+      if (col > 0) {
+        paths.push(
+          `M ${cx - gap - len} ${cy - gap} L ${cx - gap} ${cy - gap} L ${cx - gap} ${cy - gap - len}`
+        );
+        paths.push(
+          `M ${cx - gap - len} ${cy + gap} L ${cx - gap} ${cy + gap} L ${cx - gap} ${cy + gap + len}`
+        );
+      }
+      if (col < 8) {
+        paths.push(
+          `M ${cx + gap + len} ${cy - gap} L ${cx + gap} ${cy - gap} L ${cx + gap} ${cy - gap - len}`
+        );
+        paths.push(
+          `M ${cx + gap + len} ${cy + gap} L ${cx + gap} ${cy + gap} L ${cx + gap} ${cy + gap + len}`
+        );
+      }
+      return (
+        <path
+          key={`mark-${row}-${col}`}
+          d={paths.join(' ')}
+          fill="none"
+          stroke={board.inkLine}
+          strokeWidth="2"
+          strokeLinecap="square"
+          strokeOpacity="0.82"
+        />
+      );
+    })}
+
+    {/* 楚河汉界离线书法榜书与朱文印 */}
+    <g className="select-none pointer-events-none">
+      <text
+        x={OFFSET_X + 1.85 * STEP}
+        y={offsetY + 4.66 * STEP}
+        textAnchor="middle"
+        fill={board.riverText}
+        fillOpacity="0.88"
+        className="xq-font-calligraphy text-[54px] tracking-[0.26em]"
+      >
+        楚河
+      </text>
+
+      <g transform={`translate(${OFFSET_X + 4 * STEP - 18}, ${offsetY + 4.5 * STEP - 18})`}>
+        <rect width="36" height="36" rx="3" fill={board.sealRed} fillOpacity="0.84" />
+        <rect
+          x="2.5"
+          y="2.5"
+          width="31"
+          height="31"
+          fill="none"
+          stroke="#F4EFE6"
+          strokeWidth="1"
+          strokeOpacity="0.72"
+        />
+        <text
+          x="18"
+          y="15"
+          textAnchor="middle"
+          fill="#F4EFE6"
+          className="xq-font-serif text-xs font-bold"
+        >
+          {useTraditionalChar ? '觀棋' : '观棋'}
+        </text>
+        <text
+          x="18"
+          y="28"
+          textAnchor="middle"
+          fill="#F4EFE6"
+          className="xq-font-serif text-xs font-bold"
+        >
+          {useTraditionalChar ? '不語' : '不语'}
+        </text>
+      </g>
+
+      <text
+        x={OFFSET_X + 6.25 * STEP}
+        y={offsetY + 4.66 * STEP}
+        textAnchor="middle"
+        fill={board.riverText}
+        fillOpacity="0.88"
+        className="xq-font-calligraphy text-[54px] tracking-[0.26em]"
+      >
+        {useTraditionalChar ? '漢界' : '汉界'}
+      </text>
+    </g>
+  </>
+));
+
+export const XiangqiBoard: React.FC<XiangqiBoardProps> = React.memo(({
   pieces,
   selectedPieceId = null,
   legalMoves = [],
@@ -849,47 +1185,13 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
     };
   }, [dragActiveToken]);
 
-  const handleBoardClick = (row: number, col: number) => {
-    if (disabled || suppressNextClickRef.current) return;
-    onSelectIntersection?.(row, col);
-  };
+  const clickStateRef = React.useRef({ disabled, onSelectIntersection });
+  clickStateRef.current = { disabled, onSelectIntersection };
 
-  const renderFiducialMark = (row: number, col: number) => {
-    const cx = OFFSET_X + col * STEP;
-    const cy = offsetY + row * STEP;
-    const gap = 7;
-    const len = 16;
-    const paths: string[] = [];
-
-    if (col > 0) {
-      paths.push(
-        `M ${cx - gap - len} ${cy - gap} L ${cx - gap} ${cy - gap} L ${cx - gap} ${cy - gap - len}`
-      );
-      paths.push(
-        `M ${cx - gap - len} ${cy + gap} L ${cx - gap} ${cy + gap} L ${cx - gap} ${cy + gap + len}`
-      );
-    }
-    if (col < 8) {
-      paths.push(
-        `M ${cx + gap + len} ${cy - gap} L ${cx + gap} ${cy - gap} L ${cx + gap} ${cy - gap - len}`
-      );
-      paths.push(
-        `M ${cx + gap + len} ${cy + gap} L ${cx + gap} ${cy + gap} L ${cx + gap} ${cy + gap + len}`
-      );
-    }
-
-    return (
-      <path
-        key={`mark-${row}-${col}`}
-        d={paths.join(' ')}
-        fill="none"
-        stroke={board.inkLine}
-        strokeWidth="2"
-        strokeLinecap="square"
-        strokeOpacity="0.82"
-      />
-    );
-  };
+  const handleBoardClick = React.useCallback((row: number, col: number) => {
+    if (clickStateRef.current.disabled || suppressNextClickRef.current) return;
+    clickStateRef.current.onSelectIntersection?.(row, col);
+  }, []);
 
   // 计算上一手走棋的起止四隅折角框与方向轨迹线几何
   const lastMoveGeometry = (() => {
@@ -961,280 +1263,16 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
             className="w-full h-full block"
             aria-label="中国象棋九路十线棋盘"
           >
-            <defs>
-              <radialGradient id={surfaceGradId} cx="50%" cy="48%" r="65%">
-                <stop offset="0%" stopColor={board.surfaceStart} />
-                <stop offset="65%" stopColor={board.surfaceMid} />
-                <stop offset="100%" stopColor={board.surfaceEnd} />
-              </radialGradient>
-
-              <filter id={paperFilterId} x="0%" y="0%" width="100%" height="100%">
-                <feTurbulence
-                  type="fractalNoise"
-                  baseFrequency="0.04"
-                  numOctaves="4"
-                  seed="12"
-                  result="noise"
-                />
-                <feColorMatrix
-                  type="matrix"
-                  values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.045 0"
-                  in="noise"
-                  result="tintedNoise"
-                />
-                <feComposite operator="in" in2="SourceGraphic" />
-              </filter>
-
-              <pattern
-                id={riverWaveId}
-                x="0"
-                y="0"
-                width="60"
-                height="30"
-                patternUnits="userSpaceOnUse"
-              >
-                <path
-                  d="M 0 15 Q 15 5, 30 15 T 60 15"
-                  fill="none"
-                  stroke={board.inkLine}
-                  strokeWidth="1"
-                  strokeOpacity="0.1"
-                />
-              </pattern>
-            </defs>
-
-            <rect width={VIEW_W} height={viewH} fill={`url(#${surfaceGradId})`} />
-            <rect
-              width={VIEW_W}
-              height={viewH}
-              fill="#5C4028"
-              filter={`url(#${paperFilterId})`}
-              opacity="0.38"
+            <BoardStaticGridLayer
+              surfaceGradId={surfaceGradId}
+              paperGrainId={paperFilterId}
+              riverWaveId={riverWaveId}
+              board={board}
+              offsetY={offsetY}
+              viewH={viewH}
+              showCoordinates={showCoordinates}
+              useTraditionalChar={useTraditionalChar}
             />
-
-            {/* 顶部黑方九路数字坐标与底部红方汉字路标 */}
-            {showCoordinates &&
-              Array.from({ length: 9 }).map((_, col) => {
-                const x = OFFSET_X + col * STEP;
-                return (
-                  <g key={`coord-${col}`}>
-                    <text
-                      x={x}
-                      y={21}
-                      textAnchor="middle"
-                      fill={board.coordText}
-                      fillOpacity="0.7"
-                      className="xq-font-serif text-[18px] font-bold"
-                    >
-                      {BLACK_ROAD_NUMERALS[col]}
-                    </text>
-                    <text
-                      x={x}
-                      y={viewH - 7}
-                      textAnchor="middle"
-                      fill={board.coordText}
-                      fillOpacity="0.76"
-                      className="xq-font-serif text-[18px] font-bold"
-                    >
-                      {RED_ROAD_NUMERALS[col]}
-                    </text>
-                  </g>
-                );
-              })}
-
-            {/* 外围双层重框 */}
-            <rect
-              x={OFFSET_X - 10}
-              y={offsetY - 10}
-              width={STEP * 8 + 20}
-              height={STEP * 9 + 20}
-              fill="none"
-              stroke={board.inkLine}
-              strokeWidth="4.2"
-              strokeOpacity="0.9"
-            />
-            <rect
-              x={OFFSET_X}
-              y={offsetY}
-              width={STEP * 8}
-              height={STEP * 9}
-              fill="none"
-              stroke={board.inkLine}
-              strokeWidth="2.2"
-            />
-
-            {/* 楚河汉界水波暗纹 */}
-            <rect
-              x={OFFSET_X}
-              y={offsetY + 4 * STEP}
-              width={STEP * 8}
-              height={STEP}
-              fill={`url(#${riverWaveId})`}
-            />
-
-            {/* 十条横线 */}
-            {Array.from({ length: 10 }).map((_, row) => {
-              const y = offsetY + row * STEP;
-              return (
-                <line
-                  key={`rank-${row}`}
-                  x1={OFFSET_X}
-                  y1={y}
-                  x2={OFFSET_X + 8 * STEP}
-                  y2={y}
-                  stroke={board.inkLine}
-                  strokeWidth={row === 0 || row === 9 || row === 4 || row === 5 ? '2.5' : '1.8'}
-                  strokeOpacity="0.88"
-                />
-              );
-            })}
-
-            {/* 九条纵线（中七路在河界断开） */}
-            {Array.from({ length: 9 }).map((_, col) => {
-              const x = OFFSET_X + col * STEP;
-              if (col === 0 || col === 8) {
-                return (
-                  <line
-                    key={`file-edge-${col}`}
-                    x1={x}
-                    y1={offsetY}
-                    x2={x}
-                    y2={offsetY + 9 * STEP}
-                    stroke={board.inkLine}
-                    strokeWidth="2.5"
-                    strokeOpacity="0.9"
-                  />
-                );
-              }
-              return (
-                <g key={`file-inner-${col}`}>
-                  <line
-                    x1={x}
-                    y1={offsetY}
-                    x2={x}
-                    y2={offsetY + 4 * STEP}
-                    stroke={board.inkLine}
-                    strokeWidth="1.8"
-                    strokeOpacity="0.85"
-                  />
-                  <line
-                    x1={x}
-                    y1={offsetY + 5 * STEP}
-                    x2={x}
-                    y2={offsetY + 9 * STEP}
-                    stroke={board.inkLine}
-                    strokeWidth="1.8"
-                    strokeOpacity="0.85"
-                  />
-                </g>
-              );
-            })}
-
-            {/* 北方黑营九宫米字斜线 */}
-            <g stroke={board.inkLine} strokeWidth="1.8" strokeDasharray="6 3" strokeOpacity="0.8">
-              <line
-                x1={OFFSET_X + 3 * STEP}
-                y1={offsetY + 0 * STEP}
-                x2={OFFSET_X + 5 * STEP}
-                y2={offsetY + 2 * STEP}
-              />
-              <line
-                x1={OFFSET_X + 5 * STEP}
-                y1={offsetY + 0 * STEP}
-                x2={OFFSET_X + 3 * STEP}
-                y2={offsetY + 2 * STEP}
-              />
-            </g>
-
-            {/* 南方红营九宫米字斜线 */}
-            <g stroke={board.inkLine} strokeWidth="1.8" strokeDasharray="6 3" strokeOpacity="0.8">
-              <line
-                x1={OFFSET_X + 3 * STEP}
-                y1={offsetY + 7 * STEP}
-                x2={OFFSET_X + 5 * STEP}
-                y2={offsetY + 9 * STEP}
-              />
-              <line
-                x1={OFFSET_X + 5 * STEP}
-                y1={offsetY + 7 * STEP}
-                x2={OFFSET_X + 3 * STEP}
-                y2={offsetY + 9 * STEP}
-              />
-            </g>
-
-            {/* 九宫中军宝座菱形花饰 */}
-            {[1, 8].map((centerRow) => {
-              const cx = OFFSET_X + 4 * STEP;
-              const cy = offsetY + centerRow * STEP;
-              return (
-                <polygon
-                  key={`palace-gem-${centerRow}`}
-                  points={`${cx},${cy - 8} ${cx + 8},${cy} ${cx},${cy + 8} ${cx - 8},${cy}`}
-                  fill={board.inkLine}
-                  fillOpacity="0.32"
-                />
-              );
-            })}
-
-            {/* 十四星位直角折角标 */}
-            {FIDUCIAL_POSITIONS.map(([r, c]) => renderFiducialMark(r, c))}
-
-            {/* 楚河汉界离线书法榜书与朱文印 */}
-            <g className="select-none pointer-events-none">
-              <text
-                x={OFFSET_X + 1.85 * STEP}
-                y={offsetY + 4.66 * STEP}
-                textAnchor="middle"
-                fill={board.riverText}
-                fillOpacity="0.88"
-                className="xq-font-calligraphy text-[54px] tracking-[0.26em]"
-              >
-                楚河
-              </text>
-
-              <g transform={`translate(${OFFSET_X + 4 * STEP - 18}, ${offsetY + 4.5 * STEP - 18})`}>
-                <rect width="36" height="36" rx="3" fill={board.sealRed} fillOpacity="0.84" />
-                <rect
-                  x="2.5"
-                  y="2.5"
-                  width="31"
-                  height="31"
-                  fill="none"
-                  stroke="#F4EFE6"
-                  strokeWidth="1"
-                  strokeOpacity="0.72"
-                />
-                <text
-                  x="18"
-                  y="15"
-                  textAnchor="middle"
-                  fill="#F4EFE6"
-                  className="xq-font-serif text-xs font-bold"
-                >
-                  {useTraditionalChar ? '觀棋' : '观棋'}
-                </text>
-                <text
-                  x="18"
-                  y="28"
-                  textAnchor="middle"
-                  fill="#F4EFE6"
-                  className="xq-font-serif text-xs font-bold"
-                >
-                  {useTraditionalChar ? '不語' : '不语'}
-                </text>
-              </g>
-
-              <text
-                x={OFFSET_X + 6.25 * STEP}
-                y={offsetY + 4.66 * STEP}
-                textAnchor="middle"
-                fill={board.riverText}
-                fillOpacity="0.88"
-                className="xq-font-calligraphy text-[54px] tracking-[0.26em]"
-              >
-                {useTraditionalChar ? '漢界' : '汉界'}
-              </text>
-            </g>
 
             {/* 上一手走棋高辨识度提示：起止四隅折角框 + 带箭头方向轨迹线 */}
             {lastMoveGeometry && (
@@ -1487,7 +1525,7 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
                     themeId={themeId}
                     fontScheme={fontScheme}
                     useTraditionalChar={useTraditionalChar}
-                    onClick={disabled ? undefined : () => handleBoardClick(row, col)}
+                    onSelectPosition={disabled ? undefined : handleBoardClick}
                   />
 
                   {isLegalTarget && !disabled && (
@@ -1602,4 +1640,4 @@ export const XiangqiBoard: React.FC<XiangqiBoardProps> = ({
       </div>
     </div>
   );
-};
+});

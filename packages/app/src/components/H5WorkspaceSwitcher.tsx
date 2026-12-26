@@ -79,14 +79,19 @@ interface TabActivityBoundaryProps {
   children: React.ReactNode;
 }
 
-const TabActivityBoundary: React.FC<TabActivityBoundaryProps> = ({ active, children }) => (
-  <div
-    className="flex-1 min-h-0 flex flex-col"
-    style={{ display: active ? 'flex' : 'none' }}
-    aria-hidden={!active}
-  >
-    {children}
-  </div>
+const TabActivityBoundary: React.FC<TabActivityBoundaryProps> = React.memo(
+  ({ active, children }) => (
+    <div
+      className="flex-1 min-h-0 flex flex-col"
+      style={{ display: active ? 'flex' : 'none' }}
+      aria-hidden={!active}
+    >
+      {children}
+    </div>
+  ),
+  // 隐藏态冻结门控：当工作区保持隐藏（prev/next 均为 false）时跳过整棵子树重渲染，
+  // 避免 progress/prefs 高频更新触发后台 3 大工作区同步重算；切回激活时立即同步最新状态。
+  (prev, next) => !prev.active && !next.active
 );
 
 const openMistakeBookShortcut = () => handleOpenChallengeShortcut('mistakes');
@@ -184,20 +189,36 @@ export const H5WorkspaceSwitcher: React.FC = () => {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const warmChunks = () => {
+    // 弱网 / 省流模式不主动后台预载其他工作区，避免与首屏及 NNUE 权重下载争抢带宽
+    const navConn = (
+      navigator as Navigator & {
+        connection?: { saveData?: boolean; effectiveType?: string };
+      }
+    ).connection;
+    if (
+      navConn?.saveData ||
+      navConn?.effectiveType === 'slow-2g' ||
+      navConn?.effectiveType === '2g' ||
+      navConn?.effectiveType === '3g'
+    ) {
+      return;
+    }
+    // 错峰至首屏稳定与 NNUE 预热之后，仅静默预载最高频的「对弈」工作区；
+    // 其余工作区交由底部导航触碰/悬停时的 onPrefetchTab 按需预热。
+    const warmPlayChunk = () => {
       void loadPlayWorkspace();
-      void loadOpeningWorkspace();
-      void loadMineWorkspace();
     };
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
-    if (typeof w.requestIdleCallback === 'function') {
-      const idleId = w.requestIdleCallback(warmChunks, { timeout: 1500 });
-      return () => w.cancelIdleCallback?.(idleId);
-    }
-    const timer = window.setTimeout(warmChunks, 1200);
+    const timer = window.setTimeout(() => {
+      if (typeof w.requestIdleCallback === 'function') {
+        w.requestIdleCallback(warmPlayChunk, { timeout: 1500 });
+      } else {
+        warmPlayChunk();
+      }
+    }, 2800);
     return () => window.clearTimeout(timer);
   }, []);
 

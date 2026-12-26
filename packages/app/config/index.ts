@@ -202,15 +202,90 @@ export default defineConfig<'webpack5'>(async (merge) => {
       // lucide-react barrel 导出名为 Infinity 的图标，webpack5 解析会报
       // "Export 'Infinity' is not defined"；与 weapp 共用按需 shim。
       webpackChain(chain) {
-        // 校准性能预算以适配已知的大体积静态/按需资产（而非关闭提示）：
-        // - 最大 JS chunk ~845 KiB（PlayWorkspace 等重功能页按需 chunk）
-        // - app 入口合计 ~737 KiB
-        // - 静态资产：xiangqix_engine.wasm 528 KiB
-        // 预算留约 8% 余量；超过即说明有新增未拆分的体积回归，仍会告警。
+        if (process.env.NODE_ENV === 'production') {
+          chain.output
+            .filename('js/[name].[contenthash:8].js')
+            .chunkFilename('chunk/[name].[contenthash:8].js');
+        }
+        // H5 精细化分包去重：抽取 React/Taro/Core 公共缓存层及跨工作区异步共享层（Board/Engine/Shared），
+        // 避免 Play/Opening/Challenge/Studio 四大工作区各自重复打包整套棋盘与引擎代码。
+        // 注意：仅作用于 H5，绝对不触碰 mini(weapp) 的分包结构。
+        chain.optimization.splitChunks({
+          chunks: 'all',
+          maxInitialRequests: 10,
+          maxAsyncRequests: 10,
+          minSize: 20 * 1024,
+          cacheGroups: {
+            reactVendor: {
+              name: 'vendor-react',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              chunks: 'initial',
+              priority: 50,
+              reuseExistingChunk: true,
+            },
+            taroVendor: {
+              name: 'vendor-taro',
+              test: /[\\/]node_modules[\\/]@tarojs[\\/]/,
+              chunks: 'initial',
+              priority: 45,
+              reuseExistingChunk: true,
+            },
+            xiangqixCoreData: {
+              name: 'xiangqix-core-data',
+              test: /[\\/](?:packages[\\/]core[\\/]dist[\\/]data|node_modules[\\/]@xiangqix[\\/]core[\\/]dist[\\/]data)[\\/]/,
+              chunks: 'async',
+              priority: 42,
+              reuseExistingChunk: true,
+            },
+            xiangqixCoreAsync: {
+              name: 'xiangqix-core-async',
+              test: /[\\/](?:packages[\\/]core|node_modules[\\/]@xiangqix[\\/]core)[\\/]/,
+              chunks: 'async',
+              priority: 40,
+              reuseExistingChunk: true,
+            },
+            xiangqixCoreInitial: {
+              name: 'xiangqix-core',
+              test: /[\\/](?:packages[\\/]core|node_modules[\\/]@xiangqix[\\/]core)[\\/]/,
+              chunks: 'initial',
+              priority: 39,
+              reuseExistingChunk: true,
+            },
+            xiangqixBoard: {
+              name: 'xiangqix-board',
+              test: /[\\/]src[\\/](?:xiangqi-kit|components[\\/]board)[\\/]/,
+              chunks: 'async',
+              priority: 35,
+              reuseExistingChunk: true,
+            },
+            xiangqixEngine: {
+              name: 'xiangqix-engine',
+              test: /[\\/]src[\\/]adapters[\\/]engineClient/,
+              chunks: 'async',
+              priority: 34,
+              reuseExistingChunk: true,
+            },
+            // 不设固定 name，按实际引用拓扑自动生成去重 chunk，避免把不同 Tab 的独立代码合并进同一个巨型包
+            sharedAsync: {
+              chunks: 'async',
+              minChunks: 2,
+              priority: 20,
+              reuseExistingChunk: true,
+            },
+            defaultVendors: {
+              name: 'vendors',
+              test: /[\\/]node_modules[\\/]/,
+              chunks: 'initial',
+              priority: 10,
+              reuseExistingChunk: true,
+            },
+          },
+        });
+        // 性能预算门禁：单资产上限 600 KiB（覆盖 528 KiB 静态 WASM），入口合计 850 KiB
         chain.performance
           .hints('warning')
-          .maxAssetSize(900 * 1024)
-          .maxEntrypointSize(800 * 1024);
+          .maxAssetSize(600 * 1024)
+          .maxEntrypointSize(850 * 1024);
         chain.resolve.alias.set(
           'lucide-react',
           path.resolve(__dirname, '../src/components/icons/lucideWeappShim.tsx')

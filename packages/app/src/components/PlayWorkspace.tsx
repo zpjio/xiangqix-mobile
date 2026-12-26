@@ -208,7 +208,7 @@ const CLOCK_PRESETS: Record<ClockPresetId, { label: string; initialMs: number; i
   'classical-20-10': { label: '慢棋 20+10', initialMs: 20 * 60 * 1000, incrementMs: 10000 },
 };
 
-export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
+export const PlayWorkspace: React.FC<PlayWorkspaceProps> = React.memo(({
   isActive = true,
   prefs,
   rankProfile,
@@ -3578,4 +3578,4 @@ export const PlayWorkspace: React.FC<PlayWorkspaceProps> = ({
 
     </div>
   );
-};
+});

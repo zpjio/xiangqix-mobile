@@ -230,6 +230,23 @@ export function playWeappClip(clipKey: string): void {
   }
 }
 
+/** 切后台时立即停止所有活跃短音效并复位槽位，避免残留播音与 iOS 音频通道占用 */
+export function pauseAllWeappClips(): void {
+  for (const pool of weappClipPoolMap.values()) {
+    for (const slot of pool.slots) {
+      clearSlotResetTimer(slot);
+      if (slot.playing) {
+        slot.playing = false;
+        try {
+          if (typeof slot.ctx.stop === 'function') slot.ctx.stop();
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+}
+
 // 小程序播报队列：我方 / 对方着法常相隔不足 500ms，必须等上一句完整播完再播下一句。
 // 只在用户主动停止时清空；普通新播报一律入队，避免 InnerAudioContext 互相掐断。
 const MAX_WEAPP_VOICE_QUEUE = 3;

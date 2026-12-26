@@ -348,11 +348,17 @@
 }
 
 /* 中低端安卓/微信 WebView 合成层减负：同时兼容 H5 html[data-perf-tier] 与小程序 .xq-perf-low 根类 */
+html[data-perf-tier="low"] .backdrop-blur,
 html[data-perf-tier="low"] .backdrop-blur-md,
 html[data-perf-tier="low"] .backdrop-blur-sm,
+html[data-perf-tier="low"] .backdrop-blur-lg,
+html[data-perf-tier="low"] .backdrop-blur-xl,
 html[data-perf-tier="low"] .backdrop-blur-\[2px\],
+.xq-perf-low .backdrop-blur,
 .xq-perf-low .backdrop-blur-md,
 .xq-perf-low .backdrop-blur-sm,
+.xq-perf-low .backdrop-blur-lg,
+.xq-perf-low .backdrop-blur-xl,
 .xq-perf-low .backdrop-blur-\[2px\] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;

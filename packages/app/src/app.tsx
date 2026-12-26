@@ -16,7 +16,22 @@ import {
 
 initTaroPlatformAdapter();
 
-function warmupEngineAsync() {
+function isMeteredOrVerySlowNetwork(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const conn = (
+    navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }
+  ).connection;
+  return Boolean(
+    conn?.saveData || conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g'
+  );
+}
+
+function warmupEngineAsync(allowOnSlowNetwork = false) {
+  if (!allowOnSlowNetwork && isMeteredOrVerySlowNetwork()) {
+    return;
+  }
   if (process.env.TARO_ENV === 'weapp') {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { engineClient } = require('@/adapters/engineClient') as typeof import('@/adapters/engineClient');
@@ -94,12 +109,12 @@ export default function App({ children }: PropsWithChildren) {
         void syncWeappSubscribeTemplatesFromServer();
       }
       if (isBoardLaunch) {
-        warmupEngineAsync();
+        warmupEngineAsync(true);
       }
     }, 600);
     if (!isBoardLaunch) {
       setTimeout(() => {
-        warmupEngineAsync();
+        warmupEngineAsync(false);
       }, 1800);
     }
 
@@ -161,6 +176,9 @@ export default function App({ children }: PropsWithChildren) {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { stopSpeech } = require('@/adapters/sound/speech') as typeof import('@/adapters/sound/speech');
       stopSpeech();
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { pauseAllWeappClips } = require('@/adapters/sound/weappAudio') as typeof import('@/adapters/sound/weappAudio');
+      pauseAllWeappClips();
     } else {
       void import('@/adapters/sound/speech').then(({ stopSpeech }) => stopSpeech()).catch(() => {});
     }

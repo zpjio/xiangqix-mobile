@@ -12,6 +12,8 @@ export interface XiangqiPieceProps {
   isLastMove?: boolean;
   isChecked?: boolean;
   onClick?: () => void;
+  /** 稳定坐标回调（与 React.memo 配合避免 32 枚棋子因内联闭包逐一重渲染） */
+  onSelectPosition?: (row: number, col: number) => void;
   sizeClass?: string;
 }
 
@@ -23,7 +25,7 @@ const FONT_CLASS_MAP: Record<FontScheme, string> = {
 
 const BLACK_OCTAGON_POINTS = '50,12 77,23 88,50 77,77 50,88 23,77 12,50 23,23';
 
-export const XiangqiPiece: React.FC<XiangqiPieceProps> = ({
+export const XiangqiPiece: React.FC<XiangqiPieceProps> = React.memo(({
   piece,
   themeId = DEFAULT_XIANGQI_THEME_ID,
   fontScheme = 'kaiti-serif',
@@ -32,6 +34,7 @@ export const XiangqiPiece: React.FC<XiangqiPieceProps> = ({
   isLastMove = false,
   isChecked = false,
   onClick,
+  onSelectPosition,
   sizeClass = 'w-full h-full',
 }) => {
   const theme = getXiangqiTheme(themeId);
@@ -44,6 +47,11 @@ export const XiangqiPiece: React.FC<XiangqiPieceProps> = ({
   const ringColor = isRed ? theme.piece.redRingColor : theme.piece.blackRingColor;
   const rimHighlight = isRed ? theme.piece.redRimHighlight : theme.piece.blackRimHighlight;
   const isGeneral = piece.type === 'general';
+  const handleButtonClick = onClick
+    ? onClick
+    : onSelectPosition
+      ? () => onSelectPosition(piece.row, piece.col)
+      : undefined;
 
   return (
     <div className={`relative flex items-center justify-center ${sizeClass} ${isSelected ? 'z-30' : 'z-10'}`}>
@@ -65,7 +73,7 @@ export const XiangqiPiece: React.FC<XiangqiPieceProps> = ({
 
       <button
         type="button"
-        onClick={onClick}
+        onClick={handleButtonClick}
         aria-label={`${isRed ? '红方' : '黑方'}${char}`}
         className={`xq-board-piece-hit group relative w-full h-full rounded-full select-none cursor-pointer flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[#D4AF37] touch-manipulation ${surfaceClass} ${
           isSelected
@@ -175,4 +183,19 @@ export const XiangqiPiece: React.FC<XiangqiPieceProps> = ({
       </button>
     </div>
   );
-};
+}, (prev, next) => (
+  prev.piece.id === next.piece.id &&
+  prev.piece.camp === next.piece.camp &&
+  prev.piece.type === next.piece.type &&
+  prev.piece.row === next.piece.row &&
+  prev.piece.col === next.piece.col &&
+  prev.themeId === next.themeId &&
+  prev.fontScheme === next.fontScheme &&
+  prev.useTraditionalChar === next.useTraditionalChar &&
+  prev.isSelected === next.isSelected &&
+  prev.isLastMove === next.isLastMove &&
+  prev.isChecked === next.isChecked &&
+  prev.sizeClass === next.sizeClass &&
+  prev.onClick === next.onClick &&
+  prev.onSelectPosition === next.onSelectPosition
+));

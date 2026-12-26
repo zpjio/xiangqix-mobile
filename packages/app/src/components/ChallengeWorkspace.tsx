@@ -129,7 +129,7 @@ function extractOpeningRound(family: string): number {
   return m ? Number(m[1]) : 99;
 }
 
-export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
+export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = React.memo(({
   prefs,
   progress,
   quickShortcut,
@@ -263,8 +263,14 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
 
   useEffect(() => {
     const unsub = subscribeCloudTrainingCatalog(() => setCatalogRevision((n) => n + 1));
-    void refreshCloudTrainingCatalog();
-    return unsub;
+    // 错开冷启动首屏渲染与核心引擎/登录请求高峰，2.5s 后静默拉取云端增量题库
+    const timer = setTimeout(() => {
+      void refreshCloudTrainingCatalog();
+    }, 2500);
+    return () => {
+      clearTimeout(timer);
+      unsub();
+    };
   }, []);
 
   const ANTI_TRAP_SCENARIOS = useMemo(() => getMergedAntiTrapScenarios(), [catalogRevision]);
@@ -1950,4 +1956,4 @@ export const ChallengeWorkspace: React.FC<ChallengeWorkspaceProps> = ({
       </div>
     </div>
   );
-};
+});
